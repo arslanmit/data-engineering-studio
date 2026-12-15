@@ -98,6 +98,14 @@ Inspect produced and processed counts, lag, checkpoint, and synthetic purchase r
 
 Use `produce --batches 2` for a bounded run. Use the same SQLite path to resume across process restarts. The file contains both the synthetic event history and its consumer checkpoint. Treat it as a local growing file and monitor disk space during long runs. See the [synthetic stream verification](docs/evidence/SYNTHETIC-STREAM.md).
 
+## Exercise local visitor consent
+
+```sh
+.venv/bin/python -m pipeline.visitor
+```
+
+The command uses a disposable SQLite store and one fictional visitor event. It demonstrates explicit consent, replay across a database reopen, conflicting replay, and withdrawal. The current local policy accepts only post-consent captures, uses a 24-hour grant and a 24-hour raw retention limit from first acceptance, and provides an explicit purge operation. [Visitor intake verification](docs/evidence/VISITOR-INTAKE.md)
+
 ## Preview the static portfolio
 
 ```sh
