@@ -8,6 +8,8 @@ An independent portfolio for exploring how fictional game events become product 
 
 **Data Odyssey / Corrupted Packets** asks which of seven synthetic deliveries should reach analytics. Inspect each JSONL row, run the local Python validator, and compare accepted and quarantined records.
 
+**Data Odyssey / Frozen Pipeline** reopens a durable SQLite ledger after an interrupted acknowledgement. Choose a restart point, inspect replayed and missing IDs, and verify that duplicates never increase revenue.
+
 ## Run locally
 
 Prerequisite: Python 3.12.
@@ -18,7 +20,7 @@ python3.12 -m venv .venv
 .venv/bin/python -m web.server
 ```
 
-Open [the local Studio](http://127.0.0.1:18765). Use `--port 18766` if the default port is occupied. Use the mission navigation to open Traffic Storm or Corrupted Packets. Switch between English and Turkish with the language button. The server listens on loopback and recalculates the fixed, synthetic fixture in a temporary Parquet file on each run.
+Open [the local Studio](http://127.0.0.1:18765). Use `--port 18766` if the default port is occupied. Use the mission navigation to switch between the four scenarios. Switch between English and Turkish with the language button. The server listens on loopback and recalculates the fixed, synthetic fixture in a temporary Parquet file on each run.
 
 ## Reproduce the calculation
 
@@ -45,6 +47,16 @@ Run the Corrupted Packets validator and retain its two outputs in a new director
 
 The command prints one decision per source line. The accepted file contains parsed events. The quarantine file preserves the original rejected payload, source line, and reason.
 
+Compare the recovery strategies from the CLI.
+
+```sh
+.venv/bin/python -m pipeline.recovery --restore committed
+.venv/bin/python -m pipeline.recovery --restore beginning
+.venv/bin/python -m pipeline.recovery --restore optimistic
+```
+
+Each run creates an isolated ledger, commits three deliveries, interrupts before acknowledging the third, and opens a new database connection. The verified revenue remains unavailable when any expected ID is missing.
+
 ## Project status
 
-Three playable missions are available locally. The [build plan](docs/BUILD-PLAN.md) covers the rest of the portfolio and the acceptance gates. See the [Purchase Replay evidence](docs/evidence/PURCHASE-REPLAY.md), [Traffic Storm evidence](docs/evidence/TRAFFIC-STORM.md), and [Corrupted Packets evidence](docs/evidence/CORRUPTED-PACKETS.md).
+Four playable missions are available locally. The [build plan](docs/BUILD-PLAN.md) covers the rest of the portfolio and the acceptance gates. See the [Purchase Replay evidence](docs/evidence/PURCHASE-REPLAY.md), [Traffic Storm evidence](docs/evidence/TRAFFIC-STORM.md), [Corrupted Packets evidence](docs/evidence/CORRUPTED-PACKETS.md), and [Frozen Pipeline evidence](docs/evidence/FROZEN-PIPELINE.md).

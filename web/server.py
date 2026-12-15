@@ -10,10 +10,13 @@ from urllib.parse import parse_qs, urlsplit
 from pipeline.packets import FIXTURE as PACKET_FIXTURE
 from pipeline.packets import route_packets
 from pipeline.purchases import QUALITY_SQL, SQL, run_mission
+from pipeline.recovery import CHOICES, STREAM, advance_checkpoint, run_demo
 from pipeline.traffic import simulate
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = {
+    "/recovery": ("recovery.html", "text/html; charset=utf-8"),
+    "/recovery.js": ("recovery.js", "text/javascript; charset=utf-8"),
     "/packets": ("packets.html", "text/html; charset=utf-8"),
     "/packets.js": ("packets.js", "text/javascript; charset=utf-8"),
     "/traffic": ("traffic.html", "text/html; charset=utf-8"),
@@ -32,6 +35,8 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(content_type, (ROOT / filename).read_bytes())
         elif url.path == "/fixtures/packets":
             self.respond("text/plain; charset=utf-8", PACKET_FIXTURE.read_bytes())
+        elif url.path == "/api/recovery":
+            self.recovery(url.query)
         elif url.path == "/api/packets":
             self.packets(url.query)
         elif url.path == "/api/traffic":
@@ -40,6 +45,17 @@ class Handler(BaseHTTPRequestHandler):
             self.report(url.query)
         else:
             self.send_error(404)
+
+    def recovery(self, query):
+        params = parse_qs(query, keep_blank_values=True)
+        choices = params.get("restore", [])
+        if len(query) > 64 or set(params) != {"restore"} or len(choices) != 1 or choices[0] not in CHOICES:
+            self.send_error(400)
+            return
+        report = run_demo(choices[0])
+        report["source"] = [{"id": event_id, "cents": cents} for event_id, cents in STREAM]
+        report["code"] = inspect.getsource(advance_checkpoint)
+        self.respond("application/json", json.dumps(report).encode())
 
     def packets(self, query):
         params = parse_qs(query, keep_blank_values=True)

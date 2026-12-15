@@ -1,6 +1,6 @@
 const copy = {
   en: {
-    purchaseLink: 'Purchase Replay', trafficLink: 'Traffic Storm', packetsLink: 'Corrupted Packets',
+    purchaseLink: 'Purchase Replay', trafficLink: 'Traffic Storm', packetsLink: 'Corrupted Packets', recoveryLink: 'Frozen Pipeline',
     context: 'Data Odyssey / Pipeline capacity', heading: 'The event queue is growing.',
     brief: 'A campaign drives traffic to 240 events per second for six seconds. Clear the queue by second 10 with at most 36 simulated cost units.',
     mode: 'Partition and consumer simulation', controls: 'Choose a response',
@@ -21,7 +21,7 @@ const copy = {
     tick: tick => `Second ${tick.second}: ${tick.arrivals} arrived, ${tick.processed} processed, ${tick.lag} waiting.`,
   },
   tr: {
-    purchaseLink: 'Yinelenen Satın Alma', trafficLink: 'Trafik Artışı', packetsLink: 'Bozuk Paketler',
+    purchaseLink: 'Yinelenen Satın Alma', trafficLink: 'Trafik Artışı', packetsLink: 'Bozuk Paketler', recoveryLink: 'Durmuş Veri Hattı',
     context: 'Data Odyssey / Veri hattı kapasitesi', heading: 'Olay kuyruğu büyüyor.',
     brief: 'Kampanya trafiği altı saniye boyunca saniyede 240 olaya çıkarıyor. Kuyruğu 10. saniyeye kadar en çok 36 simülasyon maliyet birimiyle boşalt.',
     mode: 'Bölüm ve tüketici simülasyonu', controls: 'Müdahaleyi seç',

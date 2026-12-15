@@ -84,3 +84,13 @@ label.packet { grid-template-columns: auto minmax(0, 1fr); align-items: start; p
 @media (max-width: 700px) {
   .packets-workspace { grid-template-columns: minmax(0, 1fr); }
 }
+#recovery label { grid-template-columns: auto 24px minmax(0, 1fr); }
+#recovery label strong { color: var(--mint); }
+.recovery-trace { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 8px; padding-left: 0; list-style: none; }
+.recovery-trace li { border: 1px solid var(--line); border-radius: 10px; padding: 10px; min-width: 0; font-size: 14px; }
+.recovery-trace li[data-missing="true"] { background: #fbebc6; }
+.recovery-trace code, .recovery-trace strong { display: block; overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .recovery-trace { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+h1 { overflow-wrap: anywhere; }
