@@ -74,3 +74,13 @@ details summary { font-weight: 650; cursor: pointer; }
   .trace { grid-template-columns: repeat(6,minmax(0,1fr)); }
   .trace-tick { height: 50px; }
 }
+.packets-workspace { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); }
+label.packet { grid-template-columns: auto minmax(0, 1fr); align-items: start; padding: 8px 10px; }
+.packet input { margin-top: 3px; }
+.packet code { display: block; font: 13px/1.55 ui-monospace, Menlo, monospace; overflow-wrap: anywhere; white-space: pre-wrap; }
+.report details { margin-top: 16px; }
+#decisions { padding-left: 24px; }
+#decisions li { padding: 7px 0; }
+@media (max-width: 700px) {
+  .packets-workspace { grid-template-columns: minmax(0, 1fr); }
+}

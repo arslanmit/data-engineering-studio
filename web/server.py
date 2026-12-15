@@ -1,16 +1,21 @@
 """Serve the synthetic mission and its fixed SQL report on loopback."""
 
 import argparse
+import inspect
 import json
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from pipeline.packets import FIXTURE as PACKET_FIXTURE
+from pipeline.packets import route_packets
 from pipeline.purchases import QUALITY_SQL, SQL, run_mission
 from pipeline.traffic import simulate
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = {
+    "/packets": ("packets.html", "text/html; charset=utf-8"),
+    "/packets.js": ("packets.js", "text/javascript; charset=utf-8"),
     "/traffic": ("traffic.html", "text/html; charset=utf-8"),
     "/traffic.js": ("traffic.js", "text/javascript; charset=utf-8"),
     "/": ("index.html", "text/html; charset=utf-8"),
@@ -25,12 +30,40 @@ class Handler(BaseHTTPRequestHandler):
         if url.path in ASSETS:
             filename, content_type = ASSETS[url.path]
             self.respond(content_type, (ROOT / filename).read_bytes())
+        elif url.path == "/fixtures/packets":
+            self.respond("text/plain; charset=utf-8", PACKET_FIXTURE.read_bytes())
+        elif url.path == "/api/packets":
+            self.packets(url.query)
         elif url.path == "/api/traffic":
             self.traffic(url.query)
         elif url.path == "/api/report":
             self.report(url.query)
         else:
             self.send_error(404)
+
+    def packets(self, query):
+        params = parse_qs(query, keep_blank_values=True)
+        choices = params.get("accepted", [])
+        if len(query) > 64 or set(params) != {"accepted"} or len(choices) != 1:
+            self.send_error(400)
+            return
+
+        with PACKET_FIXTURE.open(encoding="utf-8") as source:
+            decisions = route_packets(source)
+        selected = choices[0].split(",") if choices[0] else []
+        lines = {str(row["line"]) for row in decisions}
+        if len(selected) != len(set(selected)) or not set(selected) <= lines:
+            self.send_error(400)
+            return
+        expected = {str(row["line"]) for row in decisions if row["status"] == "accepted"}
+        report = {
+            "accepted": len(expected),
+            "quarantined": len(decisions) - len(expected),
+            "correct": set(selected) == expected,
+            "decisions": decisions,
+            "code": inspect.getsource(route_packets),
+        }
+        self.respond("application/json", json.dumps(report).encode())
 
     def traffic(self, query):
         params = parse_qs(query, keep_blank_values=True)

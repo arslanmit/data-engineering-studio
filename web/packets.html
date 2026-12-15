@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data Odyssey · Corrupted Packets</title>
+  <link rel="stylesheet" href="/studio.css">
+  <script src="/packets.js" defer></script>
+</head>
+<body>
+  <header>
+    <div><strong>Ümit Arslan</strong><span>Data Engineering Studio</span></div>
+    <button type="button" id="language" lang="tr" aria-label="Türkçe">TR</button>
+  </header>
+  <main>
+    <nav class="mission-nav" aria-label="Data Odyssey">
+      <a href="/" data-copy="purchaseLink">Purchase Replay</a>
+      <a href="/traffic" data-copy="trafficLink">Traffic Storm</a>
+      <a href="/packets" aria-current="page" data-copy="packetsLink">Corrupted Packets</a>
+    </nav>
+    <p class="breadcrumb" data-copy="context">Data Odyssey / Data quality</p>
+    <h1 data-copy="title">Which packets can we trust?</h1>
+    <p class="intro" data-copy="brief">Select every record that can enter the analytics stream. The others go to quarantine with their original payload and a reason.</p>
+    <div class="workspace packets-workspace">
+      <section class="console" aria-labelledby="packets-title">
+        <h2 id="packets-title" data-copy="packets">Incoming packets</h2>
+        <form id="packets-form">
+          <fieldset>
+            <legend data-copy="instructions">Check each valid row</legend>
+            <div id="packet-list"></div>
+          </fieldset>
+          <button type="submit" class="run" data-copy="check" disabled>Run validation</button>
+        </form>
+      </section>
+      <section class="report" aria-labelledby="report-title">
+        <p class="source" data-copy="source">Synthetic JSONL · Local Python</p>
+        <h2 id="report-title" data-copy="report">Routing report</h2>
+        <p id="feedback" role="status"></p>
+        <dl id="totals" hidden>
+          <div><dt data-copy="total">Received</dt><dd id="received"></dd></div>
+          <div><dt data-copy="accepted">Accepted</dt><dd id="accepted"></dd></div>
+          <div><dt data-copy="quarantined">Quarantined</dt><dd id="quarantined"></dd></div>
+        </dl>
+        <details>
+          <summary data-copy="contract">Event contract</summary>
+          <p><code>event_id</code>, <code>schema_version</code>, <code>event_type</code>, <code>level</code></p>
+          <p data-copy="rule">Use schema version 1, a numeric event ID with an evt- prefix, a supported level event, and an integer level from 1 to 999. Duplicate keys and extra fields are invalid.</p>
+        </details>
+      </section>
+    </div>
+    <section class="lineage" id="validation-output" aria-labelledby="output-title" hidden>
+      <h2 id="output-title" data-copy="output">Routing decisions</h2>
+      <ol id="decisions"></ol>
+      <details>
+        <summary data-copy="code">Show executed Python</summary>
+        <pre id="validator"></pre>
+      </details>
+    </section>
+  </main>
+</body>
+</html>

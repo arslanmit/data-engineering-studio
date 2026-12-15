@@ -1,0 +1,7 @@
+{"event_id":"evt-101","schema_version":1,"event_type":"level_started","level":4}
+{"event_id":"evt-102","schema_version":1,"event_type":"level_finished"}
+{"event_id":"evt-103","schema_version":2,"event_type":"level_started","level":5}
+{"event_id":"evt-104","schema_version":1,"event_type":"level_finished","level":4}
+{"event_id":"evt-105","schema_version":1,"event_type":"level_started","level":"6"}
+{"event_id":"evt-106","schema_version":1,"event_type":"level_finished","level":6
+{"event_id":"evt-107","schema_version":1,"event_type":"level_started","level":6,"level":7}

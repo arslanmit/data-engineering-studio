@@ -54,4 +54,4 @@ Record UTC time, commit, fixture version or hash, environment, command, expected
 
 ## Current implementation
 
-The first Purchase Replay mission runs locally through JSONL, Bronze Parquet, DuckDB, and the browser. It covers a subset of S2–S5. Traffic Storm adds an isolated partition and consumer simulation. The other four missions, visitor ingestion, the distributed pipeline, hosted execution, and CI are pending their acceptance gates. [Purchase Replay evidence](evidence/PURCHASE-REPLAY.md) · [Traffic Storm evidence](evidence/TRAFFIC-STORM.md)
+The first Purchase Replay mission runs locally through JSONL, Bronze Parquet, DuckDB, and the browser. It covers a subset of S2–S5. Traffic Storm adds an isolated partition and consumer simulation. Corrupted Packets adds strict JSON/schema validation and separate accepted and quarantine artifacts. The other three missions, visitor ingestion, the distributed pipeline, hosted execution, and CI are pending their acceptance gates. [Purchase Replay evidence](evidence/PURCHASE-REPLAY.md) · [Traffic Storm evidence](evidence/TRAFFIC-STORM.md) · [Corrupted Packets evidence](evidence/CORRUPTED-PACKETS.md)
