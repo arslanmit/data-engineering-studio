@@ -7,9 +7,12 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from pipeline.purchases import QUALITY_SQL, SQL, run_mission
+from pipeline.traffic import simulate
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = {
+    "/traffic": ("traffic.html", "text/html; charset=utf-8"),
+    "/traffic.js": ("traffic.js", "text/javascript; charset=utf-8"),
     "/": ("index.html", "text/html; charset=utf-8"),
     "/studio.css": ("studio.css", "text/css; charset=utf-8"),
     "/studio.js": ("studio.js", "text/javascript; charset=utf-8"),
@@ -22,10 +25,27 @@ class Handler(BaseHTTPRequestHandler):
         if url.path in ASSETS:
             filename, content_type = ASSETS[url.path]
             self.respond(content_type, (ROOT / filename).read_bytes())
+        elif url.path == "/api/traffic":
+            self.traffic(url.query)
         elif url.path == "/api/report":
             self.report(url.query)
         else:
             self.send_error(404)
+
+    def traffic(self, query):
+        params = parse_qs(query, keep_blank_values=True)
+        workers = params.get("workers", [])
+        routing = params.get("routing", [])
+        if (len(query) > 64 or set(params) != {"workers", "routing"}
+                or len(workers) != 1 or len(routing) != 1 or workers[0] not in {"1", "2", "3", "4"}):
+            self.send_error(400)
+            return
+        try:
+            result = simulate(int(workers[0]), routing[0])
+        except ValueError:
+            self.send_error(400)
+            return
+        self.respond("application/json", json.dumps(result).encode())
 
     def report(self, query):
         params = parse_qs(query, keep_blank_values=True)

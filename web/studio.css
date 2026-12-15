@@ -54,3 +54,23 @@ pre { background: var(--deep); color: var(--mint); white-space: pre-wrap; overfl
   label { font-size: 15px; gap: 8px; }
 }
 h1 { white-space: pre-line; }
+.mission-nav { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 20px; }
+.mission-nav a { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; color: var(--ink); text-decoration: none; font-size: 14px; font-weight: 650; }
+.mission-nav a[aria-current="page"] { background: var(--deep); color: white; }
+.mission-nav a:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid #ad5900; outline-offset: 3px; }
+.source-light { color: var(--mint); }
+.control { grid-template-columns: 1fr minmax(0, 1.6fr); cursor: default; }
+select { max-width: 100%; background: #204741; color: white; border: 1px solid #72978d; border-radius: 5px; padding: 6px; min-height: 36px; font: inherit; }
+.trace { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 5px; margin-top: 14px; }
+.trace button { padding: 4px 0; display: grid; align-content: end; color: var(--ink); font: 600 12px ui-monospace, Menlo, monospace; min-width: 0; }
+.trace button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px #316556; }
+.trace-tick { display: flex; align-items: flex-end; justify-content: center; height: 75px; padding-bottom: 4px; }
+.trace-tick i { width: 62%; height: var(--level); min-height: 2px; background: #427a6b; border-radius: 3px; }
+.trace .burst i { background: #ad630c; }
+.partitions { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 7px; }
+.partition { border-top: 2px solid var(--line); padding-top: 6px; font-variant-numeric: tabular-nums; }
+details summary { font-weight: 650; cursor: pointer; }
+@media (max-width: 520px) {
+  .trace { grid-template-columns: repeat(6,minmax(0,1fr)); }
+  .trace-tick { height: 50px; }
+}

@@ -1,6 +1,6 @@
 const copy = {
   en: {
-    mission: 'Game Economy',
+    mission: 'Game Economy', purchaseLink: 'Purchase Replay', trafficLink: 'Traffic Storm',
     headline: 'Three deliveries.\nHow many sales?',
     intro: 'Two fictional customers each paid $4.99. The first confirmation arrived again. Select the deliveries that count as sales.',
     deliveries: 'Purchase deliveries', select: 'Include in the report',
@@ -18,7 +18,7 @@ const copy = {
     kpi: 'Compare your decision with the verified result. The report reads the Parquet file during each check.',
   },
   tr: {
-    mission: 'Oyun Ekonomisi',
+    mission: 'Oyun Ekonomisi', purchaseLink: 'Yinelenen Satın Alma', trafficLink: 'Trafik Artışı',
     headline: 'Üç teslimat.\nKaç satış?',
     intro: 'İki kurgusal oyuncu 4,99 USD ödedi. İlk ödeme bildirimi yeniden geldi. Satış olarak sayılacak teslimatları seç.',
     deliveries: 'Satın alma teslimatları', select: 'Rapora dahil et',
