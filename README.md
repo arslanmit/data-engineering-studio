@@ -81,6 +81,23 @@ Reproduce a verified Ultimate Incident recovery or a deliberately incomplete one
 
 The model traces seven payloads through a 1,680-delivery workload. The validator accounts for rejected packets, SQLite persists replay receipts, and DuckDB calculates revenue only when the reconstructed sales match the expected source digest. The public decision additionally requires the capacity, cost, and accounting checks.
 
+## Run the local synthetic stream
+
+Start a producer and a consumer in separate terminals. Both commands run until interrupted.
+
+```sh
+.venv/bin/python -m pipeline.synthetic --db demo-output/synthetic.sqlite3 produce --size 12 --interval-ms 1000
+.venv/bin/python -m pipeline.synthetic --db demo-output/synthetic.sqlite3 consume --size 100 --interval-ms 1000 --batches 0
+```
+
+Inspect produced and processed counts, lag, checkpoint, and synthetic purchase revenue from a third terminal.
+
+```sh
+.venv/bin/python -m pipeline.synthetic --db demo-output/synthetic.sqlite3 status
+```
+
+Use `produce --batches 2` for a bounded run. Use the same SQLite path to resume across process restarts. The file contains both the synthetic event history and its consumer checkpoint. Treat it as a local growing file and monitor disk space during long runs. See the [synthetic stream verification](docs/evidence/SYNTHETIC-STREAM.md).
+
 ## Preview the static portfolio
 
 ```sh
