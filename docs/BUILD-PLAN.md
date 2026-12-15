@@ -52,4 +52,6 @@ Begin with one purchase mission. Two separate transactions of 499 cents and one 
 
 Record UTC time, commit, fixture version or hash, environment, command, expected result, actual result, and status for each acceptance run. Keep private evidence outside the public repository. Distinguish a simulated outcome from a measured pipeline result. If original source data is missing, record the gap and preserve quality checks.
 
-Implementation is deferred at the user's request. The public repository contains the roadmap. No implementation stage is marked complete.
+## Current implementation
+
+The first Purchase Replay mission runs locally through JSONL, Bronze Parquet, DuckDB, and the browser. It covers a subset of S2–S5. Visitor ingestion, the distributed pipeline, the remaining missions, hosted execution, and CI are pending their acceptance gates. [First mission test evidence](evidence/PURCHASE-REPLAY.md).
