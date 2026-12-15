@@ -1,6 +1,6 @@
 const descriptions = {
   en: {
-    purchaseLink: 'Purchase Replay', trafficLink: 'Traffic Storm', packetsLink: 'Corrupted Packets', recoveryLink: 'Frozen Pipeline',
+    purchaseLink: 'Purchase Replay', trafficLink: 'Traffic Storm', packetsLink: 'Corrupted Packets', recoveryLink: 'Frozen Pipeline', revenueLink: 'Missing Revenue',
     context: 'Data Odyssey / Data quality', title: 'Which packets can we trust?',
     brief: 'Select every record that can enter the analytics stream. The others go to quarantine with their original payload and a reason.',
     packets: 'Incoming packets', instructions: 'Check each valid row', check: 'Run validation',
@@ -22,7 +22,7 @@ const descriptions = {
     },
   },
   tr: {
-    purchaseLink: 'Yinelenen Satın Alma', trafficLink: 'Trafik Artışı', packetsLink: 'Bozuk Paketler', recoveryLink: 'Durmuş Veri Hattı',
+    purchaseLink: 'Yinelenen Satın Alma', trafficLink: 'Trafik Artışı', packetsLink: 'Bozuk Paketler', recoveryLink: 'Durmuş Veri Hattı', revenueLink: 'Eksik Gelir',
     context: 'Data Odyssey / Veri kalitesi', title: 'Hangi paketlere güvenebiliriz?',
     brief: 'Analitik akışa girebilecek tüm kayıtları seç. Diğer kayıtlar, özgün içeriği ve gerekçesiyle birlikte karantinaya ayrılır.',
     packets: 'Gelen paketler', instructions: 'Geçerli satırları işaretle', check: 'Doğrulamayı çalıştır',

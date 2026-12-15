@@ -11,10 +11,13 @@ from pipeline.packets import FIXTURE as PACKET_FIXTURE
 from pipeline.packets import route_packets
 from pipeline.purchases import QUALITY_SQL, SQL, run_mission
 from pipeline.recovery import CHOICES, STREAM, advance_checkpoint, run_demo
+from pipeline.revenue import REPORT_SQL, SOURCE_FILES, run_demo as run_revenue
 from pipeline.traffic import simulate
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = {
+    "/revenue": ("revenue.html", "text/html; charset=utf-8"),
+    "/revenue.js": ("revenue.js", "text/javascript; charset=utf-8"),
     "/recovery": ("recovery.html", "text/html; charset=utf-8"),
     "/recovery.js": ("recovery.js", "text/javascript; charset=utf-8"),
     "/packets": ("packets.html", "text/html; charset=utf-8"),
@@ -35,6 +38,8 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(content_type, (ROOT / filename).read_bytes())
         elif url.path == "/fixtures/packets":
             self.respond("text/plain; charset=utf-8", PACKET_FIXTURE.read_bytes())
+        elif url.path == "/api/revenue":
+            self.revenue(url.query)
         elif url.path == "/api/recovery":
             self.recovery(url.query)
         elif url.path == "/api/packets":
@@ -45,6 +50,18 @@ class Handler(BaseHTTPRequestHandler):
             self.report(url.query)
         else:
             self.send_error(404)
+
+    def revenue(self, query):
+        params = parse_qs(query, keep_blank_values=True)
+        archive = params.get("archive", [])
+        action = params.get("action", [])
+        if (len(query) > 64 or set(params) != {"archive", "action"} or len(archive) != 1
+                or archive[0] not in SOURCE_FILES or action not in (["audit"], ["restore"])):
+            self.send_error(400)
+            return
+        report = run_revenue(archive[0], recover=action == ["restore"])
+        report["sql"] = REPORT_SQL.strip()
+        self.respond("application/json", json.dumps(report).encode())
 
     def recovery(self, query):
         params = parse_qs(query, keep_blank_values=True)

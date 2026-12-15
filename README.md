@@ -10,6 +10,8 @@ An independent portfolio for exploring how fictional game events become product 
 
 **Data Odyssey / Frozen Pipeline** reopens a durable SQLite ledger after an interrupted acknowledgement. Choose a restart point, inspect replayed and missing IDs, and verify that duplicates never increase revenue.
 
+**Data Odyssey / Missing Revenue** checks four expected hours against an archived source, restores two rows only if their full digest matches, and blocks the revenue KPI when the archive is unavailable or altered.
+
 ## Run locally
 
 Prerequisite: Python 3.12.
@@ -20,7 +22,7 @@ python3.12 -m venv .venv
 .venv/bin/python -m web.server
 ```
 
-Open [the local Studio](http://127.0.0.1:18765). Use `--port 18766` if the default port is occupied. Use the mission navigation to switch between the four scenarios. Switch between English and Turkish with the language button. The server listens on loopback and recalculates the fixed, synthetic fixture in a temporary Parquet file on each run.
+Open [the local Studio](http://127.0.0.1:18765). Use `--port 18766` if the default port is occupied. Use the mission navigation to switch between the five scenarios. Switch between English and Turkish with the language button. The server listens on loopback and recalculates the fixed, synthetic fixture in a temporary Parquet file on each run.
 
 ## Reproduce the calculation
 
@@ -57,6 +59,17 @@ Compare the recovery strategies from the CLI.
 
 Each run creates an isolated ledger, commits three deliveries, interrupts before acknowledging the third, and opens a new database connection. The verified revenue remains unavailable when any expected ID is missing.
 
+Compare the Missing Revenue audit and backfill outcomes from the CLI.
+
+```sh
+.venv/bin/python -m pipeline.revenue --archive available
+.venv/bin/python -m pipeline.revenue --archive available --recover
+.venv/bin/python -m pipeline.revenue --archive unavailable --recover
+.venv/bin/python -m pipeline.revenue --archive mismatch --recover
+```
+
+The backfill works on a local copy in memory. A verified zero-sale hour remains distinguishable from incomplete coverage. When every hour passes, DuckDB calculates revenue from the resulting records.
+
 ## Project status
 
-Four playable missions are available locally. The [build plan](docs/BUILD-PLAN.md) covers the rest of the portfolio and the acceptance gates. See the [Purchase Replay evidence](docs/evidence/PURCHASE-REPLAY.md), [Traffic Storm evidence](docs/evidence/TRAFFIC-STORM.md), [Corrupted Packets evidence](docs/evidence/CORRUPTED-PACKETS.md), and [Frozen Pipeline evidence](docs/evidence/FROZEN-PIPELINE.md).
+Five playable missions are available locally. The [build plan](docs/BUILD-PLAN.md) covers the rest of the portfolio and the acceptance gates. See the [Purchase Replay evidence](docs/evidence/PURCHASE-REPLAY.md), [Traffic Storm evidence](docs/evidence/TRAFFIC-STORM.md), [Corrupted Packets evidence](docs/evidence/CORRUPTED-PACKETS.md), [Frozen Pipeline evidence](docs/evidence/FROZEN-PIPELINE.md), and [Missing Revenue evidence](docs/evidence/MISSING-REVENUE.md).

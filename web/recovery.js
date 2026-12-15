@@ -1,6 +1,6 @@
 const copy = {
   en: {
-    purchaseLink: 'Purchase Replay', trafficLink: 'Traffic Storm', packetsLink: 'Corrupted Packets', recoveryLink: 'Frozen Pipeline',
+    purchaseLink: 'Purchase Replay', trafficLink: 'Traffic Storm', packetsLink: 'Corrupted Packets', recoveryLink: 'Frozen Pipeline', revenueLink: 'Missing Revenue',
     context: 'Data Odyssey / Recovery', title: 'The sale posted. Its receipt never arrived.',
     brief: 'The ledger contains three sales, but the durable checkpoint is 2. Choose how to restart the stream and verify the revenue.',
     source: 'Synthetic sales · Local SQLite ledger', controls: 'Pick a restart point', choose: 'Choose the last completed offset',
@@ -16,7 +16,7 @@ const copy = {
     persisted: 'Written before restart', recovered: 'Written after restart',
   },
   tr: {
-    purchaseLink: 'Yinelenen Satın Alma', trafficLink: 'Trafik Artışı', packetsLink: 'Bozuk Paketler', recoveryLink: 'Durmuş Veri Hattı',
+    purchaseLink: 'Yinelenen Satın Alma', trafficLink: 'Trafik Artışı', packetsLink: 'Bozuk Paketler', recoveryLink: 'Durmuş Veri Hattı', revenueLink: 'Eksik Gelir',
     context: 'Data Odyssey / Kurtarma', title: 'Kayıt yazıldı. Onay ulaşmadı.',
     brief: 'Satış defterinde üç kayıt var, ancak kalıcı kontrol noktası 2. Hattı nereden başlatacağını seç ve geliri doğrula.',
     source: 'Sentetik satışlar · Yerel SQLite defteri', controls: 'Yeniden başlatma noktası', choose: 'Tamamlandığı varsayılan son kayıt sırasını seç',

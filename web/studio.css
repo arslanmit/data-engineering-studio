@@ -94,3 +94,11 @@ label.packet { grid-template-columns: auto minmax(0, 1fr); align-items: start; p
   .recovery-trace { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 h1 { overflow-wrap: anywhere; }
+.revenue-hours { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.revenue-hours li { display: flex; flex-direction: column; gap: 4px; }
+.revenue-hours li[data-warning="true"] { background: #fbebc6; }
+#revenue .steps button { flex: 1 1 auto; }
+#hours-panel details + details { margin-top: 10px; }
+@media (max-width: 700px) {
+  .revenue-hours { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}

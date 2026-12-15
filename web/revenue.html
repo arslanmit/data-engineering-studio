@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data Odyssey · Missing Revenue</title>
+  <link rel="stylesheet" href="/studio.css">
+  <script src="/revenue.js" defer></script>
+</head>
+<body>
+  <header>
+    <div><strong>Ümit Arslan</strong><span>Data Engineering Studio</span></div>
+    <button type="button" id="language" lang="tr" aria-label="Türkçe">TR</button>
+  </header>
+  <main>
+    <nav class="mission-nav" aria-label="Data Odyssey">
+      <a href="/" data-copy="purchaseLink">Purchase Replay</a>
+      <a href="/traffic" data-copy="trafficLink">Traffic Storm</a>
+      <a href="/packets" data-copy="packetsLink">Corrupted Packets</a>
+      <a href="/recovery" data-copy="recoveryLink">Frozen Pipeline</a>
+      <a href="/revenue" aria-current="page" data-copy="revenueLink">Missing Revenue</a>
+    </nav>
+    <p class="breadcrumb" data-copy="context">Data Odyssey / Revenue reconciliation</p>
+    <h1 data-copy="title">An hour of revenue is missing.</h1>
+    <p class="intro" data-copy="brief">Two sales from 11:00 UTC are absent from the report. Check the archive against the manifest before approving a backfill.</p>
+    <div class="workspace">
+      <section class="console" aria-labelledby="controls">
+        <p class="source source-light" data-copy="source">Synthetic archive · Local DuckDB</p>
+        <h2 id="controls" data-copy="controls">Inspect the archive</h2>
+        <form id="revenue">
+          <fieldset>
+            <legend data-copy="choose">Simulated archive state</legend>
+            <label class="control" for="archive">
+              <span data-copy="archive">Archive</span>
+              <select id="archive" name="archive">
+                <option value="available" data-copy="available">Original file available</option>
+                <option value="unavailable" data-copy="unavailable">File unavailable</option>
+                <option value="mismatch" data-copy="mismatch">Matching total, altered rows</option>
+              </select>
+            </label>
+          </fieldset>
+          <div class="steps">
+            <button type="submit" name="action" value="audit" data-copy="audit">Compare hours</button>
+            <button type="submit" class="run" name="action" value="restore" data-copy="restore">Backfill verified rows</button>
+          </div>
+        </form>
+      </section>
+      <section class="report" aria-labelledby="report">
+        <h2 id="report" data-copy="report">Publication decision</h2>
+        <p id="feedback" role="status"></p>
+        <dl id="totals" hidden>
+          <div><dt data-copy="restoredCount">Restored rows</dt><dd id="restored-count"></dd></div>
+          <div><dt data-copy="sales">Verified sales</dt><dd id="sales"></dd></div>
+          <div><dt data-copy="amount">Verified revenue</dt><dd id="amount"></dd></div>
+        </dl>
+      </section>
+    </div>
+    <section class="lineage" id="hours-panel" hidden aria-labelledby="hours-title">
+      <h2 id="hours-title" data-copy="hours">Hourly comparison · 6 January 2026 UTC</h2>
+      <ul id="hour-list" class="recovery-trace revenue-hours"></ul>
+      <details>
+        <summary data-copy="details">Show source checksums</summary>
+        <p data-copy="checksumHelp">The manifest records the expected SHA-256 digest of event IDs and amounts. A matching total alone cannot approve a backfill.</p>
+        <pre id="digests"></pre>
+      </details>
+      <details id="query-panel" hidden>
+        <summary data-copy="query">Show revenue SQL</summary>
+        <pre id="revenue-sql"></pre>
+      </details>
+    </section>
+  </main>
+</body>
+</html>
