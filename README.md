@@ -81,12 +81,22 @@ Reproduce a verified Ultimate Incident recovery or a deliberately incomplete one
 
 The model traces seven payloads through a 1,680-delivery workload. The validator accounts for rejected packets, SQLite persists replay receipts, and DuckDB calculates revenue only when the reconstructed sales match the expected source digest. The public decision additionally requires the capacity, cost, and accounting checks.
 
+## Preview the static portfolio
+
+```sh
+python3 scripts/build_site.py --output _site
+python3 -m http.server 18791 --bind 127.0.0.1 --directory _site
+```
+
+The static site presents all six local missions and their verification records. Purchase Replay runs in the browser from the same synthetic fixture as the local app. The other five remain runnable in the local app.
+
 ## Browser tests and CI
 
 ```sh
 .venv/bin/python -m pip install -r requirements-ci.txt
 .venv/bin/python -m playwright install chromium
 .venv/bin/python -m unittest discover -s tests -p browser_smoke.py -v
+.venv/bin/python -m unittest discover -s tests -p site_smoke.py -v
 ```
 
 The [Portfolio CI workflow](https://github.com/arslanmit/data-engineering-studio/actions/workflows/ci.yml) runs the data and Chromium tests on Ubuntu 24.04 for pushes and pull requests to `main`. The browser tests start a loopback server on a free port and exercise all six missions. They check English and Turkish rendering at four widths and validate the main acceptance and refusal paths.

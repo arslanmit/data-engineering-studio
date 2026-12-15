@@ -1,0 +1,78 @@
+"""Exercise the public site under its project path, with and without a network."""
+
+import tempfile
+import threading
+import unittest
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+from scripts.build_site import build
+
+SLUG = "data-engineering-studio"
+
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, format_string, *args):
+        pass
+
+
+class SiteSmoke(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        root = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
+        build(root / SLUG)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=root))
+        cls.addClassCleanup(server.server_close)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        cls.addClassCleanup(thread.join, 5)
+        cls.addClassCleanup(server.shutdown)
+        cls.url = f"http://127.0.0.1:{server.server_port}/{SLUG}/"
+        playwright = cls.enterClassContext(sync_playwright())
+        cls.browser = playwright.chromium.launch()
+        cls.addClassCleanup(cls.browser.close)
+
+    def test_project_subpath_responsive_bilingual_and_operable_offline(self):
+        for width in (320, 390, 768, 1366):
+            with self.subTest(width=width):
+                context = self.browser.new_context(viewport={"width": width, "height": 900})
+                try:
+                    self.check_page(context, width)
+                finally:
+                    context.close()
+
+    def check_page(self, context, width):
+        page = context.new_page()
+        errors = []
+        requests = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.on("request", lambda request: requests.append(request.url))
+        self.assertEqual(page.goto(self.url).status, 200)
+        self.assertEqual(page.locator(".missions li").count(), 6)
+        expect(page.get_by_role("checkbox")).to_have_count(3)
+        choices = page.get_by_role("checkbox")
+        context.set_offline(True)
+        for choice in choices.all():
+            choice.check()
+        page.get_by_role("button", name="Check my decision").click()
+        expect(page.get_by_role("status")).to_contain_text("Try again")
+        expect(page.locator("#selected")).to_have_text("$14.97")
+        choices.nth(2).focus()
+        page.keyboard.press("Space")
+        expect(page.locator("#metrics")).to_be_hidden()
+        page.keyboard.press("Tab")
+        page.keyboard.press("Enter")
+        expect(page.get_by_role("status")).to_contain_text("Correct")
+        expect(page.locator("#verified")).to_have_text("$9.98")
+        expect(page.locator("#sales")).to_have_text("2")
+        self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+        page.get_by_role("button", name="Türkçe").click()
+        expect(page.locator("html")).to_have_attribute("lang", "tr")
+        expect(page.get_by_role("status")).to_contain_text("Doğru")
+        expect(page.locator("#verified")).to_contain_text("9,98")
+        self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+        self.assertEqual(errors, [])
+        self.assertCountEqual(requests, [self.url, self.url + "site.css", self.url + "site.js", self.url + "fixture.js"])

@@ -1,0 +1,65 @@
+:root {
+  color-scheme: light;
+  --paper: #f5f5ec;
+  --ink: #123633;
+  --line: #b9ccc2;
+  --dark: #103632;
+  --mint: #c3f5dc;
+  font: 17px/1.55 "Avenir Next", "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { scroll-padding-top: 16px; }
+body { margin: 0; background: var(--paper); color: var(--ink); }
+a { color: inherit; text-underline-offset: 4px; }
+a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid #a55008; outline-offset: 4px; }
+.skip { position: absolute; top: -100px; left: 10px; padding: 8px 14px; background: white; z-index: 1; }
+.skip:focus { top: 8px; }
+.shell { max-width: 1100px; width: calc(100% - 52px); margin-inline: auto; }
+header, footer { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; }
+header { border-bottom: 1px solid var(--line); padding: 18px 0; }
+nav { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.identity { text-decoration: none; display: inline-grid; font-size: 14px; }
+.identity strong { font-size: 20px; }
+button { min-height: 44px; cursor: pointer; color: inherit; font: inherit; font-weight: 700; background: none; border: 1px solid var(--line); border-radius: 8px; padding: 8px 13px; }
+button:disabled { opacity: .55; cursor: default; }
+.intro { padding: clamp(28px, 5vw, 62px) 0 26px; }
+.project, .tag { font-size: 14px; font-weight: 700; margin: 0 0 8px; }
+h1, h2, h3, p { margin: 0; }
+h1 { max-width: 980px; font-size: clamp(36px, 6.7vw, 80px); letter-spacing: -.061em; line-height: 1.035; margin-bottom: 16px; overflow-wrap: anywhere; }
+h2 { font-size: clamp(23px, 3.8vw, 36px); line-height: 1.13; letter-spacing: -.032em; margin-bottom: 10px; }
+h3 { font-size: 20px; line-height: 1.25; }
+p { max-width: 67ch; }
+.play { border: 1px solid var(--dark); border-radius: 18px; overflow: hidden; display: grid; grid-template-columns: 1.35fr 1fr; background: #fffdf5; }
+.inputs, .results { padding: clamp(16px, 3.5vw, 36px); min-width: 0; }
+.inputs { color: #fff; background: var(--dark); }
+.tag { color: var(--mint); }
+fieldset { border: 0; padding: 0; margin: 16px 0 12px; min-width: 0; }
+legend { color: #dbf2e9; font-size: 14px; padding: 0; margin-bottom: 4px; }
+.delivery { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 9px; padding: 9px; min-height: 43px; margin-bottom: 5px; border: 1px solid #669288; border-radius: 7px; cursor: pointer; }
+.delivery:has(:checked) { background: #2a5a50; border-color: var(--mint); }
+.delivery input { width: 18px; height: 18px; accent-color: var(--mint); margin: 0; }
+.run { background: var(--mint); color: var(--ink); border-color: var(--mint); }
+.results h3 { margin-bottom: 12px; }
+#status[data-outcome] { padding: 9px 11px; border-radius: 7px; }
+#status[data-outcome="correct"] { background: #ddf3e7; }
+#status[data-outcome="retry"] { background: #fae7be; }
+dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; border-top: 1px solid var(--line); padding: 7px 0; }
+dd, .price { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.boundary { margin-top: 15px; font-size: 14px; color: #3e6056; }
+#evidence { padding: 32px 0; }
+.section-head { display: flex; gap: 8px 15px; justify-content: space-between; align-items: baseline; flex-wrap: wrap; }
+.repo { font-weight: 700; }
+.missions { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin: 16px 0 0; padding: 0; list-style: none; }
+.missions li { padding: 16px; border: 1px solid var(--line); border-radius: 10px; display: grid; gap: 6px; }
+.missions a { margin-top: auto; font-size: 14px; }
+footer { border-top: 1px solid var(--line); padding-block: 16px 24px; font-size: 14px; }
+@media (max-width: 750px) {
+  .shell { width: calc(100% - 28px); }
+  .play { grid-template-columns: 1fr; }
+  .missions { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 480px) {
+  .missions { grid-template-columns: 1fr; }
+  .delivery { font-size: 14px; }
+}

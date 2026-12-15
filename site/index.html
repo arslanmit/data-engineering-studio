@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Ümit Arslan’s data engineering portfolio and playable Data Odyssey mission.">
+  <title>Ümit Arslan · Data Engineering Studio</title>
+  <link rel="stylesheet" href="./site.css">
+  <script type="module" src="./site.js"></script>
+</head>
+<body>
+  <a href="#content" class="skip" data-text="skip">Skip to content</a>
+  <header class="shell">
+    <a class="identity" href="./"><strong>Ümit Arslan</strong><span>Data Engineering Studio</span></a>
+    <nav aria-label="Site">
+      <a href="#play" data-text="play">Play</a>
+      <a href="#evidence" data-text="evidence">Evidence</a>
+      <button id="language" type="button" lang="tr" aria-label="Türkçe">TR</button>
+    </nav>
+  </header>
+  <main id="content" class="shell">
+    <div class="intro">
+      <p class="project">Data Odyssey</p>
+      <h1 data-text="title">From game events to decisions you can trust.</h1>
+      <p data-text="intro">A hands-on data engineering portfolio. Play a revenue-quality mission, then inspect how the local pipeline validates, replays, and reconciles synthetic events.</p>
+    </div>
+    <section id="play" class="play" aria-labelledby="mission">
+      <div class="inputs">
+        <p class="tag" data-text="mode">Browser demo · Synthetic fixture</p>
+        <h2 id="mission" data-text="mission">Three deliveries. How many sales?</h2>
+        <p data-text="brief">Two players paid the same amount. One confirmation arrived twice. Select exactly one delivery for each sale.</p>
+        <form id="purchase">
+          <fieldset>
+            <legend data-text="choices">Include in the revenue report</legend>
+            <div id="deliveries"></div>
+          </fieldset>
+          <button class="run" type="submit" data-text="run" disabled>Check my decision</button>
+        </form>
+      </div>
+      <div class="results">
+        <h3 data-text="resultTitle">Revenue report</h3>
+        <p role="status" id="status" data-text="ready">Choose the deliveries and check your result.</p>
+        <dl id="metrics" hidden>
+          <div><dt data-text="selected">Selected deliveries</dt><dd id="selected"></dd></div>
+          <div><dt data-text="raw">Raw delivery total</dt><dd id="raw"></dd></div>
+          <div><dt data-text="verified">Verified revenue</dt><dd id="verified"></dd></div>
+          <div><dt data-text="sales">Unique sales</dt><dd id="sales"></dd></div>
+        </dl>
+        <p class="boundary" data-text="boundary">This page runs the example in your browser. The site does not send your choices to a backend.</p>
+      </div>
+    </section>
+    <section id="evidence" aria-labelledby="evidence-title">
+      <div class="section-head">
+        <h2 id="evidence-title" data-text="evidenceTitle">See the engineering behind it</h2>
+        <a class="repo" href="https://github.com/arslanmit/data-engineering-studio" data-text="repo">View source and local setup</a>
+      </div>
+      <p data-text="evidenceIntro">These are the six verified local missions. Follow the evidence links for reproducible commands, expected results, and test limits.</p>
+      <ul class="missions">
+        <li><h3>Purchase Replay</h3><p data-text="purchaseSummary">Deduplicate purchases by ID and reconcile revenue in DuckDB.</p><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/docs/evidence/PURCHASE-REPLAY.md" data-text="purchaseEvidence">Purchase Replay evidence</a></li>
+        <li><h3>Traffic Storm</h3><p data-text="trafficSummary">Compare partition skew, lag, and consumer cost in a simulation.</p><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/docs/evidence/TRAFFIC-STORM.md" data-text="trafficEvidence">Traffic Storm evidence</a></li>
+        <li><h3>Corrupted Packets</h3><p data-text="packetsSummary">Validate the schema and preserve rejected packets with reasons.</p><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/docs/evidence/CORRUPTED-PACKETS.md" data-text="packetsEvidence">Corrupted Packets evidence</a></li>
+        <li><h3>Frozen Pipeline</h3><p data-text="recoverySummary">Reopen a committed ledger and replay an interrupted delivery.</p><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/docs/evidence/FROZEN-PIPELINE.md" data-text="recoveryEvidence">Frozen Pipeline evidence</a></li>
+        <li><h3>Missing Revenue</h3><p data-text="revenueSummary">Recover only original rows that match the expected digest.</p><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/docs/evidence/MISSING-REVENUE.md" data-text="revenueEvidence">Missing Revenue evidence</a></li>
+        <li><h3>Ultimate Incident</h3><p data-text="incidentSummary">Clear four checks before releasing a reconciled KPI.</p><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/docs/evidence/ULTIMATE-INCIDENT.md" data-text="incidentEvidence">Ultimate Incident evidence</a></li>
+      </ul>
+    </section>
+    <noscript>Enable JavaScript to play the browser demo. The evidence links work without JavaScript.</noscript>
+  </main>
+  <footer class="shell"><span>Ümit Arslan · Data Engineering Studio</span><a href="https://github.com/arslanmit/data-engineering-studio/actions/workflows/ci.yml" data-text="ci">GitHub Actions test history</a></footer>
+</body>
+</html>

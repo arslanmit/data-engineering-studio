@@ -4,3 +4,5 @@ __pycache__/
 /demo-output/
 
 /packet-output/
+
+/_site/
