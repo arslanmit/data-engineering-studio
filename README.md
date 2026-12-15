@@ -81,6 +81,16 @@ Reproduce a verified Ultimate Incident recovery or a deliberately incomplete one
 
 The model traces seven payloads through a 1,680-delivery workload. The validator accounts for rejected packets, SQLite persists replay receipts, and DuckDB calculates revenue only when the reconstructed sales match the expected source digest. The public decision additionally requires the capacity, cost, and accounting checks.
 
+## Browser tests and CI
+
+```sh
+.venv/bin/python -m pip install -r requirements-ci.txt
+.venv/bin/python -m playwright install chromium
+.venv/bin/python -m unittest discover -s tests -p browser_smoke.py -v
+```
+
+The [Portfolio CI workflow](https://github.com/arslanmit/data-engineering-studio/actions/workflows/ci.yml) runs the data and Chromium tests on Ubuntu 24.04 for pushes and pull requests to `main`. The browser tests start a loopback server on a free port and exercise all six missions. They check English and Turkish rendering at four widths and validate the main acceptance and refusal paths.
+
 ## Project status
 
 Six playable missions are available locally. The [build plan](docs/BUILD-PLAN.md) covers the rest of the portfolio and the acceptance gates. See the [Purchase Replay evidence](docs/evidence/PURCHASE-REPLAY.md), [Traffic Storm evidence](docs/evidence/TRAFFIC-STORM.md), [Corrupted Packets evidence](docs/evidence/CORRUPTED-PACKETS.md), [Frozen Pipeline evidence](docs/evidence/FROZEN-PIPELINE.md),, [Missing Revenue evidence](docs/evidence/MISSING-REVENUE.md), and [Ultimate Incident evidence](docs/evidence/ULTIMATE-INCIDENT.md).

@@ -1,0 +1,143 @@
+"""Browser checks for the six local Data Odyssey missions."""
+
+import threading
+import unittest
+from http.server import HTTPServer
+
+from playwright.sync_api import expect, sync_playwright
+
+from web.server import Handler
+
+ROUTES = ("/", "/traffic", "/packets", "/recovery", "/revenue", "/incident")
+VIEWPORTS = (320, 390, 768, 1366)
+
+
+class QuietHandler(Handler):
+    def log_message(self, format_string, *args):
+        pass
+
+
+class BrowserSmoke(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        server = HTTPServer(("127.0.0.1", 0), QuietHandler)
+        cls.addClassCleanup(server.server_close)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        cls.addClassCleanup(thread.join, 5)
+        cls.addClassCleanup(server.shutdown)
+        cls.url = f"http://127.0.0.1:{server.server_port}"
+        playwright = cls.enterClassContext(sync_playwright())
+        cls.browser = playwright.chromium.launch()
+        cls.addClassCleanup(cls.browser.close)
+        print(f"Chromium {cls.browser.version} at {cls.url}", flush=True)
+
+    def setUp(self):
+        self.page = self.browser.new_page(viewport={"width": 390, "height": 900})
+        self.addCleanup(self.page.close)
+        self.errors = []
+        self.external_requests = []
+        self.page.on("pageerror", lambda error: self.errors.append(str(error)))
+        self.page.on("request", self.capture_request)
+
+    def capture_request(self, request):
+        if not request.url.startswith(self.url + "/"):
+            self.external_requests.append(request.url)
+
+    def tearDown(self):
+        self.assertEqual(self.errors, [], "Uncaught page errors")
+        self.assertEqual(self.external_requests, [], "External browser requests")
+
+    def open(self, route):
+        response = self.page.goto(self.url + route)
+        self.assertIsNotNone(response)
+        self.assertEqual(response.status, 200)
+        expect(self.page.locator(".mission-nav a")).to_have_count(6)
+        expect(self.page.locator(".mission-nav a[aria-current=page]")).to_have_attribute("href", route)
+
+    def click(self, name):
+        self.page.get_by_role("button", name=name, exact=True).click()
+
+    def test_six_routes_render_in_both_languages_at_four_widths(self):
+        for width in VIEWPORTS:
+            self.page.set_viewport_size({"width": width, "height": 900})
+            for route in ROUTES:
+                with self.subTest(width=width, route=route):
+                    self.open(route)
+                    expect(self.page.locator("html")).to_have_attribute("lang", "en")
+                    expect(self.page.get_by_role("heading", level=1)).to_be_visible()
+                    self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth"), width)
+                    self.click("Türkçe")
+                    expect(self.page.locator("html")).to_have_attribute("lang", "tr")
+                    expect(self.page.get_by_role("heading", level=1)).to_be_visible()
+                    self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth"), width)
+
+    def test_purchase_counts_distinct_ids_with_equal_amount(self):
+        self.open("/")
+        checks = self.page.get_by_role("checkbox")
+        checks.nth(0).check()
+        checks.nth(1).check()
+        self.click("Check with SQL")
+        expect(self.page.locator("#verified-value")).to_have_text("$9.98")
+        expect(self.page.locator("#sales-value")).to_have_text("2")
+
+    def test_traffic_gate_rejects_over_budget(self):
+        self.open("/traffic")
+        self.page.locator("#routing").select_option("balanced")
+        self.page.locator("#workers").select_option("4")
+        self.click("Run simulation")
+        expect(self.page.get_by_role("status")).to_contain_text("Cost target missed")
+        self.page.locator("#workers").select_option("2")
+        self.click("Run simulation")
+        expect(self.page.locator("#drain")).to_have_text("9 s")
+        expect(self.page.get_by_role("status")).to_contain_text("Recovery and cost targets met")
+
+    def test_malformed_packets_reach_quarantine(self):
+        self.open("/packets")
+        for line in ("Line 1", "Line 4"):
+            self.page.get_by_role("checkbox", name=line, exact=True).check()
+        self.click("Run validation")
+        expect(self.page.locator("#accepted")).to_have_text("2")
+        expect(self.page.locator("#quarantined")).to_have_text("5")
+        expect(self.page.locator("#decisions")).to_contain_text("Duplicate field name.")
+
+    def test_checkpoint_gap_blocks_revenue_before_safe_replay(self):
+        self.open("/recovery")
+        self.page.locator("input[value=optimistic]").check()
+        self.click("Restart and verify")
+        expect(self.page.locator("#revenue")).to_have_text("Blocked")
+        expect(self.page.locator("[data-missing=true]")).to_contain_text("sale-104")
+        self.page.locator("input[value=committed]").check()
+        self.click("Restart and verify")
+        expect(self.page.locator("#replayed")).to_have_text("1")
+        expect(self.page.locator("#revenue")).to_have_text("$20.95")
+
+    def test_source_digest_blocks_an_equal_total_from_altered_rows(self):
+        self.open("/revenue")
+        self.page.locator("#archive").select_option("mismatch")
+        self.click("Backfill verified rows")
+        expect(self.page.locator("#amount")).to_have_text("Blocked")
+        expect(self.page.get_by_role("status")).to_contain_text("Archive records differ")
+        self.page.locator("#archive").select_option("available")
+        self.click("Backfill verified rows")
+        expect(self.page.locator("#amount")).to_have_text("$16.96")
+        expect(self.page.locator("#restored-count")).to_have_text("2")
+
+    def test_incident_withholds_then_releases_after_all_four_gates(self):
+        self.open("/incident")
+        self.page.locator("#workers").select_option("2")
+        self.page.locator("#routing").select_option("balanced")
+        self.page.locator("#policy").select_option("discard")
+        self.click("Run incident response")
+        expect(self.page.locator("[data-gate=packet_accounting]")).to_have_attribute("data-pass", "false")
+        expect(self.page.locator("#amount")).to_have_text("Withheld")
+        self.page.locator("#policy").select_option("quarantine")
+        run = self.page.get_by_role("button", name="Run incident response")
+        run.focus()
+        self.page.keyboard.press("Enter")
+        expect(self.page.locator("[data-pass=true]")).to_have_count(4)
+        expect(self.page.locator("#amount")).to_have_text("$20.95")
+        self.page.route("**/api/incident?*", lambda route: route.abort())
+        run.click()
+        expect(self.page.get_by_role("status")).to_contain_text("The local incident run failed")
+        expect(self.page.locator("#totals")).to_be_hidden()
