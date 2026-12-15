@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from pipeline.incident import POLICIES, run_incident
 from pipeline.packets import FIXTURE as PACKET_FIXTURE
 from pipeline.packets import route_packets
 from pipeline.purchases import QUALITY_SQL, SQL, run_mission
@@ -16,6 +17,8 @@ from pipeline.traffic import simulate
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = {
+    "/incident": ("incident.html", "text/html; charset=utf-8"),
+    "/incident.js": ("incident.js", "text/javascript; charset=utf-8"),
     "/revenue": ("revenue.html", "text/html; charset=utf-8"),
     "/revenue.js": ("revenue.js", "text/javascript; charset=utf-8"),
     "/recovery": ("recovery.html", "text/html; charset=utf-8"),
@@ -38,6 +41,8 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(content_type, (ROOT / filename).read_bytes())
         elif url.path == "/fixtures/packets":
             self.respond("text/plain; charset=utf-8", PACKET_FIXTURE.read_bytes())
+        elif url.path == "/api/incident":
+            self.incident(url.query)
         elif url.path == "/api/revenue":
             self.revenue(url.query)
         elif url.path == "/api/recovery":
@@ -50,6 +55,23 @@ class Handler(BaseHTTPRequestHandler):
             self.report(url.query)
         else:
             self.send_error(404)
+
+    def incident(self, query):
+        params = parse_qs(query, keep_blank_values=True)
+        if (len(query) > 128 or set(params) != {"workers", "routing", "policy", "restore"}
+                or any(len(values) != 1 for values in params.values())):
+            self.send_error(400)
+            return
+        workers, routing, policy, restore = (params[key][0] for key in ("workers", "routing", "policy", "restore"))
+        if workers not in {"1", "2", "3", "4"} or policy not in POLICIES or restore not in CHOICES:
+            self.send_error(400)
+            return
+        try:
+            report = run_incident(int(workers), routing, policy, restore)
+        except ValueError:
+            self.send_error(400)
+            return
+        self.respond("application/json", json.dumps(report).encode())
 
     def revenue(self, query):
         params = parse_qs(query, keep_blank_values=True)

@@ -47,13 +47,13 @@ def validate_record(record):
     return None
 
 
-def route_packets(lines):
+def route_packets(lines, *, validator=validate_record):
     decisions = []
     for line_number, line in enumerate(lines, start=1):
         raw = line.rstrip("\r\n")
         try:
             event = json.loads(raw, object_pairs_hook=unique_object, parse_constant=reject_constant)
-            issue = validate_record(event)
+            issue = validator(event)
         except DuplicateKeyError:
             issue = "duplicate_key"
         except (ValueError, RecursionError):

@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from collections import deque
 from itertools import accumulate
 
 PARTITIONS = 4
@@ -12,13 +13,21 @@ BUDGET = 36
 ROUTING_WEIGHTS = {"balanced": (1, 1, 1, 1), "skewed": (9, 1, 1, 1)}
 
 
-def simulate(workers, routing):
+def simulate(workers, routing, *, pause_second=None, trace_offsets=()):
     """Assign each partition to exactly one consumer and process a fixed trace."""
     if type(workers) is not int or not 1 <= workers <= PARTITIONS:
         raise ValueError("Choose one to four consumers")
     if routing not in ROUTING_WEIGHTS:
         raise ValueError("Unknown partition routing")
 
+    if pause_second is not None and not 1 <= pause_second <= len(ARRIVALS):
+        raise ValueError("Invalid paused second")
+    tracked = set(trace_offsets)
+    if any(type(offset) is not int or not 1 <= offset <= sum(ARRIVALS) for offset in tracked):
+        raise ValueError("Invalid traced delivery")
+    trace = []
+    pending_offsets = [deque() for _ in range(PARTITIONS)]
+    source_offset = 0
     weights = ROUTING_WEIGHTS[routing]
     weight_boundaries = [0, *accumulate(weights)]
     assignments = [list(range(worker, PARTITIONS, workers)) for worker in range(workers)]
@@ -30,15 +39,24 @@ def simulate(workers, routing):
         offsets = [arrivals * weight // weight_boundaries[-1] for weight in weight_boundaries]
         incoming = [end - start for start, end in zip(offsets, offsets[1:])]
         lag = [pending + added for pending, added in zip(lag, incoming, strict=True)]
+        if tracked:
+            for partition, count in enumerate(incoming):
+                pending_offsets[partition].extend(range(source_offset + 1, source_offset + count + 1))
+                source_offset += count
         processed = 0
+        capacity = 0 if second == pause_second else WORKER_CAPACITY
         for worker, partitions in enumerate(assignments):
-            for _ in range(WORKER_CAPACITY):
+            for _ in range(capacity):
                 for offset in range(len(partitions)):
                     slot = (next_slot[worker] + offset) % len(partitions)
                     partition = partitions[slot]
                     if lag[partition]:
                         lag[partition] -= 1
                         processed += 1
+                        if tracked:
+                            delivered = pending_offsets[partition].popleft()
+                            if delivered in tracked:
+                                trace.append({"offset": delivered, "second": second, "partition": partition})
                         next_slot[worker] = (slot + 1) % len(partitions)
                         break
                 else:
@@ -59,6 +77,7 @@ def simulate(workers, routing):
     unaccounted = produced - processed - final_lag
     return {
         "mode": "simulation",
+        "traced_deliveries": trace,
         "workers": workers,
         "routing": routing,
         "assignments": assignments,

@@ -1,7 +1,7 @@
 const copy = {
   en: {
     purchaseLink: 'Purchase Replay', trafficLink: 'Traffic Storm', packetsLink: 'Corrupted Packets',
-    recoveryLink: 'Frozen Pipeline', revenueLink: 'Missing Revenue',
+    recoveryLink: 'Frozen Pipeline', revenueLink: 'Missing Revenue', incidentLink: 'Ultimate Incident',
     context: 'Data Odyssey / Revenue reconciliation', title: 'An hour of revenue is missing.',
     brief: 'Two sales from 11:00 UTC are absent from the report. Check the archive against the manifest before approving a backfill.',
     source: 'Synthetic archive · Local DuckDB', controls: 'Inspect the archive', choose: 'Simulated archive state',
@@ -25,7 +25,7 @@ const copy = {
   },
   tr: {
     purchaseLink: 'Yinelenen Satın Alma', trafficLink: 'Trafik Artışı', packetsLink: 'Bozuk Paketler',
-    recoveryLink: 'Durmuş Veri Hattı', revenueLink: 'Eksik Gelir',
+    recoveryLink: 'Durmuş Veri Hattı', revenueLink: 'Eksik Gelir', incidentLink: 'Birleşik Arıza',
     context: 'Data Odyssey / Gelir mutabakatı', title: 'Bir saatlik gelir eksik.',
     brief: '11:00 UTC saatindeki iki satış rapora girmedi. Geri yüklemeden önce arşivi beklenen kayıt listesiyle karşılaştır.',
     source: 'Sentetik arşiv · Yerel DuckDB', controls: 'Arşivi incele', choose: 'Simülasyondaki arşiv durumu',

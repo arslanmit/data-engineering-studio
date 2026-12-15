@@ -58,10 +58,10 @@ def advance_checkpoint(db):
     return offset
 
 
-def flush_stream(db, after_offset, interrupt_at=None):
+def flush_stream(db, after_offset, interrupt_at=None, *, stream=STREAM):
     replayed = []
-    for offset in range(after_offset + 1, len(STREAM) + 1):
-        event_id, cents = STREAM[offset - 1]
+    for offset in range(after_offset + 1, len(stream) + 1):
+        event_id, cents = stream[offset - 1]
         if write_delivery(db, offset, event_id, cents):
             replayed.append(event_id)
         if offset == interrupt_at:
@@ -70,14 +70,16 @@ def flush_stream(db, after_offset, interrupt_at=None):
     return replayed
 
 
-def run_recovery(restore_from, path):
+def run_recovery(restore_from, path, *, stream=STREAM):
     """Open a new ledger, interrupt after the third write, and reopen it to recover."""
     if restore_from not in CHOICES:
         raise ValueError("Unknown restore choice")
+    if len(stream) < INTERRUPTED_OFFSET:
+        raise ValueError("Need at least three deliveries for this interruption")
     create_ledger(path)
     try:
         with closing(sqlite3.connect(path)) as initial:
-            flush_stream(initial, 0, interrupt_at=INTERRUPTED_OFFSET)
+            flush_stream(initial, 0, interrupt_at=INTERRUPTED_OFFSET, stream=stream)
     except AcknowledgementLost:
         pass
 
@@ -89,12 +91,12 @@ def run_recovery(restore_from, path):
             "beginning": 0,
             "optimistic": INTERRUPTED_OFFSET + 1,
         }[restore_from]
-        replayed = flush_stream(restarted, resume_offset)
+        replayed = flush_stream(restarted, resume_offset, stream=stream)
         ledger = dict(restarted.execute("SELECT event_id, cents FROM sales"))
         checkpoint_after, = restarted.execute("SELECT offset FROM checkpoint WHERE id = 1").fetchone()
 
-    expected = dict(STREAM)
-    complete = ledger == expected and checkpoint_after == len(STREAM)
+    expected = dict(stream)
+    complete = ledger == expected and checkpoint_after == len(stream)
     return {
         "checkpoint_before": checkpoint_before,
         "checkpoint_after": checkpoint_after,
@@ -103,15 +105,16 @@ def run_recovery(restore_from, path):
         "replayed_ids": replayed,
         "expected_ids": list(expected),
         "observed_ids": sorted(ledger),
+        "sales": [{"event_id": event_id, "cents": ledger[event_id]} for event_id in sorted(ledger)],
         "missing_ids": sorted(expected.keys() - ledger.keys()),
         "verified_cents": sum(ledger.values()) if complete else None,
         "verified": complete,
     }
 
 
-def run_demo(choice):
+def run_demo(choice, *, stream=STREAM):
     with TemporaryDirectory(prefix="data-odyssey-recovery-") as directory:
-        return run_recovery(choice, Path(directory) / "ledger.sqlite3")
+        return run_recovery(choice, Path(directory) / "ledger.sqlite3", stream=stream)
 
 
 if __name__ == "__main__":

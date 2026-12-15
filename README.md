@@ -12,6 +12,8 @@ An independent portfolio for exploring how fictional game events become product 
 
 **Data Odyssey / Missing Revenue** checks four expected hours against an archived source, restores two rows only if their full digest matches, and blocks the revenue KPI when the archive is unavailable or altered.
 
+**Data Odyssey / Ultimate Incident** combines queue pressure, malformed payloads, and a lost acknowledgement. Change capacity, quarantine, and replay settings, then compare the four independent release checks.
+
 ## Run locally
 
 Prerequisite: Python 3.12.
@@ -22,7 +24,7 @@ python3.12 -m venv .venv
 .venv/bin/python -m web.server
 ```
 
-Open [the local Studio](http://127.0.0.1:18765). Use `--port 18766` if the default port is occupied. Use the mission navigation to switch between the five scenarios. Switch between English and Turkish with the language button. The server listens on loopback and recalculates the fixed, synthetic fixture in a temporary Parquet file on each run.
+Open [the local Studio](http://127.0.0.1:18765). Use `--port 18766` if the default port is occupied. Use the mission navigation to switch between the six scenarios. Switch between English and Turkish with the language button. The server listens on loopback and recalculates the fixed, synthetic fixture in a temporary Parquet file on each run.
 
 ## Reproduce the calculation
 
@@ -70,6 +72,15 @@ Compare the Missing Revenue audit and backfill outcomes from the CLI.
 
 The backfill works on a local copy in memory. A verified zero-sale hour remains distinguishable from incomplete coverage. When every hour passes, DuckDB calculates revenue from the resulting records.
 
+Reproduce a verified Ultimate Incident recovery or a deliberately incomplete one.
+
+```sh
+.venv/bin/python -m pipeline.incident --workers 2 --routing balanced --policy quarantine --restore committed
+.venv/bin/python -m pipeline.incident --workers 2 --routing balanced --policy discard --restore committed
+```
+
+The model traces seven payloads through a 1,680-delivery workload. The validator accounts for rejected packets, SQLite persists replay receipts, and DuckDB calculates revenue only when the reconstructed sales match the expected source digest. The public decision additionally requires the capacity, cost, and accounting checks.
+
 ## Project status
 
-Five playable missions are available locally. The [build plan](docs/BUILD-PLAN.md) covers the rest of the portfolio and the acceptance gates. See the [Purchase Replay evidence](docs/evidence/PURCHASE-REPLAY.md), [Traffic Storm evidence](docs/evidence/TRAFFIC-STORM.md), [Corrupted Packets evidence](docs/evidence/CORRUPTED-PACKETS.md), [Frozen Pipeline evidence](docs/evidence/FROZEN-PIPELINE.md), and [Missing Revenue evidence](docs/evidence/MISSING-REVENUE.md).
+Six playable missions are available locally. The [build plan](docs/BUILD-PLAN.md) covers the rest of the portfolio and the acceptance gates. See the [Purchase Replay evidence](docs/evidence/PURCHASE-REPLAY.md), [Traffic Storm evidence](docs/evidence/TRAFFIC-STORM.md), [Corrupted Packets evidence](docs/evidence/CORRUPTED-PACKETS.md), [Frozen Pipeline evidence](docs/evidence/FROZEN-PIPELINE.md),, [Missing Revenue evidence](docs/evidence/MISSING-REVENUE.md), and [Ultimate Incident evidence](docs/evidence/ULTIMATE-INCIDENT.md).
