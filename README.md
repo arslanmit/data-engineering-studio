@@ -1,6 +1,6 @@
 # Ümit Arslan Data Engineering Studio
 
-An independent portfolio for exploring how fictional game events become product decisions.
+An independent portfolio for exploring how fictional game events become product decisions. [Open the public portfolio and play Purchase Replay](https://arslanmit.github.io/data-engineering-studio/).
 
 **Data Odyssey / Purchase Replay** asks which of three deliveries count as sales. Select the records, check the result, and inspect the SQL that turns $14.97 in raw deliveries into $9.98 in verified revenue.
 
