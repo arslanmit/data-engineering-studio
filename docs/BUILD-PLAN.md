@@ -19,3 +19,37 @@ The [approved portfolio plan](https://chatgpt.com/space/page_1a4f4388cb088191b68
 | S12 | Public release and external verification |
 
 The initial repository contains newly authored material. The first delivery is a fictional purchase mission with validated events and a reproducible SQL calculation. Record observed results as each gate passes. Estimate infrastructure costs before any billable operation.
+
+## Scope and architecture
+
+Data Odyssey is an original fictional game with Quick Play, six missions, Career Mode, and Sandbox. The Studio connects player engagement, game economy, and marketing questions to business decisions through Visual, Actual Code, and Full Pipeline views. The Playground supports SQL and Python. The public interface supports English and Turkish. The private Presenter View offers short and extended interview routes and a switchable Challenge Mode. A guest proposes a scenario and the presenter controls execution.
+
+Browser play and local analytics work independently. Opted-in events flow through a bounded gateway to an isolated Mac mini environment. A separate continuous synthetic generator writes source-labeled events. Kafka and Scala validate, Spark processes, Redis serves fast views, and Bronze Parquet feeds Airflow-orchestrated DuckDB and dbt. Snowflake, Terraform, and remote execution are optional profiles. Cloud costs are estimated before use. Public deployment and local execution are separate deliverables.
+
+Keep visitor streaming off by default. Replay opted-in events within 24 hours with stable IDs. Offer deletion after processing, 24 hours, or seven days for raw visitor events. Preserve synthetic history and verified anonymous aggregates without age-based expiry. Report deletion completion only after verification. Track archive growth separately.
+
+## Acceptance gates
+
+| Stage | Depends on | Pass condition and evidence |
+| --- | --- | --- |
+| S0 | Repository created | Inventory code, assets, data, licenses, and reuse candidates. Record source, owner, disposition, and excluded categories in a private review record. |
+| S1 | S0 | No credentials, private records, employer assets, or interview answers in the publication candidate. Record provenance, license terms, and reviewed scan results. |
+| S2 | S1 | Clean clone runs documented commands. Record commit, dependency versions, and isolation between web, pipeline, and tests. |
+| S3 | S2 | Synthetic input traverses the local pipeline. Compare IDs and totals across stages. Reject malformed events and fail closed when event coverage is incomplete. Save commands, hashes, and outputs. |
+| S4 | S2 | Verify English and Turkish routes, keyboard and touch navigation, four screen widths, and source and freshness labels. Save screenshots and interaction results. |
+| S5 | S3, S4 | Verify duplicate purchases, traffic surge, malformed events, stalled processing, missing revenue, and combined incident. Save expected and actual results for every mission and solution path. |
+| S6 | S3, S5 | Observe generator activity without visitors, verify opt-in delivery and event source labels, and record producer and processing counts. |
+| S7 | S4, S5 | Verify SQL and Python against known fixtures. Verify cancellation, limits, and role separation for hidden tests. Store environment, input version, and test report. |
+| S8 | S6, S7 | Exercise lost acknowledgment, expiry, restart, and consent withdrawal. Compare event IDs, resulting KPIs, and deletion evidence. |
+| S9 | S7, S8 | Verify guest and presenter roles on two devices. Guest can propose a scenario. Only the presenter starts protected runs. Verify challenge controls and private note isolation. |
+| S10 | S6, S8, S9 | Verify independent public deployment, browser fallback, reconnection, and isolated Mac mini consumption. Capture source and freshness labels and connection evidence. |
+| S11 | S3–S10 | Isolated load and recovery test. Report throughput, sample counts, per-stage P50/P95/P99, consumer lag, and error rate. Compare before and after baseline and record quality and security results. |
+| S12 | S11 | Confirm clean clone, public documentation, remote CI, deployed site, and remote commit equality. Record public links and release evidence. |
+
+## Delivery order and evidence
+
+Begin with one purchase mission. Two separate transactions of 499 cents and one replay must yield 1,497 cents before deduplication and 998 cents after, with two unique IDs. Add the remaining missions and infrastructure only after this slice passes its own controls. Treat the initial public repository as the planning publication and S12 as the verified product release.
+
+Record UTC time, commit, fixture version or hash, environment, command, expected result, actual result, and status for each acceptance run. Keep private evidence outside the public repository. Distinguish a simulated outcome from a measured pipeline result. If original source data is missing, record the gap and preserve quality checks.
+
+Implementation is deferred at the user's request. The public repository contains the roadmap. No implementation stage is marked complete.
