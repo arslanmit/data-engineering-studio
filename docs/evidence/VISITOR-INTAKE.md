@@ -18,3 +18,9 @@ Run `python -m pipeline.visitor`. The example opens a disposable visitor databas
 The 47-test suite covers five new consent and replay cases, including missing consent, malformed payload, future and pre-consent capture, stable replay, isolated withdrawal, and expiration. The local library stores a hash of the disposable grant token. The event payload is restricted to a random event ID, mission, outcome, and capture timestamp.
 
 The 24-hour grant is an initial local policy. Raw retention is counted from first acceptance. Replay does not extend it. Expiry cleanup requires an explicit purge call. This is a database-level deletion check. Browser consent, a scheduled purge, alternative retention durations, and public or live ingestion require separate work.
+
+## Browser consent lab
+
+On December 16, 2026 at 04:51 UTC, Chromium at 320 and 1366 px verified that send is disabled before opt-in. Explicit consent persisted the selected seven-day policy. Two submissions left one visitor row, and withdrawal reduced it to zero. Direct checks confirmed a disabled backend returns 404 and a request from a different origin returns 403 before opening the database.
+
+Start `python -m web.server --visitor-db demo-output/visitors.sqlite3` and open `http://127.0.0.1:18765/consent`. The example is a separate English-language lab for a fictional event. The grant is held in the current tab, so withdraw consent before reloading or closing it. Purge and processing acknowledgement remain separate operations. Public Pages still have no intake connection.

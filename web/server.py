@@ -3,6 +3,8 @@
 import argparse
 import inspect
 import json
+import time
+from contextlib import closing
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -14,9 +16,12 @@ from pipeline.purchases import QUALITY_SQL, SQL, run_mission
 from pipeline.recovery import CHOICES, STREAM, advance_checkpoint, run_demo
 from pipeline.revenue import REPORT_SQL, SOURCE_FILES, run_demo as run_revenue
 from pipeline.traffic import simulate
+from pipeline.visitor import grant, ingest, open_intake, revoke
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = {
+    '/consent': ('consent.html', 'text/html; charset=utf-8'),
+    '/consent.js': ('consent.js', 'text/javascript; charset=utf-8'),
     "/incident": ("incident.html", "text/html; charset=utf-8"),
     "/incident.js": ("incident.js", "text/javascript; charset=utf-8"),
     "/revenue": ("revenue.html", "text/html; charset=utf-8"),
@@ -159,6 +164,45 @@ class Handler(BaseHTTPRequestHandler):
         )
         self.respond("application/json", json.dumps(report).encode())
 
+    def do_POST(self):
+        operations = {
+            "/api/consent/grant": {"retention"},
+            "/api/consent/event": {"token", "event"},
+            "/api/consent/revoke": {"token"},
+        }
+        database = getattr(self.server, "visitor_db", None)
+        fields = operations.get(self.path)
+        if database is None or fields is None:
+            self.send_error(404)
+            return
+        origin = f"http://127.0.0.1:{self.server.server_port}"
+        if self.headers.get("Origin") != origin or self.headers.get("Host") != origin.removeprefix("http://"):
+            self.send_error(403)
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if self.headers.get_content_type() != "application/json" or not 0 < length <= 2048:
+                raise ValueError
+            self.connection.settimeout(5)
+            data = json.loads(self.rfile.read(length))
+            if not isinstance(data, dict) or data.keys() != fields:
+                raise ValueError
+            if "token" in fields and (not isinstance(data["token"], str) or len(data["token"]) != 32):
+                raise ValueError
+            now = int(time.time())
+            with closing(open_intake(database)) as db:
+                if self.path.endswith("/grant"):
+                    result = {"token": grant(db, now=now, retention=data["retention"]), "starts": now}
+                elif self.path.endswith("/event"):
+                    result = {"status": ingest(db, data["token"], data["event"], now=now)}
+                else:
+                    revoke(db, data["token"])
+                    result = {"status": "revoked"}
+        except (ValueError, TimeoutError, RecursionError):
+            self.send_error(400)
+            return
+        self.respond("application/json", json.dumps(result).encode())
+
     def respond(self, content_type, body):
         self.send_response(200)
         self.send_header("Content-Type", content_type)
@@ -171,8 +215,14 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", default=18765, type=int)
+    parser.add_argument("--visitor-db", type=Path, help="Enable the local consent lab with a dedicated database")
     args = parser.parse_args()
+    if args.visitor_db:
+        args.visitor_db.parent.mkdir(parents=True, exist_ok=True)
+        with closing(open_intake(args.visitor_db)):
+            pass
     with HTTPServer(("127.0.0.1", args.port), Handler) as server:
+        server.visitor_db = args.visitor_db
         print(f"Data Odyssey available at http://127.0.0.1:{server.server_port}", flush=True)
         try:
             server.serve_forever()

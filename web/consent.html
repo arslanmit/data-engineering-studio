@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Local visitor consent · Data Odyssey</title>
+  <link rel="stylesheet" href="/studio.css">
+  <script src="/consent.js" defer></script>
+</head>
+<body>
+  <header><div><strong>Ümit Arslan</strong><span>Data Engineering Studio</span></div><a href="/">Data Odyssey</a></header>
+  <main>
+    <h1>Visitor consent lab</h1>
+    <p class="intro">Send one fictional Purchase Replay result to this computer’s visitor database. Each event contains a random ID, mission, outcome and UTC capture time. Consent lasts up to 24 hours.</p>
+    <div class="workspace">
+      <section class="console" aria-labelledby="policy-title">
+        <h2 id="policy-title">Choose retention</h2>
+        <label class="control" for="retention"><span>Raw event retention</span>
+          <select id="retention">
+            <option value="24h">24 hours</option>
+            <option value="after_processing">After processing</option>
+            <option value="7d">Seven days</option>
+          </select>
+        </label>
+        <p>Timed cleanup requires the separate purge command. Withdrawal removes records for this grant.</p>
+        <div class="steps">
+          <button id="grant" class="run" type="button">Opt in</button>
+          <button id="send" type="button" disabled>Send sample event</button>
+          <button id="revoke" type="button" disabled>Withdraw consent</button>
+        </div>
+      </section>
+      <section class="report" aria-labelledby="result-title">
+        <h2 id="result-title">Intake result</h2>
+        <p id="status" role="status">Consent is off. No event has been sent.</p>
+        <p>The same sample ID is used when you send again. Keep this page open until you withdraw consent. The grant is held in this tab’s memory.</p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

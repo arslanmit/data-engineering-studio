@@ -131,3 +131,7 @@ The [Portfolio CI workflow](https://github.com/arslanmit/data-engineering-studio
 Six playable missions are available locally. The [build plan](docs/BUILD-PLAN.md) covers the rest of the portfolio and the acceptance gates. See the [Purchase Replay evidence](docs/evidence/PURCHASE-REPLAY.md), [Traffic Storm evidence](docs/evidence/TRAFFIC-STORM.md), [Corrupted Packets evidence](docs/evidence/CORRUPTED-PACKETS.md), [Frozen Pipeline evidence](docs/evidence/FROZEN-PIPELINE.md),, [Missing Revenue evidence](docs/evidence/MISSING-REVENUE.md), and [Ultimate Incident evidence](docs/evidence/ULTIMATE-INCIDENT.md).
 
 For periodic local visitor cleanup, run `python -m pipeline.visitor --purge-db FILE --interval-seconds 300`. The foreground process sweeps immediately and then every five minutes until stopped.
+
+## Local browser consent lab
+
+Run `.venv/bin/python -m web.server --visitor-db demo-output/visitors.sqlite3` and open [the consent lab](http://127.0.0.1:18765/consent). Choose retention, opt in, send the fictional sample and withdraw consent. The consent endpoints are disabled unless the visitor database is explicitly configured. [Verification](docs/evidence/VISITOR-INTAKE.md#browser-consent-lab)

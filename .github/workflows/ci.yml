@@ -36,3 +36,5 @@ jobs:
         run: python -m unittest discover -s tests -p browser_smoke.py -v
       - name: Verify public static site in Chromium
         run: python -m unittest discover -s tests -p site_smoke.py -v
+      - name: Verify local visitor consent in Chromium
+        run: python -m unittest discover -s tests -p consent_smoke.py -v
