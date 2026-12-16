@@ -61,3 +61,5 @@ S7 has a local opt-in SQL Playground for Purchase Replay. A local Python predica
 S9 has an opt-in local Presenter View with timed demo routes and Challenge Mode. Local presenter and guest proposal roles are verified in separate browser contexts. An opt-in guest-only LAN listener has been verified from the host. Separate-device verification, protected remote execution, and private grading remain open. [Presenter evidence](evidence/PRESENTER-VIEW.md)
 
 The isolated synthetic stream can now archive populated closed UTC hours to verified local Bronze Parquet. Scheduling and live warehouse parity remain open. [Synthetic Bronze evidence](evidence/SYNTHETIC-BRONZE.md)
+
+Local Bronze range reporting now verifies manifests, contiguous coverage, and unique event IDs before producing DuckDB KPIs. [Evidence](evidence/SYNTHETIC-BRONZE.md#verified-range-kpi)
