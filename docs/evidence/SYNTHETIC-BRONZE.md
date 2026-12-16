@@ -25,3 +25,13 @@ The end hour is exclusive. DuckDB calculates the KPI only after each requested h
 On December 16 at 05:45 UTC, Chromium verified the dashboard at 320 and 1366 px. With the half-open interval 2026-01-06 11:00 through 13:00 UTC, it displayed six events and $7.98. Extending the end to 14:00 included a missing partition. Editing the range cleared stale totals immediately; the subsequent blocked response left all totals empty. All 70 Python tests and 12 local Studio browser tests passed.
 
 Start with `python -m web.server --bronze-root demo-output/bronze`. The loopback dashboard is at `http://127.0.0.1:18765/bronze`. The API is disabled by default. Only an explicit local Bronze root enables reads. This does not connect the hosted portfolio to local files.
+
+## Periodic local Bronze archive
+
+On December 16 at 05:50 UTC, a separate process ran two sweeps one second apart over the last two closed hours. The first created two partitions. The second verified both and reported them unchanged. The current hour was skipped. Local tests also confirmed that a missing hour was reported separately and recovered when a source record became available, while a corrupted file blocked its hour without being replaced. All 72 Python tests passed.
+
+```sh
+python -m pipeline.bronze_schedule --source demo-output/synthetic.sqlite3 --root demo-output/bronze --lookback 2 --interval-seconds 300
+```
+
+The process checks immediately and then repeats until interrupted. The default invocation with no interval runs once, and `--cycles` bounds a periodic run. Each cycle reports per-hour status and an overall success flag. An incomplete bounded run exits nonzero. No operating-system service, Airflow deployment, or live integration was started.

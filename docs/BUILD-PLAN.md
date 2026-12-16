@@ -65,3 +65,5 @@ The isolated synthetic stream can now archive populated closed UTC hours to veri
 Local Bronze range reporting now verifies manifests, contiguous coverage, and unique event IDs before producing DuckDB KPIs. [Evidence](evidence/SYNTHETIC-BRONZE.md#verified-range-kpi)
 
 Verified Bronze range KPIs are now available through an opt-in local dashboard. [Browser evidence](evidence/SYNTHETIC-BRONZE.md#local-browser-dashboard)
+
+An opt-in local foreground Bronze worker now rechecks a bounded window of closed hours and reports incomplete coverage. Airflow remains open.

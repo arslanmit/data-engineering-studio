@@ -155,3 +155,5 @@ Run `.venv/bin/python -m pipeline.bronze --source demo-output/synthetic.sqlite3 
 Run `.venv/bin/python -m pipeline.bronze_report --root demo-output/bronze --start START_UTC --end END_UTC` to calculate verified KPIs from a contiguous range. The end hour is exclusive. If any required partition fails validation, the command exits without publishing totals.
 
 To inspect a verified range in the local browser, start `.venv/bin/python -m web.server --bronze-root demo-output/bronze` and open [Bronze KPIs](http://127.0.0.1:18765/bronze). Enter UTC hours. The end is exclusive. [Dashboard verification](docs/evidence/SYNTHETIC-BRONZE.md#local-browser-dashboard)
+
+Use `.venv/bin/python -m pipeline.bronze_schedule --source demo-output/synthetic.sqlite3 --root demo-output/bronze --lookback 2 --interval-seconds 300` for periodic foreground Bronze sweeps. [Test evidence](docs/evidence/SYNTHETIC-BRONZE.md#periodic-local-bronze-archive)

@@ -16,6 +16,10 @@ COLUMNS = "sequence,event_id,source,occurred_at,event_type,player_id,revenue_cen
 HOUR_FORMAT = "%Y-%m-%dT%H:00Z"
 
 
+class MissingHour(ValueError):
+    """The requested closed hour contains no input records."""
+
+
 def hash_rows(rows):
     return hashlib.sha256(json.dumps(rows, separators=(",", ":")).encode()).hexdigest()
 
@@ -42,7 +46,7 @@ def archive(source, root, hour, *, now):
             ORDER BY sequence
         """, (start.isoformat(timespec="milliseconds"), end.isoformat(timespec="milliseconds"))).fetchall()
     if not rows:
-        raise ValueError("No source records found for this hour")
+        raise MissingHour("No source records found for this hour")
     if any(row[2] != "synthetic" for row in rows):
         raise ValueError("Only the isolated synthetic stream may be archived")
 
