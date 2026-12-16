@@ -35,3 +35,5 @@ python -m pipeline.bronze_schedule --source demo-output/synthetic.sqlite3 --root
 ```
 
 The process checks immediately and then repeats until interrupted. The default invocation with no interval runs once, and `--cycles` bounds a periodic run. Each cycle reports per-hour status and an overall success flag. An incomplete bounded run exits nonzero. No operating-system service, Airflow deployment, or live integration was started.
+
+The local dashboard reports the first failing UTC hour and a bounded reason code on a blocked range, without partial KPI results. The December 16 browser regression verified a missing 13:00 UTC partition and cleared totals.

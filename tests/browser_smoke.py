@@ -306,7 +306,7 @@ class BrowserSmoke(unittest.TestCase):
             self.page.locator("#end-hour").select_option("14:00")
             expect(self.page.locator("#totals")).to_be_hidden()
             self.click("Verify and report")
-            expect(self.page.get_by_role("status")).to_contain_text("Report blocked")
+            expect(self.page.get_by_role("status")).to_contain_text("Missing partition at 2026-01-06T13:00Z")
             expect(self.page.locator("#revenue")).to_have_text("")
             expect(self.page.locator("#totals")).to_be_hidden()
 

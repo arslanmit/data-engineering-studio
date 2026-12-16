@@ -60,7 +60,18 @@ form.addEventListener('submit', async event => {
   try {
     const response = await fetch('/api/bronze?' + query);
     if (response.status === 404) throw new Error('Start the local server with --bronze-root.');
-    if (response.status === 409) throw new Error('Report blocked. One or more hours could not be verified.');
+    if (response.status === 409) {
+      const issue = await response.json().catch(() => null);
+      const descriptions = new Map([
+        ['missing', 'Missing partition'], ['manifest', 'Invalid manifest'], ['stream', 'Mixed source streams'],
+        ['checksum', 'Parquet checksum mismatch'], ['content', 'Invalid partition contents'],
+        ['scope', 'Event outside the selected hour or source'], ['duplicate', 'Duplicate event or sequence'],
+      ]);
+      const detail = descriptions.get(issue?.reason);
+      throw new Error(detail && issue.hour
+        ? `Report blocked. ${detail} at ${issue.hour}.`
+        : 'Report blocked. The selected range could not be verified.');
+    }
     if (!response.ok) throw new Error('The local report could not be loaded.');
     const result = await response.json();
     for (const id of ['events', 'players', 'purchases']) byId(id).textContent = result[id];

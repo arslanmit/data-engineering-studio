@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import duckdb
 
-from pipeline.bronze_report import report as bronze_report
+from pipeline.bronze_report import PartitionError, report as bronze_report
 from pipeline.incident import POLICIES, run_incident
 from pipeline.packets import FIXTURE as PACKET_FIXTURE
 from pipeline.packets import route_packets
@@ -206,6 +206,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             result = bronze_report(root, params["start"][0], params["end"][0])
+        except PartitionError as error:
+            self.respond("application/json", json.dumps({"hour": error.hour, "reason": error.reason}).encode(), status=409)
+            return
         except (ValueError, TypeError, OSError, duckdb.Error):
             # Do not place previous or partial totals in a blocked response.
             self.send_error(409, "Bronze range could not be verified")
@@ -285,8 +288,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.respond("application/json", json.dumps(result).encode())
 
-    def respond(self, content_type, body):
-        self.send_response(200)
+    def respond(self, content_type, body, *, status=200):
+        self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")

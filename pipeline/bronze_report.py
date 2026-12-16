@@ -17,6 +17,13 @@ def parse_hour(value):
     return instant
 
 
+class PartitionError(ValueError):
+    def __init__(self, hour, reason, message):
+        super().__init__(f"{message}: {hour}")
+        self.hour = hour
+        self.reason = reason
+
+
 def report(root, start, end):
     """Require every partition in the half-open [start, end) range."""
     first, stop = parse_hour(start), parse_hour(end)
@@ -37,29 +44,35 @@ def report(root, start, end):
             parquet = partition / "events.parquet"
             manifest_path = partition / "manifest.json"
             if not parquet.is_file() or not manifest_path.is_file():
-                raise ValueError(f"Missing Bronze partition: {hour}")
-            manifest = json.loads(manifest_path.read_text())
+                raise PartitionError(hour, "missing", "Missing Bronze partition")
+            try:
+                manifest = json.loads(manifest_path.read_text())
+            except (ValueError, OSError) as exc:
+                raise PartitionError(hour, "manifest", "Unreadable manifest") from exc
             if (not isinstance(manifest, dict) or manifest.get("hour") != hour
                     or not isinstance(manifest.get("stream_id"), str) or not manifest["stream_id"]):
-                raise ValueError(f"Invalid manifest: {hour}")
+                raise PartitionError(hour, "manifest", "Invalid manifest")
             if stream is None:
                 stream = manifest["stream_id"]
             if manifest["stream_id"] != stream:
-                raise ValueError(f"Mixed synthetic stream IDs: {hour}")
+                raise PartitionError(hour, "stream", "Mixed synthetic stream IDs")
             if manifest.get("parquet_sha256") != hash_file(parquet):
-                raise ValueError(f"Parquet checksum mismatch: {hour}")
-            rows = db.read_parquet(str(parquet)).project(COLUMNS).order("sequence").fetchall()
+                raise PartitionError(hour, "checksum", "Parquet checksum mismatch")
+            try:
+                rows = db.read_parquet(str(parquet)).project(COLUMNS).order("sequence").fetchall()
+            except duckdb.Error as exc:
+                raise PartitionError(hour, "content", "Unreadable Bronze rows") from exc
             if not rows or len(rows) != manifest.get("rows") or hash_rows(rows) != manifest.get("content_sha256"):
-                raise ValueError(f"Bronze rows do not match the manifest: {hour}")
+                raise PartitionError(hour, "content", "Bronze rows do not match the manifest")
             for row in rows:
                 timestamp = datetime.fromisoformat(row[3])
                 if (not instant <= timestamp < instant + timedelta(hours=1)
                         or row[2] != "synthetic"):
-                    raise ValueError(f"Out-of-scope Bronze row: {hour}")
+                    raise PartitionError(hour, "scope", "Out-of-scope Bronze row")
             try:
                 db.executemany("INSERT INTO verified VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
             except duckdb.ConstraintException as exc:
-                raise ValueError(f"Duplicate event or sequence: {hour}") from exc
+                raise PartitionError(hour, "duplicate", "Duplicate event or sequence") from exc
 
         events, players, purchases, revenue = db.execute("""
             SELECT COUNT(*), COUNT(DISTINCT player_id),
