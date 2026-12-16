@@ -309,6 +309,14 @@ class BrowserSmoke(unittest.TestCase):
             self.click("Verify and report")
             expect(self.page.locator("#events")).to_have_text("6")
             expect(self.page.locator("#revenue")).to_have_text("$7.98")
+            with self.page.expect_download() as exported:
+                self.page.get_by_role("button", name="Download verified CSV").click()
+            export = exported.value
+            self.assertEqual(export.suggested_filename, "bronze-kpis.csv")
+            self.assertIn(",6,2,2,798", export.path().read_text())
+            missing = self.page.request.get(self.url + "/api/bronze.csv?start=2026-01-06T11:00Z&end=2026-01-06T14:00Z")
+            self.assertEqual(missing.status, 409)
+            self.assertNotIn("revenue_cents", missing.json())
             self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth"), width)
             self.page.locator("#end-hour").select_option("14:00")
             expect(self.page.locator("#totals")).to_be_hidden()

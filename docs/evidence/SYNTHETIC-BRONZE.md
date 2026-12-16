@@ -39,3 +39,7 @@ The process checks immediately and then repeats until interrupted. The default i
 The local dashboard reports the first failing UTC hour and a bounded reason code on a blocked range, without partial KPI results. The December 16 browser regression verified a missing 13:00 UTC partition and cleared totals.
 
 The local dashboard lists up to 20 recent contiguous ranges that have both partition files. File presence is a selection aid. The existing report checks manifests, content and uniqueness before any KPI is shown. The December 16 test kept gaps separate, excluded partitions missing a file and selected an archived range in Chromium before verifying its 798-cent report.
+
+### Verified CSV export
+
+On December 16, 2026 at 07:03 UTC, Chromium downloaded `bronze-kpis.csv` for the verified two-hour sample and checked its KPI values. The API returned HTTP 409 without totals for a range containing a missing hour. Each export verifies the selected range again before writing CSV. All 73 Python tests and both Bronze browser tests passed.

@@ -1,6 +1,8 @@
 """Serve the synthetic mission and its fixed SQL report on loopback."""
 
 import argparse
+import csv
+import io
 import inspect
 import ipaddress
 import json
@@ -76,8 +78,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_error(404)
             else:
                 self.respond("application/json", json.dumps(available_ranges(root)).encode())
-        elif url.path == "/api/bronze":
-            self.bronze(url.query)
+        elif url.path in {"/api/bronze", "/api/bronze.csv"}:
+            self.bronze(url.query, csv_export=url.path.endswith(".csv"))
         elif url.path in ASSETS:
             filename, content_type = ASSETS[url.path]
             self.respond(content_type, (ROOT / filename).read_bytes())
@@ -201,7 +203,7 @@ class Handler(BaseHTTPRequestHandler):
         )
         self.respond("application/json", json.dumps(report).encode())
 
-    def bronze(self, query):
+    def bronze(self, query, *, csv_export=False):
         root = getattr(self.server, "bronze_root", None)
         if root is None:
             self.send_error(404)
@@ -218,6 +220,13 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, TypeError, OSError, duckdb.Error):
             # Do not place previous or partial totals in a blocked response.
             self.send_error(409, "Bronze range could not be verified")
+            return
+        if csv_export:
+            buffer = io.StringIO(newline="")
+            writer = csv.DictWriter(buffer, fieldnames=list(result))
+            writer.writeheader()
+            writer.writerow(result)
+            self.respond("text/csv; charset=utf-8", buffer.getvalue().encode())
             return
         self.respond("application/json", json.dumps(result).encode())
 

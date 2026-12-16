@@ -2,6 +2,8 @@ const byId = id => document.getElementById(id);
 const form = byId('bronze');
 const feedback = byId('feedback');
 const submit = form.querySelector('[type=submit]');
+const download = byId('download');
+let verifiedQuery;
 const preset = byId('last-seven-days');
 const HOUR_MS = 3600000;
 const REPORT_WINDOW_HOURS = 168;
@@ -39,6 +41,8 @@ function utcHour(field) {
 }
 
 function clear(message) {
+  verifiedQuery = undefined;
+  download.hidden = true;
   byId('totals').hidden = true;
   byId('coverage').hidden = true;
   for (const id of ['events', 'players', 'purchases', 'revenue', 'coverage']) byId(id).textContent = '';
@@ -84,6 +88,8 @@ form.addEventListener('submit', async event => {
     byId('coverage').textContent = result.start + ' to ' + result.end_exclusive + ' (exclusive)';
     byId('coverage').hidden = false;
     byId('totals').hidden = false;
+    verifiedQuery = query.toString();
+    download.hidden = false;
     feedback.textContent = 'Verified hours: ' + result.hours;
     feedback.dataset.outcome = 'correct';
   } catch (error) {
@@ -119,3 +125,24 @@ async function loadArchiveRanges() {
 }
 
 loadArchiveRanges();
+
+download.addEventListener('click', async () => {
+  const query = verifiedQuery;
+  download.disabled = true;
+  try {
+    const response = await fetch('/api/bronze.csv?' + query);
+    if (!response.ok) throw new Error('CSV blocked. Verify the range again to see the problem.');
+    const csv = await response.blob();
+    if (verifiedQuery !== query) return;
+    const url = URL.createObjectURL(csv);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'bronze-kpis.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) {
+    if (verifiedQuery === query) clear(error.message);
+  } finally {
+    download.disabled = false;
+  }
+});
