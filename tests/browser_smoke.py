@@ -325,6 +325,22 @@ class BrowserSmoke(unittest.TestCase):
             expect(self.page.locator("#revenue")).to_have_text("")
             expect(self.page.locator("#totals")).to_be_hidden()
 
+        self.page.locator("#end-hour").select_option("13:00")
+        self.click("Verify and report")
+        expect(self.page.locator("#totals")).to_be_visible()
+        first_hour = sorted(temp.rglob("events.parquet"))[0]
+        with first_hour.open("ab") as parquet:
+            parquet.write(b"corruption after report verification")
+        with self.page.expect_response(
+            lambda response: "/api/bronze.csv?" in response.url and response.status == 409
+        ):
+            self.click("Download verified CSV")
+        expect(self.page.get_by_role("status")).to_contain_text(
+            "CSV blocked. Parquet checksum mismatch at 2026-01-06T11:00Z"
+        )
+        expect(self.page.locator("#totals")).to_be_hidden()
+        expect(self.page.get_by_role("button", name="Download verified CSV")).to_be_hidden()
+
     def test_bronze_last_seven_days_uses_closed_utc_hours(self):
         from datetime import datetime, timezone
 

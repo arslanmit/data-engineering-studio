@@ -50,6 +50,19 @@ function clear(message) {
   delete feedback.dataset.outcome;
 }
 
+async function blockedMessage(response, action) {
+  const issue = await response.json().catch(() => null);
+  const descriptions = new Map([
+    ['missing', 'Missing partition'], ['manifest', 'Invalid manifest'], ['stream', 'Mixed source streams'],
+    ['checksum', 'Parquet checksum mismatch'], ['content', 'Invalid partition contents'],
+    ['scope', 'Event outside the selected hour or source'], ['duplicate', 'Duplicate event or sequence'],
+  ]);
+  const detail = descriptions.get(issue?.reason);
+  return detail && issue.hour
+    ? `${action} blocked. ${detail} at ${issue.hour}.`
+    : `${action} blocked. The selected range could not be verified.`;
+}
+
 form.addEventListener('input', () => clear('Range changed. Run verification again.'));
 form.addEventListener('submit', async event => {
   event.preventDefault();
@@ -69,16 +82,7 @@ form.addEventListener('submit', async event => {
     const response = await fetch('/api/bronze?' + query);
     if (response.status === 404) throw new Error('Start the local server with --bronze-root.');
     if (response.status === 409) {
-      const issue = await response.json().catch(() => null);
-      const descriptions = new Map([
-        ['missing', 'Missing partition'], ['manifest', 'Invalid manifest'], ['stream', 'Mixed source streams'],
-        ['checksum', 'Parquet checksum mismatch'], ['content', 'Invalid partition contents'],
-        ['scope', 'Event outside the selected hour or source'], ['duplicate', 'Duplicate event or sequence'],
-      ]);
-      const detail = descriptions.get(issue?.reason);
-      throw new Error(detail && issue.hour
-        ? `Report blocked. ${detail} at ${issue.hour}.`
-        : 'Report blocked. The selected range could not be verified.');
+      throw new Error(await blockedMessage(response, 'Report'));
     }
     if (!response.ok) throw new Error('The local report could not be loaded.');
     const result = await response.json();
@@ -131,7 +135,8 @@ download.addEventListener('click', async () => {
   download.disabled = true;
   try {
     const response = await fetch('/api/bronze.csv?' + query);
-    if (!response.ok) throw new Error('CSV blocked. Verify the range again to see the problem.');
+    if (response.status === 409) throw new Error(await blockedMessage(response, 'CSV'));
+    if (!response.ok) throw new Error('The CSV could not be downloaded. Verify the range again.');
     const csv = await response.blob();
     if (verifiedQuery !== query) return;
     const url = URL.createObjectURL(csv);
@@ -141,7 +146,10 @@ download.addEventListener('click', async () => {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   } catch (error) {
-    if (verifiedQuery === query) clear(error.message);
+    if (verifiedQuery === query) {
+      clear(error.message);
+      feedback.dataset.outcome = 'error';
+    }
   } finally {
     download.disabled = false;
   }

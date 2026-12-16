@@ -43,3 +43,5 @@ The local dashboard lists up to 20 recent contiguous ranges that have both parti
 ### Verified CSV export
 
 On December 16, 2026 at 07:03 UTC, Chromium downloaded `bronze-kpis.csv` for the verified two-hour sample and checked its KPI values. The API returned HTTP 409 without totals for a range containing a missing hour. Each export verifies the selected range again before writing CSV. All 73 Python tests and both Bronze browser tests passed.
+
+On December 16, 2026, an isolated Chromium fixture changed a Parquet file after the dashboard had verified its two-hour report. The CSV request returned HTTP 409. The dashboard reported the checksum failure at 11:00 UTC and hid the previously verified totals and the export control. Both Bronze Chromium tests passed. The existing Portfolio CI browser suite discovers this regression.
