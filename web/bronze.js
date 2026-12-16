@@ -1,6 +1,22 @@
 const byId = id => document.getElementById(id);
 const form = byId('bronze');
 const feedback = byId('feedback');
+const submit = form.querySelector('button');
+for (const field of ['start-hour', 'end-hour']) {
+  const select = byId(field);
+  select.add(new Option('Choose hour', ''));
+  for (let hour = 0; hour < 24; hour++) {
+    const value = String(hour).padStart(2, '0') + ':00';
+    select.add(new Option(value, value));
+  }
+}
+submit.disabled = false;
+
+function utcHour(field) {
+  const date = byId(field + '-date').value;
+  const hour = byId(field + '-hour').value;
+  return date + 'T' + hour + 'Z';
+}
 
 function clear(message) {
   byId('totals').hidden = true;
@@ -13,11 +29,16 @@ function clear(message) {
 form.addEventListener('input', () => clear('Range changed. Run verification again.'));
 form.addEventListener('submit', async event => {
   event.preventDefault();
-  const query = new URLSearchParams({
-    start: byId('start').value + 'Z',
-    end: byId('end').value + 'Z',
-  });
-  const controls = [...form.querySelectorAll('input, button')];
+  const start = utcHour('start');
+  const end = utcHour('end');
+  const elapsed = Date.parse(end) - Date.parse(start);
+  if (!Number.isFinite(elapsed) || elapsed <= 0 || elapsed > 168 * 3600000) {
+    clear('Choose an end hour after the start, within a range of 168 hours.');
+    feedback.dataset.outcome = 'error';
+    return;
+  }
+  const query = new URLSearchParams({start, end});
+  const controls = [...form.querySelectorAll('input, select, button')];
   controls.forEach(control => { control.disabled = true; });
   clear('Verifying the selected hours…');
   try {

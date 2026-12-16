@@ -7,8 +7,11 @@
   <link rel="stylesheet" href="/studio.css">
   <script src="/bronze.js" defer></script>
   <style>
-    #bronze .control { grid-template-columns: minmax(0,1fr); }
-    #bronze input { width: 100%; height: 38px; padding: 4px; font: inherit; }
+    #bronze fieldset { border: 1px solid #669288; border-radius: 8px; margin: 0 0 12px; padding: 8px 12px 12px; min-inline-size: 0; }
+    #bronze .range-fields { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 10px; }
+    #bronze label { display: grid; min-height: 0; margin: 0; padding: 0; border: 0; gap: 4px; }
+    #bronze input, #bronze select { box-sizing: border-box; width: 100%; min-width: 0; height: 40px; padding: 4px; font: inherit; }
+    #range-help { margin: 0 0 12px; }
   </style>
 </head>
 <body>
@@ -19,10 +22,23 @@
   <div class="workspace">
     <section class="console">
       <h2>Report range</h2>
-      <form id="bronze">
-        <label class="control" for="start">Start hour (UTC)<input id="start" type="datetime-local" step="3600" required></label>
-        <label class="control" for="end">End hour (UTC, exclusive)<input id="end" type="datetime-local" step="3600" required></label>
-        <button class="run" type="submit">Verify and report</button>
+      <form id="bronze" aria-describedby="range-help">
+        <fieldset>
+          <legend>Start (UTC)</legend>
+          <div class="range-fields">
+            <label for="start-date">Start date<input id="start-date" type="date" required></label>
+            <label for="start-hour">Start hour<select id="start-hour" required></select></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>End (UTC, exclusive)</legend>
+          <div class="range-fields">
+            <label for="end-date">End date<input id="end-date" type="date" required></label>
+            <label for="end-hour">End hour<select id="end-hour" required></select></label>
+          </div>
+        </fieldset>
+        <p id="range-help">Choose whole UTC hours. The end hour is excluded.</p>
+        <button class="run" type="submit" disabled>Verify and report</button>
       </form>
     </section>
     <section class="report">
