@@ -5,3 +5,9 @@ On December 16, 2026, the Purchase Replay SQL exercise passed 56 Python tests an
 Start with `python -m web.server --sql-lab` and open `http://127.0.0.1:18765/sql-lab`.
 
 Each statement uses a fresh in-memory SQLite database containing only the synthetic fixture. Write operations, metadata reads, attaching databases and multiple statements are disallowed. The evaluator configures SQL size and row limits and a SQLite execution progress deadline. Results must have text transaction IDs and integer cents. The exercise is a local, English-language SQL assessment, without a hosted runner, Python execution, or private interview test fixtures.
+
+## Python predicate exercise
+
+On December 16, 2026, the local Python exercise verified inclusive boundaries and rejected booleans and other non-integers. The starter and range-only expressions failed; the type check plus inclusive range passed. A function call was rejected in the browser. Evaluation permits only two supplied names, integer and Boolean literals, comparisons and Boolean operators. Full scripts, imports, file operations and arbitrary Python execution are outside this exercise.
+
+Start with `python -m web.server --sql-lab` and open `http://127.0.0.1:18765/python-lab`. The 59 Python tests and nine local browser tests passed.

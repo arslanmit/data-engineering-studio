@@ -168,3 +168,19 @@ class BrowserSmoke(unittest.TestCase):
         for width in (320, 1366):
             self.page.set_viewport_size({"width": width, "height": 900})
             self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth"), width)
+
+    def test_python_lab_validates_type_and_boundaries(self):
+        self.server.sql_lab = True
+        self.addCleanup(setattr, self.server, "sql_lab", False)
+        self.page.goto(self.url + "/python-lab")
+        run = self.page.get_by_role("button", name="Run and check")
+        query = self.page.get_by_role("textbox", name="Your Python expression")
+        outcome = self.page.get_by_role("status")
+        run.click()
+        expect(outcome).to_contain_text("did not pass")
+        query.fill("is_integer and 1 <= level <= 999")
+        run.click()
+        expect(outcome).to_have_text("Passed both fixtures.")
+        query.fill("print(level)")
+        run.click()
+        expect(outcome).to_contain_text("Use only level")

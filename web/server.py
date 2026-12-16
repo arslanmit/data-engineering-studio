@@ -15,12 +15,14 @@ from pipeline.packets import route_packets
 from pipeline.purchases import QUALITY_SQL, SQL, run_mission
 from pipeline.recovery import CHOICES, STREAM, advance_checkpoint, run_demo
 from pipeline.revenue import REPORT_SQL, SOURCE_FILES, run_demo as run_revenue
+from pipeline.python_lab import evaluate as evaluate_python
 from pipeline.sql_lab import evaluate
 from pipeline.traffic import simulate
 from pipeline.visitor import grant, ingest, open_intake, revoke
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = {
+    "/python-lab": ("python-lab.html", "text/html; charset=utf-8"),
     "/sql-lab": ("sql-lab.html", "text/html; charset=utf-8"),
     "/sql-lab.js": ("sql-lab.js", "text/javascript; charset=utf-8"),
     '/consent': ('consent.html', 'text/html; charset=utf-8'),
@@ -170,13 +172,14 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         operations = {
             "/api/sql-lab": {"query"},
+            "/api/python-lab": {"query"},
             "/api/consent/grant": {"retention"},
             "/api/consent/event": {"token", "event"},
             "/api/consent/revoke": {"token"},
         }
         database = getattr(self.server, "visitor_db", None)
         fields = operations.get(self.path)
-        sql_lab = self.path == "/api/sql-lab"
+        sql_lab = self.path in {"/api/sql-lab", "/api/python-lab"}
         enabled = getattr(self.server, "sql_lab", False) if sql_lab else database is not None
         if not enabled or fields is None:
             self.send_error(404)
@@ -196,7 +199,8 @@ class Handler(BaseHTTPRequestHandler):
             if "token" in fields and (not isinstance(data["token"], str) or len(data["token"]) != 32):
                 raise ValueError
             if sql_lab:
-                result = evaluate(data["query"])
+                checker = evaluate_python if self.path == "/api/python-lab" else evaluate
+                result = checker(data["query"])
             else:
                 now = int(time.time())
                 with closing(open_intake(database)) as db:
