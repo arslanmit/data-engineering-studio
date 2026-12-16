@@ -60,17 +60,18 @@ function packetLab(panel, tr, state) {
   show();
 }
 
-function trafficLab(panel, tr, state, level) {
+function trafficLab(panel, tr, state, showConfig, showPartitions) {
   const controls = element(panel, 'div');
   controls.className = 'controls';
   const count = select(controls, tr ? 'İşleyici' : 'Workers', {1:1, 2:2, 3:3, 4:4}, state.workers ?? '1');
   const route = select(controls, tr ? 'Dağılım' : 'Routing',
     tr ? {balanced:'Dengeli', skewed:'Dengesiz'} : {balanced:'Balanced', skewed:'Skewed'}, state.route ?? 'skewed');
-  const config = level === 1 ? element(panel, 'pre') : null;
+  const config = showConfig ? element(panel, 'pre') : null;
   const bars = element(panel, 'div');
   bars.className = 'bars';
   element(panel, 'small', tr ? 'Saniyeye göre kuyruktaki olay sayısı' : 'Queued events by second');
   const result = element(panel, 'output');
+  const partitions = showPartitions ? element(panel, 'ul') : null;
   function update() {
     state.workers = count.value;
     state.route = route.value;
@@ -83,6 +84,19 @@ function trafficLab(panel, tr, state, level) {
       const bar = element(bars, 'span');
       bar.style.height = (tick.lag / 900 * 100) + '%';
       bar.title = tick.second + ' s · ' + tick.lag;
+    }
+    if (partitions) {
+      partitions.replaceChildren();
+      const final = data.timeline.at(-1).partition_lag;
+      for (const [worker, assignment] of data.assignments.entries()) {
+        for (const partition of assignment) {
+          const peak = Math.max(...data.timeline.map(tick => tick.partition_lag[partition]));
+          const description = tr
+            ? `Bölüm ${partition} · İşleyici ${worker + 1} · Tepe ${peak} · Kalan ${final[partition]}`
+            : `Partition ${partition} · Worker ${worker + 1} · Peak ${peak} · Remaining ${final[partition]}`;
+          element(partitions, 'li', description);
+        }
+      }
     }
     const values = tr
       ? `Tepe ${data.peak_lag} · Kalan ${data.final_lag} · Maliyet ${data.cost_units}/36`
@@ -183,9 +197,9 @@ export function renderLab(panel, lesson, tr, level, state) {
   } else if (lesson.id === 'ci') {
     element(panel, 'p', tr ? 'Simülasyon · Geçen işleri işaretle.' : 'Simulation · Check the jobs that passed.');
     gateLab(panel, tr, state);
-  } else if (lesson.id === 'scala' || lesson.id === 'terraform') {
+  } else if (['scala', 'terraform', 'stream'].includes(lesson.id)) {
     element(panel, 'p', tr ? 'Derleme sırasında hesaplanan sentetik sonuçlar' : 'Synthetic results computed at build time');
     if (lesson.id === 'scala') packetLab(panel, tr, state);
-    else trafficLab(panel, tr, state, level);
+    else trafficLab(panel, tr, state, lesson.id === 'terraform' && level === 1, lesson.id === 'stream');
   }
 }

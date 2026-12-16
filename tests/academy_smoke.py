@@ -193,3 +193,18 @@ class AcademySmoke(unittest.TestCase):
         page.locator("#language").click()
         expect(result).to_contain_text("1197 sent")
         expect(strategy).to_have_value("transaction")
+
+    def test_stream_partition_lag(self):
+        context = self.browser.new_context(viewport={"width": 390, "height": 850})
+        self.addCleanup(context.close)
+        page = context.new_page()
+        page.goto(self.url + "?lesson=stream")
+        expect(page.locator("#lab li")).to_have_count(4)
+        expect(page.locator("#lab output")).to_contain_text("Remaining 600")
+        page.locator("#lab select").first.select_option("2")
+        page.locator("#lab select").last.select_option("balanced")
+        expect(page.locator("#lab output")).to_contain_text("Remaining 0")
+        expect(page.locator("#lab li").filter(has_text="Worker 2")).to_have_count(2)
+        page.locator("#language").click()
+        expect(page.locator("#lab li").filter(has_text="İşleyici 2")).to_have_count(2)
+        expect(page.locator("#lab output")).to_contain_text("Kalan 0")

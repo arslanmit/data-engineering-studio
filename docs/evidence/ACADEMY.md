@@ -56,3 +56,7 @@ At 14:09 UTC, a separate Chromium session verified the deployed Academy at 320, 
 ## SQL grain comparison
 
 The SQL lesson's Implement tab compares three read-only SQLite queries on two synthetic fixtures. It displays the SQL, returned rows and query total. On the purchase fixture, the raw deliveries total 1,497 cents, grouping by price returns 499 cents, and grouping by transaction ID returns 998 cents. The second fixture returns 1,197 cents by transaction ID. The build executes these queries with the existing local Playground engine. A Chromium regression verified the comparison offline and preserved the strategy during a language switch.
+
+## Streaming partition comparison
+
+The streaming lesson displays worker assignments and peak and final lag per partition from the existing synthetic traffic trace. Six Academy Chromium tests passed locally. The streaming regression confirmed 600 remaining events with one skewed worker and zero with two balanced workers. Switching to Turkish preserved the selected scenario.
