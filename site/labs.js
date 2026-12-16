@@ -118,11 +118,16 @@ function gateLab(panel, tr, state) {
   }
   controls.onchange = update;
   update();
+  const evidence = element(panel, 'div');
+  evidence.className = 'controls';
+  const runs = 'https://github.com/arslanmit/data-engineering-studio/actions/runs/';
+  element(evidence, 'a', tr ? 'Başarılı yayın' : 'Passing release').href = runs + '49815339486';
+  element(evidence, 'a', tr ? 'Kontrollü hata provası' : 'Deliberate failed check').href = runs + '49815370967';
 }
 
 export function renderLab(panel, lesson, tr, level, state) {
   panel.replaceChildren();
-  if (level === 1 && lesson.id !== 'capstone') {
+  if (level === 1) {
     element(panel, 'small', tr ? 'Örnek kod · Yerel çalıştırma' : 'Code example · Local execution');
     element(panel, 'pre', lesson.code);
   }

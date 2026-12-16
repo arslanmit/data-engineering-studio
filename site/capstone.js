@@ -135,6 +135,6 @@ export function renderCapstone(container, tr) {
     Object.values(inputs).forEach(input => { input.checked = true; });
     update();
   });
-  container.replaceChildren(title, summary, controls, result, details, reset);
+  container.append(title, summary, controls, result, details, reset);
   update();
 }

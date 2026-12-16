@@ -39,3 +39,16 @@ On 16 December 2026 the Java 17 Scala suite passed eight tests. The packet valid
 Five Terraform tests passed with 1.11.4 and 1.17.3. The initial profile left 600 events queued at 12 cost units. The balanced profile drained at second 9 at 24 units, then reached an empty plan and empty state after destruction. The combined check also passed four SQL and three Python exercise tests.
 
 Local Chromium verified guided feedback, retry, a scored challenge, timeout, persistent progress, sample import, an offline switch to Turkish and responsive layouts at 320, 390, 768 and 1366 pixels. All thirteen lessons exposed matching question keys in both languages. The simulated incident released 2,095 cents across five sales and withheld totals when an hour was missing.
+
+## Hosted release exercise
+
+Both runs below used [the same public commit](https://github.com/arslanmit/data-engineering-studio/commit/be93766c1714f0820c86d31bf5fc154a45f85df5) on 16 December 2026. Compare the jobs in the two runs to see why the second run could not replace the first deployment.
+
+| Run | Expected and observed |
+| --- | --- |
+| [Normal push](https://github.com/arslanmit/data-engineering-studio/actions/runs/49815339486) | All four checks passed before the Pages build. The publish job checked the public SHA. |
+| [Deliberate failure](https://github.com/arslanmit/data-engineering-studio/actions/runs/49815370967/job/153484494747) | At 14:08:50 UTC the rehearsal expected seven valid packets and found two. The Python job failed as designed. Scala, Terraform and Airflow passed. The [release job was skipped](https://github.com/arslanmit/data-engineering-studio/actions/runs/49815370967). |
+
+The hosted [Scala job](https://github.com/arslanmit/data-engineering-studio/actions/runs/49815339486/job/153482994741) confirmed exact parity. The [Terraform job](https://github.com/arslanmit/data-engineering-studio/actions/runs/49815339486/job/153482995979) confirmed the five tests and the traffic outputs. The [Python and Chromium job](https://github.com/arslanmit/data-engineering-studio/actions/runs/49815339486/job/153482995505) passed 73 Python tests and all browser suites, including four Academy tests.
+
+At 14:09 UTC, a separate Chromium session verified the deployed Academy at 320, 390, 768 and 1366 pixels. Changing worker count and routing cleared the synthetic queue. Withdrawing the recovered hour blocked the incident KPI in both languages. All three presentation timers started, and the local checks file imported successfully. After the failed rehearsal the published revision still matched the successful push.
