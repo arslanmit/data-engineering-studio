@@ -208,3 +208,20 @@ class AcademySmoke(unittest.TestCase):
         page.locator("#language").click()
         expect(page.locator("#lab li").filter(has_text="İşleyici 2")).to_have_count(2)
         expect(page.locator("#lab output")).to_contain_text("Kalan 0")
+
+    def test_hourly_backfill_requires_matching_original(self):
+        context = self.browser.new_context(viewport={"width": 390, "height": 850})
+        self.addCleanup(context.close)
+        page = context.new_page()
+        page.goto(self.url + "?lesson=airflow")
+        lab = page.locator("#lab")
+        expect(lab.locator("li")).to_have_count(4)
+        expect(lab.locator("output")).to_have_text("Revenue report blocked.")
+        lab.locator("select").last.select_option("restore")
+        expect(lab.locator("output")).to_have_text("4 sales · 1696 cents")
+        for source in ("unavailable", "mismatch"):
+            lab.locator("select").first.select_option(source)
+            expect(lab.locator("output")).to_have_text("Revenue report blocked.")
+        page.locator("#language").click()
+        expect(lab.locator("select").first).to_have_value("mismatch")
+        expect(lab.locator("output")).to_have_text("Gelir raporu engellendi.")

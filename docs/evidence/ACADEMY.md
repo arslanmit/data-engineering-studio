@@ -60,3 +60,7 @@ The SQL lesson's Implement tab compares three read-only SQLite queries on two sy
 ## Streaming partition comparison
 
 The streaming lesson displays worker assignments and peak and final lag per partition from the existing synthetic traffic trace. Six Academy Chromium tests passed locally. The streaming regression confirmed 600 remaining events with one skewed worker and zero with two balanced workers. Switching to Turkish preserved the selected scenario.
+
+## Hourly backfill comparison
+
+The Airflow and Data Quality lessons expose the four hourly reconciliation results from the synthetic Missing Revenue fixture. Auditing leaves the KPI blocked. Restoring from original rows that match the manifest releases four sales and 1,696 cents. A missing or mismatched source withholds totals. Seven local Academy Chromium tests passed, including preservation of the selected source on language change.

@@ -146,6 +146,40 @@ function sqlLab(panel, tr, state) {
   update();
 }
 
+function backfillLab(panel, tr, state) {
+  element(panel, 'p', tr ? 'Sentetik saatlik mutabakat · Yayın öncesi hesaplanan sonuçlar'
+    : 'Synthetic hourly reconciliation · Results computed at build time');
+  const controls = element(panel, 'div');
+  controls.className = 'controls';
+  const archive = select(controls, tr ? 'Arşiv' : 'Archive', tr
+    ? {available: 'Özgün kaynak', unavailable: 'Kaynak eksik', mismatch: 'Kaynak özeti farklı'}
+    : {available: 'Original source', unavailable: 'Source missing', mismatch: 'Source digest differs'}, state.archive ?? 'available');
+  const action = select(controls, tr ? 'İşlem' : 'Action', tr
+    ? {audit: 'Denetle', restore: 'Geri yükle'} : {audit: 'Audit', restore: 'Restore'}, state.action ?? 'audit');
+  const hours = element(panel, 'ul');
+  const outcome = element(panel, 'output');
+  const labels = tr
+    ? {verified: 'Doğrulandı', verified_empty: 'Boş olduğu doğrulandı', recoverable: 'Kurtarılabilir',
+       recovered: 'Geri yüklendi', source_missing: 'Kaynak eksik', source_mismatch: 'Kaynak özeti uyuşmuyor'}
+    : {verified: 'Verified', verified_empty: 'Verified empty', recoverable: 'Recoverable',
+       recovered: 'Restored', source_missing: 'Source missing', source_mismatch: 'Source digest mismatch'};
+  function update() {
+    state.archive = archive.value;
+    state.action = action.value;
+    const report = fixtures.revenue[archive.value + ' · ' + action.value];
+    hours.replaceChildren();
+    for (const hour of report.hours) {
+      const status = labels[hour.status] ?? hour.status;
+      element(hours, 'li', `${hour.hour} · ${status} · ${hour.target_after}/${hour.expected}`);
+    }
+    outcome.textContent = report.verified
+      ? (tr ? `${report.sales} satış · ${report.revenue_cents} sent` : `${report.sales} sales · ${report.revenue_cents} cents`)
+      : (tr ? 'Gelir raporu engellendi.' : 'Revenue report blocked.');
+  }
+  controls.onchange = update;
+  update();
+}
+
 function gateLab(panel, tr, state) {
   const controls = element(panel, 'div');
   controls.className = 'controls';
@@ -194,6 +228,8 @@ export function renderLab(panel, lesson, tr, level, state) {
   }
   if (lesson.id === 'scala' && level === 1) {
     editLevel(panel, tr, state);
+  } else if (['airflow', 'quality'].includes(lesson.id)) {
+    backfillLab(panel, tr, state);
   } else if (lesson.id === 'ci') {
     element(panel, 'p', tr ? 'Simülasyon · Geçen işleri işaretle.' : 'Simulation · Check the jobs that passed.');
     gateLab(panel, tr, state);
