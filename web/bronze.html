@@ -38,8 +38,11 @@
             <label for="end-hour">End hour<select id="end-hour" required></select></label>
           </div>
         </fieldset>
-        <p id="range-help">Choose whole UTC hours. The end hour is excluded.</p>
-        <button class="run" type="submit" disabled>Verify and report</button>
+        <p id="range-help">The last 7 days cover 168 completed UTC hours. The end hour is excluded.</p>
+        <div class="steps">
+          <button id="last-seven-days" type="button" disabled>Last 7 days</button>
+          <button class="run" type="submit" disabled>Verify and report</button>
+        </div>
       </form>
     </section>
     <section class="report">

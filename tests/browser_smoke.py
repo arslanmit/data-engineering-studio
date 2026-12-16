@@ -309,3 +309,22 @@ class BrowserSmoke(unittest.TestCase):
             expect(self.page.get_by_role("status")).to_contain_text("Report blocked")
             expect(self.page.locator("#revenue")).to_have_text("")
             expect(self.page.locator("#totals")).to_be_hidden()
+
+    def test_bronze_last_seven_days_uses_closed_utc_hours(self):
+        from datetime import datetime, timezone
+
+        context = self.browser.new_context(timezone_id="Europe/Istanbul")
+        self.addCleanup(context.close)
+        page = context.new_page()
+        page.clock.set_fixed_time(datetime(2026, 12, 16, 6, 47, tzinfo=timezone.utc))
+        page.goto(self.url + "/bronze")
+        expect(page.locator("#start-date")).to_have_value("2026-12-09")
+        expect(page.locator("#end-date")).to_have_value("2026-12-16")
+        expect(page.locator("#start-hour")).to_have_value("06:00")
+        expect(page.locator("#end-hour")).to_have_value("06:00")
+        page.locator("#end-hour").select_option("04:00")
+        page.clock.set_fixed_time(datetime(2026, 12, 16, 7, 3, tzinfo=timezone.utc))
+        page.get_by_role("button", name="Last 7 days").click()
+        expect(page.locator("#start-hour")).to_have_value("07:00")
+        expect(page.locator("#end-hour")).to_have_value("07:00")
+        expect(page.locator("#totals")).to_be_hidden()

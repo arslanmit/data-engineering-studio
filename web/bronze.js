@@ -1,7 +1,10 @@
 const byId = id => document.getElementById(id);
 const form = byId('bronze');
 const feedback = byId('feedback');
-const submit = form.querySelector('button');
+const submit = form.querySelector('[type=submit]');
+const preset = byId('last-seven-days');
+const HOUR_MS = 3600000;
+const REPORT_WINDOW_HOURS = 168;
 for (const field of ['start-hour', 'end-hour']) {
   const select = byId(field);
   select.add(new Option('Choose hour', ''));
@@ -10,6 +13,19 @@ for (const field of ['start-hour', 'end-hour']) {
     select.add(new Option(value, value));
   }
 }
+function selectLastSevenDays() {
+  const end = Math.floor(Date.now() / HOUR_MS) * HOUR_MS;
+  for (const [field, timestamp] of [['start', end - REPORT_WINDOW_HOURS * HOUR_MS], ['end', end]]) {
+    const iso = new Date(timestamp).toISOString();
+    byId(field + '-date').value = iso.slice(0, 10);
+    byId(field + '-hour').value = iso.slice(11, 16);
+  }
+  clear('Last 7 days selected. Run verification to check all 168 hours.');
+}
+
+preset.addEventListener('click', selectLastSevenDays);
+selectLastSevenDays();
+preset.disabled = false;
 submit.disabled = false;
 
 function utcHour(field) {
@@ -32,7 +48,7 @@ form.addEventListener('submit', async event => {
   const start = utcHour('start');
   const end = utcHour('end');
   const elapsed = Date.parse(end) - Date.parse(start);
-  if (!Number.isFinite(elapsed) || elapsed <= 0 || elapsed > 168 * 3600000) {
+  if (!Number.isFinite(elapsed) || elapsed <= 0 || elapsed > REPORT_WINDOW_HOURS * HOUR_MS) {
     clear('Choose an end hour after the start, within a range of 168 hours.');
     feedback.dataset.outcome = 'error';
     return;
