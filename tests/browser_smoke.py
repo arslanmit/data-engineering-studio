@@ -290,6 +290,8 @@ class BrowserSmoke(unittest.TestCase):
             self.page.locator("#start-date").fill("2026-01-06")
             self.page.locator("#end-date").fill("2026-01-06")
             self.page.locator("#start-hour").select_option("11:00")
+            for field in ("#start-date", "#end-date", "#start-hour", "#end-hour"):
+                self.assertGreater(self.page.locator(field).bounding_box()["width"], 90)
             choices = self.page.locator("#end-hour option")
             expect(choices).to_have_count(25)
             self.assertNotIn("09:41", choices.evaluate_all("options => options.map(option => option.value)"))
