@@ -104,7 +104,7 @@ Use `produce --batches 2` for a bounded run. Use the same SQLite path to resume 
 .venv/bin/python -m pipeline.visitor
 ```
 
-The command uses a disposable SQLite store and one fictional visitor event. It demonstrates explicit consent, replay across a database reopen, conflicting replay, and withdrawal. The current local policy accepts only post-consent captures, uses a 24-hour grant and a 24-hour raw retention limit from first acceptance, and provides an explicit purge operation. [Visitor intake verification](docs/evidence/VISITOR-INTAKE.md)
+The command uses a disposable SQLite store and one fictional visitor event. It demonstrates explicit consent, replay across a database reopen, conflicting replay, and withdrawal. The current local policy accepts only post-consent captures, uses a 24-hour grant, and supports `--retention after_processing`, `--retention 24h` (default), and `--retention 7d` in the demo. For a persistent visitor database, run `python -m pipeline.visitor --purge-db path/to/visitors.sqlite3` to enforce timed expiry. Processing acknowledgement removes raw payloads for the first policy; unacknowledged payloads expire after 24 hours when purged. [Visitor intake verification](docs/evidence/VISITOR-INTAKE.md)
 
 ## Preview the static portfolio
 
