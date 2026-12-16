@@ -14,6 +14,7 @@
     <a class="identity" href="./"><strong>Ümit Arslan</strong><span>Data Engineering Studio</span></a>
     <nav aria-label="Site">
       <a href="#play" data-text="play">Play</a>
+      <a href="./missions.html" data-text="missionLab">Mission Lab</a>
       <a href="#evidence" data-text="evidence">Evidence</a>
       <button id="language" type="button" lang="tr" aria-label="Türkçe">TR</button>
     </nav>
@@ -57,11 +58,21 @@
       <p data-text="evidenceIntro">These are the six verified local missions. Follow the evidence links for reproducible commands, expected results, and test limits.</p>
       <ul class="missions">
         <li><h3>Purchase Replay</h3><p data-text="purchaseSummary">Deduplicate purchases by ID and reconcile revenue in DuckDB.</p><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/docs/evidence/PURCHASE-REPLAY.md" data-text="purchaseEvidence">Purchase Replay evidence</a></li>
-        <li><h3>Traffic Storm</h3><p data-text="trafficSummary">Compare partition skew, lag, and consumer cost in a simulation.</p><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/docs/evidence/TRAFFIC-STORM.md" data-text="trafficEvidence">Traffic Storm evidence</a></li>
-        <li><h3>Corrupted Packets</h3><p data-text="packetsSummary">Validate the schema and preserve rejected packets with reasons.</p><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/docs/evidence/CORRUPTED-PACKETS.md" data-text="packetsEvidence">Corrupted Packets evidence</a></li>
-        <li><h3>Frozen Pipeline</h3><p data-text="recoverySummary">Reopen a committed ledger and replay an interrupted delivery.</p><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/docs/evidence/FROZEN-PIPELINE.md" data-text="recoveryEvidence">Frozen Pipeline evidence</a></li>
-        <li><h3>Missing Revenue</h3><p data-text="revenueSummary">Recover only original rows that match the expected digest.</p><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/docs/evidence/MISSING-REVENUE.md" data-text="revenueEvidence">Missing Revenue evidence</a></li>
-        <li><h3>Ultimate Incident</h3><p data-text="incidentSummary">Clear four checks before releasing a reconciled KPI.</p><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/docs/evidence/ULTIMATE-INCIDENT.md" data-text="incidentEvidence">Ultimate Incident evidence</a></li>
+        <li><h3>Traffic Storm</h3><p data-text="trafficSummary">Compare partition skew, lag, and consumer cost in a simulation.</p><a href="./missions.html?mission=traffic" data-text="openMission">Open mission</a><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/docs/evidence/TRAFFIC-STORM.md" data-text="trafficEvidence">Traffic Storm evidence</a></li>
+        <li><h3>Corrupted Packets</h3><p data-text="packetsSummary">Validate the schema and preserve rejected packets with reasons.</p><a href="./missions.html?mission=packets" data-text="openMission">Open mission</a><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/docs/evidence/CORRUPTED-PACKETS.md" data-text="packetsEvidence">Corrupted Packets evidence</a></li>
+        <li><h3>Frozen Pipeline</h3><p data-text="recoverySummary">Reopen a committed ledger and replay an interrupted delivery.</p><a href="./missions.html?mission=recovery" data-text="openMission">Open mission</a><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/docs/evidence/FROZEN-PIPELINE.md" data-text="recoveryEvidence">Frozen Pipeline evidence</a></li>
+        <li><h3>Missing Revenue</h3><p data-text="revenueSummary">Recover only original rows that match the expected digest.</p><a href="./missions.html?mission=revenue" data-text="openMission">Open mission</a><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/docs/evidence/MISSING-REVENUE.md" data-text="revenueEvidence">Missing Revenue evidence</a></li>
+        <li><h3>Ultimate Incident</h3><p data-text="incidentSummary">Clear four checks before releasing a reconciled KPI.</p><a href="./missions.html?mission=incident" data-text="openMission">Open mission</a><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/docs/evidence/ULTIMATE-INCIDENT.md" data-text="incidentEvidence">Ultimate Incident evidence</a></li>
+      </ul>
+    </section>
+    <section id="local-tools" aria-labelledby="local-tools-title">
+      <h2 id="local-tools-title" data-text="localTools">Run the local engineering tools</h2>
+      <ul class="tool-links">
+        <li><a href="https://github.com/arslanmit/data-engineering-studio#local-sql-playground">SQL / Python Playground</a></li>
+        <li><a href="https://github.com/arslanmit/data-engineering-studio#presenter-view">Presenter View</a></li>
+        <li><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/docs/evidence/SYNTHETIC-BRONZE.md#local-browser-dashboard">Verified Bronze KPIs</a></li>
+        <li><a href="https://github.com/arslanmit/data-engineering-studio#local-browser-consent-lab">Visitor Consent Lab</a></li>
+        <li><a href="https://github.com/arslanmit/data-engineering-studio/tree/main/orchestration">Airflow</a></li>
       </ul>
     </section>
     <noscript>Enable JavaScript to play the browser demo. The evidence links work without JavaScript.</noscript>

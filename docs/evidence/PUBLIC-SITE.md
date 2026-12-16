@@ -25,3 +25,7 @@ The first deployment completed with a Node 20 compatibility annotation. Updating
 The public build uses GitHub Free Pages, a standard Ubuntu runner, and a kilobyte-sized deployment artifact with one-day retention. No paid service or billing change was introduced. [Pages availability](https://docs.github.com/en/pages/getting-started-with-github-pages) · [Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage)
 
 The other five missions run on the local studio. The public site has no visitor ingestion, live stream, or Python API. The offline test starts once the static assets have loaded.
+
+## Mission Lab
+
+On December 16, 2026, the static build added five missions with 22 selectable cases computed from the repository's synthetic fixtures. Chromium followed the Ultimate Incident link at the GitHub Pages project subpath, switched offline, and verified a successful KPI release and a blocked release. It also exercised Traffic Storm, Corrupted Packets, Frozen Pipeline, and successful and blocked Missing Revenue cases, including the JSON output at 320 px. Purchase Replay retained its bilingual and offline regression across four widths. The public site links to the setup guides for the local tools.

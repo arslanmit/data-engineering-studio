@@ -44,6 +44,33 @@ class SiteSmoke(unittest.TestCase):
                 finally:
                     context.close()
 
+    def test_public_mission_cases_work_without_a_backend(self):
+        context = self.browser.new_context(viewport={"width": 320, "height": 800})
+        self.addCleanup(context.close)
+        page = context.new_page()
+        page.goto(self.url)
+        page.locator('a[href="./missions.html?mission=incident"]').click()
+        expect(page.locator("#mission")).to_have_value("incident")
+
+        context.set_offline(True)
+        status = page.get_by_role("status")
+        expect(status).to_contain_text("KPI released")
+        page.locator("#case").select_option("Balanced · discard · committed")
+        expect(status).to_contain_text("KPI blocked")
+        for mission, expected in (
+            ("traffic", "Peak lag"),
+            ("packets", "packets"),
+            ("recovery", "Ledger verified"),
+            ("revenue", "Report blocked"),
+        ):
+            page.locator("#mission").select_option(mission)
+            expect(status).to_contain_text(expected)
+        page.locator("#case").select_option("available · restore")
+        expect(status).to_contain_text("Verified sales")
+        page.get_by_text("Inspect pipeline output").click()
+        expect(page.locator("#result-json")).to_contain_text('"revenue_cents"')
+        self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 320)
+
     def check_page(self, context, width):
         page = context.new_page()
         errors = []

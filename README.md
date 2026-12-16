@@ -109,11 +109,12 @@ The command uses a disposable SQLite store and one fictional visitor event. It d
 ## Preview the static portfolio
 
 ```sh
+python3 -m pip install -r requirements.txt
 python3 scripts/build_site.py --output _site
 python3 -m http.server 18791 --bind 127.0.0.1 --directory _site
 ```
 
-The static site presents all six local missions and their verification records. Purchase Replay runs in the browser from the same synthetic fixture as the local app. The other five remain runnable in the local app.
+The static site presents all six local missions and their verification records. Purchase Replay runs in the browser from the same synthetic fixture as the local app. The [Mission Lab](https://arslanmit.github.io/data-engineering-studio/missions.html) lets visitors compare build-time Python results for Traffic Storm, Corrupted Packets, Frozen Pipeline, Missing Revenue, and Ultimate Incident. The local app supports running the pipeline on demand.
 
 ## Browser tests and CI
 

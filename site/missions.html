@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Mission Lab · Data Engineering Studio</title>
+  <link rel="stylesheet" href="./site.css">
+  <script type="module" src="./missions.js"></script>
+</head>
+<body>
+  <header class="shell">
+    <a class="identity" href="./"><strong>Ümit Arslan</strong><span>Data Engineering Studio</span></a>
+    <nav aria-label="Site"><a href="./#play">Purchase Replay</a></nav>
+  </header>
+  <main class="shell">
+    <div class="intro">
+      <h1>Mission Lab</h1>
+      <p>Compare decisions using synthetic results produced by the Python pipeline when this site was built.</p>
+    </div>
+    <section class="play" aria-labelledby="lab-title">
+      <div class="inputs lab-controls">
+        <h2 id="lab-title">Choose a scenario</h2>
+        <label for="mission">Mission</label>
+        <select id="mission"></select>
+        <p id="question"></p>
+        <label for="case">Case</label>
+        <select id="case"></select>
+        <a id="source">Read Python source</a>
+      </div>
+      <div class="results">
+        <h3>Result</h3>
+        <p role="status" id="result-summary"></p>
+        <details><summary>Inspect pipeline output (JSON)</summary><pre id="result-json" tabindex="0"></pre></details>
+      </div>
+    </section>
+    <noscript>Enable JavaScript to compare scenarios.</noscript>
+  </main>
+</body>
+</html>

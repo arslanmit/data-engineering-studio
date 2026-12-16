@@ -63,3 +63,10 @@ footer { border-top: 1px solid var(--line); padding-block: 16px 24px; font-size:
   .missions { grid-template-columns: 1fr; }
   .delivery { font-size: 14px; }
 }
+
+.lab-controls { display: grid; gap: 10px; align-content: start; }
+.lab-controls select { width: 100%; min-height: 44px; padding: 8px; font: inherit; }
+.lab-controls a { justify-self: start; color: var(--mint); }
+.results details { margin-top: 16px; }
+.results pre { max-height: 26rem; overflow: auto; padding: 12px; background: #eeeee6; }
+.tool-links { display: flex; flex-wrap: wrap; gap: 10px 22px; list-style: none; padding: 0; }
