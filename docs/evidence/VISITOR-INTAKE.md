@@ -24,3 +24,9 @@ The 24-hour grant is an initial local policy. Raw retention is counted from firs
 On December 16, 2026 at 04:51 UTC, Chromium at 320 and 1366 px verified that send is disabled before opt-in. Explicit consent persisted the selected seven-day policy. Two submissions left one visitor row, and withdrawal reduced it to zero. Direct checks confirmed a disabled backend returns 404 and a request from a different origin returns 403 before opening the database.
 
 Start `python -m web.server --visitor-db demo-output/visitors.sqlite3` and open `http://127.0.0.1:18765/consent`. The example is a separate English-language lab for a fictional event. The grant is held in the current tab, so withdraw consent before reloading or closing it. Purge and processing acknowledgement remain separate operations. Public Pages still have no intake connection.
+
+## Retry after a connection interruption
+
+On December 16, 2026 at 04:57 UTC, Chromium queued an explicitly submitted sample while offline. The first reconnect wrote one row, but the test dropped the response. The next reconnect retried the same ID and got a duplicate result. A pending withdrawal replaced the queued sample, blocked additional sends, and removed the existing row on reconnect. With the browser clock moved forward beyond 24 hours, reconnect cleared the expired sample without inserting a row.
+
+The demo stores one pending action in the current tab. Reloading or closing the tab clears it. The public Pages site remains disconnected from local intake.

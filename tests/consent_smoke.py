@@ -5,6 +5,7 @@ import sqlite3
 import tempfile
 import threading
 import unittest
+from datetime import datetime, timedelta, timezone
 from http.server import HTTPServer
 from pathlib import Path
 from urllib.error import HTTPError
@@ -63,4 +64,56 @@ class ConsentSmoke(unittest.TestCase):
                     expect(send).to_be_disabled()
                     with sqlite3.connect(database) as db:
                         self.assertEqual(db.execute("SELECT COUNT(*) FROM visitor_events").fetchone(), (0,))
+            with browser.new_context() as context:
+                page = context.new_page()
+                page.goto(base + "/consent")
+                status = page.get_by_role("status")
+                send = page.get_by_role("button", name="Send sample event")
+                revoke = page.get_by_role("button", name="Withdraw consent")
+                page.get_by_role("button", name="Opt in").click()
+                expect(send).to_be_enabled()
+                context.set_offline(True)
+                send.click()
+                expect(status).to_contain_text("Sample queued")
+                with sqlite3.connect(database) as db:
+                    self.assertEqual(db.execute("SELECT COUNT(*) FROM visitor_events").fetchone(), (0,))
+
+                committed = []
+
+                def lose_ack(route):
+                    response = route.fetch()
+                    self.assertEqual(response.status, 200)
+                    committed.append(True)
+                    route.abort()
+
+                page.route("**/api/consent/event", lose_ack, times=1)
+                with page.expect_event("requestfailed", predicate=lambda request: request.url.endswith("/api/consent/event")):
+                    context.set_offline(False)
+                expect(status).to_contain_text("Sample queued")
+                self.assertEqual(committed, [True])
+                with sqlite3.connect(database) as db:
+                    self.assertEqual(db.execute("SELECT COUNT(*) FROM visitor_events").fetchone(), (1,))
+                context.set_offline(True)
+                context.set_offline(False)
+                expect(status).to_contain_text("Duplicate")
+                context.set_offline(True)
+                send.click()
+                expect(status).to_contain_text("Sample queued")
+                revoke.click()
+                expect(status).to_contain_text("Withdrawal is pending")
+                expect(send).to_be_disabled()
+                context.set_offline(False)
+                expect(status).to_contain_text("records were deleted")
+                with sqlite3.connect(database) as db:
+                    self.assertEqual(db.execute("SELECT COUNT(*) FROM visitor_events").fetchone(), (0,))
+                page.get_by_role("button", name="Opt in").click()
+                expect(send).to_be_enabled()
+                context.set_offline(True)
+                send.click()
+                expect(status).to_contain_text("Sample queued")
+                page.clock.set_fixed_time(datetime.now(timezone.utc) + timedelta(days=1, seconds=5))
+                context.set_offline(False)
+                expect(status).to_contain_text("queued sample expired")
+                with sqlite3.connect(database) as db:
+                    self.assertEqual(db.execute("SELECT COUNT(*) FROM visitor_events").fetchone(), (0,))
             browser.close()
