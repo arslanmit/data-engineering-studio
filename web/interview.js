@@ -68,7 +68,7 @@ if (byId('guest-controls')) {
   bind('invite', async () => {
     const result = await request('invite', key());
     const link = byId('invite-link');
-    link.href = '/guest#invite=' + encodeURIComponent(result.invite);
+    link.href = new URL('/guest#invite=' + encodeURIComponent(result.invite), result.guest_origin);
     link.hidden = false;
     render({status: 'waiting'});
   });

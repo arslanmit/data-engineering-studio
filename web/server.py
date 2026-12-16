@@ -2,13 +2,15 @@
 
 import argparse
 import inspect
+import ipaddress
 import json
 import os
 import secrets
 import time
-from contextlib import closing
+from contextlib import ExitStack, closing
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from threading import Thread
 from urllib.parse import parse_qs, urlsplit
 
 from pipeline.incident import POLICIES, run_incident
@@ -51,6 +53,10 @@ ASSETS = {
 
 
 class Handler(BaseHTTPRequestHandler):
+    def origin(self):
+        host, port = self.server.server_address
+        return f"http://{host}:{port}"
+
     def do_GET(self):
         url = urlsplit(self.path)
         if url.path == "/interview.js" and not getattr(self.server, "interview", None):
@@ -202,7 +208,7 @@ class Handler(BaseHTTPRequestHandler):
         if not enabled or fields is None:
             self.send_error(404)
             return
-        origin = f"http://127.0.0.1:{self.server.server_port}"
+        origin = self.origin()
         if self.headers.get("Origin") != origin or self.headers.get("Host") != origin.removeprefix("http://"):
             self.send_error(403)
             return
@@ -230,6 +236,8 @@ class Handler(BaseHTTPRequestHandler):
                 result = self.server.interview.handle(
                     self.path.rsplit("/", 1)[-1], authorization[7:], data.get("scenario")
                 )
+                if self.path.endswith("/invite"):
+                    result["guest_origin"] = getattr(self.server, "guest_origin", self.origin())
             elif sql_lab:
                 checker = evaluate_python if self.path == "/api/python-lab" else evaluate
                 result = checker(data["query"])
@@ -262,6 +270,32 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
+class GuestHandler(Handler):
+    """Expose only the guest page, its assets, and the two guest actions."""
+
+    def do_GET(self):
+        if self.headers.get("Host") != self.origin().removeprefix("http://"):
+            self.send_error(403)
+        elif self.path in {"/guest", "/studio.css", "/interview.js"}:
+            super().do_GET()
+        else:
+            self.send_error(404)
+
+    def do_POST(self):
+        if self.path not in {"/api/interview/propose", "/api/interview/status"}:
+            self.send_error(404)
+            return
+        super().do_POST()
+
+
+def private_ipv4(value):
+    address = ipaddress.IPv4Address(value)
+    ranges = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+    if not any(address in ipaddress.IPv4Network(network) for network in ranges):
+        raise argparse.ArgumentTypeError("Use the computer's private LAN IPv4 address")
+    return str(address)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", default=18765, type=int)
@@ -269,7 +303,13 @@ def main():
     parser.add_argument("--sql-lab", action="store_true", help="Enable the loopback SQL exercise")
     parser.add_argument("--presenter", action="store_true", help="Enable local Presenter View and exercises")
     parser.add_argument("--interview-key-file", type=Path, help="Enable interview and write a new presenter key file")
+    parser.add_argument("--guest-lan-host", type=private_ipv4, help="Enable the guest-only listener on this LAN IP")
+    parser.add_argument("--guest-lan-port", type=int, help="Guest port; defaults to the presenter port on the LAN IP")
     args = parser.parse_args()
+    if args.guest_lan_host and not args.interview_key_file:
+        parser.error("Guest LAN access requires an interview key file")
+    if args.guest_lan_port is not None and not (args.guest_lan_host and 0 <= args.guest_lan_port <= 65535):
+        parser.error("A guest port from 0 to 65535 requires a guest LAN host")
     interview = None
     if args.interview_key_file:
         key = secrets.token_urlsafe(32)
@@ -284,11 +324,22 @@ def main():
         args.visitor_db.parent.mkdir(parents=True, exist_ok=True)
         with closing(open_intake(args.visitor_db)):
             pass
-    with HTTPServer(("127.0.0.1", args.port), Handler) as server:
+    with ExitStack() as resources:
+        server = resources.enter_context(HTTPServer(("127.0.0.1", args.port), Handler))
         server.visitor_db = args.visitor_db
         server.sql_lab = args.sql_lab or args.presenter or interview is not None
         server.presenter = args.presenter or interview is not None
         server.interview = interview
+        if args.guest_lan_host:
+            port = server.server_port if args.guest_lan_port is None else args.guest_lan_port
+            guest = resources.enter_context(HTTPServer((args.guest_lan_host, port), GuestHandler))
+            guest.interview = interview
+            server.guest_origin = f"http://{args.guest_lan_host}:{guest.server_port}"
+            thread = Thread(target=guest.serve_forever, daemon=True)
+            thread.start()
+            resources.callback(thread.join, 5)
+            resources.callback(guest.shutdown)
+            print(f"Guest-only listener: {server.guest_origin}/guest", flush=True)
         print(f"Data Odyssey available at http://127.0.0.1:{server.server_port}", flush=True)
         try:
             server.serve_forever()

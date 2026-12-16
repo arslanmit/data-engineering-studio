@@ -145,3 +145,5 @@ Run `.venv/bin/python -m web.server --sql-lab` and open [SQL Playground](http://
 Run `.venv/bin/python -m web.server --presenter` and open [Presenter View](http://127.0.0.1:18765/presenter). Select a three-, ten-, or thirty-minute route and use the timer. Challenge Mode hides expected results for opened exercise links. [Verification](docs/evidence/PRESENTER-VIEW.md)
 
 For a local guest proposal rehearsal, run `mkdir -p demo-output` then `.venv/bin/python -m web.server --interview-key-file demo-output/presenter.key`. Use a new file path on subsequent starts. Enter the key only in Presenter View, create an invite, and open the guest link in a separate browser profile. The invitation expires after 15 minutes. [Guest rehearsal evidence](docs/evidence/PRESENTER-VIEW.md#local-guest-proposal-rehearsal)
+
+To rehearse guest access on a trusted LAN, add `--guest-lan-host LAN_IPV4` to the interview command. Use a private IPv4 address assigned to the presenter Mac. Guest links use that address and the presenter port by default. Open Presenter View via `127.0.0.1`. [LAN verification and limits](docs/evidence/PRESENTER-VIEW.md#guest-only-lan-preview)

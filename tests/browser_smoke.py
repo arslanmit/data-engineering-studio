@@ -6,7 +6,7 @@ from http.server import HTTPServer
 
 from playwright.sync_api import expect, sync_playwright
 
-from web.server import Handler
+from web.server import GuestHandler, Handler
 
 ROUTES = ("/", "/traffic", "/packets", "/recovery", "/revenue", "/incident")
 VIEWPORTS = (320, 390, 768, 1366)
@@ -228,6 +228,15 @@ class BrowserSmoke(unittest.TestCase):
 
         self.server.presenter = True
         self.server.interview = Interview("local-browser-test")
+        guest_server = self.enterContext(HTTPServer(("127.0.0.1", 0), GuestHandler))
+        guest_server.interview = self.server.interview
+        worker = threading.Thread(target=guest_server.serve_forever, daemon=True)
+        worker.start()
+        self.addCleanup(worker.join, 5)
+        self.addCleanup(guest_server.shutdown)
+        guest_origin = f"http://127.0.0.1:{guest_server.server_port}"
+        self.server.guest_origin = guest_origin
+        self.addCleanup(delattr, self.server, "guest_origin")
         self.addCleanup(setattr, self.server, "presenter", False)
         self.addCleanup(setattr, self.server, "interview", None)
         self.page.goto(self.url + "/presenter")
@@ -237,7 +246,14 @@ class BrowserSmoke(unittest.TestCase):
         expect(link).to_be_visible()
         with self.browser.new_context() as context:
             guest = context.new_page()
-            guest.goto(self.url + link.get_attribute("href"))
+            invite = link.get_attribute("href")
+            self.assertTrue(invite.startswith(guest_origin + "/guest#invite="))
+            for path in ("/", "/presenter", "/sql-lab", "/consent", "/fixtures/packets"):
+                self.assertEqual(guest.request.get(guest_origin + path).status, 404)
+            for path in ("/api/interview/approve", "/api/sql-lab", "/api/consent/grant"):
+                response = guest.request.post(guest_origin + path, headers={"Origin": guest_origin}, data={})
+                self.assertEqual(response.status, 404)
+            guest.goto(invite)
             guest.locator("#scenario").select_option("sql")
             guest.get_by_role("button", name="Send proposal").click()
             expect(guest.get_by_role("status")).to_contain_text("Proposal pending")

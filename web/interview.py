@@ -2,6 +2,7 @@
 
 import secrets
 import time
+from threading import Lock
 
 ROUTES = {
     "purchase": "/", "traffic": "/traffic", "packets": "/packets",
@@ -20,8 +21,13 @@ class Interview:
         self.expires = 0
         self.proposal = None
         self.status = "no_invite"
+        self.lock = Lock()
 
     def handle(self, action, key, scenario=None):
+        with self.lock:
+            return self._handle(action, key, scenario)
+
+    def _handle(self, action, key, scenario):
         if action in PRESENTER_ACTIONS:
             if not secrets.compare_digest(key.encode(), self.presenter_key.encode()):
                 raise PermissionError

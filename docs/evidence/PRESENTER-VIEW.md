@@ -11,3 +11,11 @@ On December 16, 2026 at 05:14 UTC, two isolated Chromium contexts exercised invi
 Start with `python -m web.server --interview-key-file demo-output/presenter.key` after creating the parent directory. Use a new key-file path for every server process. The key file is created with owner-only permissions. Enter its contents on the presenter page, create an invitation, and open the guest link in a separate browser profile. The invitation expires after 15 minutes and allows one proposal. The service binds to loopback, keeps session state in memory, and exposes only the proposal and approval flow under these roles. The existing local demo routes are independent of these permissions.
 
 The first browser run found a name collision between scripts. Loading the guest controls as a JavaScript module resolved it. On retest, 62 Python tests and 11 Chromium studio tests passed. This is a same-computer rehearsal. Network guest access and protected execution on another device remain open.
+
+## Guest-only LAN preview
+
+On December 16, 2026, a temporary process served a guest listener on the Mac's private IPv4 address and a presenter listener on loopback at the same port. An HTTP probe from the host reached the private address, submitted a proposal, and read its approved status. Approval sent to the LAN address returned 404 even with the presenter key. The actual approval succeeded through loopback. The temporary process was stopped afterward.
+
+The Chromium suite used separate browser contexts and separate listeners. The guest listener exposed the guest page and only the proposal and status actions. Presenter UI, database fixtures, SQL execution, approval and visitor ingestion probes returned 404 on that listener. All 62 Python and 11 studio Chromium tests passed locally. A separate physical device was unavailable for verification.
+
+Enable for a trusted local network with `python -m web.server --interview-key-file NEW_KEY_FILE --guest-lan-host LAN_IPV4`. Presenter View stays on `127.0.0.1`; generated guest links use the private address and the same port by default. This preview uses HTTP and the invite expires after 15 minutes. Public internet hosting and protected remote execution are outside this preview.
