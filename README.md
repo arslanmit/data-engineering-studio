@@ -160,4 +160,4 @@ Use `.venv/bin/python -m pipeline.bronze_schedule --source demo-output/synthetic
 
 ## Optional Airflow orchestration
 
-The independent synthetic archive has an hourly Airflow DAG and a disposable integration test. [Setup and DagRun evidence](orchestration/README.md)
+The independent synthetic archive has an hourly Airflow DAG and disposable tests for manual and automatically scheduled runs. [Setup and DagRun evidence](orchestration/README.md)
