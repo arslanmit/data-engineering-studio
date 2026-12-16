@@ -56,3 +56,5 @@ jobs:
             --constraint https://raw.githubusercontent.com/apache/airflow/constraints-3.4.1/constraints-3.12.txt
       - name: Verify automatic scheduling and persisted Bronze KPIs
         run: bash orchestration/scheduler_smoke.sh
+      - name: Verify manual archive replay and missing-hour rejection
+        run: bash orchestration/smoke.sh

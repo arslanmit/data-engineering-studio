@@ -19,7 +19,7 @@ The smoke script uses disposable metadata and synthetic source files. It execute
 
 For a separately configured Airflow installation, set its DAG folder to `orchestration/dags` and add the repository root to `PYTHONPATH`. Supply absolute paths in `STUDIO_SYNTHETIC_SOURCE` and `STUDIO_BRONZE_ROOT` in the task environment before unpausing the DAG. Use a dedicated synthetic database and archive directory. The integration does not provision a scheduler or any cloud resources.
 
-The Portfolio CI workflow runs the scheduler smoke in a separate job on Linux. The job uses synthetic input and disposable metadata and checks the automatically scheduled run and the persisted DuckDB totals.
+The Portfolio CI workflow runs both Airflow smoke scripts in a separate job on Linux. The manual runs check first-time archive creation, idempotent replay and missing-hour rejection. The job uses synthetic input and disposable metadata and checks the automatically scheduled run and the persisted DuckDB totals.
 
 ## Observed evidence
 
