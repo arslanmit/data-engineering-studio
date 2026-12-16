@@ -31,10 +31,11 @@ ORDER BY transaction_id</textarea>
     </section>
     <section class="report">
       <h2>Assessment</h2>
+      <p id="challenge-mode" hidden>Challenge Mode · Expected output hidden</p>
       <p role="status" id="outcome">Run the starter query to see why the raw rows fail.</p>
       <div id="rows" hidden>
         <h3>Your output</h3><pre id="observed"></pre>
-        <h3>Expected output</h3><pre id="expected"></pre>
+        <section id="expected-panel"><h3>Expected output</h3><pre id="expected"></pre></section>
       </div>
       <p>The checker also runs your query against a second synthetic fixture.</p>
     </section>

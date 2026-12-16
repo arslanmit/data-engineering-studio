@@ -22,6 +22,8 @@ from pipeline.visitor import grant, ingest, open_intake, revoke
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = {
+    "/presenter": ("presenter.html", "text/html; charset=utf-8"),
+    "/presenter.js": ("presenter.js", "text/javascript; charset=utf-8"),
     "/python-lab": ("python-lab.html", "text/html; charset=utf-8"),
     "/sql-lab": ("sql-lab.html", "text/html; charset=utf-8"),
     "/sql-lab.js": ("sql-lab.js", "text/javascript; charset=utf-8"),
@@ -46,7 +48,9 @@ ASSETS = {
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlsplit(self.path)
-        if url.path in ASSETS:
+        if url.path in {"/presenter", "/presenter.js"} and not getattr(self.server, "presenter", False):
+            self.send_error(404)
+        elif url.path in ASSETS:
             filename, content_type = ASSETS[url.path]
             self.respond(content_type, (ROOT / filename).read_bytes())
         elif url.path == "/fixtures/packets":
@@ -194,13 +198,22 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError
             self.connection.settimeout(5)
             data = json.loads(self.rfile.read(length))
-            if not isinstance(data, dict) or data.keys() != fields:
+            if not isinstance(data, dict):
+                raise ValueError
+            challenge = False
+            if sql_lab and "challenge" in data:
+                challenge = data.pop("challenge")
+                if type(challenge) is not bool:
+                    raise ValueError
+            if data.keys() != fields:
                 raise ValueError
             if "token" in fields and (not isinstance(data["token"], str) or len(data["token"]) != 32):
                 raise ValueError
             if sql_lab:
                 checker = evaluate_python if self.path == "/api/python-lab" else evaluate
                 result = checker(data["query"])
+                if challenge:
+                    result.pop("expected", None)
             else:
                 now = int(time.time())
                 with closing(open_intake(database)) as db:
@@ -230,6 +243,7 @@ def main():
     parser.add_argument("--port", default=18765, type=int)
     parser.add_argument("--visitor-db", type=Path, help="Enable the local consent lab with a dedicated database")
     parser.add_argument("--sql-lab", action="store_true", help="Enable the loopback SQL exercise")
+    parser.add_argument("--presenter", action="store_true", help="Enable local Presenter View and exercises")
     args = parser.parse_args()
     if args.visitor_db:
         args.visitor_db.parent.mkdir(parents=True, exist_ok=True)
@@ -237,7 +251,8 @@ def main():
             pass
     with HTTPServer(("127.0.0.1", args.port), Handler) as server:
         server.visitor_db = args.visitor_db
-        server.sql_lab = args.sql_lab
+        server.sql_lab = args.sql_lab or args.presenter
+        server.presenter = args.presenter
         print(f"Data Odyssey available at http://127.0.0.1:{server.server_port}", flush=True)
         try:
             server.serve_forever()

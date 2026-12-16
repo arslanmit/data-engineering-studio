@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Presenter View · Data Engineering Studio</title>
+  <link rel="stylesheet" href="/studio.css">
+  <script src="/presenter.js" defer></script>
+</head>
+<body>
+<header><div><strong>Ümit Arslan</strong><span>Data Engineering Studio</span></div><a href="/">Data Odyssey</a></header>
+<main>
+  <h1>Presenter View</h1>
+  <p class="intro">Choose a route, start the timer, and open each demo in its own tab.</p>
+  <div class="workspace">
+    <section class="console">
+      <h2>Session controls</h2>
+      <label class="control" for="duration"><span>Presentation length</span>
+        <select id="duration">
+          <option value="3">3 minutes · Product decision</option>
+          <option value="10">10 minutes · Data and code</option>
+          <option value="30">30 minutes · Recovery and quality</option>
+        </select>
+      </label>
+      <label class="control" for="challenge"><span>Challenge Mode</span><input id="challenge" type="checkbox"></label>
+      <p>Challenge Mode hides the expected output in the SQL and Python exercises.</p>
+      <h2><time id="remaining" role="timer">03:00</time></h2>
+      <div class="steps">
+        <button class="run" id="start" type="button">Start timer</button>
+        <button id="reset" type="button">Reset timer</button>
+      </div>
+      <p id="status" role="status">Timer ready.</p>
+    </section>
+    <section class="report">
+      <h2>Demo route</h2>
+      <ol id="route"></ol>
+    </section>
+  </div>
+</main>
+</body>
+</html>

@@ -139,3 +139,7 @@ Run `.venv/bin/python -m web.server --visitor-db demo-output/visitors.sqlite3` a
 ## Local SQL Playground
 
 Run `.venv/bin/python -m web.server --sql-lab` and open [SQL Playground](http://127.0.0.1:18765/sql-lab). Edit the starter query and check whether it returns one row per purchase across two synthetic fixtures. [Verification](docs/evidence/SQL-PLAYGROUND.md)
+
+## Presenter View
+
+Run `.venv/bin/python -m web.server --presenter` and open [Presenter View](http://127.0.0.1:18765/presenter). Select a three-, ten-, or thirty-minute route and use the timer. Challenge Mode hides expected results for opened exercise links. [Verification](docs/evidence/PRESENTER-VIEW.md)
