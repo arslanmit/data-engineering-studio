@@ -10,30 +10,30 @@
 <body>
   <header class="shell">
     <a class="identity" href="./"><strong>Ümit Arslan</strong><span>Data Engineering Studio</span></a>
-    <nav aria-label="Site"><a href="./#play">Purchase Replay</a></nav>
+    <nav aria-label="Site"><a href="./#play">Purchase Replay</a><button id="language" type="button" lang="tr" aria-label="Türkçe">TR</button></nav>
   </header>
   <main class="shell">
     <div class="intro">
-      <h1>Mission Lab</h1>
-      <p>Compare decisions using synthetic results produced by the Python pipeline when this site was built.</p>
+      <h1 data-text="title">Mission Lab</h1>
+      <p data-text="intro">Compare decisions using synthetic results produced by the Python pipeline when this site was built.</p>
     </div>
     <section class="play" aria-labelledby="lab-title">
       <div class="inputs lab-controls">
-        <h2 id="lab-title">Choose a scenario</h2>
-        <label for="mission">Mission</label>
+        <h2 id="lab-title" data-text="choose">Choose a scenario</h2>
+        <label for="mission" data-text="mission">Mission</label>
         <select id="mission"></select>
         <p id="question"></p>
-        <label for="case">Case</label>
+        <label for="case" data-text="case">Case</label>
         <select id="case"></select>
-        <a id="source">Read Python source</a>
+        <a id="source" data-text="source">Read Python source</a>
       </div>
       <div class="results">
-        <h3>Result</h3>
+        <h3 data-text="result">Result</h3>
         <p role="status" id="result-summary"></p>
-        <details><summary>Inspect pipeline output (JSON)</summary><pre id="result-json" tabindex="0"></pre></details>
+        <details><summary data-text="inspect">Inspect pipeline output (JSON)</summary><pre id="result-json" tabindex="0"></pre></details>
       </div>
     </section>
-    <noscript>Enable JavaScript to compare scenarios.</noscript>
+    <noscript data-text="noscript">Enable JavaScript to compare scenarios.</noscript>
   </main>
 </body>
 </html>

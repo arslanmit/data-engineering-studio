@@ -69,7 +69,14 @@ class SiteSmoke(unittest.TestCase):
         expect(status).to_contain_text("Verified sales")
         page.get_by_text("Inspect pipeline output").click()
         expect(page.locator("#result-json")).to_contain_text('"revenue_cents"')
+        page.get_by_role("button", name="Türkçe").click()
+        expect(page.locator("html")).to_have_attribute("lang", "tr")
+        expect(page.locator("#case")).to_have_value("available · restore")
+        expect(status).to_contain_text("Doğrulanan satış")
         self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 320)
+        context.set_offline(False)
+        page.get_by_role("link", name="Purchase Replay").click()
+        expect(page.locator("html")).to_have_attribute("lang", "tr")
 
     def check_page(self, context, width):
         page = context.new_page()

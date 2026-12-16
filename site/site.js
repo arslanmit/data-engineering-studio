@@ -7,7 +7,7 @@ const status = document.querySelector('#status');
 const unique = new Map();
 const duplicateRows = [];
 let conflict = false;
-let locale = 'en';
+let locale = localStorage.getItem('studio-language') === 'tr' ? 'tr' : 'en';
 let selectedRows;
 
 for (const [index, row] of deliveries.entries()) {
@@ -120,6 +120,7 @@ function render() {
 
 language.addEventListener('click', () => {
   locale = locale === 'en' ? 'tr' : 'en';
+  localStorage.setItem('studio-language', locale);
   render();
 });
 form.addEventListener('change', () => {

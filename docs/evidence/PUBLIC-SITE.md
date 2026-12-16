@@ -29,3 +29,5 @@ The other five missions run on the local studio. The public site has no visitor 
 ## Mission Lab
 
 On December 16, 2026, the static build added five missions with 22 selectable cases computed from the repository's synthetic fixtures. Chromium followed the Ultimate Incident link at the GitHub Pages project subpath, switched offline, and verified a successful KPI release and a blocked release. It also exercised Traffic Storm, Corrupted Packets, Frozen Pipeline, and successful and blocked Missing Revenue cases, including the JSON output at 320 px. Purchase Replay retained its bilingual and offline regression across four widths. The public site links to the setup guides for the local tools.
+
+On December 16, 2026, both public Chromium tests passed after adding Turkish and English controls to the Mission Lab. The test switched to Turkish offline at 320 px, checked the translated outcome with the same case selected, then returned to Purchase Replay and verified the saved language.
