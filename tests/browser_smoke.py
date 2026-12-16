@@ -21,6 +21,7 @@ class BrowserSmoke(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         server = HTTPServer(("127.0.0.1", 0), QuietHandler)
+        cls.server = server
         cls.addClassCleanup(server.server_close)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -141,3 +142,29 @@ class BrowserSmoke(unittest.TestCase):
         run.click()
         expect(self.page.get_by_role("status")).to_contain_text("The local incident run failed")
         expect(self.page.locator("#totals")).to_be_hidden()
+
+    def test_sql_lab_requires_opt_in_and_checks_both_fixtures(self):
+        self.page.goto(self.url + "/sql-lab")
+        run = self.page.get_by_role("button", name="Run and check")
+        outcome = self.page.get_by_role("status")
+        query = self.page.get_by_role("textbox", name="Your SQL query")
+        run.click()
+        expect(outcome).to_contain_text("--sql-lab")
+        self.server.sql_lab = True
+        self.addCleanup(setattr, self.server, "sql_lab", False)
+        run.click()
+        expect(outcome).to_contain_text("did not pass")
+        expect(self.page.locator("#observed")).to_contain_text("A | 499")
+        query.fill("SELECT 'A' AS transaction_id, 499 AS cents UNION ALL SELECT 'B', 499")
+        run.click()
+        expect(outcome).to_contain_text("did not pass")
+        query.fill("SELECT transaction_id, MIN(cents) AS cents FROM bronze GROUP BY transaction_id")
+        run.click()
+        expect(outcome).to_have_text("Passed both fixtures.")
+        query.fill("DROP TABLE bronze")
+        run.click()
+        expect(outcome).to_contain_text("single read-only SELECT")
+        expect(self.page.locator("#rows")).to_be_hidden()
+        for width in (320, 1366):
+            self.page.set_viewport_size({"width": width, "height": 900})
+            self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth"), width)

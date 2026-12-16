@@ -1,0 +1,7 @@
+# Local SQL Playground verification
+
+On December 16, 2026, the Purchase Replay SQL exercise passed 56 Python tests and eight local Chromium browser tests. The query without deduplication failed, a hard-coded answer for the first fixture failed the second, and grouping and window-function solutions passed both fixtures. The browser checked disabled execution by default, output rendering, an edited SQL statement, a rejected destructive statement, and layout at 320 and 1366 CSS pixels.
+
+Start with `python -m web.server --sql-lab` and open `http://127.0.0.1:18765/sql-lab`.
+
+Each statement uses a fresh in-memory SQLite database containing only the synthetic fixture. Write operations, metadata reads, attaching databases and multiple statements are disallowed. The evaluator configures SQL size and row limits and a SQLite execution progress deadline. Results must have text transaction IDs and integer cents. The exercise is a local, English-language SQL assessment, without a hosted runner, Python execution, or private interview test fixtures.

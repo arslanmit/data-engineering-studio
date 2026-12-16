@@ -15,11 +15,14 @@ from pipeline.packets import route_packets
 from pipeline.purchases import QUALITY_SQL, SQL, run_mission
 from pipeline.recovery import CHOICES, STREAM, advance_checkpoint, run_demo
 from pipeline.revenue import REPORT_SQL, SOURCE_FILES, run_demo as run_revenue
+from pipeline.sql_lab import evaluate
 from pipeline.traffic import simulate
 from pipeline.visitor import grant, ingest, open_intake, revoke
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = {
+    "/sql-lab": ("sql-lab.html", "text/html; charset=utf-8"),
+    "/sql-lab.js": ("sql-lab.js", "text/javascript; charset=utf-8"),
     '/consent': ('consent.html', 'text/html; charset=utf-8'),
     '/consent.js': ('consent.js', 'text/javascript; charset=utf-8'),
     "/incident": ("incident.html", "text/html; charset=utf-8"),
@@ -166,13 +169,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         operations = {
+            "/api/sql-lab": {"query"},
             "/api/consent/grant": {"retention"},
             "/api/consent/event": {"token", "event"},
             "/api/consent/revoke": {"token"},
         }
         database = getattr(self.server, "visitor_db", None)
         fields = operations.get(self.path)
-        if database is None or fields is None:
+        sql_lab = self.path == "/api/sql-lab"
+        enabled = getattr(self.server, "sql_lab", False) if sql_lab else database is not None
+        if not enabled or fields is None:
             self.send_error(404)
             return
         origin = f"http://127.0.0.1:{self.server.server_port}"
@@ -181,7 +187,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if self.headers.get_content_type() != "application/json" or not 0 < length <= 2048:
+            if self.headers.get_content_type() != "application/json" or not 0 < length <= (50_000 if sql_lab else 2048):
                 raise ValueError
             self.connection.settimeout(5)
             data = json.loads(self.rfile.read(length))
@@ -189,15 +195,18 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError
             if "token" in fields and (not isinstance(data["token"], str) or len(data["token"]) != 32):
                 raise ValueError
-            now = int(time.time())
-            with closing(open_intake(database)) as db:
-                if self.path.endswith("/grant"):
-                    result = {"token": grant(db, now=now, retention=data["retention"]), "starts": now}
-                elif self.path.endswith("/event"):
-                    result = {"status": ingest(db, data["token"], data["event"], now=now)}
-                else:
-                    revoke(db, data["token"])
-                    result = {"status": "revoked"}
+            if sql_lab:
+                result = evaluate(data["query"])
+            else:
+                now = int(time.time())
+                with closing(open_intake(database)) as db:
+                    if self.path.endswith("/grant"):
+                        result = {"token": grant(db, now=now, retention=data["retention"]), "starts": now}
+                    elif self.path.endswith("/event"):
+                        result = {"status": ingest(db, data["token"], data["event"], now=now)}
+                    else:
+                        revoke(db, data["token"])
+                        result = {"status": "revoked"}
         except (ValueError, TimeoutError, RecursionError):
             self.send_error(400)
             return
@@ -216,6 +225,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", default=18765, type=int)
     parser.add_argument("--visitor-db", type=Path, help="Enable the local consent lab with a dedicated database")
+    parser.add_argument("--sql-lab", action="store_true", help="Enable the loopback SQL exercise")
     args = parser.parse_args()
     if args.visitor_db:
         args.visitor_db.parent.mkdir(parents=True, exist_ok=True)
@@ -223,6 +233,7 @@ def main():
             pass
     with HTTPServer(("127.0.0.1", args.port), Handler) as server:
         server.visitor_db = args.visitor_db
+        server.sql_lab = args.sql_lab
         print(f"Data Odyssey available at http://127.0.0.1:{server.server_port}", flush=True)
         try:
             server.serve_forever()

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SQL Playground · Data Odyssey</title>
+  <link rel="stylesheet" href="/studio.css">
+  <script src="/sql-lab.js" defer></script>
+  <style>
+    textarea { display:block; width:100%; min-height:10rem; margin:10px 0; padding:12px; background:#082423; color:#d5f8e9; border:1px solid #669288; border-radius:8px; font:14px/1.5 ui-monospace,monospace; }
+    #query-label { display:block; border:0; padding:0; min-height:0; }
+  </style>
+</head>
+<body>
+<header><div><strong>Ümit Arslan</strong><span>Data Engineering Studio</span></div><a href="/">Data Odyssey</a></header>
+<main>
+  <h1>One row per sale.</h1>
+  <p class="intro">Write a query that returns each transaction and its amount once. Two different transactions can have the same amount.</p>
+  <div class="workspace">
+    <section class="console">
+      <p class="source source-light">Local SQLite · Synthetic data</p>
+      <h2>SQL Playground</h2>
+      <p><code>bronze(delivery_index, transaction_id, cents)</code></p>
+      <form id="exercise">
+        <label id="query-label" for="query">Your SQL query</label>
+        <textarea id="query" maxlength="8192" spellcheck="false">SELECT transaction_id, cents
+FROM bronze
+ORDER BY transaction_id</textarea>
+        <button class="run" type="submit">Run and check</button>
+      </form>
+    </section>
+    <section class="report">
+      <h2>Assessment</h2>
+      <p role="status" id="outcome">Run the starter query to see why the raw rows fail.</p>
+      <div id="rows" hidden>
+        <h3>Your output</h3><pre id="observed"></pre>
+        <h3>Expected output</h3><pre id="expected"></pre>
+      </div>
+      <p>The checker also runs your query against a second synthetic fixture.</p>
+    </section>
+  </div>
+</main>
+</body>
+</html>

@@ -135,3 +135,7 @@ For periodic local visitor cleanup, run `python -m pipeline.visitor --purge-db F
 ## Local browser consent lab
 
 Run `.venv/bin/python -m web.server --visitor-db demo-output/visitors.sqlite3` and open [the consent lab](http://127.0.0.1:18765/consent). Choose retention, opt in, send the fictional sample and withdraw consent. The consent endpoints are disabled unless the visitor database is explicitly configured. [Verification](docs/evidence/VISITOR-INTAKE.md#browser-consent-lab)
+
+## Local SQL Playground
+
+Run `.venv/bin/python -m web.server --sql-lab` and open [SQL Playground](http://127.0.0.1:18765/sql-lab). Edit the starter query and check whether it returns one row per purchase across two synthetic fixtures. [Verification](docs/evidence/SQL-PLAYGROUND.md)
