@@ -13,6 +13,10 @@ ORDER BY transaction_id"""
 STARTER = """SELECT transaction_id, cents
 FROM bronze
 ORDER BY transaction_id"""
+ALTERNATE = [
+    {"transaction_id": key, "cents": cents}
+    for key, cents in [("Y", 299), ("X", 299), ("Y", 299), ("Z", 599), ("X", 299)]
+]
 FUNCTIONS = {"count", "sum", "min", "max", "coalesce", "row_number", "rank", "dense_rank"}
 
 
@@ -57,15 +61,11 @@ def evaluate(query):
     if not isinstance(query, str) or not query.strip() or len(query.encode("utf-8")) > 8192:
         return {"passed": False, "error": "Enter a single SQL query of up to 8192 bytes."}
     public = list(read_deliveries(FIXTURE))
-    alternate = [
-        {"transaction_id": key, "cents": cents}
-        for key, cents in [("Y", 299), ("X", 299), ("Y", 299), ("Z", 599), ("X", 299)]
-    ]
     try:
         observed = execute(query, public)
         matches = sorted(observed) == sorted(execute(REFERENCE, public))
         if matches:
-            matches = sorted(execute(query, alternate)) == sorted(execute(REFERENCE, alternate))
+            matches = sorted(execute(query, ALTERNATE)) == sorted(execute(REFERENCE, ALTERNATE))
     except ValueError as exc:
         return {"passed": False, "error": str(exc)}
     except sqlite3.Error:

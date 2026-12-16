@@ -173,3 +173,23 @@ class AcademySmoke(unittest.TestCase):
                 expect(page.locator("#reading")).to_have_text(lesson[lang]["implement"])
                 self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 320)
                 page.locator("#language").click()
+
+    def test_sql_grain_comparison(self):
+        context = self.browser.new_context(viewport={"width": 390, "height": 850})
+        self.addCleanup(context.close)
+        page = context.new_page()
+        page.goto(self.url + "?lesson=sql")
+        page.locator("#levels button").nth(1).click()
+        context.set_offline(True)
+        result = page.locator("#lab output")
+        expect(result).to_contain_text("1497 cents")
+        strategy = page.locator("#lab select").last
+        strategy.select_option("amount")
+        expect(result).to_contain_text("499 cents")
+        strategy.select_option("transaction")
+        expect(result).to_contain_text("998 cents")
+        page.locator("#lab select").first.select_option("alternate")
+        expect(result).to_contain_text("1197 cents")
+        page.locator("#language").click()
+        expect(result).to_contain_text("1197 sent")
+        expect(strategy).to_have_value("transaction")

@@ -94,6 +94,44 @@ function trafficLab(panel, tr, state, level) {
   update();
 }
 
+function sqlLab(panel, tr, state) {
+  const controls = element(panel, 'div');
+  controls.className = 'controls';
+  const dataset = select(controls, tr ? 'Veri seti' : 'Dataset', {
+    replay: tr ? 'Tekrarlanan satın alma' : 'Purchase replay',
+    alternate: tr ? 'Üç farklı işlem' : 'Three distinct transactions',
+  }, state.dataset ?? 'replay');
+  const strategy = select(controls, tr ? 'Sorgu' : 'Query', {
+    raw: tr ? 'Ham teslimatlar' : 'Raw deliveries',
+    amount: tr ? 'Tutara göre grupla' : 'Group by amount',
+    transaction: tr ? 'İşlem kimliğine göre grupla' : 'Group by transaction ID',
+  }, state.strategy ?? 'raw');
+  const query = element(panel, 'pre');
+  const rows = element(panel, 'pre');
+  const result = element(panel, 'output');
+  function update() {
+    state.dataset = dataset.value;
+    state.strategy = strategy.value;
+    const entry = fixtures.sql[strategy.value];
+    const returned = entry.results[dataset.value];
+    query.textContent = entry.query;
+    rows.textContent = ['transaction_id | cents', ...returned.map(row => row.join(' | '))].join('\n');
+    const cents = returned.reduce((total, row) => total + row[1], 0);
+    const verdicts = tr ? {
+      raw: 'Yinelenen teslimatlar geliri şişiriyor.',
+      amount: 'Aynı tutardaki bağımsız satışlar birleşiyor.',
+      transaction: 'Sentetik veri için işlem başına bir satış doğrulandı.',
+    } : {
+      raw: 'Repeated deliveries inflate revenue.',
+      amount: 'Independent sales at the same price collapse into one.',
+      transaction: 'One sale per transaction verified for this fixture.',
+    };
+    result.textContent = (tr ? 'Sorgu toplamı' : 'Query total') + ' · ' + cents + (tr ? ' sent. ' : ' cents. ') + verdicts[strategy.value];
+  }
+  controls.onchange = update;
+  update();
+}
+
 function gateLab(panel, tr, state) {
   const controls = element(panel, 'div');
   controls.className = 'controls';
@@ -127,6 +165,11 @@ function gateLab(panel, tr, state) {
 
 export function renderLab(panel, lesson, tr, level, state) {
   panel.replaceChildren();
+  if (lesson.id === 'sql' && level === 1) {
+    element(panel, 'p', tr ? 'SQLite çıktıları · Sentetik sorgular yayın öncesinde çalıştırıldı.' : 'SQLite output · Synthetic queries executed at build time.');
+    sqlLab(panel, tr, state);
+    return;
+  }
   if (level === 1) {
     element(panel, 'small', tr ? 'Örnek kod · Yerel çalıştırma' : 'Code example · Local execution');
     element(panel, 'pre', lesson.code);
