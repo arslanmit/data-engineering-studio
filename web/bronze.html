@@ -11,6 +11,7 @@
     #bronze .range-fields { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 10px; }
     #bronze label { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; margin: 0; padding: 0; border: 0; gap: 4px; }
     #bronze input, #bronze select { box-sizing: border-box; width: 100%; min-width: 0; height: 40px; padding: 4px; font: inherit; }
+    #archive-range { width: 100%; margin: 4px 0 12px; }
     #range-help { margin: 0 0 12px; }
     @media (max-width: 380px) { #bronze .range-fields { grid-template-columns: minmax(0, 1fr); } }
   </style>
@@ -38,6 +39,11 @@
             <label for="end-hour">End hour<select id="end-hour" required></select></label>
           </div>
         </fieldset>
+        <div id="archive-picker" hidden>
+          <label for="archive-range">Archive ranges on disk</label>
+          <select id="archive-range"><option value="">Choose an archived range</option></select>
+          <p>File presence only. Run verification to calculate KPIs.</p>
+        </div>
         <p id="range-help">The last 7 days cover 168 completed UTC hours. The end hour is excluded.</p>
         <div class="steps">
           <button id="last-seven-days" type="button" disabled>Last 7 days</button>

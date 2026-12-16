@@ -17,6 +17,30 @@ def parse_hour(value):
     return instant
 
 
+def available_ranges(root):
+    """List up to 20 recent ranges based on file presence, without certifying them."""
+    hours = []
+    for directory in root.glob("date=*/hour=*"):
+        if not all((directory / name).is_file() for name in ("manifest.json", "events.parquet")):
+            continue
+        value = f"{directory.parent.name[5:]}T{directory.name[5:]}:00Z"
+        try:
+            hours.append(parse_hour(value))
+        except ValueError:
+            continue
+    ranges = []
+    for instant in sorted(hours, reverse=True):
+        if ranges and ranges[-1][0] - instant == timedelta(hours=1) and ranges[-1][2] < 168:
+            _, end, count = ranges[-1]
+            ranges[-1] = (instant, end, count + 1)
+        elif len(ranges) == 20:
+            break
+        else:
+            ranges.append((instant, instant + timedelta(hours=1), 1))
+    return [{"start": start.strftime(HOUR_FORMAT), "end_exclusive": end.strftime(HOUR_FORMAT),
+             "hours": count} for start, end, count in ranges]
+
+
 class PartitionError(ValueError):
     def __init__(self, hour, reason, message):
         super().__init__(f"{message}: {hour}")

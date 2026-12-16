@@ -13,13 +13,17 @@ for (const field of ['start-hour', 'end-hour']) {
     select.add(new Option(value, value));
   }
 }
-function selectLastSevenDays() {
-  const end = Math.floor(Date.now() / HOUR_MS) * HOUR_MS;
-  for (const [field, timestamp] of [['start', end - REPORT_WINDOW_HOURS * HOUR_MS], ['end', end]]) {
-    const iso = new Date(timestamp).toISOString();
+function fillRange(start, end) {
+  for (const [field, iso] of [['start', start], ['end', end]]) {
     byId(field + '-date').value = iso.slice(0, 10);
     byId(field + '-hour').value = iso.slice(11, 16);
   }
+}
+
+function selectLastSevenDays() {
+  const end = Math.floor(Date.now() / HOUR_MS) * HOUR_MS;
+  fillRange(new Date(end - REPORT_WINDOW_HOURS * HOUR_MS).toISOString(), new Date(end).toISOString());
+  byId('archive-range').value = '';
   clear('Last 7 days selected. Run verification to check all 168 hours.');
 }
 
@@ -89,3 +93,29 @@ form.addEventListener('submit', async event => {
     controls.forEach(control => { control.disabled = false; });
   }
 });
+
+async function loadArchiveRanges() {
+  try {
+    const response = await fetch('/api/bronze/ranges');
+    if (!response.ok) return;
+    const ranges = await response.json();
+    if (!ranges.length) return;
+    const picker = byId('archive-range');
+    for (const [index, range] of ranges.entries()) {
+      picker.add(new Option(`${range.start} → ${range.end_exclusive} (${range.hours} h)`, String(index)));
+    }
+    picker.addEventListener('change', () => {
+      if (picker.value === '') return;
+      const range = ranges[Number(picker.value)];
+      fillRange(range.start, range.end_exclusive);
+    });
+    for (const field of ['start-date', 'start-hour', 'end-date', 'end-hour']) {
+      byId(field).addEventListener('input', () => { picker.value = ''; });
+    }
+    byId('archive-picker').hidden = false;
+  } catch {
+    // Manual UTC entry remains available if the archive listing cannot load.
+  }
+}
+
+loadArchiveRanges();

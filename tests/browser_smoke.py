@@ -287,6 +287,13 @@ class BrowserSmoke(unittest.TestCase):
         for width in (320, 503, 1366):
             self.page.set_viewport_size({"width": width, "height": 900})
             self.page.goto(self.url + "/bronze")
+            expect(self.page.locator("#archive-picker")).to_be_visible()
+            self.page.locator("#archive-range").select_option("0")
+            expect(self.page.locator("#start-hour")).to_have_value("11:00")
+            expect(self.page.locator("#end-hour")).to_have_value("13:00")
+            expect(self.page.locator("#totals")).to_be_hidden()
+            self.click("Verify and report")
+            expect(self.page.locator("#revenue")).to_have_text("$7.98")
             self.page.locator("#start-date").fill("2026-01-06")
             self.page.locator("#end-date").fill("2026-01-06")
             self.page.locator("#start-hour").select_option("11:00")

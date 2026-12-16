@@ -48,3 +48,17 @@ class BronzeReportTest(unittest.TestCase):
         archive(self.database, self.root, SECOND, now=NOW)
         with self.assertRaisesRegex(ValueError, "Duplicate"):
             report(self.root, START, END)
+
+    def test_archive_ranges_group_contiguous_hours_and_preserve_gaps(self):
+        from pipeline.bronze_report import available_ranges
+
+        for hour in (10, 12, 14):
+            partition = self.root / "date=2026-01-06" / f"hour={hour}"
+            partition.mkdir()
+            (partition / "manifest.json").touch()
+            if hour != 10:
+                (partition / "events.parquet").touch()
+        self.assertEqual(available_ranges(self.root), [
+            {"start": "2026-01-06T14:00Z", "end_exclusive": "2026-01-06T15:00Z", "hours": 1},
+            {"start": START, "end_exclusive": END, "hours": 2},
+        ])

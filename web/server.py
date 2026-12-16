@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import duckdb
 
-from pipeline.bronze_report import PartitionError, report as bronze_report
+from pipeline.bronze_report import PartitionError, available_ranges, report as bronze_report
 from pipeline.incident import POLICIES, run_incident
 from pipeline.packets import FIXTURE as PACKET_FIXTURE
 from pipeline.packets import route_packets
@@ -70,6 +70,12 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
         elif url.path in {"/presenter", "/presenter.js"} and not getattr(self.server, "presenter", False):
             self.send_error(404)
+        elif url.path == "/api/bronze/ranges":
+            root = getattr(self.server, "bronze_root", None)
+            if root is None:
+                self.send_error(404)
+            else:
+                self.respond("application/json", json.dumps(available_ranges(root)).encode())
         elif url.path == "/api/bronze":
             self.bronze(url.query)
         elif url.path in ASSETS:
