@@ -1,0 +1,41 @@
+# Academy lab guide
+
+Open [Academy](https://arslanmit.github.io/data-engineering-studio/learn.html) and select a stage in **Data flow**. Each lesson has a concept, an implementation example and an engineering decision. Make a prediction, inspect the result, and try a second problem under a 90-second clock. **Present** offers 3, 10 and 30 minute routes. Short routes start with the three core labs and end at the incident simulator.
+
+## Code playground
+
+Use the repository root with Python 3.12 and the dependencies from the [local setup](../../README.md#run-locally). For the combined runner, use macOS or Linux with Java 17, sbt and Terraform 1.11.4 or a later 1.x release.
+
+- **Scala**. Edit a synthetic event in a scratch JSONL file. Try level 1, 999, 1000 and the string "6". Run `bash scala/demo.sh packets path/to/sample.jsonl`. Trace a lost acknowledgment with `bash scala/demo.sh replay`. The [contract](../../scala/src/main/scala/studio/PacketContract.scala) checks the whole packet. The browser simulates only the editable level token and displays precomputed decisions for the seven fixed packets.
+- **Terraform**. Try changing the worker count in a disposable copy of the [example inputs](../../infra/examples/tuned.tfvars). Follow the [isolated plan and apply exercise](../../infra/README.md). Compare lag and cost before and after the change. The browser reads the eight simulated traffic results. The CLI runs real Terraform with a built-in resource and local state.
+- **Python and SQL**. Start `python -m web.server --sql-lab`. Open the local [SQL editor](http://127.0.0.1:18765/sql-lab) and [Python predicate editor](http://127.0.0.1:18765/python-lab). Try a repeated transaction with a conflicting amount and explain which invariant should block publication.
+- **CI/CD**. Toggle required checks in the browser to predict whether a release can proceed. Compare the result to the actual [workflow](../../.github/workflows/ci.yml).
+
+Run `python3 scripts/academy_check.py` with your virtual environment active. Import `demo-output/academy-checks.json` under **Local code tests**. The SQL indicator combines the SQL and Python exercise suites. This self-report records the most recent test run in your browser. Personal challenge results measure first-attempt success, hints, passes and review needs separately. Clearing browser storage removes these records. The public answer key supports self-study. Use a private session for individual assessment.
+
+## Decision map
+
+| Mission | Apply the lesson |
+| --- | --- |
+| Purchase Replay | Group transactions by ID. Explain the impact on ROAS, experiment exposure and lifetime value. |
+| Corrupted Packets | Compare typed Scala and Python decisions before quarantine. |
+| Traffic Storm | Set a worker budget with Terraform and evaluate partition skew and lag. |
+| Frozen Pipeline | Restore a checkpoint. Discuss replay, Docker image provenance and schema compatibility. |
+| Missing Revenue | Reconcile an Airflow interval in DuckDB. Discuss warehouse cost and a safe backfill. |
+| Ultimate Incident | Explain the feature-serving path, CI gates and AI review. Restore each failed control in [Failure Lab](https://arslanmit.github.io/data-engineering-studio/learn.html?lesson=capstone). |
+
+The six missions use distinct fixtures. Their counts describe separate exercises. The public architecture shows design discussions for Kafka, Spark, Redis, dbt, Snowflake, containers and AI. The page uses browser decisions and synthetic build results. It sends no practice answers or imported test files to an API.
+
+## Delivery
+
+The main release requires Python/Chromium, Airflow, Scala and Terraform jobs on the same SHA. Pages runs as a reusable workflow. The publish job receives Pages and OIDC permissions and verifies the public revision after deployment. A pull request cannot deploy. Use the [run history](https://github.com/arslanmit/data-engineering-studio/actions/workflows/ci.yml) to inspect each job.
+
+For a controlled exercise dispatch Portfolio CI on main with `rehearse_failure=true`. The rehearsal intentionally expects seven accepted packets. The validator accepts two. Expect a failed Python check and a skipped release. Run again with the option off. Compare the published `revision.txt` to the passing commit. To roll back a regression, review a revert of the faulty change, run the same gates on the new main commit and verify the restored behavior.
+
+## Local evidence
+
+On 16 December 2026 the Java 17 Scala suite passed eight tests. The packet validator matched all seven Python decisions. Replay held the checkpoint at -1 on failed acknowledgment and advanced to 2 on retry, counting two sales worth 998 cents. This test models one partition in memory.
+
+Five Terraform tests passed with 1.11.4 and 1.17.3. The initial profile left 600 events queued at 12 cost units. The balanced profile drained at second 9 at 24 units, then reached an empty plan and empty state after destruction. The combined check also passed four SQL and three Python exercise tests.
+
+Local Chromium verified guided feedback, retry, a scored challenge, timeout, persistent progress, sample import, an offline switch to Turkish and responsive layouts at 320, 390, 768 and 1366 pixels. All thirteen lessons exposed matching question keys in both languages. The simulated incident released 2,095 cents across five sales and withheld totals when an hour was missing.

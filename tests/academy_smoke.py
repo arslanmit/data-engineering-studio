@@ -1,0 +1,172 @@
+"""Check the public Academy under its GitHub Pages project path."""
+
+import tempfile
+import threading
+import unittest
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+from scripts.build_site import build
+
+SLUG = "data-engineering-studio"
+
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, format_string, *args):
+        pass
+
+
+class AcademySmoke(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        root = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
+        build(root / SLUG)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=root))
+        cls.addClassCleanup(server.server_close)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        cls.addClassCleanup(thread.join, 5)
+        cls.addClassCleanup(server.shutdown)
+        cls.url = f"http://127.0.0.1:{server.server_port}/{SLUG}/learn.html"
+        playwright = cls.enterClassContext(sync_playwright())
+        cls.browser = playwright.chromium.launch()
+        cls.addClassCleanup(cls.browser.close)
+
+    def test_responsive_bilingual_and_operable_offline(self):
+        for width in (320, 390, 768, 1366):
+            with self.subTest(width=width):
+                context = self.browser.new_context(viewport={"width": width, "height": 900})
+                try:
+                    self.check_layout(context, width)
+                finally:
+                    context.close()
+
+    def check_layout(self, context, width):
+        page = context.new_page()
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        self.assertEqual(page.goto(self.url).status, 200)
+        terraform = page.locator("#lessons button[data-id='terraform']")
+        expect(terraform).to_be_visible()
+
+        context.set_offline(True)
+        terraform.click()
+        expect(terraform).to_have_attribute("aria-current", "true")
+        self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+
+        page.locator("#language").click()
+        expect(page.locator("html")).to_have_attribute("lang", "tr")
+        expect(terraform).to_have_attribute("aria-current", "true")
+
+        page.locator("#map").click()
+        expect(page.locator("#architecture")).to_be_visible()
+        expect(page.locator("#map")).to_have_attribute("aria-expanded", "true")
+        self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+        self.assertEqual(errors, [])
+
+    def test_guided_retry_challenge_and_local_progress(self):
+        context = self.browser.new_context(viewport={"width": 390, "height": 900})
+        self.addCleanup(context.close)
+        page = context.new_page()
+        self.assertEqual(page.goto(self.url).status, 200)
+        page.locator("#lessons button[data-id='scala']").click()
+        levels = page.locator("#levels button")
+        for index in (1, 2, 0):
+            levels.nth(index).click()
+            expect(levels.nth(index)).to_have_attribute("aria-pressed", "true")
+
+        options = page.locator("#exercise button")
+        action = page.locator("#actions button").first
+        expect(options).to_have_count(3)
+        options.nth(0).click()
+        action.click()
+        expect(page.locator("#feedback")).to_be_visible()
+        expect(page.locator("#feedback.good")).to_have_count(0)
+
+        action.click()
+        options.nth(1).click()
+        action.click()
+        expect(page.locator("#feedback.good")).to_be_visible()
+
+        progress = page.locator("#progress")
+        before_challenge = progress.evaluate("element => element.value")
+        page.locator("#modes button").nth(1).click()
+        expect(page.locator("#feedback.good")).to_have_count(0)
+        options.nth(2).click()
+        action.click()
+        expect(page.locator("#feedback.good")).to_be_visible()
+        after_challenge = progress.evaluate("element => element.value")
+        self.assertGreater(after_challenge, before_challenge)
+
+        self.assertEqual(page.reload().status, 200)
+        expect(progress).to_have_js_property("value", after_challenge)
+
+    def test_labs_timers_and_self_report(self):
+        context = self.browser.new_context(viewport={"width": 390, "height": 850})
+        self.addCleanup(context.close)
+        page = context.new_page()
+        page.clock.install()
+        page.goto(self.url)
+        page.locator("#levels button").nth(1).click()
+        page.locator('#lab input[type=text]').fill('999')
+        page.get_by_role("button", name="Check type").click()
+        expect(page.locator("#lab output")).to_have_text("Right(999)")
+        page.locator('#lab input[type=text]').fill('1.0')
+        page.get_by_role("button", name="Check type").click()
+        expect(page.locator("#lab output")).to_have_text("Left(invalid_level)")
+
+        page.locator('[data-id="terraform"]').click()
+        expect(page.locator("#lab output")).to_contain_text("Remaining 600")
+        page.locator("#lab select").first.select_option("2")
+        page.locator("#lab select").last.select_option("balanced")
+        expect(page.locator("#lab output")).to_contain_text("Target met")
+        page.locator('[data-id="ci"]').click()
+        expect(page.locator("#lab output")).to_contain_text("blocked")
+        page.locator("#lab input").nth(2).check()
+        expect(page.locator("#lab output")).to_contain_text("Ready")
+        page.locator('[data-id="capstone"]').click()
+        expect(page.locator("#lab input")).to_have_count(8)
+        page.locator('[name="missing"]').uncheck()
+        expect(page.locator("#lab output")).to_have_text("KPI release blocked")
+        page.get_by_role("button", name="Reset decisions").click()
+        expect(page.locator("#lab output")).to_contain_text("2095")
+        page.locator("#modes button").nth(1).click()
+        expect(page.locator("#lab")).to_be_hidden()
+        page.clock.fast_forward(91000)
+        expect(page.locator("#feedback")).to_contain_text("Time is up")
+        expect(page.locator("#time")).to_have_text("0 / 1")
+        page.locator("#modes button").last.click()
+        page.get_by_role("button", name="3 min", exact=True).click()
+        expect(page.locator('[data-id="scala"]')).to_have_attribute("aria-current", "true")
+        page.get_by_role("button", name="Next stop").click()
+        expect(page.locator('[data-id="terraform"]')).to_have_attribute("aria-current", "true")
+        page.locator("#stats summary").last.click()
+        page.locator('input[type=file]').set_input_files({
+            "name": "result.json", "mimeType": "application/json",
+            "buffer": b'{"version":1,"checks":{"scala":true,"terraform":true,"sql":false}}',
+        })
+        expect(page.locator("#stats")).to_contain_text("sql ×")
+        expect(page.locator("#progress")).to_have_js_property("value", 0)
+
+    def test_lesson_contract_and_layout(self):
+        context = self.browser.new_context(viewport={"width": 320, "height": 850})
+        self.addCleanup(context.close)
+        page = context.new_page()
+        page.goto(self.url)
+        lessons = page.evaluate("async () => (await import('./curriculum.js')).lessons")
+        self.assertEqual(len({lesson["id"] for lesson in lessons}), 13)
+        for lesson in lessons:
+            for task in ("practice", "challenge"):
+                self.assertEqual(lesson["en"][task][4], lesson["tr"][task][4])
+                self.assertIn(lesson["en"][task][4], range(3))
+                for lang in ("en", "tr"):
+                    self.assertEqual(len(lesson[lang][task]), 6)
+            page.locator(f'[data-id="{lesson["id"]}"]').click()
+            page.locator("#levels button").nth(1).click()
+            for lang in ("en", "tr"):
+                expect(page.locator("#reading")).to_have_text(lesson[lang]["implement"])
+                self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 320)
+                page.locator("#language").click()

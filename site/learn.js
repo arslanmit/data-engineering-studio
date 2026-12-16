@@ -1,0 +1,338 @@
+import {lessons} from './curriculum.js';
+import {renderLab} from './labs.js';
+
+const el = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const repo = 'https://github.com/arslanmit/data-engineering-studio/blob/main/';
+const byId = new Map(lessons.map(item => [item.id, item]));
+const recordKey = 'studio-academy-v1';
+let saved = {};
+let tr = false;
+let persistent = true;
+try {
+  tr = localStorage.getItem('studio-language') === 'tr';
+  saved = JSON.parse(localStorage.getItem(recordKey) || '{}') || {};
+  if (typeof saved !== 'object' || Array.isArray(saved)) saved = {};
+} catch {
+  persistent = false;
+}
+const t = (en, turkish) => tr ? turkish : en;
+const content = () => lesson[tr ? 'tr' : 'en'];
+let lesson = byId.get(params.get('lesson')) ?? lessons[0];
+let mode = 'learn';
+let level = 0;
+let selected;
+let submitted = false;
+let hinted = false;
+let deadline = 0;
+let duration = 3;
+let labState = {};
+const routes = {
+  3: ['scala', 'terraform', 'ci', 'capstone'],
+  10: ['scala', 'terraform', 'stream', 'airflow', 'quality', 'ci', 'capstone'],
+  30: lessons.map(item => item.id),
+};
+
+function save() {
+  try {
+    localStorage.setItem(recordKey, JSON.stringify(saved));
+    localStorage.setItem('studio-language', tr ? 'tr' : 'en');
+  } catch {
+    persistent = false;
+  }
+}
+
+function node(parent, tag, label) {
+  const child = document.createElement(tag);
+  child.textContent = label;
+  parent.append(child);
+  return child;
+}
+
+function button(parent, label, handler, active) {
+  const control = node(parent, 'button', label);
+  control.type = 'button';
+  control.onclick = handler;
+  if (active !== undefined) control.setAttribute('aria-pressed', String(active));
+  return control;
+}
+
+function resetAttempt() {
+  selected = undefined;
+  submitted = false;
+  hinted = false;
+  if (mode === 'challenge') deadline = Date.now() + 90000;
+}
+
+function openLesson(id) {
+  lesson = byId.get(id);
+  level = 0;
+  labState = {};
+  resetAttempt();
+  history.replaceState(null, '', '?lesson=' + id);
+  render();
+  el('goal').focus();
+}
+
+function changeMode(next) {
+  if (mode === next) return;
+  mode = next;
+  deadline = 0;
+  resetAttempt();
+  el('architecture').hidden = true;
+  render();
+}
+
+function dashboard() {
+  const done = lessons.filter(item => saved[item.id]?.passed).length;
+  const progress = el('progress');
+  progress.max = lessons.length;
+  progress.value = done;
+  const label = t('Challenges', 'Sınavlar') + ' · ' + done + '/' + lessons.length;
+  el('course-title').textContent = label;
+  progress.setAttribute('aria-label', label);
+  const list = el('lessons');
+  list.replaceChildren();
+  const review = [];
+  let first = 0;
+  let attempts = 0;
+  let hints = 0;
+  for (const item of lessons) {
+    const stat = saved[item.id];
+    const link = button(list, item.title, () => openLesson(item.id));
+    link.dataset.id = item.id;
+    link.setAttribute('aria-current', String(lesson.id === item.id));
+    if (stat?.passed) node(link, 'span', '✓');
+    if (stat?.retry) review.push(item);
+    if (stat?.first !== undefined) {
+      attempts++;
+      if (stat.first) first++;
+    }
+    hints += stat?.hints || 0;
+  }
+  const current = list.querySelector('[aria-current=true]');
+  if (list.scrollWidth > list.clientWidth) {
+    list.scrollLeft = current.offsetLeft - list.offsetLeft;
+  }
+  const stats = el('stats');
+  stats.replaceChildren();
+  node(stats, 'p', t('First try', 'İlk deneme') + ' · ' + (attempts ? Math.round(first / attempts * 100) + '%' : '—'));
+  node(stats, 'p', t('Hints used', 'İpucu sayısı') + ' · ' + hints);
+  if (review.length) {
+    const queue = node(stats, 'details', '');
+    node(queue, 'summary', t('Review', 'Tekrar') + ' · ' + review.length);
+    for (const item of review) button(queue, item.title, () => openLesson(item.id));
+  }
+  if (!persistent) node(stats, 'p', t('Progress is in memory only.', 'İlerleme yalnızca bellekte tutuluyor.'));
+  const details = node(stats, 'details', '');
+  node(details, 'summary', t('Local code tests', 'Yerel kod testleri'));
+  node(details, 'p', t('Run in the repository and import your result.', 'Depoda çalıştır ve sonucu içe aktar.'));
+  node(details, 'code', 'python3 scripts/academy_check.py');
+  const picker = node(details, 'input', '');
+  picker.type = 'file';
+  picker.accept = '.json';
+  picker.setAttribute('aria-label', t('Import local results', 'Yerel sonuçları içe aktar'));
+  const message = node(details, 'p', '');
+  function describeChecks() {
+    const keys = ['scala', 'terraform', 'sql'];
+    message.textContent = saved.checks
+      ? t('Self-reported', 'Kişisel kayıt') + ' · ' + keys.map(key => key + (saved.checks[key] ? ' ✓' : ' ×')).join(', ')
+      : 'demo-output/academy-checks.json';
+  }
+  describeChecks();
+  picker.onchange = async () => {
+    const file = picker.files[0];
+    if (!file) return;
+    try {
+      if (file.size > 4096) throw new Error();
+      const data = JSON.parse(await file.text());
+      const {scala, terraform, sql} = data.checks;
+      if (data.version !== 1 || [scala, terraform, sql].some(val => typeof val !== 'boolean')) throw new Error();
+      saved.checks = {scala, terraform, sql};
+      save();
+      describeChecks();
+    } catch {
+      message.textContent = t('Invalid result file.', 'Geçersiz sonuç dosyası.');
+    }
+  };
+}
+
+function architecture() {
+  const panel = el('architecture');
+  panel.replaceChildren();
+  el('map').textContent = t('Data flow', 'Veri akışı');
+  el('map').setAttribute('aria-expanded', String(!panel.hidden));
+  const paths = [
+    [['Game', 'design'], ['Kafka', 'stream'], ['Scala', 'scala'], ['Spark', 'stream'], ['Redis', 'stream']],
+    [['Spark', 'stream'], ['Bronze', 'quality'], ['Airflow', 'airflow'], ['DuckDB / Snowflake', 'warehouse'], ['dbt', 'sql'], ['KPI', 'growth'], ['AI', 'ai']],
+    [['Terraform', 'terraform'], ['Traffic Storm', 'terraform']],
+    [['Git / Docker', 'docker'], ['CI/CD', 'ci'], ['Failure Lab', 'capstone']],
+  ];
+  node(panel, 'h3', t('Explore the target architecture', 'Hedef mimariyi keşfet'));
+  node(panel, 'p', t('Select a stage to open its lesson. Kafka, Spark, Redis, Snowflake, dbt and AI are design exercises here.',
+    'Dersi açmak için bir aşama seç. Burada Kafka, Spark, Redis, Snowflake, dbt ve AI mimari alıştırmalardır.'));
+  for (const path of paths) {
+    const row = node(panel, 'div', '');
+    row.className = 'path';
+    path.forEach(([label, id], index) => {
+      if (index) node(row, 'span', '→');
+      button(row, label === 'Game' ? t('Game', 'Oyun') : label, () => {
+        panel.hidden = true;
+        openLesson(id);
+      });
+    });
+  }
+}
+
+function exercise() {
+  const question = mode === 'learn' ? content().practice : content().challenge;
+  const box = el('exercise');
+  const feedback = el('feedback');
+  const actions = el('actions');
+  box.replaceChildren();
+  feedback.replaceChildren();
+  feedback.className = '';
+  actions.replaceChildren();
+  if (mode === 'presenter') {
+    const route = routes[duration];
+    const next = route[route.indexOf(lesson.id) + 1];
+    if (!deadline) return;
+    button(actions, next ? t('Next stop', 'Sonraki konu') : t('Finish', 'Bitir'),
+      () => next ? openLesson(next) : changeMode('learn'));
+    return;
+  }
+  node(box, 'h3', question[0]);
+  question.slice(1, 4).forEach((text, i) => {
+    const option = button(box, text, () => {
+      selected = i;
+      Array.from(box.querySelectorAll('button')).forEach((item, index) => {
+        item.setAttribute('aria-pressed', String(index === i));
+      });
+      actions.firstChild.disabled = false;
+    }, selected === i);
+    option.disabled = submitted;
+  });
+  if (!submitted) {
+    button(actions, t('Check answer', 'Yanıtı kontrol et'), () => submit()).disabled = selected === undefined;
+    if (mode === 'learn') {
+      button(actions, t('Hint', 'İpucu'), () => {
+        hinted = true;
+        const stat = saved[lesson.id] ??= {};
+        stat.hints = (stat.hints || 0) + 1;
+        save();
+        dashboard();
+        exercise();
+      }).disabled = hinted;
+      if (hinted) feedback.textContent = content().hint;
+    }
+    return;
+  }
+  const correct = selected === question[4];
+  feedback.className = correct ? 'good' : '';
+  const verdict = selected === undefined ? t('Time is up.', 'Süre doldu.')
+    : correct ? t('Correct.', 'Doğru.') : t('Try again.', 'Tekrar dene.');
+  feedback.textContent = verdict + ' ' + question[5];
+  if (!correct) {
+    button(actions, t('Retry', 'Tekrar dene'), () => { resetAttempt(); render(); });
+  } else if (mode === 'learn') {
+    button(actions, t('Start challenge', 'Sınava başla'), () => changeMode('challenge'));
+  } else {
+    const next = lessons.find(item => !saved[item.id]?.passed);
+    button(actions, next ? t('Next lesson', 'Sonraki ders') : t('Review lessons', 'Dersleri incele'), () => {
+      mode = 'learn';
+      openLesson(next?.id ?? lesson.id);
+    });
+  }
+}
+
+function submit() {
+  if (submitted) return;
+  if (mode === 'challenge' && Date.now() >= deadline) selected = undefined;
+  submitted = true;
+  const stat = saved[lesson.id] ??= {};
+  const correct = selected === content()[mode === 'learn' ? 'practice' : 'challenge'][4];
+  if (!correct) stat.retry = true;
+  if (mode === 'challenge') {
+    stat.first ??= correct;
+    stat.passed ||= correct;
+    stat.retry = !correct;
+  }
+  save();
+  dashboard();
+  exercise();
+  tick();
+}
+
+function tick() {
+  const display = el('time');
+  if (!display) return;
+  const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+  if (mode === 'challenge' && submitted) {
+    display.textContent = selected === content().challenge[4] ? '1 / 1' : '0 / 1';
+  } else {
+    display.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+    if (!left && mode === 'challenge') submit();
+  }
+}
+
+function render() {
+  const challenge = mode === 'challenge';
+  document.documentElement.lang = tr ? 'tr' : 'en';
+  document.querySelector('h1').textContent = t('Academy', 'Akademi');
+  document.title = lesson.title + ' · ' + t('Academy', 'Akademi');
+  el('missions').textContent = t('Mission Lab', 'Görev Laboratuvarı');
+  el('language').textContent = t('TR', 'EN');
+  el('language').lang = t('tr', 'en');
+  el('language').setAttribute('aria-label', t('Türkçe', 'English'));
+  el('evidence').textContent = t('CI and release history', 'Test ve yayın geçmişi');
+  el('proof').textContent = t('Lab evidence', 'Test kanıtları');
+  el('modes').replaceChildren();
+  for (const [id, title] of [['learn', t('Learn', 'Öğren')], ['challenge', t('Challenge', 'Sınav')], ['presenter', t('Present', 'Sunum')]]) {
+    button(el('modes'), title, () => changeMode(id), mode === id);
+  }
+  el('goal').textContent = content().goal;
+  el('goal').setAttribute('aria-label', lesson.title + '. ' + content().goal);
+  el('map').hidden = challenge;
+  el('levels').hidden = challenge;
+  el('reading').hidden = challenge;
+  el('lab').hidden = challenge;
+  el('references').hidden = challenge;
+  el('levels').replaceChildren();
+  el('clock').replaceChildren();
+  if (mode === 'presenter') {
+    for (const minutes of [3, 10, 30]) {
+      button(el('clock'), minutes + t(' min', ' dk'), () => {
+        duration = minutes;
+        deadline = Date.now() + minutes * 60000;
+        openLesson(routes[minutes][0]);
+      }, duration === minutes && deadline > 0);
+    }
+    if (!deadline) node(el('clock'), 'span', t('Select a duration to start.', 'Başlatmak için süre seç.'));
+  }
+  if (mode !== 'learn' && deadline) node(el('clock'), 'span', '').id = 'time';
+  el('reading').textContent = '';
+  el('lab').replaceChildren();
+  el('references').replaceChildren();
+  if (!challenge) {
+    const names = tr ? ['Kavra', 'Uygula', 'Tasarla'] : ['Understand', 'Implement', 'Engineer'];
+    names.forEach((name, i) => button(el('levels'), name, () => { level = i; render(); }, level === i));
+    el('reading').textContent = content()[['concept', 'implement', 'engineer'][level]];
+    renderLab(el('lab'), lesson, tr, level, labState);
+    const mission = lesson.mission;
+    node(el('references'), 'a', t('Open related mission', 'İlgili görevi aç')).href =
+      mission === 'purchase' ? './#play' : './missions.html?mission=' + mission;
+    if (['sql', 'scala', 'terraform'].includes(lesson.id)) {
+      node(el('references'), 'a', t('Code playground', 'Kod alıştırmaları')).href = repo + 'docs/evidence/ACADEMY.md#code-playground';
+    }
+    node(el('references'), 'a', t('Source & setup', 'Kaynak ve kurulum')).href = repo + (lesson.source ?? 'README.md');
+  }
+  architecture();
+  dashboard();
+  exercise();
+  tick();
+}
+
+el('language').onclick = () => { tr = !tr; save(); render(); };
+el('map').onclick = () => { el('architecture').hidden = !el('architecture').hidden; architecture(); };
+render();
+setInterval(tick, 500);

@@ -1,35 +1,15 @@
 name: Portfolio Pages
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "site/**"
-      - "scripts/build_site.py"
-      - "scripts/public_missions.py"
-      - "pipeline/**"
-      - "requirements.txt"
-      - ".github/workflows/pages.yml"
-  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
-concurrency:
-  group: portfolio-pages
-  cancel-in-progress: false
-
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -40,11 +20,39 @@ jobs:
       - name: Install pipeline dependencies
         run: python -m pip install -r requirements.txt
       - name: Build public site
-        run: python3 scripts/build_site.py --output _site
+        run: |
+          python3 scripts/build_site.py --output _site
+          printf '%s\n' "$GITHUB_SHA" > _site/revision.txt
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: _site
           retention-days: 1
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+      - name: Verify the deployed revision and Academy
+        env:
+          URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          for attempt in {1..18}; do
+            if curl -fsSL --max-time 10 "${URL%/}/revision.txt?sha=$GITHUB_SHA" | grep -Fxq "$GITHUB_SHA" &&
+               curl -fsSL --max-time 10 "${URL%/}/learn.html?sha=$GITHUB_SHA" | grep -Fq 'learn.js'; then
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1

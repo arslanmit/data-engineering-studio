@@ -2,6 +2,8 @@
 
 An independent portfolio for exploring how fictional game events become product decisions. [Open the public portfolio and play Purchase Replay](https://arslanmit.github.io/data-engineering-studio/).
 
+[Open the bilingual Academy](https://arslanmit.github.io/data-engineering-studio/learn.html) to investigate synthetic incidents, try a 90-second challenge or present a 3, 10 or 30 minute walkthrough. Start with [Scala](scala/README.md), [Terraform](infra/README.md) and the [release workflow](.github/workflows/ci.yml). The [lab guide](docs/evidence/ACADEMY.md) covers all thirteen lessons and local code checks.
+
 **Data Odyssey / Purchase Replay** asks which of three deliveries count as sales. Select the records, check the result, and inspect the SQL that turns $14.97 in raw deliveries into $9.98 in verified revenue.
 
 **Data Odyssey / Traffic Storm** asks whether consumer capacity or partition routing is blocking recovery. Compare the lag per partition and the fictional resource budget for the same traffic trace.
@@ -123,9 +125,12 @@ The static site presents all six local missions and their verification records. 
 .venv/bin/python -m playwright install chromium
 .venv/bin/python -m unittest discover -s tests -p browser_smoke.py -v
 .venv/bin/python -m unittest discover -s tests -p site_smoke.py -v
+.venv/bin/python -m unittest discover -s tests -p academy_smoke.py -v
 ```
 
 The [Portfolio CI workflow](https://github.com/arslanmit/data-engineering-studio/actions/workflows/ci.yml) runs the data and Chromium tests on Ubuntu 24.04 for pushes and pull requests to `main`. The browser tests start a loopback server on a free port and exercise all six missions. They check English and Turkish rendering at four widths and validate the main acceptance and refusal paths.
+
+Main releases depend on four passing jobs for the same commit. The Pages workflow builds the static artifact and checks its public revision and Academy entry point. Pull requests only run checks. See [release verification and rollback](docs/evidence/ACADEMY.md#delivery).
 
 ## Project status
 

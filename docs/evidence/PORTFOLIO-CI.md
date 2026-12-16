@@ -19,6 +19,6 @@ python -m unittest discover -s tests -v
 python -m unittest discover -s tests -p browser_smoke.py -v
 ```
 
-On Linux, the workflow installs browser system dependencies with `--with-deps`. It uses read-only repository permissions, fixed action revisions, and plain pull request events. The workflow requires no deployment secrets or remote test data. It does not upload artifacts or use caches. GitHub lists standard runner compute in public repositories as free. [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage)
+At the first recorded release on Linux, the workflow installed browser system dependencies with `--with-deps`. It used read-only repository permissions, fixed action revisions, and plain pull request events. The original workflow required no deployment secrets or remote test data. The current workflow also gates Pages artifact publication. See [Academy delivery](ACADEMY.md#delivery). GitHub lists standard runner compute in public repositories as free. [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage)
 
 This run verifies the application and its local data pipeline on GitHub Actions. Hosted website deployment, a live distributed data pipeline, and overall S12 release acceptance remain open.

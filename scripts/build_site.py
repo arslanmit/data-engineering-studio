@@ -7,7 +7,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-FILES = ("index.html", "site.css", "site.js", "missions.html", "missions.js")
+FILES = (
+    "index.html", "site.css", "site.js", "missions.html", "missions.js",
+    "learn.html", "learn.css", "learn.js", "curriculum.js", "topics.js", "labs.js", "capstone.js",
+)
 FIXTURE = ROOT / "pipeline" / "purchase_deliveries.jsonl"
 
 

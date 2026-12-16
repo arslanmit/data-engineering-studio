@@ -1,0 +1,143 @@
+import fixtures from './mission-fixtures.js';
+import {renderCapstone} from './capstone.js';
+
+function element(parent, tag, text = '') {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  parent.append(node);
+  return node;
+}
+
+function select(parent, label, options, value) {
+  const input = element(element(parent, 'label', label), 'select');
+  for (const [key, title] of Object.entries(options)) input.add(new Option(title, key));
+  input.value = value;
+  return input;
+}
+
+function editLevel(panel, tr, state) {
+  const label = element(panel, 'label', tr ? 'JSON bölüm değeri · Tarayıcı simülasyonu' : 'JSON level token · Browser simulation');
+  const input = element(label, 'input');
+  input.type = 'text';
+  input.value = state.token ?? '"6"';
+  input.maxLength = 50;
+  const result = element(panel, 'output');
+  const check = element(panel, 'button', tr ? 'Tipi denetle' : 'Check type');
+  input.oninput = () => {
+    state.token = input.value;
+    result.textContent = '';
+  };
+  check.onclick = () => {
+    const token = input.value.trim();
+    try {
+      JSON.parse(token);
+      result.textContent = /^[1-9][0-9]{0,2}$/.test(token) ? 'Right(' + token + ')' : 'Left(invalid_level)';
+    } catch {
+      result.textContent = 'Left(invalid_json)';
+    }
+  };
+}
+
+function packetLab(panel, tr, state) {
+  const records = Object.values(fixtures.packets).flat().sort((a, b) => a.line - b.line);
+  const choices = Object.fromEntries(records.map(row => [row.line, (tr ? 'Satır ' : 'Line ') + row.line]));
+  const picker = select(panel, tr ? 'Sentetik olay' : 'Synthetic event', choices, state.line ?? '5');
+  const raw = element(panel, 'pre');
+  const inspect = element(panel, 'button', tr ? 'Kararı göster' : 'Reveal decision');
+  const result = element(panel, 'output');
+  function show() {
+    state.line = picker.value;
+    const record = records[Number(picker.value) - 1];
+    raw.textContent = record.raw ?? JSON.stringify(record.event);
+    result.textContent = '';
+    inspect.onclick = () => {
+      result.textContent = record.reason
+        ? (tr ? 'Karantina' : 'Quarantine') + ' · ' + record.reason
+        : (tr ? 'Kabul edildi' : 'Accepted');
+    };
+  }
+  picker.onchange = show;
+  show();
+}
+
+function trafficLab(panel, tr, state, level) {
+  const controls = element(panel, 'div');
+  controls.className = 'controls';
+  const count = select(controls, tr ? 'İşleyici' : 'Workers', {1:1, 2:2, 3:3, 4:4}, state.workers ?? '1');
+  const route = select(controls, tr ? 'Dağılım' : 'Routing',
+    tr ? {balanced:'Dengeli', skewed:'Dengesiz'} : {balanced:'Balanced', skewed:'Skewed'}, state.route ?? 'skewed');
+  const config = level === 1 ? element(panel, 'pre') : null;
+  const bars = element(panel, 'div');
+  bars.className = 'bars';
+  element(panel, 'small', tr ? 'Saniyeye göre kuyruktaki olay sayısı' : 'Queued events by second');
+  const result = element(panel, 'output');
+  function update() {
+    state.workers = count.value;
+    state.route = route.value;
+    const data = fixtures.traffic[count.value + ' workers · ' + route.value];
+    if (config) {
+      config.textContent = 'traffic = {\n  workers = ' + count.value + '\n  routing = "' + route.value + '"\n}';
+    }
+    bars.replaceChildren();
+    for (const tick of data.timeline) {
+      const bar = element(bars, 'span');
+      bar.style.height = (tick.lag / 900 * 100) + '%';
+      bar.title = tick.second + ' s · ' + tick.lag;
+    }
+    const values = tr
+      ? `Tepe ${data.peak_lag} · Kalan ${data.final_lag} · Maliyet ${data.cost_units}/36`
+      : `Peak ${data.peak_lag} · Remaining ${data.final_lag} · Cost ${data.cost_units}/36`;
+    result.textContent = values + ' · ' + (data.passed
+      ? (tr ? 'Hedef karşılandı' : 'Target met') : (tr ? 'Hedef kaçtı' : 'Target missed'));
+  }
+  controls.onchange = update;
+  update();
+}
+
+function gateLab(panel, tr, state) {
+  const controls = element(panel, 'div');
+  controls.className = 'controls';
+  const jobs = ['Python + Chromium', 'Airflow', 'Scala', 'Terraform'];
+  const switches = jobs.map(name => {
+    const label = element(controls, 'label');
+    const input = element(label, 'input');
+    input.type = 'checkbox';
+    input.checked = state[name] ?? name !== 'Scala';
+    label.append(name);
+    return input;
+  });
+  const result = element(panel, 'output');
+  function update() {
+    const failed = jobs.filter((name, index) => {
+      state[name] = switches[index].checked;
+      return !state[name];
+    });
+    result.textContent = failed.length
+      ? (tr ? 'Yayın engellendi' : 'Release blocked') + ' · ' + failed.join(', ')
+      : (tr ? 'main üzerinde dağıtıma hazır' : 'Ready for deployment on main');
+  }
+  controls.onchange = update;
+  update();
+}
+
+export function renderLab(panel, lesson, tr, level, state) {
+  panel.replaceChildren();
+  if (level === 1 && lesson.id !== 'capstone') {
+    element(panel, 'small', tr ? 'Örnek kod · Yerel çalıştırma' : 'Code example · Local execution');
+    element(panel, 'pre', lesson.code);
+  }
+  if (lesson.id === 'capstone') {
+    renderCapstone(panel, tr);
+    return;
+  }
+  if (lesson.id === 'scala' && level === 1) {
+    editLevel(panel, tr, state);
+  } else if (lesson.id === 'ci') {
+    element(panel, 'p', tr ? 'Simülasyon · Geçen işleri işaretle.' : 'Simulation · Check the jobs that passed.');
+    gateLab(panel, tr, state);
+  } else if (lesson.id === 'scala' || lesson.id === 'terraform') {
+    element(panel, 'p', tr ? 'Derleme sırasında hesaplanan sentetik sonuçlar' : 'Synthetic results computed at build time');
+    if (lesson.id === 'scala') packetLab(panel, tr, state);
+    else trafficLab(panel, tr, state, level);
+  }
+}

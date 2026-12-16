@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Academy · Data Engineering Studio</title>
+  <link rel="stylesheet" href="./site.css">
+  <link rel="stylesheet" href="./learn.css">
+  <script type="module" src="./learn.js"></script>
+</head>
+<body>
+  <header class="shell">
+    <a class="identity" href="./"><strong>Ümit Arslan</strong><span>Data Engineering Studio</span></a>
+    <nav aria-label="Studio">
+      <a href="./missions.html" id="missions">Mission Lab</a>
+      <button type="button" id="map" aria-expanded="false"></button>
+      <button type="button" id="language"></button>
+    </nav>
+  </header>
+  <main class="shell">
+    <div class="toolbar">
+      <h1>Academy</h1>
+      <div id="modes" class="switch"></div>
+    </div>
+    <section id="architecture" hidden></section>
+    <div class="layout">
+      <aside>
+        <details id="course" open>
+          <summary id="course-title"></summary>
+          <progress id="progress"></progress>
+          <div id="lessons"></div>
+          <div id="stats"></div>
+        </details>
+      </aside>
+      <article>
+        <div id="clock"></div>
+        <h2 id="goal" tabindex="-1"></h2>
+        <div id="levels" class="switch"></div>
+        <p id="reading"></p>
+        <div id="lab"></div>
+        <div id="exercise"></div>
+        <div id="feedback" role="status"></div>
+        <div id="actions"></div>
+        <div id="references"></div>
+      </article>
+    </div>
+    <noscript>Enable JavaScript to open the Academy.</noscript>
+  </main>
+  <footer class="shell">
+    <a href="https://github.com/arslanmit/data-engineering-studio/actions/workflows/ci.yml" id="evidence"></a>
+    <a href="https://github.com/arslanmit/data-engineering-studio/blob/main/docs/evidence/ACADEMY.md" id="proof"></a>
+  </footer>
+</body>
+</html>

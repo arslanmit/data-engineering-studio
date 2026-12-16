@@ -20,6 +20,20 @@ The [approved portfolio plan](https://chatgpt.com/space/page_1a4f4388cb088191b68
 
 The initial repository contains newly authored material. The first delivery is a fictional purchase mission with validated events and a reproducible SQL calculation. Record observed results as each gate passes. Estimate infrastructure costs before any billable operation.
 
+## Academy delivery track
+
+The [Academy](https://arslanmit.github.io/data-engineering-studio/learn.html) connects S3–S7 and S9–S12. Track each milestone with [executable evidence](evidence/ACADEMY.md). Existing stage gates still require their own evidence.
+
+| Priority | Exercise | Acceptance |
+| --- | --- | --- |
+| P0 | Scala and data contracts | Compile and test on Java 17, match all seven Python decisions, recover a lost acknowledgment without duplicate revenue. |
+| P0 | Terraform and resource planning | Validate typed inputs, show a local create and update, feed outputs to Traffic Storm, reach a no-change plan and destroy the fixture. |
+| P0 | CI/CD and release safety | Gate Pages on four jobs, show a failed data check blocking release, then verify the public SHA and browser behavior. |
+| P1 | Transformation and operations | Practice Python/SQL/dbt, streaming, Airflow, warehouse reconciliation and quality using existing synthetic missions. |
+| P1 | Design and decisions | Explain feature freshness, governed AI, game metrics and image provenance. Combine eight decisions in the revenue incident. |
+
+Each topic has Understand, Implement and Engineer views, guided feedback and an independent timed question. Personal progress and imported local checks are separate from release evidence. The architecture explorer distinguishes design topics from runnable fixtures. Live distributed services, private grading and dedicated deployment identities retain their separate acceptance gates.
+
 ## Scope and architecture
 
 Data Odyssey is an original fictional game with Quick Play, six missions, Career Mode, and Sandbox. The Studio connects player engagement, game economy, and marketing questions to business decisions through Visual, Actual Code, and Full Pipeline views. The Playground supports SQL and Python. The public interface supports English and Turkish. The private Presenter View offers short and extended interview routes and a switchable Challenge Mode. A guest proposes a scenario and the presenter controls execution.

@@ -30,6 +30,7 @@ const missions = {
 
 const turkish = {
   text: {
+    academy: 'Akademi',
     title: 'Görev Laboratuvarı', intro: 'Site oluşturulurken Python veri hattının ürettiği sentetik sonuçlarla kararları karşılaştır.',
     choose: 'Bir senaryo seç', mission: 'Görev', case: 'Senaryo', source: 'Python kaynak kodunu incele',
     result: 'Sonuç', inspect: 'Veri hattı çıktısını incele (JSON)', noscript: 'Senaryoları karşılaştırmak için JavaScript’i etkinleştir.',
