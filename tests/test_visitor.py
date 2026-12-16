@@ -119,3 +119,23 @@ class VisitorTest(unittest.TestCase):
             self.assertEqual(db.execute("SELECT payload FROM visitor_events").fetchone(), ("{}",))
             self.assertEqual(purge(db, now=186399), 0)
             self.assertEqual(purge(db, now=186400), 1)
+
+    def test_periodic_sweep_reads_fresh_time_without_extending_retention(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        import json
+
+        from pipeline.visitor import purge_loop
+
+        for retention in ("24h", "7d"):
+            token = grant(self.db, now=self.now, retention=retention)
+            ingest(self.db, token, self.event, now=self.now)
+        moments = iter([self.now + DAY - 1, self.now + DAY, self.now + DAY + 1])
+        delays = []
+        output = StringIO()
+        with redirect_stdout(output):
+            purge_loop(self.db, 1, 3, clock=lambda: next(moments), sleep=delays.append)
+        self.assertEqual([json.loads(line)["removed_raw_events"] for line in output.getvalue().splitlines()],
+                         [0, 1, 0])
+        self.assertEqual(delays, [1, 1])
+        self.assertEqual(self.count(), 1)

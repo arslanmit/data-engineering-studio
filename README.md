@@ -129,3 +129,5 @@ The [Portfolio CI workflow](https://github.com/arslanmit/data-engineering-studio
 ## Project status
 
 Six playable missions are available locally. The [build plan](docs/BUILD-PLAN.md) covers the rest of the portfolio and the acceptance gates. See the [Purchase Replay evidence](docs/evidence/PURCHASE-REPLAY.md), [Traffic Storm evidence](docs/evidence/TRAFFIC-STORM.md), [Corrupted Packets evidence](docs/evidence/CORRUPTED-PACKETS.md), [Frozen Pipeline evidence](docs/evidence/FROZEN-PIPELINE.md),, [Missing Revenue evidence](docs/evidence/MISSING-REVENUE.md), and [Ultimate Incident evidence](docs/evidence/ULTIMATE-INCIDENT.md).
+
+For periodic local visitor cleanup, run `python -m pipeline.visitor --purge-db FILE --interval-seconds 300`. The foreground process sweeps immediately and then every five minutes until stopped.

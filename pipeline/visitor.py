@@ -176,15 +176,39 @@ def local_demo(retention="24h"):
                     "replay_after_revoke": ingest(db, token, event, now=now + 2)}
 
 
+def purge_loop(db, interval, cycles, *, clock=time.time, sleep=time.sleep):
+    """Sweep immediately, then periodically until the requested count or interruption."""
+    completed = 0
+    while cycles is None or completed < cycles:
+        now = int(clock())
+        print(json.dumps({"checked_at": now, "removed_raw_events": purge(db, now=now)}), flush=True)
+        completed += 1
+        if cycles is None or completed < cycles:
+            sleep(interval)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--purge-db", type=Path, help="Purge expired data from an existing visitor store")
+    parser.add_argument("--purge-db", type=Path, help="Existing visitor store")
+    parser.add_argument("--interval-seconds", type=int, help="Repeat cleanup at this interval (1–86400)")
+    parser.add_argument("--cycles", type=int, help="Limit periodic runs for verification")
     parser.add_argument("--retention", choices=RETENTION, default="24h", help="Policy for the temporary demo")
     args = parser.parse_args()
+    if args.interval_seconds is not None and (not args.purge_db or not 1 <= args.interval_seconds <= DAY):
+        parser.error("Periodic cleanup requires --purge-db and an interval from 1 to 86400 seconds")
+    if args.cycles is not None and (args.interval_seconds is None or args.cycles < 1):
+        parser.error("--cycles requires an interval and a positive count")
     if args.purge_db:
         if not args.purge_db.is_file():
             parser.error("The visitor database does not exist")
-        with closing(open_intake(args.purge_db)) as db:
-            print(json.dumps({"removed_raw_events": purge(db, now=int(time.time()))}))
+        with closing(sqlite3.connect(args.purge_db.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+            names = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            if not {"consent", "visitor_events"} <= names:
+                parser.error("The database is not a visitor store")
+        try:
+            with closing(open_intake(args.purge_db)) as db:
+                purge_loop(db, args.interval_seconds, args.cycles if args.interval_seconds else 1)
+        except KeyboardInterrupt:
+            pass
     else:
         print(json.dumps(local_demo(args.retention), indent=2))
