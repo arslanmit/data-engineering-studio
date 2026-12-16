@@ -3,6 +3,8 @@
 import argparse
 import inspect
 import json
+import os
+import secrets
 import time
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -19,9 +21,12 @@ from pipeline.python_lab import evaluate as evaluate_python
 from pipeline.sql_lab import evaluate
 from pipeline.traffic import simulate
 from pipeline.visitor import grant, ingest, open_intake, revoke
+from web.interview import Interview
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = {
+    "/guest": ("guest.html", "text/html; charset=utf-8"),
+    "/interview.js": ("interview.js", "text/javascript; charset=utf-8"),
     "/presenter": ("presenter.html", "text/html; charset=utf-8"),
     "/presenter.js": ("presenter.js", "text/javascript; charset=utf-8"),
     "/python-lab": ("python-lab.html", "text/html; charset=utf-8"),
@@ -48,7 +53,11 @@ ASSETS = {
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlsplit(self.path)
-        if url.path in {"/presenter", "/presenter.js"} and not getattr(self.server, "presenter", False):
+        if url.path == "/interview.js" and not getattr(self.server, "interview", None):
+            self.respond("text/javascript", b"")
+        elif url.path == "/guest" and not getattr(self.server, "interview", None):
+            self.send_error(404)
+        elif url.path in {"/presenter", "/presenter.js"} and not getattr(self.server, "presenter", False):
             self.send_error(404)
         elif url.path in ASSETS:
             filename, content_type = ASSETS[url.path]
@@ -175,6 +184,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         operations = {
+            **{"/api/interview/" + action: ({"scenario"} if action == "propose" else set())
+               for action in ("invite", "review", "approve", "reject", "propose", "status")},
             "/api/sql-lab": {"query"},
             "/api/python-lab": {"query"},
             "/api/consent/grant": {"retention"},
@@ -185,6 +196,9 @@ class Handler(BaseHTTPRequestHandler):
         fields = operations.get(self.path)
         sql_lab = self.path in {"/api/sql-lab", "/api/python-lab"}
         enabled = getattr(self.server, "sql_lab", False) if sql_lab else database is not None
+        is_interview = self.path.startswith("/api/interview/")
+        if is_interview:
+            enabled = getattr(self.server, "interview", None) is not None
         if not enabled or fields is None:
             self.send_error(404)
             return
@@ -209,7 +223,14 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError
             if "token" in fields and (not isinstance(data["token"], str) or len(data["token"]) != 32):
                 raise ValueError
-            if sql_lab:
+            if is_interview:
+                authorization = self.headers.get("Authorization", "")
+                if not authorization.startswith("Bearer "):
+                    raise PermissionError
+                result = self.server.interview.handle(
+                    self.path.rsplit("/", 1)[-1], authorization[7:], data.get("scenario")
+                )
+            elif sql_lab:
                 checker = evaluate_python if self.path == "/api/python-lab" else evaluate
                 result = checker(data["query"])
                 if challenge:
@@ -224,6 +245,9 @@ class Handler(BaseHTTPRequestHandler):
                     else:
                         revoke(db, data["token"])
                         result = {"status": "revoked"}
+        except PermissionError:
+            self.send_error(403)
+            return
         except (ValueError, TimeoutError, RecursionError):
             self.send_error(400)
             return
@@ -244,15 +268,27 @@ def main():
     parser.add_argument("--visitor-db", type=Path, help="Enable the local consent lab with a dedicated database")
     parser.add_argument("--sql-lab", action="store_true", help="Enable the loopback SQL exercise")
     parser.add_argument("--presenter", action="store_true", help="Enable local Presenter View and exercises")
+    parser.add_argument("--interview-key-file", type=Path, help="Enable interview and write a new presenter key file")
     args = parser.parse_args()
+    interview = None
+    if args.interview_key_file:
+        key = secrets.token_urlsafe(32)
+        try:
+            fd = os.open(args.interview_key_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            parser.error("Choose a new interview key file")
+        with os.fdopen(fd, "w", encoding="utf-8") as output:
+            output.write(key + "\n")
+        interview = Interview(key)
     if args.visitor_db:
         args.visitor_db.parent.mkdir(parents=True, exist_ok=True)
         with closing(open_intake(args.visitor_db)):
             pass
     with HTTPServer(("127.0.0.1", args.port), Handler) as server:
         server.visitor_db = args.visitor_db
-        server.sql_lab = args.sql_lab or args.presenter
-        server.presenter = args.presenter
+        server.sql_lab = args.sql_lab or args.presenter or interview is not None
+        server.presenter = args.presenter or interview is not None
+        server.interview = interview
         print(f"Data Odyssey available at http://127.0.0.1:{server.server_port}", flush=True)
         try:
             server.serve_forever()

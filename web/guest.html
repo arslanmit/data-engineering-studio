@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Interview guest · Data Odyssey</title>
+  <link rel="stylesheet" href="/studio.css">
+  <script type="module" src="/interview.js"></script>
+</head>
+<body>
+<main id="guest-controls">
+  <h1>Choose a scenario.</h1>
+  <p class="intro">Send one suggestion to the presenter. The presenter decides what to open.</p>
+  <section class="report">
+    <label class="control" for="scenario"><span>Scenario</span><select id="scenario">
+      <option value="purchase">Purchase Replay</option><option value="sql">SQL Playground</option>
+      <option value="python">Python Playground</option><option value="traffic">Traffic Storm</option>
+      <option value="packets">Corrupted Packets</option><option value="recovery">Frozen Pipeline</option>
+      <option value="revenue">Missing Revenue</option><option value="incident">Ultimate Incident</option>
+    </select></label>
+    <div class="steps"><button id="propose" type="button">Send proposal</button><button id="status" type="button">Refresh status</button></div>
+    <p id="interview-status" role="status">Waiting for your suggestion.</p>
+  </section>
+</main>
+</body>
+</html>

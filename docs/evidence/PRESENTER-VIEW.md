@@ -3,3 +3,11 @@
 On December 16, 2026, Chromium verified the opt-in Presenter View. The default server returns 404 for the presenter route. After enabling it, 3-, 10-, and 30-minute selections exposed one, three, and seven ordered demo links. The timer supported start, pause, resume, and reset using the browser clock. Challenge Mode opened SQL and Python exercise links with challenge mode enabled. The SQL exercise test verified that its challenge response omitted expected output and the UI kept that output hidden. Practice mode still showed the expected result.
 
 The 59 Python tests and ten local studio Chromium tests passed. Run `python -m web.server --presenter` and open `http://127.0.0.1:18765/presenter`. Controls apply locally in the current tab. Challenge Mode is a demonstration setting; the repository exercises and fixtures are public. Remote guest requests, access roles, private tests, and protected remote execution remain pending.
+
+## Local guest proposal rehearsal
+
+On December 16, 2026 at 05:14 UTC, two isolated Chromium contexts exercised invitation, guest proposal, presenter approval, and guest status. Only the presenter received the approved scenario link. Unit tests rejected guest keys on presenter actions, blocked a second proposal, and covered expiry, replacement and rejection.
+
+Start with `python -m web.server --interview-key-file demo-output/presenter.key` after creating the parent directory. Use a new key-file path for every server process. The key file is created with owner-only permissions. Enter its contents on the presenter page, create an invitation, and open the guest link in a separate browser profile. The invitation expires after 15 minutes and allows one proposal. The service binds to loopback, keeps session state in memory, and exposes only the proposal and approval flow under these roles. The existing local demo routes are independent of these permissions.
+
+The first browser run found a name collision between scripts. Loading the guest controls as a JavaScript module resolved it. On retest, 62 Python tests and 11 Chromium studio tests passed. This is a same-computer rehearsal. Network guest access and protected execution on another device remain open.

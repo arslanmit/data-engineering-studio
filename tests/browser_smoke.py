@@ -222,3 +222,28 @@ class BrowserSmoke(unittest.TestCase):
         self.page.goto(self.url + "/sql-lab")
         self.click("Run and check")
         expect(self.page.locator("#expected-panel")).to_be_visible()
+
+    def test_interview_proposal_requires_presenter_approval(self):
+        from web.interview import Interview
+
+        self.server.presenter = True
+        self.server.interview = Interview("local-browser-test")
+        self.addCleanup(setattr, self.server, "presenter", False)
+        self.addCleanup(setattr, self.server, "interview", None)
+        self.page.goto(self.url + "/presenter")
+        self.page.locator("#presenter-key").fill("local-browser-test")
+        self.click("Create invite")
+        link = self.page.locator("#invite-link")
+        expect(link).to_be_visible()
+        with self.browser.new_context() as context:
+            guest = context.new_page()
+            guest.goto(self.url + link.get_attribute("href"))
+            guest.locator("#scenario").select_option("sql")
+            guest.get_by_role("button", name="Send proposal").click()
+            expect(guest.get_by_role("status")).to_contain_text("Proposal pending")
+            self.click("Refresh proposal")
+            self.click("Approve")
+            expect(self.page.locator("#approved-link")).to_have_attribute("href", "/sql-lab?challenge=1")
+            guest.get_by_role("button", name="Refresh status").click()
+            expect(guest.get_by_role("status")).to_contain_text("Proposal approved")
+            self.assertEqual(guest.locator("#approved-link").count(), 0)

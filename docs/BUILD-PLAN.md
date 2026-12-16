@@ -58,4 +58,4 @@ The first Purchase Replay mission runs locally through JSONL, Bronze Parquet, Du
 
 S7 has a local opt-in SQL Playground for Purchase Replay. A local Python predicate exercise has also been verified. Full Python scripts, additional SQL exercises, and private interview grading remain open. [SQL Playground evidence](evidence/SQL-PLAYGROUND.md)
 
-S9 has an opt-in local Presenter View with timed demo routes and Challenge Mode. Remote guest access, separate roles, and private grading remain open. [Presenter evidence](evidence/PRESENTER-VIEW.md)
+S9 has an opt-in local Presenter View with timed demo routes and Challenge Mode. Local presenter and guest proposal roles are verified in separate browser contexts. Remote guest access, protected remote execution, and private grading remain open. [Presenter evidence](evidence/PRESENTER-VIEW.md)

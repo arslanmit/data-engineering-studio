@@ -6,6 +6,7 @@
   <title>Presenter View · Data Engineering Studio</title>
   <link rel="stylesheet" href="/studio.css">
   <script src="/presenter.js" defer></script>
+  <script type="module" src="/interview.js"></script>
 </head>
 <body>
 <header><div><strong>Ümit Arslan</strong><span>Data Engineering Studio</span></div><a href="/">Data Odyssey</a></header>
@@ -36,6 +37,19 @@
       <ol id="route"></ol>
     </section>
   </div>
+  <section class="lineage" id="interview-controls" hidden>
+    <h2>Guest proposal</h2>
+    <label class="control" for="presenter-key"><span>Presenter key</span><input type="password" id="presenter-key" autocomplete="off"></label>
+    <div class="steps">
+      <button id="invite" type="button">Create invite</button>
+      <button id="review" type="button">Refresh proposal</button>
+      <button id="approve" type="button" disabled>Approve</button>
+      <button id="reject" type="button" disabled>Reject</button>
+    </div>
+    <p id="interview-status" role="status"></p>
+    <a id="invite-link" hidden rel="noopener" target="_blank">Open guest invite</a>
+    <a id="approved-link" hidden rel="noopener" target="_blank">Open approved scenario</a>
+  </section>
 </main>
 </body>
 </html>
