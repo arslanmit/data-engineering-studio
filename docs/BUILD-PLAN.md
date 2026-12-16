@@ -66,4 +66,4 @@ Local Bronze range reporting now verifies manifests, contiguous coverage, and un
 
 Verified Bronze range KPIs are now available through an opt-in local dashboard. [Browser evidence](evidence/SYNTHETIC-BRONZE.md#local-browser-dashboard)
 
-An opt-in local foreground Bronze worker now rechecks a bounded window of closed hours and reports incomplete coverage. Airflow remains open.
+An opt-in local foreground Bronze worker now rechecks a bounded window of closed hours and reports incomplete coverage. The optional Airflow DAG has passed isolated manual DagRun checks for creation, retry and missing coverage. Continuous scheduler operation and live integration remain open. [Airflow evidence](../orchestration/README.md)
