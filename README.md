@@ -153,3 +153,5 @@ To rehearse guest access on a trusted LAN, add `--guest-lan-host LAN_IPV4` to th
 Run `.venv/bin/python -m pipeline.bronze --source demo-output/synthetic.sqlite3 --root demo-output/bronze --hour YYYY-MM-DDTHH:00Z` with a closed UTC hour containing synthetic events. The archive validates the source against Parquet and leaves mismatched partitions unchanged. [Verification](docs/evidence/SYNTHETIC-BRONZE.md)
 
 Run `.venv/bin/python -m pipeline.bronze_report --root demo-output/bronze --start START_UTC --end END_UTC` to calculate verified KPIs from a contiguous range. The end hour is exclusive. If any required partition fails validation, the command exits without publishing totals.
+
+To inspect a verified range in the local browser, start `.venv/bin/python -m web.server --bronze-root demo-output/bronze` and open [Bronze KPIs](http://127.0.0.1:18765/bronze). Enter UTC hours. The end is exclusive. [Dashboard verification](docs/evidence/SYNTHETIC-BRONZE.md#local-browser-dashboard)

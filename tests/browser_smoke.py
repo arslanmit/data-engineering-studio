@@ -263,3 +263,39 @@ class BrowserSmoke(unittest.TestCase):
             guest.get_by_role("button", name="Refresh status").click()
             expect(guest.get_by_role("status")).to_contain_text("Proposal approved")
             self.assertEqual(guest.locator("#approved-link").count(), 0)
+
+    def test_bronze_dashboard_clears_totals_when_range_fails(self):
+        from contextlib import closing
+        from datetime import datetime, timezone
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from pipeline.bronze import archive
+        from pipeline.synthetic import open_stream, produce
+
+        temp = Path(self.enterContext(TemporaryDirectory()))
+        source = temp / "events.sqlite3"
+        with closing(open_stream(source)) as db:
+            produce(db, 6)
+            with db:
+                db.execute("UPDATE events SET occurred_at='2026-01-06T11:00:00.000+00:00' WHERE sequence<=3")
+                db.execute("UPDATE events SET occurred_at='2026-01-06T12:00:00.000+00:00' WHERE sequence>3")
+        for hour in (11, 12):
+            archive(source, temp, f"2026-01-06T{hour}:00Z", now=datetime(2026, 1, 6, 13, tzinfo=timezone.utc))
+        self.server.bronze_root = temp
+        self.addCleanup(delattr, self.server, "bronze_root")
+        for width in (320, 1366):
+            self.page.set_viewport_size({"width": width, "height": 900})
+            self.page.goto(self.url + "/bronze")
+            self.page.locator("#start").fill("2026-01-06T11:00")
+            self.page.locator("#end").fill("2026-01-06T13:00")
+            self.click("Verify and report")
+            expect(self.page.locator("#events")).to_have_text("6")
+            expect(self.page.locator("#revenue")).to_have_text("$7.98")
+            self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth"), width)
+            self.page.locator("#end").fill("2026-01-06T14:00")
+            expect(self.page.locator("#totals")).to_be_hidden()
+            self.click("Verify and report")
+            expect(self.page.get_by_role("status")).to_contain_text("Report blocked")
+            expect(self.page.locator("#revenue")).to_have_text("")
+            expect(self.page.locator("#totals")).to_be_hidden()

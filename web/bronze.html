@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Bronze KPI dashboard · Data Engineering Studio</title>
+  <link rel="stylesheet" href="/studio.css">
+  <script src="/bronze.js" defer></script>
+  <style>
+    #bronze .control { grid-template-columns: minmax(0,1fr); }
+    #bronze input { width: 100%; height: 38px; padding: 4px; font: inherit; }
+  </style>
+</head>
+<body>
+<header><div><strong>Ümit Arslan</strong><span>Data Engineering Studio</span></div><a href="/">Data Odyssey</a></header>
+<main>
+  <h1>Verified Bronze KPIs</h1>
+  <p class="intro">Choose a range of complete UTC hours. DuckDB calculates totals after checking all required synthetic partitions.</p>
+  <div class="workspace">
+    <section class="console">
+      <h2>Report range</h2>
+      <form id="bronze">
+        <label class="control" for="start">Start hour (UTC)<input id="start" type="datetime-local" step="3600" required></label>
+        <label class="control" for="end">End hour (UTC, exclusive)<input id="end" type="datetime-local" step="3600" required></label>
+        <button class="run" type="submit">Verify and report</button>
+      </form>
+    </section>
+    <section class="report">
+      <p class="source">Synthetic Bronze Parquet · Local DuckDB</p>
+      <h2>Range totals</h2>
+      <p id="feedback" role="status">Choose the start and end hours.</p>
+      <p id="coverage" hidden></p>
+      <dl id="totals" hidden>
+        <div><dt>Events</dt><dd id="events"></dd></div>
+        <div><dt>Distinct players</dt><dd id="players"></dd></div>
+        <div><dt>Purchases</dt><dd id="purchases"></dd></div>
+        <div><dt>Revenue</dt><dd id="revenue"></dd></div>
+      </dl>
+    </section>
+  </div>
+</main>
+</body>
+</html>

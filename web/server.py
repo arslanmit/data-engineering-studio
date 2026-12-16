@@ -13,6 +13,9 @@ from pathlib import Path
 from threading import Thread
 from urllib.parse import parse_qs, urlsplit
 
+import duckdb
+
+from pipeline.bronze_report import report as bronze_report
 from pipeline.incident import POLICIES, run_incident
 from pipeline.packets import FIXTURE as PACKET_FIXTURE
 from pipeline.packets import route_packets
@@ -27,6 +30,8 @@ from web.interview import Interview
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = {
+    "/bronze": ("bronze.html", "text/html; charset=utf-8"),
+    "/bronze.js": ("bronze.js", "text/javascript; charset=utf-8"),
     "/guest": ("guest.html", "text/html; charset=utf-8"),
     "/interview.js": ("interview.js", "text/javascript; charset=utf-8"),
     "/presenter": ("presenter.html", "text/html; charset=utf-8"),
@@ -65,6 +70,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
         elif url.path in {"/presenter", "/presenter.js"} and not getattr(self.server, "presenter", False):
             self.send_error(404)
+        elif url.path == "/api/bronze":
+            self.bronze(url.query)
         elif url.path in ASSETS:
             filename, content_type = ASSETS[url.path]
             self.respond(content_type, (ROOT / filename).read_bytes())
@@ -188,6 +195,23 @@ class Handler(BaseHTTPRequestHandler):
         )
         self.respond("application/json", json.dumps(report).encode())
 
+    def bronze(self, query):
+        root = getattr(self.server, "bronze_root", None)
+        if root is None:
+            self.send_error(404)
+            return
+        params = parse_qs(query, keep_blank_values=True)
+        if len(query) > 100 or params.keys() != {"start", "end"} or any(len(v) != 1 for v in params.values()):
+            self.send_error(400)
+            return
+        try:
+            result = bronze_report(root, params["start"][0], params["end"][0])
+        except (ValueError, TypeError, OSError, duckdb.Error):
+            # Do not place previous or partial totals in a blocked response.
+            self.send_error(409, "Bronze range could not be verified")
+            return
+        self.respond("application/json", json.dumps(result).encode())
+
     def do_POST(self):
         operations = {
             **{"/api/interview/" + action: ({"scenario"} if action == "propose" else set())
@@ -305,7 +329,10 @@ def main():
     parser.add_argument("--interview-key-file", type=Path, help="Enable interview and write a new presenter key file")
     parser.add_argument("--guest-lan-host", type=private_ipv4, help="Enable the guest-only listener on this LAN IP")
     parser.add_argument("--guest-lan-port", type=int, help="Guest port; defaults to the presenter port on the LAN IP")
+    parser.add_argument("--bronze-root", type=Path, help="Verified local Bronze directory for the KPI dashboard")
     args = parser.parse_args()
+    if args.bronze_root and not args.bronze_root.is_dir():
+        parser.error("The Bronze root must be an existing directory")
     if args.guest_lan_host and not args.interview_key_file:
         parser.error("Guest LAN access requires an interview key file")
     if args.guest_lan_port is not None and not (args.guest_lan_host and 0 <= args.guest_lan_port <= 65535):
@@ -327,6 +354,7 @@ def main():
     with ExitStack() as resources:
         server = resources.enter_context(HTTPServer(("127.0.0.1", args.port), Handler))
         server.visitor_db = args.visitor_db
+        server.bronze_root = args.bronze_root
         server.sql_lab = args.sql_lab or args.presenter or interview is not None
         server.presenter = args.presenter or interview is not None
         server.interview = interview

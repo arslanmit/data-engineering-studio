@@ -19,3 +19,9 @@ python -m pipeline.bronze_report --root demo-output/bronze --start YYYY-MM-DDTHH
 ```
 
 The end hour is exclusive. DuckDB calculates the KPI only after each requested hour passes file and logical digest checks and the full range passes event and sequence uniqueness. The report covers local synthetic partitions. Live BI, warehouse parity and orchestration remain open.
+
+## Local browser dashboard
+
+On December 16 at 05:45 UTC, Chromium verified the dashboard at 320 and 1366 px. With the half-open interval 2026-01-06 11:00 through 13:00 UTC, it displayed six events and $7.98. Extending the end to 14:00 included a missing partition. Editing the range cleared stale totals immediately; the subsequent blocked response left all totals empty. All 70 Python tests and 12 local Studio browser tests passed.
+
+Start with `python -m web.server --bronze-root demo-output/bronze`. The loopback dashboard is at `http://127.0.0.1:18765/bronze`. The API is disabled by default. Only an explicit local Bronze root enables reads. This does not connect the hosted portfolio to local files.

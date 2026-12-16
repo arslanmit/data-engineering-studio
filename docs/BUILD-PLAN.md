@@ -63,3 +63,5 @@ S9 has an opt-in local Presenter View with timed demo routes and Challenge Mode.
 The isolated synthetic stream can now archive populated closed UTC hours to verified local Bronze Parquet. Scheduling and live warehouse parity remain open. [Synthetic Bronze evidence](evidence/SYNTHETIC-BRONZE.md)
 
 Local Bronze range reporting now verifies manifests, contiguous coverage, and unique event IDs before producing DuckDB KPIs. [Evidence](evidence/SYNTHETIC-BRONZE.md#verified-range-kpi)
+
+Verified Bronze range KPIs are now available through an opt-in local dashboard. [Browser evidence](evidence/SYNTHETIC-BRONZE.md#local-browser-dashboard)
