@@ -10,6 +10,12 @@ REFERENCE = """SELECT transaction_id, MIN(cents) AS cents
 FROM bronze
 GROUP BY transaction_id
 ORDER BY transaction_id"""
+REPLAY_REFERENCE = """SELECT transaction_id, MIN(cents) AS cents
+FROM bronze
+GROUP BY transaction_id
+HAVING COUNT(*) > 1
+ORDER BY transaction_id"""
+REFERENCES = {"sales": REFERENCE, "replays": REPLAY_REFERENCE}
 STARTER = """SELECT transaction_id, cents
 FROM bronze
 ORDER BY transaction_id"""
@@ -57,17 +63,18 @@ def execute(query, fixture):
         return rows
 
 
-def evaluate(query):
+def evaluate(query, exercise="sales"):
+    reference = REFERENCES[exercise]
     if not isinstance(query, str) or not query.strip() or len(query.encode("utf-8")) > 8192:
         return {"passed": False, "error": "Enter a single SQL query of up to 8192 bytes."}
     public = list(read_deliveries(FIXTURE))
     try:
         observed = execute(query, public)
-        matches = sorted(observed) == sorted(execute(REFERENCE, public))
+        matches = sorted(observed) == sorted(execute(reference, public))
         if matches:
-            matches = sorted(execute(query, ALTERNATE)) == sorted(execute(REFERENCE, ALTERNATE))
+            matches = sorted(execute(query, ALTERNATE)) == sorted(execute(reference, ALTERNATE))
     except ValueError as exc:
         return {"passed": False, "error": str(exc)}
     except sqlite3.Error:
         return {"passed": False, "error": "Query could not run. Use a single read-only SELECT on bronze."}
-    return {"passed": matches, "rows": observed, "expected": execute(REFERENCE, public)}
+    return {"passed": matches, "rows": observed, "expected": execute(reference, public)}

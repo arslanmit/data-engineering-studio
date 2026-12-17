@@ -267,6 +267,11 @@ class Handler(BaseHTTPRequestHandler):
                 challenge = data.pop("challenge")
                 if type(challenge) is not bool:
                     raise ValueError
+            exercise = "sales"
+            if self.path == "/api/sql-lab" and "exercise" in data:
+                exercise = data.pop("exercise")
+                if exercise not in ("sales", "replays"):
+                    raise ValueError
             if data.keys() != fields:
                 raise ValueError
             if "token" in fields and (not isinstance(data["token"], str) or len(data["token"]) != 32):
@@ -281,8 +286,10 @@ class Handler(BaseHTTPRequestHandler):
                 if self.path.endswith("/invite"):
                     result["guest_origin"] = getattr(self.server, "guest_origin", self.origin())
             elif sql_lab:
-                checker = evaluate_python if self.path == "/api/python-lab" else evaluate
-                result = checker(data["query"])
+                if self.path == "/api/python-lab":
+                    result = evaluate_python(data["query"])
+                else:
+                    result = evaluate(data["query"], exercise)
                 if challenge:
                     result.pop("expected", None)
             else:

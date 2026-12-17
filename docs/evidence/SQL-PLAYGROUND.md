@@ -11,3 +11,7 @@ Each statement uses a fresh in-memory SQLite database containing only the synthe
 On December 16, 2026, the local Python exercise verified inclusive boundaries and rejected booleans and other non-integers. The starter and range-only expressions failed; the type check plus inclusive range passed. A function call was rejected in the browser. Evaluation permits only two supplied names, integer and Boolean literals, comparisons and Boolean operators. Full scripts, imports, file operations and arbitrary Python execution are outside this exercise.
 
 Start with `python -m web.server --sql-lab` and open `http://127.0.0.1:18765/python-lab`. The 59 Python tests and nine local browser tests passed.
+
+## Repeated delivery exercise
+
+The local SQL Playground can switch between returning every sale once and finding only transaction IDs delivered more than once. Each query runs against both synthetic fixtures within the existing read-only SQLite limits. Chromium verified that the first exercise's solution fails the replay exercise, while grouping by transaction ID and filtering groups with repeated rows returns the expected result. All 74 Python tests and both targeted Playground browser tests passed on December 17, 2026.

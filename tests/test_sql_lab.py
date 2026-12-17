@@ -31,3 +31,14 @@ class SqlLabTest(unittest.TestCase):
                       "SELECT transaction_id, 1.1 AS cents FROM bronze"):
             with self.subTest(query=query):
                 self.assertIn("error", evaluate(query))
+
+    def test_replay_exercise_requires_group_filter_across_both_fixtures(self):
+        query = """SELECT transaction_id, MIN(cents) AS cents FROM bronze
+                   GROUP BY transaction_id HAVING COUNT(*) > 1"""
+        result = evaluate(query, "replays")
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["rows"], [("A", 499)])
+        self.assertFalse(evaluate(query, "sales")["passed"])
+        self.assertFalse(evaluate(
+            "SELECT 'A' AS transaction_id, 499 AS cents", "replays"
+        )["passed"])
