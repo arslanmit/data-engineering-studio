@@ -22,7 +22,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     env:
-      WORKSPACE_COPY: ${{ runner.temp }}/studio-exercise-${{ github.run_id }}
       EXERCISE: ${{ inputs.exercise }}
       VERIFICATION: ${{ inputs.verification }}
     steps:
@@ -43,11 +42,13 @@ jobs:
           terraform_wrapper: false
       - name: Prepare disposable workspace
         run: |
+          WORKSPACE_COPY="$RUNNER_TEMP/studio-exercise-$GITHUB_RUN_ID"
           mkdir "$WORKSPACE_COPY"
           git archive HEAD pipeline scala infra | tar -x -C "$WORKSPACE_COPY"
       - name: Run fixed exercise with deadline
         id: run
         run: |
+          WORKSPACE_COPY="$RUNNER_TEMP/studio-exercise-$GITHUB_RUN_ID"
           cd "$WORKSPACE_COPY"
           export TMPDIR="$WORKSPACE_COPY"
           export COURSIER_REPOSITORIES=https://repo.maven.apache.org/maven2
@@ -73,5 +74,6 @@ jobs:
       - name: Remove and verify disposable workspace
         if: always()
         run: |
+          WORKSPACE_COPY="$RUNNER_TEMP/studio-exercise-$GITHUB_RUN_ID"
           rm -rf -- "$WORKSPACE_COPY"
           test ! -e "$WORKSPACE_COPY"
