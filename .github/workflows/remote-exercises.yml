@@ -1,0 +1,77 @@
+name: Remote Academy exercises
+run-name: Academy ${{ inputs.exercise }} · ${{ inputs.verification }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      exercise:
+        type: choice
+        options: [scala, terraform]
+        required: true
+      verification:
+        type: choice
+        options: [normal, timeout, cancel]
+        default: normal
+
+permissions:
+  contents: read
+
+jobs:
+  exercise:
+    if: github.ref == 'refs/heads/main' && github.repository == 'arslanmit/data-engineering-studio'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      WORKSPACE_COPY: ${{ runner.temp }}/studio-exercise-${{ github.run_id }}
+      EXERCISE: ${{ inputs.exercise }}
+      VERIFICATION: ${{ inputs.verification }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        if: inputs.exercise == 'scala' && inputs.verification == 'normal'
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: sbt/setup-sbt@20cf087132cf939c160f0e53f87ba33634003e3e
+        if: inputs.exercise == 'scala' && inputs.verification == 'normal'
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e
+        if: inputs.exercise == 'terraform' && inputs.verification == 'normal'
+        with:
+          terraform_version: "1.11.4"
+          terraform_wrapper: false
+      - name: Prepare disposable workspace
+        run: |
+          mkdir "$WORKSPACE_COPY"
+          git archive HEAD pipeline scala infra | tar -x -C "$WORKSPACE_COPY"
+      - name: Run fixed exercise with deadline
+        id: run
+        run: |
+          cd "$WORKSPACE_COPY"
+          export TMPDIR="$WORKSPACE_COPY"
+          export COURSIER_REPOSITORIES=https://repo.maven.apache.org/maven2
+          printf '[repositories]\nlocal\nmaven-central: https://repo.maven.apache.org/maven2\n' > repositories
+          export JDK_JAVA_OPTIONS="-Dsbt.repository.config=$PWD/repositories -Dsbt.override.build.repos=true"
+          case "$VERIFICATION:$EXERCISE" in
+            normal:scala) limit=240; command=(bash scala/check.sh) ;;
+            normal:terraform) limit=60; command=(bash infra/check.sh) ;;
+            timeout:scala|timeout:terraform) limit=2; command=(sleep 60) ;;
+            cancel:scala|cancel:terraform) limit=120; command=(sleep 100) ;;
+            *) exit 2 ;;
+          esac
+          result=0
+          timeout --kill-after=5s "${limit}s" "${command[@]}" || result=$?
+          if [ "$result" -eq 124 ]; then
+            echo 'timed_out=true' >> "$GITHUB_OUTPUT"
+            echo 'Exercise deadline reached.'
+          fi
+          exit "$result"
+      - name: Record exercise timeout
+        if: failure() && steps.run.outputs.timed_out == 'true'
+        run: echo 'Exercise terminated at the configured deadline.'
+      - name: Remove and verify disposable workspace
+        if: always()
+        run: |
+          rm -rf -- "$WORKSPACE_COPY"
+          test ! -e "$WORKSPACE_COPY"

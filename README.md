@@ -177,6 +177,20 @@ For a local guest proposal rehearsal, run `mkdir -p demo-output` then `.venv/bin
 
 To rehearse guest access on a trusted LAN, add `--guest-lan-host LAN_IPV4` to the interview command. Use a private IPv4 address assigned to the presenter Mac. Guest links use that address and the presenter port by default. Open Presenter View via `127.0.0.1`. [LAN verification and limits](docs/evidence/PRESENTER-VIEW.md#guest-only-lan-preview)
 
+## Remote Scala and Terraform exercises
+
+This opt-in loopback gateway uses the authenticated GitHub CLI to dispatch fixed exercises on this public repository's standard Ubuntu runner. A repository-scoped GitHub credential with Actions write access can start and cancel runs. Enter the local presenter key in the remote exercise panel. Guests cannot dispatch, inspect or cancel a run through the LAN listener.
+
+```sh
+studio_session=$(mktemp -d)
+.venv/bin/python -m web.server --port 18773 --remote-exercises \
+  --interview-key-file "$studio_session/presenter.key"
+```
+
+Open [Remote exercises](http://127.0.0.1:18773/remote-exercises). Select Scala or Terraform, start the run and use **Refresh status** to see the result. **Cancel run** sends a cancellation request. Refresh again to confirm completion and cleanup. The local server tracks its latest run in memory. Save its GitHub run link before stopping the server if you need to follow it afterward.
+
+The workflow executes only the checked-in exercises from public `main`, using synthetic fixtures and an isolated workspace. Scala and Terraform have 240-second and 60-second execution deadlines respectively. Terraform uses local state. The workflow removes the scratch workspace on exit and the panel reports whether that step succeeded. GitHub job logs are public.
+
 ## Archive a closed synthetic hour
 
 Run `.venv/bin/python -m pipeline.bronze --source demo-output/synthetic.sqlite3 --root demo-output/bronze --hour YYYY-MM-DDTHH:00Z` with a closed UTC hour containing synthetic events. The archive validates the source against Parquet and leaves mismatched partitions unchanged. [Verification](docs/evidence/SYNTHETIC-BRONZE.md)

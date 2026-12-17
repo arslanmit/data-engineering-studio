@@ -8,6 +8,7 @@ import ipaddress
 import json
 import os
 import secrets
+import subprocess
 import time
 from contextlib import ExitStack, closing
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -30,6 +31,7 @@ from pipeline.sql_lab import evaluate
 from pipeline.traffic import simulate
 from pipeline.visitor import grant, ingest, open_intake, revoke
 from web.interview import Interview
+from web.remote_exercises import RemoteExercises
 from web.script_runner import run_script
 
 ROOT = Path(__file__).resolve().parent
@@ -40,6 +42,8 @@ ASSETS = {
     "/interview.js": ("interview.js", "text/javascript; charset=utf-8"),
     "/presenter": ("presenter.html", "text/html; charset=utf-8"),
     "/presenter.js": ("presenter.js", "text/javascript; charset=utf-8"),
+    "/remote-exercises": ("remote-exercises.html", "text/html; charset=utf-8"),
+    "/remote-exercises.js": ("remote-exercises.js", "text/javascript; charset=utf-8"),
     "/python-interview": ("python-interview.html", "text/html; charset=utf-8"),
     "/python-interview.js": ("python-interview.js", "text/javascript; charset=utf-8"),
     "/python-script-lab": ("python-script-lab.html", "text/html; charset=utf-8"),
@@ -240,6 +244,9 @@ class Handler(BaseHTTPRequestHandler):
         operations = {
             **{"/api/interview/" + action: ({"scenario"} if action == "propose" else set())
                for action in ("invite", "review", "approve", "reject", "propose", "status")},
+            "/api/remote-exercises/start": {"exercise"},
+            "/api/remote-exercises/status": set(),
+            "/api/remote-exercises/cancel": set(),
             "/api/sql-lab": {"query"},
             "/api/python-lab": {"query"},
             "/api/python-script-lab": {"source"},
@@ -258,6 +265,9 @@ class Handler(BaseHTTPRequestHandler):
         private_grade = self.path == "/api/python-interview"
         if private_grade:
             enabled = getattr(self.server, "private_python_cases", None) is not None
+        remote_exercise = self.path.startswith("/api/remote-exercises/")
+        if remote_exercise:
+            enabled = getattr(self.server, "remote_exercises", None) is not None
         is_interview = self.path.startswith("/api/interview/")
         if is_interview:
             enabled = getattr(self.server, "interview", None) is not None
@@ -301,13 +311,19 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 if self.path.endswith("/invite"):
                     result["guest_origin"] = getattr(self.server, "guest_origin", self.origin())
-            elif private_grade:
+            elif private_grade or remote_exercise:
                 expected_key = ("Bearer " + self.server.interview.presenter_key).encode()
                 supplied_key = self.headers.get("Authorization", "").encode()
                 if not secrets.compare_digest(supplied_key, expected_key):
                     raise PermissionError
-                graded = evaluate_python(data["source"], "function", private_cases=self.server.private_python_cases)
-                result = {"passed": graded["passed"]}
+                if remote_exercise:
+                    try:
+                        result = self.server.remote_exercises.handle(self.path.rsplit("/", 1)[-1], data.get("exercise"))
+                    except (OSError, subprocess.SubprocessError, KeyError, TypeError):
+                        result = {"error": "GitHub could not confirm the request. Check Actions before retrying."}
+                else:
+                    graded = evaluate_python(data["source"], "function", private_cases=self.server.private_python_cases)
+                    result = {"passed": graded["passed"]}
             elif script_lab:
                 result = run_script(data["source"])
             elif sql_lab:
@@ -375,6 +391,7 @@ def main():
     parser.add_argument("--port", default=18765, type=int)
     parser.add_argument("--visitor-db", type=Path, help="Enable the local consent lab with a dedicated database")
     parser.add_argument("--sql-lab", action="store_true", help="Enable the loopback SQL exercise")
+    parser.add_argument("--remote-exercises", action="store_true", help="Enable presenter-only GitHub exercise dispatch")
     parser.add_argument("--python-private-tests", type=Path, help="Load private Python tests for the loopback presenter")
     parser.add_argument("--python-scripts", action="store_true", help="Enable the loopback Docker Python runner")
     parser.add_argument("--presenter", action="store_true", help="Enable local Presenter View and exercises")
@@ -389,6 +406,8 @@ def main():
         parser.error("Guest LAN access requires an interview key file")
     if args.guest_lan_port is not None and not (args.guest_lan_host and 0 <= args.guest_lan_port <= 65535):
         parser.error("A guest port from 0 to 65535 requires a guest LAN host")
+    if args.remote_exercises and not args.interview_key_file:
+        parser.error("Remote exercises require --interview-key-file")
     private_python_cases = None
     if args.python_private_tests:
         if not args.interview_key_file:
@@ -416,6 +435,7 @@ def main():
         server.visitor_db = args.visitor_db
         server.bronze_root = args.bronze_root
         server.sql_lab = args.sql_lab or args.presenter or interview is not None
+        server.remote_exercises = RemoteExercises() if args.remote_exercises else None
         server.python_scripts = args.python_scripts
         server.private_python_cases = private_python_cases
         server.presenter = args.presenter or interview is not None

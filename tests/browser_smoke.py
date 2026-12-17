@@ -234,6 +234,41 @@ class BrowserSmoke(unittest.TestCase):
             expect(self.page.get_by_role("status")).to_have_text(expected)
         self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth"), 320)
 
+    def test_remote_exercises_require_presenter_key(self):
+        from unittest.mock import Mock
+
+        from web.interview import Interview
+
+        self.server.interview = Interview("remote-presenter-test")
+        self.addCleanup(setattr, self.server, "interview", None)
+        self.server.remote_exercises = Mock()
+        self.server.remote_exercises.handle.side_effect = [
+            {"status": "queued", "url": "https://github.com/arslanmit/data-engineering-studio/actions/runs/1"},
+            {"status": "cancellation_requested"},
+            {"status": "cancelled", "cleanup": "verified", "complete": True},
+        ]
+        self.addCleanup(delattr, self.server, "remote_exercises")
+        guest = self.server.interview.handle("invite", "remote-presenter-test")["invite"]
+        headers = {"Origin": self.url, "Authorization": "Bearer " + guest}
+        for action, data in (("start", {"exercise": "scala"}), ("status", {}), ("cancel", {})):
+            self.assertEqual(self.page.request.post(
+                self.url + "/api/remote-exercises/" + action, headers=headers, data=data
+            ).status, 403)
+        self.server.remote_exercises.handle.assert_not_called()
+        self.page.set_viewport_size({"width": 320, "height": 850})
+        self.page.goto(self.url + "/remote-exercises")
+        self.page.get_by_label("Presenter key").fill("remote-presenter-test")
+        self.page.get_by_label("Exercise", exact=True).select_option("terraform")
+        self.page.get_by_role("button", name="Start remote exercise").click()
+        expect(self.page.get_by_role("status")).to_have_text("Queued")
+        self.page.get_by_role("button", name="Cancel run").click()
+        expect(self.page.get_by_role("status")).to_contain_text("Cancellation requested")
+        self.page.get_by_role("button", name="Refresh status").click()
+        expect(self.page.get_by_role("status")).to_have_text("Cancelled")
+        expect(self.page.locator("#runner-cleanup")).to_have_text("Workspace removal verified.")
+        self.server.remote_exercises.handle.assert_any_call("start", "terraform")
+        self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth"), 320)
+
     def test_presenter_routes_timer_and_challenge(self):
         self.assertEqual(self.page.goto(self.url + "/presenter").status, 404)
         self.server.presenter = True
@@ -299,7 +334,7 @@ class BrowserSmoke(unittest.TestCase):
             self.assertTrue(invite.startswith(guest_origin + "/guest#invite="))
             for path in ("/", "/presenter", "/sql-lab", "/consent", "/fixtures/packets"):
                 self.assertEqual(guest.request.get(guest_origin + path).status, 404)
-            for path in ("/api/interview/approve", "/api/sql-lab", "/api/consent/grant", "/api/python-interview"):
+            for path in ("/api/interview/approve", "/api/sql-lab", "/api/consent/grant", "/api/python-interview", "/api/remote-exercises/start"):
                 response = guest.request.post(guest_origin + path, headers={"Origin": guest_origin}, data={})
                 self.assertEqual(response.status, 404)
             guest.goto(invite)
