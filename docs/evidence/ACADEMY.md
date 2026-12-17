@@ -92,3 +92,5 @@ The Presenter shows the current stop and route length. If the presenter opens a 
 The presenter clock can pause during a question and resume from the same point. The Chromium suite verified that advancing the clock by 20 seconds during a pause did not reduce the remaining presentation time.
 
 Before starting a presentation, expand the 3-, 10-, or 30-minute outline to review its ordered topics. Chromium verified four, seven and thirteen stops respectively and confirmed that expanding an outline did not start the timer. All twelve Academy tests passed locally.
+
+During a presentation, expand the route topic selector to jump directly to another stop. The selector stays open, marks the active topic, and keeps the original timer. The local twelve-test Chromium suite verified jumping from Scala to CI/CD in the three-minute route.

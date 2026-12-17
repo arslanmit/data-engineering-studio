@@ -28,6 +28,7 @@ let deadline = 0;
 let pausedAt = null;
 let duration = 3;
 let presenterStop = 0;
+let presenterOutlineOpen = false;
 let labState = {};
 const routes = {
   3: ['scala', 'terraform', 'ci', 'capstone'],
@@ -215,6 +216,16 @@ function exercise() {
     }
     node(box, 'p', index === -1 ? t('Outside this route', 'Bu rotanın dışında')
       : t('Stop', 'Durak') + ` ${index + 1} / ${route.length}`);
+    const details = node(box, 'details', '');
+    details.open = presenterOutlineOpen;
+    details.ontoggle = () => { presenterOutlineOpen = details.open; };
+    node(details, 'summary', t('Jump to a route topic', 'Bir rota konusuna git'));
+    const outline = node(details, 'ol', '');
+    for (const id of route) {
+      const stop = node(outline, 'li', '');
+      const jump = button(stop, byId.get(id).title, () => openLesson(id));
+      if (id === lesson.id) jump.setAttribute('aria-current', 'step');
+    }
     if (index === -1) {
       button(actions, t('Return to route', 'Rotaya dön'), () => openLesson(route[presenterStop]));
       return;
@@ -331,6 +342,7 @@ function render() {
     for (const minutes of [3, 10, 30]) {
       button(el('clock'), minutes + t(' min', ' dk'), () => {
         duration = minutes;
+        presenterOutlineOpen = false;
         pausedAt = null;
         deadline = Date.now() + minutes * 60000;
         openLesson(routes[minutes][0]);
