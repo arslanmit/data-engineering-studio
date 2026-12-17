@@ -51,8 +51,8 @@ jobs:
           WORKSPACE_COPY="$RUNNER_TEMP/studio-exercise-$GITHUB_RUN_ID"
           cd "$WORKSPACE_COPY"
           export TMPDIR="$WORKSPACE_COPY"
-          export COURSIER_REPOSITORIES=https://repo.maven.apache.org/maven2
-          printf '[repositories]\nlocal\nmaven-central: https://repo.maven.apache.org/maven2\n' > repositories
+          export COURSIER_REPOSITORIES='https://repo.maven.apache.org/maven2|https://repo1.maven.org/maven2'
+          printf '[repositories]\nlocal\nmaven-apache: https://repo.maven.apache.org/maven2\nmaven-central: https://repo1.maven.org/maven2\n' > repositories
           export JDK_JAVA_OPTIONS="-Dsbt.repository.config=$PWD/repositories -Dsbt.override.build.repos=true"
           case "$VERIFICATION:$EXERCISE" in
             normal:scala) limit=240; command=(bash scala/check.sh) ;;
