@@ -225,3 +225,20 @@ class AcademySmoke(unittest.TestCase):
         page.locator("#language").click()
         expect(lab.locator("select").first).to_have_value("mismatch")
         expect(lab.locator("output")).to_have_text("Gelir raporu engellendi.")
+
+    def test_warehouse_equal_totals_can_hide_transaction_mismatch(self):
+        context = self.browser.new_context(viewport={"width": 390, "height": 850})
+        self.addCleanup(context.close)
+        page = context.new_page()
+        page.goto(self.url + "?lesson=warehouse")
+        lab = page.locator("#lab")
+        expect(lab.locator("output")).to_have_text(
+            "Local 998 cents · Warehouse 998 cents · 2 transaction IDs differ"
+        )
+        lab.locator("select").select_option("cutoff")
+        expect(lab.locator("output")).to_contain_text("Warehouse 499 cents")
+        lab.locator("select").select_option("matched")
+        expect(lab.locator("output")).to_contain_text("Transactions match")
+        page.locator("#language").click()
+        expect(lab.locator("select")).to_have_value("matched")
+        expect(lab.locator("output")).to_contain_text("İşlemler eşleşiyor")

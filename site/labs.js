@@ -180,6 +180,45 @@ function backfillLab(panel, tr, state) {
   update();
 }
 
+function warehouseLab(panel, tr, state) {
+  element(panel, 'p', tr
+    ? 'Sentetik mutabakat · Sağdaki ambar sonucu örnek veriyle temsil edilir.'
+    : 'Synthetic reconciliation · Sample rows represent the warehouse result.');
+  const scenario = select(panel, tr ? 'Ambar senaryosu' : 'Warehouse scenario', tr
+    ? {matched: 'Aynı işlemler', cutoff: 'Eksik işlem', identity: 'Aynı toplam, farklı işlem'}
+    : {matched: 'Same transactions', cutoff: 'Missing transaction', identity: 'Same total, different transaction'},
+    state.warehouse ?? 'identity');
+  const source = fixtures.sql.transaction.results.replay;
+  const rows = element(panel, 'pre');
+  const outcome = element(panel, 'output');
+  function update() {
+    state.warehouse = scenario.value;
+    const target = new Map(scenario.value === 'cutoff' ? source.slice(0, -1) : source);
+    if (scenario.value === 'identity') {
+      const [id, cents] = source.at(-1);
+      target.delete(id);
+      target.set(id + '-other', cents);
+    }
+    const local = new Map(source);
+    const ids = [...new Set([...local.keys(), ...target.keys()])].sort();
+    const missing = '—';
+    rows.textContent = [
+      tr ? 'İşlem | Yerel (sent) | Ambar (sent)' : 'Transaction | Local (cents) | Warehouse (cents)',
+      ...ids.map(id => `${id} | ${local.get(id) ?? missing} | ${target.get(id) ?? missing}`),
+    ].join('\n');
+    const total = values => [...values.values()].reduce((sum, cents) => sum + cents, 0);
+    const differences = ids.filter(id => local.get(id) !== target.get(id)).length;
+    const status = tr
+      ? (differences ? `${differences} işlem uyuşmuyor` : 'İşlemler eşleşiyor')
+      : (differences ? `${differences} transaction IDs differ` : 'Transactions match');
+    outcome.textContent = tr
+      ? `Yerel ${total(local)} sent · Ambar ${total(target)} sent · ${status}`
+      : `Local ${total(local)} cents · Warehouse ${total(target)} cents · ${status}`;
+  }
+  scenario.onchange = update;
+  update();
+}
+
 function gateLab(panel, tr, state) {
   const controls = element(panel, 'div');
   controls.className = 'controls';
@@ -230,6 +269,8 @@ export function renderLab(panel, lesson, tr, level, state) {
     editLevel(panel, tr, state);
   } else if (['airflow', 'quality'].includes(lesson.id)) {
     backfillLab(panel, tr, state);
+  } else if (lesson.id === 'warehouse') {
+    warehouseLab(panel, tr, state);
   } else if (lesson.id === 'ci') {
     element(panel, 'p', tr ? 'Simülasyon · Geçen işleri işaretle.' : 'Simulation · Check the jobs that passed.');
     gateLab(panel, tr, state);

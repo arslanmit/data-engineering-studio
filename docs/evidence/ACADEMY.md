@@ -64,3 +64,7 @@ The streaming lesson displays worker assignments and peak and final lag per part
 ## Hourly backfill comparison
 
 The Airflow and Data Quality lessons expose the four hourly reconciliation results from the synthetic Missing Revenue fixture. Auditing leaves the KPI blocked. Restoring from original rows that match the manifest releases four sales and 1,696 cents. A missing or mismatched source withholds totals. Seven local Academy Chromium tests passed, including preservation of the selected source on language change.
+
+## Warehouse reconciliation comparison
+
+The Snowflake and DuckDB lesson compares synthetic warehouse rows with the existing transaction-level purchase fixture. Matching rows reconcile at 998 cents. An omitted transaction lowers the sample warehouse total to 499 cents. Substituting a transaction ID keeps the total at 998 cents while the full ID comparison flags two differences. All eight local Academy Chromium tests passed.
