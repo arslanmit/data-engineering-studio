@@ -6,7 +6,7 @@ scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 (
   cd "$root/scala"
-  sbt --batch --no-colors test
-  sbt --batch --no-colors "runMain studio.StudioLab packets \"$root/pipeline/event_packets.jsonl\" \"$scratch/scala.json\""
+  sbt --server --batch --no-colors test
+  sbt --server --batch --no-colors "runMain studio.StudioLab packets \"$root/pipeline/event_packets.jsonl\" \"$scratch/scala.json\""
 )
 (cd "$root" && python3 -m scala.assert_parity "$scratch/scala.json")
