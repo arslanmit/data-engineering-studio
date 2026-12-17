@@ -318,6 +318,47 @@ function warehouseLab(panel, tr, state) {
   update();
 }
 
+function rollbackLab(panel, tr, state) {
+  element(panel, 'p', tr
+    ? 'Sentetik yayın · Eski imajın hangi şemayı okuyabildiğini denetle.'
+    : 'Synthetic release · Check which schema the previous image can read.');
+  const controls = element(panel, 'div');
+  controls.className = 'controls';
+  const artifact = select(controls, tr ? 'İmaj referansı' : 'Image reference', tr
+    ? {tag: 'Değişebilen latest etiketi', digest: 'Doğrulanmış imaj özeti'}
+    : {tag: 'Mutable latest tag', digest: 'Verified image digest'}, state.image ?? 'tag');
+  const schema = select(controls, tr ? 'Mevcut veri şeması' : 'Current data schema', {
+    v1: 'v1', v2: 'v2',
+  }, state.schema ?? 'v2');
+  const result = element(panel, 'output');
+  const evidence = element(panel, 'pre');
+  function update() {
+    state.image = artifact.value;
+    state.schema = schema.value;
+    const verified = artifact.value === 'digest';
+    const compatible = schema.value === 'v1';
+    evidence.textContent = JSON.stringify({
+      artifact: artifact.value,
+      source_commit_verified: verified,
+      supported_schema: 'v1',
+      current_schema: schema.value,
+      schema_compatible: compatible,
+    }, null, 2);
+    if (!verified) {
+      result.textContent = tr ? 'Bekletildi · İmajın kaynağını doğrula.'
+        : 'Held · Verify image provenance.';
+    } else if (!compatible) {
+      result.textContent = tr ? 'Engellendi · Eski imaj v2 şemasını okuyamaz.'
+        : 'Blocked · The previous image cannot read schema v2.';
+    } else {
+      result.textContent = tr ? 'Prova yapılabilir · İmaj doğrulandı, şema uyumlu.'
+        : 'Eligible for rehearsal · Image verified, schema compatible.';
+    }
+  }
+  controls.onchange = update;
+  update();
+}
+
 function gateLab(panel, tr, state) {
   const controls = element(panel, 'div');
   controls.className = 'controls';
@@ -368,6 +409,8 @@ export function renderLab(panel, lesson, tr, level, state) {
     editLevel(panel, tr, state);
   } else if (['airflow', 'quality'].includes(lesson.id)) {
     backfillLab(panel, tr, state);
+  } else if (lesson.id === 'docker') {
+    rollbackLab(panel, tr, state);
   } else if (lesson.id === 'ai') {
     governanceLab(panel, tr, state);
   } else if (lesson.id === 'design') {

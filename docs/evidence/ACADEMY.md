@@ -80,3 +80,7 @@ The System Design lesson simulates four UTC decision times for a fictional playe
 ## Governed analyst tool decisions
 
 The AI and MCP lesson simulates three tool requests. Its policy allows reading a verified aggregate, denies reading the restricted raw table, and holds publication until human approval. The decision record exposes the status and reason for each request. Eleven local Academy Chromium tests passed, including the denied request after approval, Turkish switching and 320 px layout.
+
+## Image provenance and rollback
+
+The Docker, Git and GHCR lesson simulates a rollback decision. A mutable tag leaves provenance unverified. A verified digest still requires schema compatibility. The compatible case is eligible for a rehearsal. The decision record shows both checks. Twelve local Academy Chromium tests passed, including all three outcomes and Turkish state preservation at 320 px.
