@@ -25,6 +25,7 @@ from pipeline.purchases import QUALITY_SQL, SQL, run_mission
 from pipeline.recovery import CHOICES, STREAM, advance_checkpoint, run_demo
 from pipeline.revenue import REPORT_SQL, SOURCE_FILES, run_demo as run_revenue
 from pipeline.python_lab import evaluate as evaluate_python
+from pipeline.python_lab import load_private_cases
 from pipeline.sql_lab import evaluate
 from pipeline.traffic import simulate
 from pipeline.visitor import grant, ingest, open_intake, revoke
@@ -39,6 +40,8 @@ ASSETS = {
     "/interview.js": ("interview.js", "text/javascript; charset=utf-8"),
     "/presenter": ("presenter.html", "text/html; charset=utf-8"),
     "/presenter.js": ("presenter.js", "text/javascript; charset=utf-8"),
+    "/python-interview": ("python-interview.html", "text/html; charset=utf-8"),
+    "/python-interview.js": ("python-interview.js", "text/javascript; charset=utf-8"),
     "/python-script-lab": ("python-script-lab.html", "text/html; charset=utf-8"),
     "/python-script-lab.js": ("python-script-lab.js", "text/javascript; charset=utf-8"),
     "/python-lab": ("python-lab.html", "text/html; charset=utf-8"),
@@ -240,6 +243,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/sql-lab": {"query"},
             "/api/python-lab": {"query"},
             "/api/python-script-lab": {"source"},
+            "/api/python-interview": {"source"},
             "/api/consent/grant": {"retention"},
             "/api/consent/event": {"token", "event"},
             "/api/consent/revoke": {"token"},
@@ -251,6 +255,9 @@ class Handler(BaseHTTPRequestHandler):
         script_lab = self.path == "/api/python-script-lab"
         if script_lab:
             enabled = getattr(self.server, "python_scripts", False)
+        private_grade = self.path == "/api/python-interview"
+        if private_grade:
+            enabled = getattr(self.server, "private_python_cases", None) is not None
         is_interview = self.path.startswith("/api/interview/")
         if is_interview:
             enabled = getattr(self.server, "interview", None) is not None
@@ -294,6 +301,13 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 if self.path.endswith("/invite"):
                     result["guest_origin"] = getattr(self.server, "guest_origin", self.origin())
+            elif private_grade:
+                expected_key = ("Bearer " + self.server.interview.presenter_key).encode()
+                supplied_key = self.headers.get("Authorization", "").encode()
+                if not secrets.compare_digest(supplied_key, expected_key):
+                    raise PermissionError
+                graded = evaluate_python(data["source"], "function", private_cases=self.server.private_python_cases)
+                result = {"passed": graded["passed"]}
             elif script_lab:
                 result = run_script(data["source"])
             elif sql_lab:
@@ -361,6 +375,7 @@ def main():
     parser.add_argument("--port", default=18765, type=int)
     parser.add_argument("--visitor-db", type=Path, help="Enable the local consent lab with a dedicated database")
     parser.add_argument("--sql-lab", action="store_true", help="Enable the loopback SQL exercise")
+    parser.add_argument("--python-private-tests", type=Path, help="Load private Python tests for the loopback presenter")
     parser.add_argument("--python-scripts", action="store_true", help="Enable the loopback Docker Python runner")
     parser.add_argument("--presenter", action="store_true", help="Enable local Presenter View and exercises")
     parser.add_argument("--interview-key-file", type=Path, help="Enable interview and write a new presenter key file")
@@ -374,6 +389,14 @@ def main():
         parser.error("Guest LAN access requires an interview key file")
     if args.guest_lan_port is not None and not (args.guest_lan_host and 0 <= args.guest_lan_port <= 65535):
         parser.error("A guest port from 0 to 65535 requires a guest LAN host")
+    private_python_cases = None
+    if args.python_private_tests:
+        if not args.interview_key_file:
+            parser.error("Private Python grading requires --interview-key-file")
+        try:
+            private_python_cases = load_private_cases(args.python_private_tests)
+        except (OSError, ValueError, RecursionError):
+            parser.error("Private Python test file could not be loaded. Check its format and size.")
     interview = None
     if args.interview_key_file:
         key = secrets.token_urlsafe(32)
@@ -394,6 +417,7 @@ def main():
         server.bronze_root = args.bronze_root
         server.sql_lab = args.sql_lab or args.presenter or interview is not None
         server.python_scripts = args.python_scripts
+        server.private_python_cases = private_python_cases
         server.presenter = args.presenter or interview is not None
         server.interview = interview
         if args.guest_lan_host:

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Private Python Assessment · Data Odyssey</title>
+  <link rel="stylesheet" href="/studio.css">
+  <script src="/python-interview.js" defer></script>
+  <style>
+    textarea, input { display:block; width:100%; margin:8px 0 12px; padding:10px; }
+    textarea { min-height:12rem; font:14px/1.5 ui-monospace,monospace; }
+  </style>
+</head>
+<body>
+<header><div><strong>Ümit Arslan</strong><span>Data Engineering Studio</span></div><a href="/python-lab">Python Playground</a></header>
+<main>
+  <h1>Private Python assessment</h1>
+  <p class="intro">Submit a candidate's <code>validate(level, is_integer)</code> function. The result reports whether it passed the visible and private tests.</p>
+  <div class="workspace">
+    <section class="console">
+      <form id="assessment">
+        <label for="presenter-key">Presenter key</label>
+        <input id="presenter-key" type="password" autocomplete="off" required>
+        <label for="candidate-code">Candidate function</label>
+        <textarea id="candidate-code" maxlength="512" spellcheck="false" required></textarea>
+        <button class="run" type="submit">Grade privately</button>
+      </form>
+    </section>
+    <section class="report">
+      <h2>Assessment result</h2>
+      <p role="status" id="grade-status">Enter a function to start.</p>
+    </section>
+  </div>
+</main>
+</body>
+</html>

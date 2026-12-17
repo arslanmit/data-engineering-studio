@@ -1,6 +1,7 @@
 """Evaluate a bounded Python expression or function over synthetic packets."""
 
 import ast
+import json
 
 EXAMPLES = (4, 0, "6", True, 1000, 999)
 BOUNDARIES = (1, -1, 998, False, None, 1.0)
@@ -11,7 +12,24 @@ NODES = (
 )
 
 
-def evaluate(expression, exercise="predicate"):
+def load_private_cases(path):
+    with path.open("rb") as source:
+        data = source.read(16385)
+    if len(data) > 16384:
+        raise ValueError("Private test file exceeds 16 KiB.")
+    cases = json.loads(data)
+    if not isinstance(cases, list) or not 1 <= len(cases) <= 128:
+        raise ValueError("Expected 1 to 128 test cases.")
+    for case in cases:
+        if not isinstance(case, list) or len(case) != 2 or type(case[1]) is not bool:
+            raise ValueError("Expected [value, Boolean] test pairs.")
+        value = case[0]
+        if type(value) not in (int, bool, str, type(None)) or (type(value) is int and abs(value) > 10**9):
+            raise ValueError("Test values must be bounded integers, Boolean values, text or null.")
+    return tuple((value, expected) for value, expected in cases)
+
+
+def evaluate(expression, exercise="predicate", *, private_cases=()):
     function_mode = exercise == "function"
     if not isinstance(expression, str) or not expression.strip() or len(expression) > 512:
         return {"passed": False, "error": "Enter Python code of up to 512 characters."}
@@ -51,7 +69,8 @@ def evaluate(expression, exercise="predicate"):
                 return eval(predicate, scope, environment)
         observed = []
         expected = []
-        for raw in EXAMPLES + BOUNDARIES:
+        standard = [(raw, type(raw) is int and 1 <= raw <= 999) for raw in EXAMPLES + BOUNDARIES]
+        for raw, wanted in (*standard, *private_cases):
             is_integer = type(raw) is int
             # The exercise supplies a bounded integer and a separate type indicator.
             environment = {"level": int(raw) if isinstance(raw, (int, bool)) else 0, "is_integer": is_integer}
@@ -59,7 +78,7 @@ def evaluate(expression, exercise="predicate"):
             if type(result) is not bool:
                 return {"passed": False, "error": "Every case must return True or False."}
             observed.append(result)
-            expected.append(is_integer and 1 <= environment["level"] <= 999)
+            expected.append(wanted)
     except (ValueError, SyntaxError, RecursionError):
         if function_mode:
             return {"passed": False, "error": "Define validate(level, is_integer) using only if, return and Boolean comparisons."}

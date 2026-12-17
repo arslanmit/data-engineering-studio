@@ -157,6 +157,18 @@ Start Docker, fetch the pinned Python 3.12 image once, then enable the loopback 
 
 Open [Python Scripts](http://127.0.0.1:18771/python-script-lab). Each submission runs in a fresh non-root container with a read-only root filesystem, temporary scratch space, no external network and no host mounts. The editor accepts up to 8 KiB of source and displays up to 16 KiB of combined output. Scripts use the standard library, inline input and temporary files. The runner stops scripts after five seconds. GitHub Pages hosts the static Academy. The script runner serves loopback only. [Verification](docs/evidence/SQL-PLAYGROUND.md#isolated-python-scripts)
 
+## Private Python assessment
+
+Create a JSON file outside the checkout with 1 to 128 `[value, expectedBoolean]` pairs. Keep its permissions restricted to the presenter. The existing validation exercise accepts levels that are integers from 1 to 999. Use synthetic boundary and interior cases consistent with that rule.
+
+```sh
+.venv/bin/python -m web.server --port 18772 \
+  --interview-key-file /absolute/private/new-presenter.key \
+  --python-private-tests /absolute/private/python-cases.json
+```
+
+Open [Private Python assessment](http://127.0.0.1:18772/python-interview) on the presenter device, enter the generated key, and paste the candidate's bounded `validate(level, is_integer)` function. The API returns a single pass/fail Boolean and supports the loopback presenter role. The distinct script runner remains available for general Python practice. [Verification](docs/evidence/SQL-PLAYGROUND.md#private-python-assessment)
+
 ## Presenter View
 
 Run `.venv/bin/python -m web.server --presenter` and open [Presenter View](http://127.0.0.1:18765/presenter). Select a three-, ten-, or thirty-minute route and use the timer. Challenge Mode hides expected results for opened exercise links. [Verification](docs/evidence/PRESENTER-VIEW.md)

@@ -204,6 +204,36 @@ class BrowserSmoke(unittest.TestCase):
         expect(self.page.get_by_role("textbox", name="Your Python expression")).to_be_visible()
         expect(self.page.locator("#rows")).to_be_hidden()
 
+    def test_private_python_grade_uses_presenter_key_and_hides_cases(self):
+        from web.interview import Interview
+
+        self.server.interview = Interview("private-grade-test")
+        self.addCleanup(setattr, self.server, "interview", None)
+        self.server.private_python_cases = None
+        self.addCleanup(delattr, self.server, "private_python_cases")
+        path = self.url + "/api/python-interview"
+        headers = {"Origin": self.url}
+        good = "def validate(level, is_integer):\n    return is_integer and 1 <= level <= 999"
+        overfit = good + " and level != 42"
+        self.assertEqual(self.page.request.post(path, headers=headers, data={"source": good}).status, 404)
+        self.server.private_python_cases = ((42, True),)
+        invite = self.server.interview.handle("invite", "private-grade-test")["invite"]
+        self.assertEqual(self.page.request.post(
+            path, headers={**headers, "Authorization": "Bearer " + invite}, data={"source": good}
+        ).status, 403)
+
+        self.page.set_viewport_size({"width": 320, "height": 850})
+        self.page.goto(self.url + "/python-interview")
+        self.page.get_by_label("Presenter key").fill("private-grade-test")
+        for source, passed in ((overfit, False), (good, True), ("print(42)", False)):
+            self.page.get_by_label("Candidate function").fill(source)
+            with self.page.expect_response(path) as graded:
+                self.page.get_by_role("button", name="Grade privately").click()
+            self.assertEqual(graded.value.json(), {"passed": passed})
+            expected = "Passed the assessment." if passed else "Did not pass the assessment."
+            expect(self.page.get_by_role("status")).to_have_text(expected)
+        self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth"), 320)
+
     def test_presenter_routes_timer_and_challenge(self):
         self.assertEqual(self.page.goto(self.url + "/presenter").status, 404)
         self.server.presenter = True
@@ -269,7 +299,7 @@ class BrowserSmoke(unittest.TestCase):
             self.assertTrue(invite.startswith(guest_origin + "/guest#invite="))
             for path in ("/", "/presenter", "/sql-lab", "/consent", "/fixtures/packets"):
                 self.assertEqual(guest.request.get(guest_origin + path).status, 404)
-            for path in ("/api/interview/approve", "/api/sql-lab", "/api/consent/grant"):
+            for path in ("/api/interview/approve", "/api/sql-lab", "/api/consent/grant", "/api/python-interview"):
                 response = guest.request.post(guest_origin + path, headers={"Origin": guest_origin}, data={})
                 self.assertEqual(response.status, 404)
             guest.goto(invite)

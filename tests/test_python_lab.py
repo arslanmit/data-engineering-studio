@@ -42,3 +42,23 @@ class PythonLabTest(unittest.TestCase):
         ):
             with self.subTest(source=source):
                 self.assertIn("error", evaluate(source, "function"))
+
+    def test_private_case_detects_solution_overfit(self):
+        candidate = "def validate(level, is_integer):\n    return is_integer and 1 <= level <= 999 and level != 42"
+        self.assertTrue(evaluate(candidate, "function")["passed"])
+        self.assertFalse(evaluate(candidate, "function", private_cases=((42, True),))["passed"])
+
+    def test_private_fixture_shape(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from pipeline.python_lab import load_private_cases
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "cases.json"
+            path.write_text('[[42, true], ["42", false]]')
+            self.assertEqual(load_private_cases(path), ((42, True), ("42", False)))
+            for raw in ('[]', '[[42, 1]]', '[[{}, false]]', '[[1000000001, false]]', ' ' * 16385):
+                path.write_text(raw)
+                with self.assertRaises(ValueError):
+                    load_private_cases(path)
