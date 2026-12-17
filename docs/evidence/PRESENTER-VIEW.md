@@ -19,3 +19,16 @@ On December 16, 2026, a temporary process served a guest listener on the Mac's p
 The Chromium suite used separate browser contexts and separate listeners. The guest listener exposed the guest page and only the proposal and status actions. Presenter UI, database fixtures, SQL execution, approval and visitor ingestion probes returned 404 on that listener. All 62 Python and 11 studio Chromium tests passed locally. A separate physical device was unavailable for verification.
 
 Enable for a trusted local network with `python -m web.server --interview-key-file NEW_KEY_FILE --guest-lan-host LAN_IPV4`. Presenter View stays on `127.0.0.1`; generated guest links use the private address and the same port by default. This preview uses HTTP and the invite expires after 15 minutes. Public internet hosting and protected remote execution are outside this preview.
+
+## Protected remote exercises
+
+On December 17, 2026, Chromium at 320 px dispatched Scala and Terraform from the loopback Presenter panel to fresh hosted Ubuntu runners. Each run checked out the public repository, copied the fixed exercises into a disposable directory, and verified removal after execution. The web tests returned HTTP 403 for guest attempts to start, read or cancel a run. The guest-only LAN listener returned HTTP 404 for its dispatch route.
+
+| Case | Observed result |
+| --- | --- |
+| [Scala](https://github.com/arslanmit/data-engineering-studio/actions/runs/50082859601) | Passed. All seven packet decisions matched Python and the workspace was removed. |
+| [Terraform](https://github.com/arslanmit/data-engineering-studio/actions/runs/50083104367) | Passed. Local lifecycle checks passed and the workspace was removed. |
+| [Deadline rehearsal](https://github.com/arslanmit/data-engineering-studio/actions/runs/50082621845) | The fixed sleep exceeded its two-second limit. The run failed as expected and workspace removal passed. |
+| [Cancellation rehearsal](https://github.com/arslanmit/data-engineering-studio/actions/runs/50082621536) | Cancellation was requested during the running step. GitHub marked it cancelled and workspace removal passed. |
+
+The timeout and cancellation rehearsals use a fixed wait command in the same workflow to exercise those paths. Only the two standard exercise profiles are available through the Presenter panel. The first dispatch exposed a workflow context error. After correcting the scratch path, the first Scala run reported an unavailable sbt artifact at one Maven Central endpoint. Adding the alternate endpoint enabled the passing Scala run.
