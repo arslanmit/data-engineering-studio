@@ -240,6 +240,45 @@ function featureLab(panel, tr, state) {
   update();
 }
 
+function governanceLab(panel, tr, state) {
+  element(panel, 'p', tr
+    ? 'Yönetişim simülasyonu · Bir araç isteği seç ve karar kaydını incele.'
+    : 'Governance simulation · Select a tool request and inspect the decision record.');
+  const request = select(panel, tr ? 'Araç isteği' : 'Tool request', tr
+    ? {read: 'Doğrulanmış KPI’ı oku', raw: 'Kısıtlı ham tabloyu oku', publish: 'KPI açıklamasını yayımla'}
+    : {read: 'Read verified KPI', raw: 'Read restricted raw table', publish: 'Publish a KPI explanation'},
+    state.toolRequest ?? 'read');
+  const review = select(panel, tr ? 'İnsan incelemesi' : 'Human review', tr
+    ? {pending: 'Bekliyor', approved: 'Onaylandı'} : {pending: 'Pending', approved: 'Approved'},
+    state.toolReview ?? 'pending');
+  const decision = element(panel, 'output');
+  const audit = element(panel, 'pre');
+  function update() {
+    state.toolRequest = request.value;
+    state.toolReview = review.value;
+    review.disabled = request.value !== 'publish';
+    const status = request.value === 'raw' ? 'denied'
+      : request.value === 'publish' && review.value === 'pending' ? 'awaiting_review' : 'allowed';
+    const reason = request.value === 'raw' ? 'restricted_table'
+      : request.value === 'read' ? 'verified_aggregate_scope'
+      : status === 'awaiting_review' ? 'human_review_required' : 'review_approved';
+    const messages = tr ? {
+      denied: 'Reddedildi · Ham tablo erişim kapsamı dışında.',
+      awaiting_review: 'Bekletildi · Yayımdan önce insan onayı gerekli.',
+      allowed: 'İzin verildi · İstek geçerli politika koşullarını karşılıyor.',
+    } : {
+      denied: 'Denied · Raw table is outside the access scope.',
+      awaiting_review: 'Held · Publication requires human approval.',
+      allowed: 'Allowed · The request meets the policy conditions.',
+    };
+    decision.textContent = messages[status];
+    audit.textContent = JSON.stringify({request: request.value, status, reason}, null, 2);
+  }
+  request.onchange = update;
+  review.onchange = update;
+  update();
+}
+
 function warehouseLab(panel, tr, state) {
   element(panel, 'p', tr
     ? 'Sentetik mutabakat · Sağdaki ambar sonucu örnek veriyle temsil edilir.'
@@ -329,6 +368,8 @@ export function renderLab(panel, lesson, tr, level, state) {
     editLevel(panel, tr, state);
   } else if (['airflow', 'quality'].includes(lesson.id)) {
     backfillLab(panel, tr, state);
+  } else if (lesson.id === 'ai') {
+    governanceLab(panel, tr, state);
   } else if (lesson.id === 'design') {
     featureLab(panel, tr, state);
   } else if (lesson.id === 'growth') {

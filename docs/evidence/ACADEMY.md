@@ -76,3 +76,7 @@ The Gaming Analytics lesson calculates ROAS in the browser using selectable synt
 ## Feature availability and freshness
 
 The System Design lesson simulates four UTC decision times for a fictional player. A feature is eligible only after both its event and availability timestamps. The default offer applies when no feature is available or when its event is more than 30 minutes old. At 10:25 the late event is excluded despite its 10:20 event time. At 10:50 that feature is available and exactly 30 minutes old. All ten local Academy Chromium tests passed.
+
+## Governed analyst tool decisions
+
+The AI and MCP lesson simulates three tool requests. Its policy allows reading a verified aggregate, denies reading the restricted raw table, and holds publication until human approval. The decision record exposes the status and reason for each request. Eleven local Academy Chromium tests passed, including the denied request after approval, Turkish switching and 320 px layout.
