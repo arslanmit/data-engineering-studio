@@ -25,6 +25,7 @@ let selected;
 let submitted = false;
 let hinted = false;
 let deadline = 0;
+let pausedAt = null;
 let duration = 3;
 let presenterStop = 0;
 let labState = {};
@@ -82,6 +83,7 @@ function changeMode(next) {
   if (mode === next) return;
   mode = next;
   deadline = 0;
+  pausedAt = null;
   resetAttempt();
   el('architecture').hidden = true;
   render();
@@ -280,7 +282,7 @@ function submit() {
 function tick() {
   const display = el('time');
   if (!display) return;
-  const remaining = deadline - Date.now();
+  const remaining = deadline - (pausedAt ?? Date.now());
   const overtime = mode === 'presenter' && remaining <= 0;
   const left = overtime ? Math.floor(-remaining / 1000) : Math.max(0, Math.ceil(remaining / 1000));
   if (mode === 'challenge' && submitted) {
@@ -320,9 +322,29 @@ function render() {
     for (const minutes of [3, 10, 30]) {
       button(el('clock'), minutes + t(' min', ' dk'), () => {
         duration = minutes;
+        pausedAt = null;
         deadline = Date.now() + minutes * 60000;
         openLesson(routes[minutes][0]);
       }, duration === minutes && deadline > 0);
+    }
+    if (deadline) {
+      const clock = el('clock');
+      const toggle = button(clock, '', () => {
+        const now = Date.now();
+        if (pausedAt === null) {
+          pausedAt = now;
+        } else {
+          deadline += now - pausedAt;
+          pausedAt = null;
+        }
+        labelTimer();
+        tick();
+      });
+      function labelTimer() {
+        toggle.textContent = pausedAt === null ? t('Pause timer', 'Sayacı duraklat')
+          : t('Resume timer', 'Sayacı sürdür');
+      }
+      labelTimer();
     }
     if (!deadline) node(el('clock'), 'span', t('Select a duration to start.', 'Başlatmak için süre seç.'));
   }
