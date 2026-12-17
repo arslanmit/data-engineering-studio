@@ -26,6 +26,7 @@ let submitted = false;
 let hinted = false;
 let deadline = 0;
 let duration = 3;
+let presenterStop = 0;
 let labState = {};
 const routes = {
   3: ['scala', 'terraform', 'ci', 'capstone'],
@@ -66,6 +67,9 @@ function resetAttempt() {
 
 function openLesson(id) {
   lesson = byId.get(id);
+  if (mode === 'presenter' && deadline && routes[duration].includes(id)) {
+    presenterStop = routes[duration].indexOf(id);
+  }
   level = 0;
   labState = {};
   resetAttempt();
@@ -201,11 +205,14 @@ function exercise() {
     node(box, 'p', index === -1 ? t('Outside this route', 'Bu rotanın dışında')
       : t('Stop', 'Durak') + ` ${index + 1} / ${route.length}`);
     if (index === -1) {
-      button(actions, t('Return to route', 'Rotaya dön'), () => openLesson(route[0]));
+      button(actions, t('Return to route', 'Rotaya dön'), () => openLesson(route[presenterStop]));
       return;
     }
     button(actions, next ? t('Next stop', 'Sonraki konu') : t('Finish', 'Bitir'),
       () => next ? openLesson(next) : changeMode('learn'));
+    if (index > 0) {
+      button(actions, t('Previous stop', 'Önceki konu'), () => openLesson(route[index - 1]));
+    }
     return;
   }
   node(box, 'h3', question[0]);

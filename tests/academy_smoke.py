@@ -150,6 +150,8 @@ class AcademySmoke(unittest.TestCase):
         page.locator('[data-id="growth"]').click()
         expect(page.locator("#exercise")).to_have_text("Outside this route")
         page.get_by_role("button", name="Return to route").click()
+        expect(page.locator("#exercise")).to_have_text("Stop 2 / 4")
+        page.get_by_role("button", name="Previous stop").click()
         expect(page.locator("#exercise")).to_have_text("Stop 1 / 4")
         page.clock.fast_forward(185000)
         expect(page.locator("#time")).to_contain_text("Overtime +0:")

@@ -87,4 +87,4 @@ The Docker, Git and GHCR lesson simulates a rollback decision. A mutable tag lea
 
 ## Presenter route and overtime
 
-The Presenter shows the current stop and route length. If the presenter opens a lesson outside the route, an explicit return action opens the first stop while keeping the original clock. When the allotted time expires, the clock shows overtime and the route remains available. The twelve-test local Academy Chromium suite passed, including a simulated clock advance.
+The Presenter shows the current stop and route length. If the presenter opens a lesson outside the route, an explicit return action resumes the last visited stop while keeping the original clock. A previous-stop action supports revisiting an earlier topic. When the allotted time expires, the clock shows overtime and the route remains available. The twelve-test local Academy Chromium suite passed, including a simulated clock advance.
