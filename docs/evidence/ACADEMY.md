@@ -68,3 +68,7 @@ The Airflow and Data Quality lessons expose the four hourly reconciliation resul
 ## Warehouse reconciliation comparison
 
 The Snowflake and DuckDB lesson compares synthetic warehouse rows with the existing transaction-level purchase fixture. Matching rows reconcile at 998 cents. An omitted transaction lowers the sample warehouse total to 499 cents. Substituting a transaction ID keeps the total at 998 cents while the full ID comparison flags two differences. All eight local Academy Chromium tests passed.
+
+## Campaign ROAS comparison
+
+The Gaming Analytics lesson calculates ROAS in the browser using selectable synthetic campaign spend and the existing SQL purchase totals. At 10 USD spend, verified revenue gives 99.8% and raw deliveries give 149.7%. Zero spend leaves ROAS undefined. All nine local Academy Chromium tests passed, including the Turkish result and 320 px layout.

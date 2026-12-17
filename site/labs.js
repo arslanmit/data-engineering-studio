@@ -180,6 +180,35 @@ function backfillLab(panel, tr, state) {
   update();
 }
 
+function growthLab(panel, tr, state) {
+  element(panel, 'p', tr
+    ? 'Sentetik kampanya · Reklam harcamasını ve gelir kaynağını değiştir.'
+    : 'Synthetic campaign · Change ad spend and the revenue source.');
+  const controls = element(panel, 'div');
+  controls.className = 'controls';
+  const spend = select(controls, tr ? 'Harcama (USD)' : 'Spend (USD)', {
+    0: '0', 10: '10', 20: '20',
+  }, state.spend ?? '10');
+  const source = select(controls, tr ? 'Gelir kaynağı' : 'Revenue source', tr
+    ? {raw: 'Ham teslimatlar', transaction: 'Tekilleştirilmiş işlemler'}
+    : {raw: 'Raw deliveries', transaction: 'Deduplicated transactions'}, state.revenueSource ?? 'transaction');
+  const result = element(panel, 'output');
+  function update() {
+    state.spend = spend.value;
+    state.revenueSource = source.value;
+    const rows = fixtures.sql[source.value].results.replay;
+    const cents = rows.reduce((sum, row) => sum + row[1], 0);
+    const locale = tr ? 'tr-TR' : 'en-US';
+    const revenue = (cents / 100).toLocaleString(locale, {style: 'currency', currency: 'USD', currencyDisplay: 'code'});
+    const ratio = Number(spend.value) ? (cents / 100 / Number(spend.value)).toLocaleString(locale, {
+      style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1,
+    }) : (tr ? 'hesaplanamaz (harcama sıfır)' : 'undefined (zero spend)');
+    result.textContent = `${tr ? 'Gelir' : 'Revenue'} ${revenue} · ROAS ${ratio}`;
+  }
+  controls.onchange = update;
+  update();
+}
+
 function warehouseLab(panel, tr, state) {
   element(panel, 'p', tr
     ? 'Sentetik mutabakat · Sağdaki ambar sonucu örnek veriyle temsil edilir.'
@@ -269,6 +298,8 @@ export function renderLab(panel, lesson, tr, level, state) {
     editLevel(panel, tr, state);
   } else if (['airflow', 'quality'].includes(lesson.id)) {
     backfillLab(panel, tr, state);
+  } else if (lesson.id === 'growth') {
+    growthLab(panel, tr, state);
   } else if (lesson.id === 'warehouse') {
     warehouseLab(panel, tr, state);
   } else if (lesson.id === 'ci') {

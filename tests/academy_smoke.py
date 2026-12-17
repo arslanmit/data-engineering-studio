@@ -242,3 +242,18 @@ class AcademySmoke(unittest.TestCase):
         page.locator("#language").click()
         expect(lab.locator("select")).to_have_value("matched")
         expect(lab.locator("output")).to_contain_text("İşlemler eşleşiyor")
+
+    def test_roas_changes_with_duplicate_revenue_and_zero_spend(self):
+        context = self.browser.new_context(viewport={"width": 320, "height": 850})
+        self.addCleanup(context.close)
+        page = context.new_page()
+        page.goto(self.url + "?lesson=growth")
+        lab = page.locator("#lab")
+        expect(lab.locator("output")).to_contain_text("ROAS 99.8%")
+        lab.locator("select").last.select_option("raw")
+        expect(lab.locator("output")).to_contain_text("ROAS 149.7%")
+        lab.locator("select").first.select_option("0")
+        expect(lab.locator("output")).to_contain_text("undefined (zero spend)")
+        page.locator("#language").click()
+        expect(lab.locator("output")).to_contain_text("hesaplanamaz")
+        self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 320)
