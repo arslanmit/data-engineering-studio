@@ -72,3 +72,7 @@ The Snowflake and DuckDB lesson compares synthetic warehouse rows with the exist
 ## Campaign ROAS comparison
 
 The Gaming Analytics lesson calculates ROAS in the browser using selectable synthetic campaign spend and the existing SQL purchase totals. At 10 USD spend, verified revenue gives 99.8% and raw deliveries give 149.7%. Zero spend leaves ROAS undefined. All nine local Academy Chromium tests passed, including the Turkish result and 320 px layout.
+
+## Feature availability and freshness
+
+The System Design lesson simulates four UTC decision times for a fictional player. A feature is eligible only after both its event and availability timestamps. The default offer applies when no feature is available or when its event is more than 30 minutes old. At 10:25 the late event is excluded despite its 10:20 event time. At 10:50 that feature is available and exactly 30 minutes old. All ten local Academy Chromium tests passed.

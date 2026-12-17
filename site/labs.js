@@ -209,6 +209,37 @@ function growthLab(panel, tr, state) {
   update();
 }
 
+function featureLab(panel, tr, state) {
+  element(panel, 'p', tr
+    ? 'Sentetik oyuncu · Özelliğin olay ve erişim zamanlarını karşılaştır. Tazelik sınırı 30 dakika.'
+    : 'Synthetic player · Compare feature event time and availability. Freshness limit is 30 minutes.');
+  element(panel, 'pre', tr
+    ? 'Olay (UTC) | Erişilebilir (UTC) | Seviye\n10:00      | 10:05             | 4\n10:20      | 10:45             | 8'
+    : 'Event (UTC) | Available (UTC) | Level\n10:00       | 10:05           | 4\n10:20       | 10:45           | 8');
+  const time = select(panel, tr ? 'Karar saati (UTC)' : 'Decision time (UTC)', {
+    '10:02': '10:02', '10:25': '10:25', '10:40': '10:40', '10:50': '10:50',
+  }, state.decision ?? '10:25');
+  const result = element(panel, 'output');
+  const features = [{event: 0, available: 5, level: 4}, {event: 20, available: 45, level: 8}];
+  function update() {
+    state.decision = time.value;
+    const minute = Number(time.value.slice(3));
+    const feature = features.findLast(row => row.event <= minute && row.available <= minute);
+    if (!feature) {
+      result.textContent = tr ? 'Varsayılan teklif · Özellik henüz erişilebilir değil.'
+        : 'Default offer · Feature unavailable at decision time.';
+    } else if (minute - feature.event > 30) {
+      result.textContent = tr ? 'Varsayılan teklif · Özellik eski.'
+        : 'Default offer · Feature is stale.';
+    } else {
+      result.textContent = tr ? `Seviye ${feature.level} · Özellik yaşı ${minute - feature.event} dakika`
+        : `Level ${feature.level} · Feature age ${minute - feature.event} minutes`;
+    }
+  }
+  time.onchange = update;
+  update();
+}
+
 function warehouseLab(panel, tr, state) {
   element(panel, 'p', tr
     ? 'Sentetik mutabakat · Sağdaki ambar sonucu örnek veriyle temsil edilir.'
@@ -298,6 +329,8 @@ export function renderLab(panel, lesson, tr, level, state) {
     editLevel(panel, tr, state);
   } else if (['airflow', 'quality'].includes(lesson.id)) {
     backfillLab(panel, tr, state);
+  } else if (lesson.id === 'design') {
+    featureLab(panel, tr, state);
   } else if (lesson.id === 'growth') {
     growthLab(panel, tr, state);
   } else if (lesson.id === 'warehouse') {

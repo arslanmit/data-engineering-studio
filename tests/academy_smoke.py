@@ -257,3 +257,22 @@ class AcademySmoke(unittest.TestCase):
         page.locator("#language").click()
         expect(lab.locator("output")).to_contain_text("hesaplanamaz")
         self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 320)
+
+    def test_feature_availability_and_staleness(self):
+        context = self.browser.new_context(viewport={"width": 320, "height": 850})
+        self.addCleanup(context.close)
+        page = context.new_page()
+        page.goto(self.url + "?lesson=design")
+        lab = page.locator("#lab")
+        result = lab.locator("output")
+        expect(result).to_have_text("Level 4 · Feature age 25 minutes")
+        for time, expected in (
+            ("10:02", "Feature unavailable"),
+            ("10:40", "Feature is stale"),
+            ("10:50", "Level 8 · Feature age 30 minutes"),
+        ):
+            lab.locator("select").select_option(time)
+            expect(result).to_contain_text(expected)
+        page.locator("#language").click()
+        expect(lab.locator("select")).to_have_value("10:50")
+        expect(result).to_contain_text("Seviye 8")
