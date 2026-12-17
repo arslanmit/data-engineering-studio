@@ -209,11 +209,20 @@ function exercise() {
     const next = route[index + 1];
     if (!deadline) {
       if (presentationResult) {
-        const {elapsed, visited, total} = presentationResult;
+        const {elapsed, visited, total, skipped} = presentationResult;
         const clock = Math.floor(elapsed / 60) + ':' + String(elapsed % 60).padStart(2, '0');
         const result = node(box, 'p', t('Presentation complete', 'Sunum tamamlandı') + ' · ' + clock + ' · '
           + t('Visited stops', 'Açılan konular') + ` ${visited} / ${total}`);
         result.tabIndex = -1;
+        if (skipped.length) {
+          const review = node(box, 'details', '');
+          node(review, 'summary', t('Topics to revisit', 'Tekrar bakılacak konular'));
+          const list = node(review, 'ul', '');
+          for (const id of skipped) {
+            const item = node(list, 'li', '');
+            node(item, 'a', byId.get(id).title).href = '?lesson=' + id;
+          }
+        }
       }
       node(box, 'h3', t('Presentation routes', 'Sunum rotaları'));
       for (const [minutes, stops] of Object.entries(routes)) {
@@ -247,7 +256,10 @@ function exercise() {
           return;
         }
         const elapsed = Math.max(0, Math.floor(((pausedAt ?? Date.now()) - deadline) / 1000) + duration * 60);
-        presentationResult = {elapsed, visited: visitedStops.size, total: route.length};
+        presentationResult = {
+          elapsed, visited: visitedStops.size, total: route.length,
+          skipped: route.filter(id => !visitedStops.has(id)),
+        };
         deadline = 0;
         pausedAt = null;
         render();
