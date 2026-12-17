@@ -28,6 +28,8 @@ let deadline = 0;
 let pausedAt = null;
 let duration = 3;
 let presenterStop = 0;
+const visitedStops = new Set();
+let presentationResult = null;
 let presenterOutlineOpen = false;
 let labState = {};
 const routes = {
@@ -71,6 +73,7 @@ function openLesson(id) {
   lesson = byId.get(id);
   if (mode === 'presenter' && deadline && routes[duration].includes(id)) {
     presenterStop = routes[duration].indexOf(id);
+    visitedStops.add(id);
   }
   level = 0;
   labState = {};
@@ -205,6 +208,13 @@ function exercise() {
     const index = route.indexOf(lesson.id);
     const next = route[index + 1];
     if (!deadline) {
+      if (presentationResult) {
+        const {elapsed, visited, total} = presentationResult;
+        const clock = Math.floor(elapsed / 60) + ':' + String(elapsed % 60).padStart(2, '0');
+        const result = node(box, 'p', t('Presentation complete', 'Sunum tamamlandı') + ' · ' + clock + ' · '
+          + t('Visited stops', 'Açılan konular') + ` ${visited} / ${total}`);
+        result.tabIndex = -1;
+      }
       node(box, 'h3', t('Presentation routes', 'Sunum rotaları'));
       for (const [minutes, stops] of Object.entries(routes)) {
         const details = node(box, 'details', '');
@@ -231,7 +241,18 @@ function exercise() {
       return;
     }
     button(actions, next ? t('Next stop', 'Sonraki konu') : t('Finish', 'Bitir'),
-      () => next ? openLesson(next) : changeMode('learn'));
+      () => {
+        if (next) {
+          openLesson(next);
+          return;
+        }
+        const elapsed = Math.max(0, Math.floor(((pausedAt ?? Date.now()) - deadline) / 1000) + duration * 60);
+        presentationResult = {elapsed, visited: visitedStops.size, total: route.length};
+        deadline = 0;
+        pausedAt = null;
+        render();
+        el('exercise').querySelector('p').focus();
+      });
     if (index > 0) {
       button(actions, t('Previous stop', 'Önceki konu'), () => openLesson(route[index - 1]));
     }
@@ -342,6 +363,8 @@ function render() {
     for (const minutes of [3, 10, 30]) {
       button(el('clock'), minutes + t(' min', ' dk'), () => {
         duration = minutes;
+        presentationResult = null;
+        visitedStops.clear();
         presenterOutlineOpen = false;
         pausedAt = null;
         deadline = Date.now() + minutes * 60000;

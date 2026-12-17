@@ -171,6 +171,12 @@ class AcademySmoke(unittest.TestCase):
         expect(page.locator("#time")).to_have_text(paused_time)
         page.clock.fast_forward(185000)
         expect(page.locator("#time")).to_contain_text("Overtime +0:")
+        page.get_by_role("button", name="Next stop").click()
+        page.get_by_role("button", name="Finish", exact=True).click()
+        expect(page.locator("#exercise > p")).to_contain_text("Visited stops 4 / 4")
+        expect(page.locator("#time")).to_have_count(0)
+        page.get_by_role("button", name="10 min", exact=True).click()
+        expect(page.locator("#exercise > p")).to_have_text("Stop 1 / 7")
         page.locator("#stats summary").last.click()
         page.locator('input[type=file]').set_input_files({
             "name": "result.json", "mimeType": "application/json",
