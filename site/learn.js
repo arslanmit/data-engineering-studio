@@ -195,8 +195,15 @@ function exercise() {
   actions.replaceChildren();
   if (mode === 'presenter') {
     const route = routes[duration];
-    const next = route[route.indexOf(lesson.id) + 1];
+    const index = route.indexOf(lesson.id);
+    const next = route[index + 1];
     if (!deadline) return;
+    node(box, 'p', index === -1 ? t('Outside this route', 'Bu rotanın dışında')
+      : t('Stop', 'Durak') + ` ${index + 1} / ${route.length}`);
+    if (index === -1) {
+      button(actions, t('Return to route', 'Rotaya dön'), () => openLesson(route[0]));
+      return;
+    }
     button(actions, next ? t('Next stop', 'Sonraki konu') : t('Finish', 'Bitir'),
       () => next ? openLesson(next) : changeMode('learn'));
     return;
@@ -266,11 +273,14 @@ function submit() {
 function tick() {
   const display = el('time');
   if (!display) return;
-  const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+  const remaining = deadline - Date.now();
+  const overtime = mode === 'presenter' && remaining <= 0;
+  const left = overtime ? Math.floor(-remaining / 1000) : Math.max(0, Math.ceil(remaining / 1000));
   if (mode === 'challenge' && submitted) {
     display.textContent = selected === content().challenge[4] ? '1 / 1' : '0 / 1';
   } else {
-    display.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+    const time = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+    display.textContent = overtime ? t('Overtime', 'Ek süre') + ' +' + time : time;
     if (!left && mode === 'challenge') submit();
   }
 }

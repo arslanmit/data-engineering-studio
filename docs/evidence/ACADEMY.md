@@ -84,3 +84,7 @@ The AI and MCP lesson simulates three tool requests. Its policy allows reading a
 ## Image provenance and rollback
 
 The Docker, Git and GHCR lesson simulates a rollback decision. A mutable tag leaves provenance unverified. A verified digest still requires schema compatibility. The compatible case is eligible for a rehearsal. The decision record shows both checks. Twelve local Academy Chromium tests passed, including all three outcomes and Turkish state preservation at 320 px.
+
+## Presenter route and overtime
+
+The Presenter shows the current stop and route length. If the presenter opens a lesson outside the route, an explicit return action opens the first stop while keeping the original clock. When the allotted time expires, the clock shows overtime and the route remains available. The twelve-test local Academy Chromium suite passed, including a simulated clock advance.

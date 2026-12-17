@@ -146,6 +146,13 @@ class AcademySmoke(unittest.TestCase):
         expect(page.locator('[data-id="scala"]')).to_have_attribute("aria-current", "true")
         page.get_by_role("button", name="Next stop").click()
         expect(page.locator('[data-id="terraform"]')).to_have_attribute("aria-current", "true")
+        expect(page.locator("#exercise")).to_have_text("Stop 2 / 4")
+        page.locator('[data-id="growth"]').click()
+        expect(page.locator("#exercise")).to_have_text("Outside this route")
+        page.get_by_role("button", name="Return to route").click()
+        expect(page.locator("#exercise")).to_have_text("Stop 1 / 4")
+        page.clock.fast_forward(185000)
+        expect(page.locator("#time")).to_contain_text("Overtime +0:")
         page.locator("#stats summary").last.click()
         page.locator('input[type=file]').set_input_files({
             "name": "result.json", "mimeType": "application/json",
