@@ -203,7 +203,16 @@ function exercise() {
     const route = routes[duration];
     const index = route.indexOf(lesson.id);
     const next = route[index + 1];
-    if (!deadline) return;
+    if (!deadline) {
+      node(box, 'h3', t('Presentation routes', 'Sunum rotaları'));
+      for (const [minutes, stops] of Object.entries(routes)) {
+        const details = node(box, 'details', '');
+        node(details, 'summary', minutes + t(' min', ' dk') + ` · ${stops.length} ` + t('stops', 'durak'));
+        const outline = node(details, 'ol', '');
+        for (const id of stops) node(outline, 'li', byId.get(id).title);
+      }
+      return;
+    }
     node(box, 'p', index === -1 ? t('Outside this route', 'Bu rotanın dışında')
       : t('Stop', 'Durak') + ` ${index + 1} / ${route.length}`);
     if (index === -1) {

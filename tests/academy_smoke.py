@@ -142,6 +142,12 @@ class AcademySmoke(unittest.TestCase):
         expect(page.locator("#feedback")).to_contain_text("Time is up")
         expect(page.locator("#time")).to_have_text("0 / 1")
         page.locator("#modes button").last.click()
+        routes = page.locator("#exercise details")
+        expect(routes).to_have_count(3)
+        for route, count in zip(routes.all(), (4, 7, 13), strict=True):
+            route.locator("summary").click()
+            expect(route.locator("li")).to_have_count(count)
+        expect(page.locator("#time")).to_have_count(0)
         page.get_by_role("button", name="3 min", exact=True).click()
         expect(page.locator('[data-id="scala"]')).to_have_attribute("aria-current", "true")
         page.get_by_role("button", name="Next stop").click()

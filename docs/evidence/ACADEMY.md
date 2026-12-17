@@ -90,3 +90,5 @@ The Docker, Git and GHCR lesson simulates a rollback decision. A mutable tag lea
 The Presenter shows the current stop and route length. If the presenter opens a lesson outside the route, an explicit return action resumes the last visited stop while keeping the original clock. A previous-stop action supports revisiting an earlier topic. When the allotted time expires, the clock shows overtime and the route remains available. The twelve-test local Academy Chromium suite passed, including a simulated clock advance.
 
 The presenter clock can pause during a question and resume from the same point. The Chromium suite verified that advancing the clock by 20 seconds during a pause did not reduce the remaining presentation time.
+
+Before starting a presentation, expand the 3-, 10-, or 30-minute outline to review its ordered topics. Chromium verified four, seven and thirteen stops respectively and confirmed that expanding an outline did not start the timer. All twelve Academy tests passed locally.
