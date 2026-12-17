@@ -3,17 +3,27 @@ const query = document.getElementById('query');
 const outcome = document.getElementById('outcome');
 const rows = document.getElementById('rows');
 const button = form.querySelector('button');
-const exercise = document.getElementById('sql-exercise');
+const exercise = document.getElementById('sql-exercise') ?? document.getElementById('python-exercise');
 if (exercise) {
   const heading = document.querySelector('main h1');
   const brief = document.getElementById('exercise-brief');
   const salesBrief = brief.textContent;
   exercise.addEventListener('change', () => {
-    const replays = exercise.value === 'replays';
-    heading.textContent = replays ? 'Find repeated deliveries.' : 'One row per sale.';
-    brief.textContent = replays
-      ? 'Return one row per transaction ID that appears more than once, with its amount in cents. Omit transactions delivered once.'
-      : salesBrief;
+    if (exercise.id === 'python-exercise') {
+      const useFunction = exercise.value === 'function';
+      heading.textContent = useFunction ? 'Write a validation function.' : 'Which levels are valid?';
+      brief.textContent = useFunction
+        ? 'Define validate(level, is_integer). Use if and return to handle the type and range checks.'
+        : salesBrief;
+      document.getElementById('query-label').textContent = useFunction ? 'Your Python function' : 'Your Python expression';
+      query.value = useFunction ? 'def validate(level, is_integer):\n    return is_integer' : 'is_integer';
+    } else {
+      const replays = exercise.value === 'replays';
+      heading.textContent = replays ? 'Find repeated deliveries.' : 'One row per sale.';
+      brief.textContent = replays
+        ? 'Return one row per transaction ID that appears more than once, with its amount in cents. Omit transactions delivered once.'
+        : salesBrief;
+    }
     rows.hidden = true;
     outcome.textContent = 'Exercise changed. Run your query to check it.';
   });
@@ -28,7 +38,7 @@ function format(records) {
 
 form.addEventListener('input', () => {
   rows.hidden = true;
-  outcome.textContent = 'Query edited. Run it to check the result.';
+  outcome.textContent = 'Code edited. Run it to check the result.';
 });
 form.addEventListener('submit', async event => {
   event.preventDefault();
@@ -38,7 +48,7 @@ form.addEventListener('submit', async event => {
   if (exercise) payload.exercise = exercise.value;
   query.readOnly = true;
   rows.hidden = true;
-  outcome.textContent = 'Running the query…';
+  outcome.textContent = 'Running the exercise…';
   try {
     const response = await fetch(form.dataset.endpoint ?? '/api/sql-lab', {
       method: 'POST',

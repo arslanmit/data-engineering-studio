@@ -15,7 +15,7 @@
 <header><div><strong>Ümit Arslan</strong><span>Data Engineering Studio</span></div><a href="/">Data Odyssey</a></header>
 <main>
   <h1>Which levels are valid?</h1>
-  <p class="intro">A valid level is an integer from 1 to 999. Write a single Python expression that returns True for valid levels.</p>
+  <p class="intro" id="exercise-brief">A valid level is an integer from 1 to 999. Write a single Python expression that returns True for valid levels.</p>
   <div class="workspace">
     <section class="console">
       <p class="source source-light">Local Python · Synthetic data</p>
@@ -23,8 +23,13 @@
       <p><code>level, is_integer</code></p>
       <p>Booleans map to 0 or 1 and other non-integers to 0. Use is_integer to check the original type.</p>
       <form id="exercise" data-endpoint="/api/python-lab" data-columns="original value | valid">
+        <label for="python-exercise">Exercise</label>
+        <select id="python-exercise">
+          <option value="predicate">Boolean expression</option>
+          <option value="function">Validation function</option>
+        </select>
         <label id="query-label" for="query">Your Python expression</label>
-        <textarea id="query" maxlength="8192" spellcheck="false">is_integer</textarea>
+        <textarea id="query" maxlength="512" spellcheck="false">is_integer</textarea>
         <button class="run" type="submit">Run and check</button>
       </form>
     </section>

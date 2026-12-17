@@ -193,6 +193,17 @@ class BrowserSmoke(unittest.TestCase):
         run.click()
         expect(outcome).to_contain_text("Use only level")
 
+        self.page.get_by_label("Exercise", exact=True).select_option("function")
+        query = self.page.get_by_role("textbox", name="Your Python function")
+        run.click()
+        expect(outcome).to_contain_text("did not pass")
+        query.fill("def validate(level, is_integer):\n    if not is_integer:\n        return False\n    return 1 <= level <= 999")
+        run.click()
+        expect(outcome).to_have_text("Passed both fixtures.")
+        self.page.get_by_label("Exercise", exact=True).select_option("predicate")
+        expect(self.page.get_by_role("textbox", name="Your Python expression")).to_be_visible()
+        expect(self.page.locator("#rows")).to_be_hidden()
+
     def test_presenter_routes_timer_and_challenge(self):
         self.assertEqual(self.page.goto(self.url + "/presenter").status, 404)
         self.server.presenter = True

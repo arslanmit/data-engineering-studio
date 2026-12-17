@@ -15,3 +15,7 @@ Start with `python -m web.server --sql-lab` and open `http://127.0.0.1:18765/pyt
 ## Repeated delivery exercise
 
 The local SQL Playground can switch between returning every sale once and finding only transaction IDs delivered more than once. Each query runs against both synthetic fixtures within the existing read-only SQLite limits. Chromium verified that the first exercise's solution fails the replay exercise, while grouping by transaction ID and filtering groups with repeated rows returns the expected result. All 74 Python tests and both targeted Playground browser tests passed on December 17, 2026.
+
+## Python validation function
+
+The loopback Python Playground offers a Boolean expression and a multi-line validation function. The function exercise accepts one `validate(level, is_integer)` definition with conditional branches and Boolean returns. It checks visible examples and additional boundary cases with the same fixtures as the expression exercise. The bounded syntax excludes imports, calls, loops and arbitrary script execution. All 76 Python tests and both targeted Playground Chromium tests passed locally on December 17, 2026.

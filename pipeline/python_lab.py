@@ -1,4 +1,4 @@
-"""Evaluate a bounded Python predicate over synthetic packet examples."""
+"""Evaluate a bounded Python expression or function over synthetic packets."""
 
 import ast
 
@@ -11,34 +11,58 @@ NODES = (
 )
 
 
-def evaluate(expression):
+def evaluate(expression, exercise="predicate"):
+    function_mode = exercise == "function"
     if not isinstance(expression, str) or not expression.strip() or len(expression) > 512:
-        return {"passed": False, "error": "Enter a Python expression of up to 512 characters."}
+        return {"passed": False, "error": "Enter Python code of up to 512 characters."}
     try:
-        tree = ast.parse(expression.strip(), mode="eval")
+        tree = ast.parse(expression.strip(), mode="exec" if function_mode else "eval")
+        allowed = NODES
+        if function_mode:
+            if len(tree.body) != 1 or not isinstance(tree.body[0], ast.FunctionDef):
+                raise ValueError
+            function = tree.body[0]
+            args = function.args
+            if (function.name != "validate" or function.decorator_list or function.returns
+                    or function.type_params or args.posonlyargs or args.kwonlyargs
+                    or args.vararg or args.kwarg or args.defaults
+                    or [arg.arg for arg in args.args] != ["level", "is_integer"]
+                    or any(arg.annotation for arg in args.args)):
+                raise ValueError
+            allowed += (ast.Module, ast.FunctionDef, ast.arguments, ast.arg, ast.If, ast.Return)
         nodes = list(ast.walk(tree))
         if len(nodes) > 50:
             raise ValueError
         for node in nodes:
-            if not isinstance(node, NODES):
+            if not isinstance(node, allowed):
                 raise ValueError
             if isinstance(node, ast.Name) and node.id not in {"level", "is_integer"}:
                 raise ValueError
             if isinstance(node, ast.Constant) and type(node.value) not in (int, bool):
                 raise ValueError
-        predicate = compile(tree, "<packet exercise>", "eval")
+        scope = {"__builtins__": {}}
+        if function_mode:
+            exec(compile(tree, "<packet exercise>", "exec"), scope)
+            check = scope["validate"]
+        else:
+            predicate = compile(tree, "<packet exercise>", "eval")
+
+            def check(**environment):
+                return eval(predicate, scope, environment)
         observed = []
         expected = []
         for raw in EXAMPLES + BOUNDARIES:
             is_integer = type(raw) is int
             # The exercise supplies a bounded integer and a separate type indicator.
             environment = {"level": int(raw) if isinstance(raw, (int, bool)) else 0, "is_integer": is_integer}
-            result = eval(predicate, {"__builtins__": {}}, environment)
+            result = check(**environment)
             if type(result) is not bool:
-                return {"passed": False, "error": "The expression must return True or False."}
+                return {"passed": False, "error": "Every case must return True or False."}
             observed.append(result)
             expected.append(is_integer and 1 <= environment["level"] <= 999)
     except (ValueError, SyntaxError, RecursionError):
+        if function_mode:
+            return {"passed": False, "error": "Define validate(level, is_integer) using only if, return and Boolean comparisons."}
         return {"passed": False, "error": "Use only level, is_integer, integer or Boolean literals, comparisons and Boolean operators."}
     return {
         "passed": observed == expected,

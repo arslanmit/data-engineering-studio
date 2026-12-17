@@ -267,10 +267,12 @@ class Handler(BaseHTTPRequestHandler):
                 challenge = data.pop("challenge")
                 if type(challenge) is not bool:
                     raise ValueError
-            exercise = "sales"
-            if self.path == "/api/sql-lab" and "exercise" in data:
+            python_lab = self.path == "/api/python-lab"
+            exercise = "predicate" if python_lab else "sales"
+            if sql_lab and "exercise" in data:
                 exercise = data.pop("exercise")
-                if exercise not in ("sales", "replays"):
+                choices = ("predicate", "function") if python_lab else ("sales", "replays")
+                if exercise not in choices:
                     raise ValueError
             if data.keys() != fields:
                 raise ValueError
@@ -286,8 +288,8 @@ class Handler(BaseHTTPRequestHandler):
                 if self.path.endswith("/invite"):
                     result["guest_origin"] = getattr(self.server, "guest_origin", self.origin())
             elif sql_lab:
-                if self.path == "/api/python-lab":
-                    result = evaluate_python(data["query"])
+                if python_lab:
+                    result = evaluate_python(data["query"], exercise)
                 else:
                     result = evaluate(data["query"], exercise)
                 if challenge:
