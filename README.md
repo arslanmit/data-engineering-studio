@@ -146,6 +146,17 @@ Run `.venv/bin/python -m web.server --visitor-db demo-output/visitors.sqlite3` a
 
 Run `.venv/bin/python -m web.server --sql-lab` and open [SQL Playground](http://127.0.0.1:18765/sql-lab). Edit the starter query and check whether it returns one row per purchase across two synthetic fixtures. [Verification](docs/evidence/SQL-PLAYGROUND.md)
 
+## Local Python script runner
+
+Start Docker, fetch the pinned Python 3.12 image once, then enable the loopback script runner.
+
+```sh
+.venv/bin/python -c 'from web.script_runner import IMAGE; print(IMAGE)' | xargs docker pull
+.venv/bin/python -m web.server --sql-lab --python-scripts --port 18771
+```
+
+Open [Python Scripts](http://127.0.0.1:18771/python-script-lab). Each submission runs in a fresh non-root container with a read-only root filesystem, temporary scratch space, no external network and no host mounts. The editor accepts up to 8 KiB of source and displays up to 16 KiB of combined output. Scripts use the standard library, inline input and temporary files. The runner stops scripts after five seconds. GitHub Pages hosts the static Academy. The script runner serves loopback only. [Verification](docs/evidence/SQL-PLAYGROUND.md#isolated-python-scripts)
+
 ## Presenter View
 
 Run `.venv/bin/python -m web.server --presenter` and open [Presenter View](http://127.0.0.1:18765/presenter). Select a three-, ten-, or thirty-minute route and use the timer. Challenge Mode hides expected results for opened exercise links. [Verification](docs/evidence/PRESENTER-VIEW.md)

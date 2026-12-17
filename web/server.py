@@ -29,6 +29,7 @@ from pipeline.sql_lab import evaluate
 from pipeline.traffic import simulate
 from pipeline.visitor import grant, ingest, open_intake, revoke
 from web.interview import Interview
+from web.script_runner import run_script
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = {
@@ -38,6 +39,8 @@ ASSETS = {
     "/interview.js": ("interview.js", "text/javascript; charset=utf-8"),
     "/presenter": ("presenter.html", "text/html; charset=utf-8"),
     "/presenter.js": ("presenter.js", "text/javascript; charset=utf-8"),
+    "/python-script-lab": ("python-script-lab.html", "text/html; charset=utf-8"),
+    "/python-script-lab.js": ("python-script-lab.js", "text/javascript; charset=utf-8"),
     "/python-lab": ("python-lab.html", "text/html; charset=utf-8"),
     "/sql-lab": ("sql-lab.html", "text/html; charset=utf-8"),
     "/sql-lab.js": ("sql-lab.js", "text/javascript; charset=utf-8"),
@@ -236,6 +239,7 @@ class Handler(BaseHTTPRequestHandler):
                for action in ("invite", "review", "approve", "reject", "propose", "status")},
             "/api/sql-lab": {"query"},
             "/api/python-lab": {"query"},
+            "/api/python-script-lab": {"source"},
             "/api/consent/grant": {"retention"},
             "/api/consent/event": {"token", "event"},
             "/api/consent/revoke": {"token"},
@@ -244,6 +248,9 @@ class Handler(BaseHTTPRequestHandler):
         fields = operations.get(self.path)
         sql_lab = self.path in {"/api/sql-lab", "/api/python-lab"}
         enabled = getattr(self.server, "sql_lab", False) if sql_lab else database is not None
+        script_lab = self.path == "/api/python-script-lab"
+        if script_lab:
+            enabled = getattr(self.server, "python_scripts", False)
         is_interview = self.path.startswith("/api/interview/")
         if is_interview:
             enabled = getattr(self.server, "interview", None) is not None
@@ -256,7 +263,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if self.headers.get_content_type() != "application/json" or not 0 < length <= (50_000 if sql_lab else 2048):
+            if self.headers.get_content_type() != "application/json" or not 0 < length <= (50_000 if sql_lab or script_lab else 2048):
                 raise ValueError
             self.connection.settimeout(5)
             data = json.loads(self.rfile.read(length))
@@ -287,6 +294,8 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 if self.path.endswith("/invite"):
                     result["guest_origin"] = getattr(self.server, "guest_origin", self.origin())
+            elif script_lab:
+                result = run_script(data["source"])
             elif sql_lab:
                 if python_lab:
                     result = evaluate_python(data["query"], exercise)
@@ -352,6 +361,7 @@ def main():
     parser.add_argument("--port", default=18765, type=int)
     parser.add_argument("--visitor-db", type=Path, help="Enable the local consent lab with a dedicated database")
     parser.add_argument("--sql-lab", action="store_true", help="Enable the loopback SQL exercise")
+    parser.add_argument("--python-scripts", action="store_true", help="Enable the loopback Docker Python runner")
     parser.add_argument("--presenter", action="store_true", help="Enable local Presenter View and exercises")
     parser.add_argument("--interview-key-file", type=Path, help="Enable interview and write a new presenter key file")
     parser.add_argument("--guest-lan-host", type=private_ipv4, help="Enable the guest-only listener on this LAN IP")
@@ -383,6 +393,7 @@ def main():
         server.visitor_db = args.visitor_db
         server.bronze_root = args.bronze_root
         server.sql_lab = args.sql_lab or args.presenter or interview is not None
+        server.python_scripts = args.python_scripts
         server.presenter = args.presenter or interview is not None
         server.interview = interview
         if args.guest_lan_host:

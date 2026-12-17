@@ -19,3 +19,9 @@ The local SQL Playground can switch between returning every sale once and findin
 ## Python validation function
 
 The loopback Python Playground offers a Boolean expression and a multi-line validation function. The function exercise accepts one `validate(level, is_integer)` definition with conditional branches and Boolean returns. It checks visible examples and additional boundary cases with the same fixtures as the expression exercise. The bounded syntax excludes imports, calls, loops and arbitrary script execution. All 76 Python tests and both targeted Playground Chromium tests passed locally on December 17, 2026.
+
+## Isolated Python scripts
+
+On December 17, 2026, the opt-in Python script runner executed a script containing imports, a function, a loop and temporary file operations. A second container could not see the first run's file. Docker tests verified the non-root UID, absent external route and Docker socket, read-only root filesystem, error exit status, timeout, output cap and container removal. The network check used a reserved documentation address and observed `ENETUNREACH`. All 80 tests passed with `STUDIO_TEST_DOCKER=1`. Chromium at 320 px executed the starter script and verified its output, displayed a Python exception with exit code 1, and checked that disabled and cross-origin requests returned HTTP 404 and 403 respectively.
+
+Use `STUDIO_TEST_DOCKER=1 python -m unittest discover -s tests -p test_script_runner.py -v` after pulling the pinned image. The runner uses Docker's container isolation for local exercises.

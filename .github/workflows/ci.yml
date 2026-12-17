@@ -44,6 +44,12 @@ jobs:
           assert accepted == 7, f"Rehearsal expected every packet to pass. Accepted {accepted}/7."
           PY
           exit 1
+      - name: Verify isolated Python scripts
+        env:
+          STUDIO_TEST_DOCKER: "1"
+        run: |
+          python -c 'from web.script_runner import IMAGE; print(IMAGE)' | xargs docker pull
+          python -m unittest discover -s tests -p test_script_runner.py -v
       - name: Install Chromium and Linux dependencies
         run: python -m playwright install --with-deps chromium
       - name: Verify playable missions in Chromium

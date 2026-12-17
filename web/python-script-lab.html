@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Python Scripts · Data Odyssey</title>
+  <link rel="stylesheet" href="/studio.css">
+  <script src="/python-script-lab.js" defer></script>
+  <style>
+    textarea { display:block; width:100%; min-height:15rem; margin:10px 0; padding:12px; background:#082423; color:#d5f8e9; border:1px solid #669288; border-radius:8px; font:14px/1.5 ui-monospace,monospace; }
+    #source-label { display:block; border:0; padding:0; min-height:0; }
+    #script-output { white-space:pre-wrap; overflow-wrap:anywhere; max-height:25rem; overflow:auto; }
+  </style>
+</head>
+<body>
+<header><div><strong>Ümit Arslan</strong><span>Data Engineering Studio</span></div><a href="/python-lab">Python Playground</a></header>
+<main>
+  <h1>Run a Python script</h1>
+  <p class="intro">Use Python 3.12 and its standard library in a fresh local container. Each run has five seconds and up to 16 KiB of combined output. Use values in your script as input.</p>
+  <div class="workspace">
+    <section class="console">
+      <h2>Script editor</h2>
+      <form id="script-form">
+        <label id="source-label" for="source">Your Python script</label>
+        <textarea id="source" maxlength="8192" spellcheck="false">from collections import Counter
+
+deliveries = ["A", "B", "A"]
+for transaction, count in Counter(deliveries).items():
+    if count > 1:
+        print(f"{transaction} was delivered {count} times")</textarea>
+        <button class="run" type="submit">Run script</button>
+      </form>
+    </section>
+    <section class="report">
+      <h2>Output</h2>
+      <p role="status" id="script-status">Run the script to see its output.</p>
+      <pre id="script-output" tabindex="0" hidden></pre>
+    </section>
+  </div>
+</main>
+</body>
+</html>
