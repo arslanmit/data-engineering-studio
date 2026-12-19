@@ -66,7 +66,9 @@ The [Operations Lab](evidence/OPERATIONS-LAB.md) measures a bounded SQLite produ
 
 [Distributed Streaming Lab](evidence/STREAMING-LAB.md) adds a measured two-route comparison on an isolated hosted VM. Both cases verified 600 unique Kafka IDs through Spark checkpoint restart, a separate audit group, per-stage latency, backlog and sink reconciliation. The balanced run had lower end-to-end P95 and lower restart throughput. Terraform tracks the local workload contract and the release build validates the saved evidence.
 
-S11 remains open for sustained multi-node capacity, repeated trials with reversed order, consumer-group rebalance and abrupt failure testing. The single-broker measurement and separate modeled incidents do not establish live capacity or contractual compliance.
+[Advanced resilience evidence](evidence/RESILIENCE-LAB.md) covers three co-located Kafka brokers, leader failure, consumer join and leave, producer sequence state, JSON evolution and dead letters. Separate Spark file streams verify SIGKILL after commit and event-time watermarks. After two warm-ups the measured ABBA trials showed lower throughput and higher P95 for balanced routing in both pairs. The earlier single comparison remains available for context.
+
+S11 remains open for sustained multi-host capacity, process death during a pending sink commit, forced producer transport retries and timing under multiple independent hosts. Single-VM tests do not establish live capacity or contractual compliance.
 
 ## Delivery order and evidence
 

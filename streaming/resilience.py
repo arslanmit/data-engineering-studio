@@ -23,14 +23,14 @@ def validate(data):
     group = kafka["rebalance"]
     require(group["member_counts"] == [1, 2, 1] and
             [sorted(p) for p in group["partition_counts"]] == [[3], [1, 2], [3]], "assignment")
-    require(group["missing"] == group["duplicates"] == group["group_lag_after"] == 0, "group delivery")
+    require(group["events"] == 18 and group["missing"] == group["duplicates"] == group["group_lag_after"] == 0, "group delivery")
     producer = kafka["idempotence"]
     require(producer["enabled"] is True and producer["acks"] == "all" and
-            producer["physical_records"] == 4 and producer["unique_event_ids"] == 3 and
+            producer["broker_last_sequence"] == 3 and producer["physical_records"] == 4 and producer["unique_event_ids"] == 3 and
             producer["application_duplicates"] == 1, "idempotence")
     schema = kafka["schema"]
     require(schema["accepted_v1"] == schema["accepted_v2"] == 1 and
-            schema["dlq_records"] == len(schema["dlq_reasons"]) == 2, "schema")
+            schema["dlq_records"] == 2 and schema["dlq_reasons"] == ["unsupported_version", "invalid_amount"], "schema")
     spark = data["spark"]
     crash = spark["crash"]
     require(spark["source"] == "measured" and crash["signal"] == "SIGKILL" and crash["exit_code"] == 137
@@ -39,7 +39,7 @@ def validate(data):
             and crash["duplicate_ids"] == crash["missing_ids"] == 0
             and 0 < crash["recovery_ms"] < math.inf, "reconciliation")
     clock = spark["watermark"]
-    require(clock["accepted_late"] == clock["dropped_late"] == 1 and
+    require(clock["delay_seconds"] == 10 and clock["accepted_late"] == clock["dropped_late"] == 1 and
             clock["rejected_late_count"] >= 1 and clock["finalized_event_count"] == 2, "watermark")
     fail = data["failover"]
     require(fail["replicas"] == 3 and fail["verified_messages"] == 2 and

@@ -1,0 +1,67 @@
+:root {
+  color-scheme: light;
+  --ground: #edf2f1;
+  --surface: #fff;
+  --ink: #142f32;
+  --strong: #0b3f43;
+  --quiet: #425f61;
+  --line: #bcd0cc;
+  --accent: #baf1de;
+  --focus: #ac4703;
+  font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  line-height: 1.5;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; color: var(--ink); background: var(--ground); overflow-wrap: anywhere; }
+.wrap { width: min(1100px, calc(100% - 2rem)); margin-inline: auto; }
+.site-header, footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding-block: 1.2rem; }
+.brand { font-weight: 780; text-decoration: none; }
+a { color: var(--strong); text-underline-offset: .18em; }
+.skip { position: absolute; inset: .8rem auto auto .8rem; background: var(--surface); padding: .5rem; transform: translateY(-180%); }
+.skip:focus { transform: none; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.hero { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 1.4rem; align-items: center; background: #123e41; color: var(--accent); padding: clamp(1.4rem, 4vw, 3.2rem); border-radius: 1rem; }
+h1, h2, h3, p { margin: 0; }
+h1 { color: white; line-height: 1.02; letter-spacing: -.05em; font-size: clamp(2.25rem, 7vw, 4.7rem); }
+h2 { font-size: clamp(1.35rem, 4vw, 2.15rem); line-height: 1.12; letter-spacing: -.028em; }
+h3 { font-size: 1.15rem; }
+p + p { margin-top: .65rem; }
+.lede { margin-top: .6rem; max-width: 68ch; }
+.eyebrow { font-size: .8rem; font-weight: 760; margin-bottom: .45rem; }
+.flow, #case-timeline { list-style: none; padding: 0; margin: 0; display: grid; gap: .45rem; }
+.flow li { display: flex; flex-wrap: wrap; gap: .2rem .75rem; align-items: baseline; padding: .65rem .8rem; border-left: .22rem solid var(--accent); background: #245657; border-radius: .4rem; }
+.flow span { font-size: .86rem; }
+.panel { margin-top: 1rem; border: 1px solid var(--line); background: var(--surface); padding: clamp(1rem, 3vw, 1.75rem); border-radius: .9rem; }
+.section-header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .7rem 1rem; }
+.section-header > * { min-width: 0; max-width: 100%; }
+.section-header > label { display: grid; grid-template-columns: minmax(0, 1fr); font-size: .86rem; gap: .25rem; font-weight: 700; }
+select, button { color: inherit; font: inherit; border: 1px solid var(--line); border-radius: .45rem; background: var(--ground); padding: .5rem .7rem; min-height: 2.75rem; }
+select { min-width: 0; width: 100%; }
+#evidence-status { margin-top: 1rem; color: var(--quiet); }
+.evidence-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; margin-top: 1.25rem; }
+#case-timeline { margin-top: .45rem; }
+#case-timeline button { width: 100%; text-align: start; cursor: pointer; }
+#case-timeline button[aria-current] { background: var(--accent); border-color: var(--strong); font-weight: 720; }
+#checkpoint { margin-top: .75rem; border-left: .2rem solid var(--strong); padding-left: .75rem; }
+.metrics { margin: .45rem 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+.metrics div { padding: .65rem .75rem; background: var(--ground); border-radius: .4rem; min-width: 0; }
+dt { font-size: .82rem; color: var(--quiet); }
+dd { margin: .15rem 0 0; font-weight: 750; font-variant-numeric: tabular-nums; }
+#trial-note, .measure-note, #interview-question { margin-top: .6rem; }
+table { border-collapse: collapse; table-layout: fixed; width: 100%; max-width: 100%; margin-top: .75rem; font-variant-numeric: tabular-nums; }
+caption { text-align: start; font-size: .85rem; color: var(--quiet); }
+td, th { border-block-end: 1px solid var(--line); text-align: end; padding: .5rem .25rem; font-size: .88rem; }
+td:first-child, th:first-child { text-align: start; width: 25%; }
+details { margin-top: .7rem; }
+summary { cursor: pointer; font-weight: 720; }
+details p { margin-top: .5rem; }
+pre { background: #123e41; color: #eee; overflow: auto; padding: .85rem; border-radius: .5rem; }
+@media (max-width: 670px) {
+  .hero, .evidence-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 400px) {
+  .wrap { width: calc(100% - 1.25rem); }
+  .section-header > label { width: 100%; }
+  td, th { font-size: .73rem; padding-inline: .16rem; }
+}

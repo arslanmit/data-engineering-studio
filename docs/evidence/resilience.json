@@ -1,0 +1,414 @@
+{
+  "source": "measured",
+  "captured_at": "2026-12-19T19:34:07.717841009Z",
+  "benchmark": {
+    "source": "measured",
+    "partitions": 3,
+    "cap": 120,
+    "trials": [
+      {
+        "events": 600,
+        "partition_counts": [
+          600,
+          0,
+          0
+        ],
+        "group_lag_before": 600,
+        "group_lag_after": 0,
+        "peak_stream_lag": 480,
+        "final_stream_lag": 0,
+        "throughput_eps": 441.5791091572932,
+        "restart_seconds": 1.087007945,
+        "error_rate": 0.0,
+        "stages_ms": {
+          "produce_ack": {
+            "p50": 9.11083984375,
+            "p95": 9.290283203125,
+            "p99": 9.309814453125,
+            "samples": 600
+          },
+          "kafka_to_batch": {
+            "p50": 731.903076171875,
+            "p95": 979.842041015625,
+            "p99": 979.84912109375,
+            "samples": 600
+          },
+          "batch_processing": {
+            "p50": 75.0,
+            "p95": 641.0,
+            "p99": 641.0,
+            "samples": 5
+          },
+          "end_to_end": {
+            "p50": 864.077392578125,
+            "p95": 1108.83154296875,
+            "p99": 1108.869140625,
+            "samples": 600
+          }
+        },
+        "recovery": {
+          "first_committed": 120,
+          "after_restart_committed": 600,
+          "duplicates": 0,
+          "missing": 0
+        },
+        "batches": [
+          {
+            "id": 0,
+            "rows": 120,
+            "remaining": 0,
+            "trigger_ms": 697
+          },
+          {
+            "id": 1,
+            "rows": 120,
+            "remaining": 360,
+            "trigger_ms": 692
+          },
+          {
+            "id": 2,
+            "rows": 120,
+            "remaining": 240,
+            "trigger_ms": 123
+          },
+          {
+            "id": 3,
+            "rows": 120,
+            "remaining": 120,
+            "trigger_ms": 123
+          },
+          {
+            "id": 4,
+            "rows": 120,
+            "remaining": 0,
+            "trigger_ms": 120
+          }
+        ],
+        "route": "baseline"
+      },
+      {
+        "events": 600,
+        "partition_counts": [
+          200,
+          200,
+          200
+        ],
+        "group_lag_before": 600,
+        "group_lag_after": 0,
+        "peak_stream_lag": 480,
+        "final_stream_lag": 0,
+        "throughput_eps": 267.41872686657393,
+        "restart_seconds": 1.79493787,
+        "error_rate": 0.0,
+        "stages_ms": {
+          "produce_ack": {
+            "p50": 12.56494140625,
+            "p95": 13.464599609375,
+            "p99": 13.5419921875,
+            "samples": 600
+          },
+          "kafka_to_batch": {
+            "p50": 1253.85791015625,
+            "p95": 1649.874755859375,
+            "p99": 1649.886962890625,
+            "samples": 600
+          },
+          "batch_processing": {
+            "p50": 165.0,
+            "p95": 1176.0,
+            "p99": 1176.0,
+            "samples": 5
+          },
+          "end_to_end": {
+            "p50": 1435.55615234375,
+            "p95": 1817.3408203125,
+            "p99": 1817.36962890625,
+            "samples": 600
+          }
+        },
+        "recovery": {
+          "first_committed": 120,
+          "after_restart_committed": 600,
+          "duplicates": 0,
+          "missing": 0
+        },
+        "batches": [
+          {
+            "id": 0,
+            "rows": 120,
+            "remaining": 0,
+            "trigger_ms": 1233
+          },
+          {
+            "id": 1,
+            "rows": 120,
+            "remaining": 360,
+            "trigger_ms": 1218
+          },
+          {
+            "id": 2,
+            "rows": 120,
+            "remaining": 240,
+            "trigger_ms": 169
+          },
+          {
+            "id": 3,
+            "rows": 120,
+            "remaining": 120,
+            "trigger_ms": 224
+          },
+          {
+            "id": 4,
+            "rows": 120,
+            "remaining": 0,
+            "trigger_ms": 157
+          }
+        ],
+        "route": "optimized"
+      },
+      {
+        "events": 600,
+        "partition_counts": [
+          200,
+          200,
+          200
+        ],
+        "group_lag_before": 600,
+        "group_lag_after": 0,
+        "peak_stream_lag": 480,
+        "final_stream_lag": 0,
+        "throughput_eps": 279.14055618858174,
+        "restart_seconds": 1.719563816,
+        "error_rate": 0.0,
+        "stages_ms": {
+          "produce_ack": {
+            "p50": 11.249755859375,
+            "p95": 13.96533203125,
+            "p99": 14.070556640625,
+            "samples": 600
+          },
+          "kafka_to_batch": {
+            "p50": 1247.897705078125,
+            "p95": 1578.212158203125,
+            "p99": 1578.22119140625,
+            "samples": 600
+          },
+          "batch_processing": {
+            "p50": 119.0,
+            "p95": 1159.0,
+            "p99": 1159.0,
+            "samples": 5
+          },
+          "end_to_end": {
+            "p50": 1409.14794921875,
+            "p95": 1742.8916015625,
+            "p99": 1742.91650390625,
+            "samples": 600
+          }
+        },
+        "recovery": {
+          "first_committed": 120,
+          "after_restart_committed": 600,
+          "duplicates": 0,
+          "missing": 0
+        },
+        "batches": [
+          {
+            "id": 0,
+            "rows": 120,
+            "remaining": 0,
+            "trigger_ms": 1231
+          },
+          {
+            "id": 1,
+            "rows": 120,
+            "remaining": 360,
+            "trigger_ms": 1208
+          },
+          {
+            "id": 2,
+            "rows": 120,
+            "remaining": 240,
+            "trigger_ms": 150
+          },
+          {
+            "id": 3,
+            "rows": 120,
+            "remaining": 120,
+            "trigger_ms": 178
+          },
+          {
+            "id": 4,
+            "rows": 120,
+            "remaining": 0,
+            "trigger_ms": 154
+          }
+        ],
+        "route": "optimized"
+      },
+      {
+        "events": 600,
+        "partition_counts": [
+          600,
+          0,
+          0
+        ],
+        "group_lag_before": 600,
+        "group_lag_after": 0,
+        "peak_stream_lag": 480,
+        "final_stream_lag": 0,
+        "throughput_eps": 435.61260894091663,
+        "restart_seconds": 1.101896479,
+        "error_rate": 0.0,
+        "stages_ms": {
+          "produce_ack": {
+            "p50": 18.201416015625,
+            "p95": 18.529541015625,
+            "p99": 18.559814453125,
+            "samples": 600
+          },
+          "kafka_to_batch": {
+            "p50": 722.87646484375,
+            "p95": 984.78515625,
+            "p99": 984.798095703125,
+            "samples": 600
+          },
+          "batch_processing": {
+            "p50": 84.0,
+            "p95": 622.0,
+            "p99": 622.0,
+            "samples": 5
+          },
+          "end_to_end": {
+            "p50": 877.2275390625,
+            "p95": 1129.87890625,
+            "p99": 1129.917236328125,
+            "samples": 600
+          }
+        },
+        "recovery": {
+          "first_committed": 120,
+          "after_restart_committed": 600,
+          "duplicates": 0,
+          "missing": 0
+        },
+        "batches": [
+          {
+            "id": 0,
+            "rows": 120,
+            "remaining": 0,
+            "trigger_ms": 673
+          },
+          {
+            "id": 1,
+            "rows": 120,
+            "remaining": 360,
+            "trigger_ms": 680
+          },
+          {
+            "id": 2,
+            "rows": 120,
+            "remaining": 240,
+            "trigger_ms": 136
+          },
+          {
+            "id": 3,
+            "rows": 120,
+            "remaining": 120,
+            "trigger_ms": 124
+          },
+          {
+            "id": 4,
+            "rows": 120,
+            "remaining": 0,
+            "trigger_ms": 127
+          }
+        ],
+        "route": "baseline"
+      }
+    ],
+    "warmups": 2,
+    "captured_at": "2026-12-19T19:34:07.717841009Z"
+  },
+  "kafka": {
+    "rebalance": {
+      "member_counts": [
+        1,
+        2,
+        1
+      ],
+      "partition_counts": [
+        [
+          3
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          3
+        ]
+      ],
+      "events": 18,
+      "group_lag_after": 0,
+      "missing": 0,
+      "duplicates": 0
+    },
+    "idempotence": {
+      "enabled": true,
+      "acks": "all",
+      "retry_limit": 2147483647,
+      "physical_records": 4,
+      "unique_event_ids": 3,
+      "application_duplicates": 1,
+      "broker_last_sequence": 3,
+      "retries_observed": 0
+    },
+    "schema": {
+      "accepted_v1": 1,
+      "accepted_v2": 1,
+      "v1_default_currency": "USD",
+      "v2_currency": "EUR",
+      "dlq_records": 2,
+      "dlq_reasons": [
+        "unsupported_version",
+        "invalid_amount"
+      ]
+    }
+  },
+  "spark": {
+    "source": "measured",
+    "crash": {
+      "signal": "SIGKILL",
+      "exit_code": 137,
+      "first_committed": 6,
+      "after_restart_committed": 12,
+      "duplicate_ids": 0,
+      "missing_ids": 0,
+      "same_query_id": true,
+      "changed_run_id": true,
+      "recovery_ms": 5380.81764
+    },
+    "watermark": {
+      "delay_seconds": 10,
+      "accepted_late": 1,
+      "dropped_late": 1,
+      "rejected_late_count": 1,
+      "finalized_event_count": 2,
+      "watermark_before_late": "2026-01-01T00:00:15Z"
+    },
+    "captured_at": "2026-12-19T19:33:37.831204573Z"
+  },
+  "failover": {
+    "leader_before": 2,
+    "leader_after": 3,
+    "replicas": 3,
+    "verified_messages": 2
+  },
+  "provenance": {
+    "conclusion": "success",
+    "headSha": "9b51355e304f70d8a223d696747b4a71a08d769e",
+    "url": "https://github.com/arslanmit/data-engineering-studio/actions/runs/50530263048",
+    "workflowName": "Advanced resilience benchmark"
+  }
+}

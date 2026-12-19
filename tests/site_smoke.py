@@ -44,6 +44,27 @@ class SiteSmoke(unittest.TestCase):
                 finally:
                     context.close()
 
+    def test_resilience_capture(self):
+        page = self.browser.new_page()
+        self.addCleanup(page.close)
+        page.goto(self.url)
+        with page.expect_response(self.url + "resilience.json") as reply:
+            page.locator('a[href="./resilience.html"]').click()
+        self.assertEqual(reply.value.json()["source"], "measured")
+        expect(page.locator("#evidence-status")).to_contain_text("Measured on an isolated runner")
+        for width in (320, 390, 768, 1366):
+            page.set_viewport_size({"width": width, "height": 850})
+            for case in ("kafka", "spark", "event-time", "schema", "failover", "benchmark"):
+                page.select_option("#lab-case", case)
+                page.locator("#case-timeline button").last.click()
+                expect(page.locator("#checkpoint")).not_to_be_empty()
+                expect(page.locator("#case-code")).not_to_be_empty()
+                self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (case, width))
+            expect(page.locator("#benchmark-trials")).to_be_visible()
+        page.route("**/resilience.json", lambda route: route.fulfill(status=503))
+        page.reload()
+        expect(page.locator("#lab-case")).to_be_disabled()
+
     def test_streaming_measured_comparison(self):
         page = self.browser.new_page()
         self.addCleanup(page.close)

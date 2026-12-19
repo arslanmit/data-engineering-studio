@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Inspect measured Kafka and Spark recovery, data reconciliation, and repeated routing benchmarks.">
+  <title>Streaming Resilience Lab · Data Engineering Studio</title>
+  <link rel="stylesheet" href="./resilience.css">
+  <script defer src="./resilience.js"></script>
+</head>
+<body>
+  <a class="skip" href="#content">Skip to the lab</a>
+  <header class="site-header wrap">
+    <a class="brand" href="./">Data Engineering Studio</a>
+    <a id="streaming-link" href="./streaming.html">Streaming Performance Lab</a>
+  </header>
+
+  <main class="wrap" id="content">
+    <section class="hero" aria-labelledby="title">
+      <div>
+        <p class="eyebrow">Data engineering interview lab</p>
+        <h1 id="title">Streaming Resilience</h1>
+        <p class="lede">Follow the failure, inspect recovery, and check what reached the sink.</p>
+      </div>
+      <ol class="flow" aria-label="Test architecture">
+        <li><strong>Scala and Kafka</strong><span>Produce, rebalance and validate</span></li>
+        <li><strong>Spark and checkpoints</strong><span>Interrupt the process and resume</span></li>
+        <li><strong>Sink and evidence</strong><span>Reconcile records and inspect timings</span></li>
+      </ol>
+    </section>
+
+    <section class="panel" aria-labelledby="evidence">
+      <div class="section-header">
+        <div>
+          <p class="eyebrow">Recorded test results</p>
+          <h2 id="evidence">Explore the evidence</h2>
+        </div>
+        <label for="lab-case">Lab case
+          <select id="lab-case" disabled>
+            <option value="kafka">Kafka consumer group</option>
+            <option value="spark">Spark process termination</option>
+            <option value="event-time">Event time and watermarks</option>
+            <option value="schema">Schema evolution and DLQ</option>
+            <option value="benchmark">Repeated routing benchmarks</option>
+            <option value="failover">Kafka broker failover</option>
+          </select>
+        </label>
+      </div>
+      <p id="evidence-status" role="status">Loading recorded evidence…</p>
+    </section>
+
+    <div id="case-result" hidden>
+      <section class="panel" aria-labelledby="case-title">
+        <h2 id="case-title"></h2>
+        <p id="case-description" class="lede"></p>
+        <div class="evidence-grid">
+          <div>
+            <h3>Test sequence</h3>
+            <p>Choose a checkpoint to inspect it.</p>
+            <ol id="case-timeline" aria-label="Test checkpoints"></ol>
+            <p id="checkpoint" role="status"></p>
+          </div>
+          <div>
+            <h3>Evidence</h3>
+            <dl id="case-metrics" class="metrics"></dl>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" id="benchmark-trials" aria-labelledby="trial-heading" hidden>
+        <div class="section-header">
+          <div>
+            <h2 id="trial-heading">Measured trials</h2>
+            <p id="trial-note"></p>
+          </div>
+          <label for="trial-stage">Timing stage
+            <select id="trial-stage">
+              <option value="end_to_end">End to end</option>
+              <option value="produce_ack">Producer acknowledgement</option>
+              <option value="kafka_to_batch">Kafka to Spark batch</option>
+              <option value="batch_processing">Spark batch processing</option>
+            </select>
+          </label>
+        </div>
+        <p class="measure-note">Throughput counts events in the restart drain per second. Each stage shows its own samples.</p>
+        <table>
+          <caption id="trial-caption">Measured latency in milliseconds</caption>
+          <thead><tr><th scope="col">Trial</th><th scope="col">Events/s</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th><th scope="col">Samples</th></tr></thead>
+          <tbody id="trial-rows"></tbody>
+        </table>
+      </section>
+
+      <section class="panel" aria-labelledby="walkthrough">
+        <h2 id="walkthrough">Discuss the result</h2>
+        <p id="interview-question"></p>
+        <details id="interview-answer"><summary>Review the reasoning</summary><p id="reasoning"></p></details>
+        <details id="case-code"><summary>Inspect the implementation</summary>
+          <pre><code id="case-excerpt"></code></pre>
+          <p><a id="case-source" href="https://github.com/arslanmit/data-engineering-studio/tree/main/streaming">Read the source file</a></p>
+        </details>
+      </section>
+    </div>
+
+    <noscript><p>Enable JavaScript to inspect the recorded results.</p></noscript>
+  </main>
+  <footer class="wrap">
+    <a href="https://github.com/arslanmit/data-engineering-studio/tree/main/streaming">Lab source code</a>
+    <a href="./resilience.json" id="raw-evidence" hidden>Recorded evidence (JSON)</a>
+  </footer>
+</body>
+</html>

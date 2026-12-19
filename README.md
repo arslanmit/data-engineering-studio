@@ -28,6 +28,12 @@ python3.12 -m venv .venv
 
 Open [the local Studio](http://127.0.0.1:18765). Use `--port 18766` if the default port is occupied. Use the mission navigation to switch between the six scenarios. Switch between English and Turkish with the language button. The server listens on loopback and recalculates the fixed, synthetic fixture in a temporary Parquet file on each run.
 
+## Advanced Streaming Resilience & Failure Engineering Lab
+
+[Explore the six incidents](https://arslanmit.github.io/data-engineering-studio/resilience.html) or open [local Studio](http://127.0.0.1:18765/resilience). Follow a Kafka group from one member to two and back, inspect Spark driver termination and checkpoint recovery, then compare late events, schema handling, routing trials and leader failover. Choose a stage to inspect P50/P95/P99. All six chapters replay recorded results from an isolated three-broker workflow.
+
+[Evidence and limits](docs/evidence/RESILIENCE-LAB.md) · [Hosted run](https://github.com/arslanmit/data-engineering-studio/actions/runs/50530263048) · [Measured data](docs/evidence/resilience.json)
+
 ## Distributed Streaming & Performance Engineering Lab
 
 [Compare Kafka routing and Spark recovery](https://arslanmit.github.io/data-engineering-studio/streaming.html) or open [the same evidence in local Studio](http://127.0.0.1:18765/streaming). Select the skewed baseline or balanced routing, move through the checkpoint timeline and inspect the Scala implementation. The lab displays a recorded hosted-runner measurement. Page views never start compute.

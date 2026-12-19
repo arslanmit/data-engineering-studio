@@ -59,6 +59,14 @@ class BrowserSmoke(unittest.TestCase):
     def click(self, name):
         self.page.get_by_role("button", name=name, exact=True).click()
 
+    def test_resilience_recorded_local_view(self):
+        self.page.goto(self.url)
+        self.page.locator('a[href="/resilience"]').click()
+        self.page.select_option("#lab-case", "spark")
+        expect(self.page.locator("#case-metrics")).to_contain_text("SIGKILL")
+        self.page.locator("#streaming-link").click()
+        expect(self.page).to_have_url(self.url + "/streaming")
+
     def test_streaming_local_capture(self):
         self.page.goto(self.url)
         self.page.locator('a[href="/streaming"]').click()

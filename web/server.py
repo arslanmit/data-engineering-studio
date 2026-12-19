@@ -39,6 +39,10 @@ from web.script_runner import run_script
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = {
+    "/resilience": ("../site/resilience.html", "text/html; charset=utf-8"),
+    "/resilience.css": ("../site/resilience.css", "text/css; charset=utf-8"),
+    "/resilience.js": ("../site/resilience.js", "text/javascript; charset=utf-8"),
+    "/resilience.json": ("../docs/evidence/resilience.json", "application/json"),
     "/streaming": ("../site/streaming.html", "text/html; charset=utf-8"),
     "/streaming.css": ("../site/streaming.css", "text/css; charset=utf-8"),
     "/streaming.js": ("../site/streaming.js", "text/javascript; charset=utf-8"),
