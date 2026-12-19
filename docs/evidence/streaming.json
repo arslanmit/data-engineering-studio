@@ -1,0 +1,166 @@
+{
+  "source": "measured",
+  "captured_at": "2026-12-19T17:40:25.008319067Z",
+  "partitions": 3,
+  "cap": 120,
+  "cases": {
+    "baseline": {
+      "events": 600,
+      "partition_counts": [
+        600,
+        0,
+        0
+      ],
+      "group_lag_before": 600,
+      "group_lag_after": 0,
+      "peak_stream_lag": 480,
+      "final_stream_lag": 0,
+      "throughput_eps": 337.9196727639956,
+      "restart_seconds": 1.420455921,
+      "error_rate": 0.0,
+      "stages_ms": {
+        "produce_ack": {
+          "p50": 16.361572265625,
+          "p95": 121.43115234375,
+          "p99": 122.198486328125,
+          "samples": 600
+        },
+        "kafka_to_batch": {
+          "p50": 1090.779541015625,
+          "p95": 1702.281494140625,
+          "p99": 1702.356201171875,
+          "samples": 600
+        },
+        "batch_processing": {
+          "p50": 123.0,
+          "p95": 1866.0,
+          "p99": 1866.0,
+          "samples": 5
+        },
+        "end_to_end": {
+          "p50": 1273.514404296875,
+          "p95": 4075.712646484375,
+          "p99": 4076.5546875,
+          "samples": 600
+        }
+      },
+      "recovery": {
+        "first_committed": 120,
+        "after_restart_committed": 600,
+        "duplicates": 0,
+        "missing": 0
+      },
+      "batches": [
+        {
+          "id": 0,
+          "rows": 120,
+          "remaining": 0,
+          "trigger_ms": 2252
+        },
+        {
+          "id": 1,
+          "rows": 120,
+          "remaining": 360,
+          "trigger_ms": 780
+        },
+        {
+          "id": 2,
+          "rows": 120,
+          "remaining": 240,
+          "trigger_ms": 179
+        },
+        {
+          "id": 3,
+          "rows": 120,
+          "remaining": 120,
+          "trigger_ms": 168
+        },
+        {
+          "id": 4,
+          "rows": 120,
+          "remaining": 0,
+          "trigger_ms": 176
+        }
+      ]
+    },
+    "optimized": {
+      "events": 600,
+      "partition_counts": [
+        200,
+        200,
+        200
+      ],
+      "group_lag_before": 600,
+      "group_lag_after": 0,
+      "peak_stream_lag": 480,
+      "final_stream_lag": 0,
+      "throughput_eps": 250.75745455378595,
+      "restart_seconds": 1.914200321,
+      "error_rate": 0.0,
+      "stages_ms": {
+        "produce_ack": {
+          "p50": 10.185791015625,
+          "p95": 241.289794921875,
+          "p99": 241.564697265625,
+          "samples": 600
+        },
+        "kafka_to_batch": {
+          "p50": 1339.628173828125,
+          "p95": 1726.68310546875,
+          "p99": 1726.692626953125,
+          "samples": 600
+        },
+        "batch_processing": {
+          "p50": 148.0,
+          "p95": 1214.0,
+          "p99": 1214.0,
+          "samples": 5
+        },
+        "end_to_end": {
+          "p50": 1591.53076171875,
+          "p95": 1934.22705078125,
+          "p99": 1934.400390625,
+          "samples": 600
+        }
+      },
+      "recovery": {
+        "first_committed": 120,
+        "after_restart_committed": 600,
+        "duplicates": 0,
+        "missing": 0
+      },
+      "batches": [
+        {
+          "id": 0,
+          "rows": 120,
+          "remaining": 0,
+          "trigger_ms": 1257
+        },
+        {
+          "id": 1,
+          "rows": 120,
+          "remaining": 360,
+          "trigger_ms": 1276
+        },
+        {
+          "id": 2,
+          "rows": 120,
+          "remaining": 240,
+          "trigger_ms": 179
+        },
+        {
+          "id": 3,
+          "rows": 120,
+          "remaining": 120,
+          "trigger_ms": 205
+        },
+        {
+          "id": 4,
+          "rows": 120,
+          "remaining": 0,
+          "trigger_ms": 199
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Compare Kafka partition skew and Spark Structured Streaming recovery using an isolated Scala benchmark.">
+  <title>Streaming Performance Lab · Data Engineering Studio</title>
+  <link rel="stylesheet" href="./streaming.css">
+  <script defer src="./streaming.js"></script>
+</head>
+<body>
+  <a class="skip" href="#content">Skip to the lab</a>
+  <header class="shell site-header">
+    <a class="brand" href="./">Data Engineering Studio</a>
+    <nav aria-label="Studio labs">
+      <a href="./">Studio home</a>
+      <a href="./operations.html" id="operations-link">Operations Lab</a>
+    </nav>
+  </header>
+  <main class="shell" id="content">
+    <section class="hero" aria-labelledby="title">
+      <div>
+        <p class="eyebrow">Distributed streaming</p>
+        <h1 id="title">Streaming Performance Lab</h1>
+        <p class="lede">Follow synthetic events from a Scala producer to Kafka and Spark. Compare partition routing, inspect lag during recovery, and check whether the sink received every event.</p>
+      </div>
+      <ol class="pipeline" aria-label="Benchmark data flow">
+        <li><span>Scala producer</span><small>Route events and record acknowledgements</small></li>
+        <li><span>Kafka partitions</span><small>Compare load and committed offsets</small></li>
+        <li><span>Spark micro-batches</span><small>Limit offsets per trigger and checkpoint progress</small></li>
+        <li><span>Isolated sink</span><small>Verify event IDs after restart</small></li>
+      </ol>
+    </section>
+
+    <section class="panel" aria-labelledby="compare">
+      <div class="section-title">
+        <div>
+          <p class="eyebrow">Recorded benchmark</p>
+          <h2 id="compare">Compare partition routing</h2>
+        </div>
+        <label class="field" for="scenario">Routing strategy
+          <select id="scenario" disabled>
+            <option value="baseline">Baseline · Skewed</option>
+            <option value="optimized">Optimized · Balanced</option>
+          </select>
+        </label>
+      </div>
+      <p id="report-status" class="report-status" role="status">Loading measured evidence…</p>
+      <div id="results" hidden>
+        <div class="metric-grid">
+          <div><span>Throughput</span><strong id="throughput"></strong></div>
+          <div><span>Peak lag</span><strong id="peak-lag"></strong></div>
+          <div><span>Final lag</span><strong id="final-lag"></strong></div>
+          <div><span>Error rate</span><strong id="error-rate"></strong></div>
+        </div>
+        <div class="evidence-grid">
+          <section class="subpanel" aria-labelledby="partition-heading">
+            <h3 id="partition-heading">Partition distribution</h3>
+            <p id="partition-skew"></p>
+            <ol id="partition-chart" class="partition-chart"></ol>
+          </section>
+          <section class="subpanel" aria-labelledby="latency-heading">
+            <h3 id="latency-heading">Latency by stage</h3>
+            <table id="stage-latency">
+              <caption>Milliseconds · 5 micro-batches for processing, 600 events for each other stage. With 5 samples, P95 and P99 both show the maximum.</caption>
+              <thead><tr><th scope="col">Stage</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </section>
+        </div>
+        <p id="comparison" class="muted"></p>
+        <p class="muted">Throughput covers the post-restart drain and includes query startup time. Error rate divides missing and duplicate sink IDs by expected events. The isolated run must pass reconciliation to be published.</p>
+      </div>
+    </section>
+
+    <section class="panel" id="recovery" aria-labelledby="recovery-title" hidden>
+      <div class="section-title">
+        <div>
+          <p class="eyebrow">Recovery evidence</p>
+          <h2 id="recovery-title">Restart from checkpoint</h2>
+        </div>
+        <label class="field" for="time-step">Recorded checkpoint
+          <input type="range" id="time-step" min="0" max="0" value="0">
+        </label>
+      </div>
+      <ol id="timeline" class="timeline" aria-label="Recovery timeline"></ol>
+      <p id="checkpoint" aria-live="polite"></p>
+      <p id="group-offsets" class="muted"></p>
+    </section>
+
+    <section class="panel" aria-labelledby="teach">
+      <p class="eyebrow">Interview walkthrough</p>
+      <h2 id="teach">Explain what changed</h2>
+      <div class="lesson-grid">
+        <details>
+          <summary>Partition skew</summary>
+          <p>Compare the share of events in the busiest partition. A single hot partition can limit how much of the work Spark can parallelize. Check the stage percentiles and throughput to see whether that affected this run.</p>
+        </details>
+        <details>
+          <summary>Consumer groups and checkpoints</summary>
+          <p>Kafka group lag compares log end offsets with committed group offsets. Spark resumes with its own checkpoint. Compare both forms of progress before diagnosing a restart.</p>
+        </details>
+        <details>
+          <summary>Backpressure and recovery</summary>
+          <p>The per-trigger offset cap bounds how much work each Spark micro-batch can start. A backlog can remain while the query is healthy. After the restart, verify the final offsets and unique sink event IDs.</p>
+        </details>
+        <details>
+          <summary>Reading the benchmark</summary>
+          <p>Both cases use one isolated Kafka broker and Spark local[2] on the same runner. Baseline runs first, so the balanced case may benefit from a warmed JVM and Spark session. Treat the figures as evidence from this run. Repeat with reordered cases to estimate the effect of routing.</p>
+        </details>
+      </div>
+      <details class="code" id="code-source">
+        <summary>Inspect the Scala implementation</summary>
+        <h3>Compare routing across the same workload</h3>
+        <pre><code>cases.set[JsonNode](&quot;baseline&quot;, runCase(admin, spark, workspace, events, cap, &quot;baseline&quot;, _ =&gt; 0))
+cases.set[JsonNode](&quot;optimized&quot;, runCase(admin, spark, workspace, events, cap, &quot;optimized&quot;, _ % Partitions))</code></pre>
+<h3>Bound micro-batch input</h3>
+        <pre><code>val stream = spark.readStream.format(&quot;kafka&quot;)
+      .option(&quot;kafka.bootstrap.servers&quot;, Broker)
+      .option(&quot;subscribe&quot;, topic)
+      .option(&quot;startingOffsets&quot;, &quot;earliest&quot;)
+      .option(&quot;maxOffsetsPerTrigger&quot;, cap.toString)</code></pre>
+<h3>Write Parquet using a durable checkpoint</h3>
+        <pre><code>val query = stream.writeStream
+      .format(&quot;parquet&quot;)
+      .outputMode(&quot;append&quot;)
+      .option(&quot;checkpointLocation&quot;, checkpoint.toString)
+      .option(&quot;path&quot;, sink.toString)
+      .trigger(Trigger.AvailableNow())
+      .start()</code></pre>
+        <p><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/streaming/bench/src/main/scala/StreamingBench.scala">Read the Scala benchmark</a> · <a href="https://github.com/arslanmit/data-engineering-studio/blob/main/streaming/infra/main.tf">Terraform workload policy</a> · <a href="https://github.com/arslanmit/data-engineering-studio/actions/workflows/streaming.yml">Benchmark CI</a></p>
+      </details>
+    </section>
+  </main>
+  <footer class="shell footer">
+    <a href="https://github.com/arslanmit/data-engineering-studio">Data Engineering Studio source</a>
+    <a href="https://github.com/arslanmit/data-engineering-studio/actions/runs/50518525504">Benchmark run</a>
+    <a href="./streaming.json" id="raw-report" hidden>Recorded metrics (JSON)</a>
+  </footer>
+</body>
+</html>

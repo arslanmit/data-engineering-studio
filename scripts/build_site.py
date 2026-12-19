@@ -8,6 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = (
+    "streaming.html", "streaming.js", "streaming.css",
     "index.html", "site.css", "site.js", "missions.html", "missions.js",
     "learn.html", "learn.css", "learn.js", "curriculum.js", "topics.js", "labs.js", "capstone.js",
 )
@@ -42,6 +43,10 @@ def build(output):
     for name in ("operations.html", "operations.js", "operations.css"):
         shutil.copyfile(ROOT / "web" / name, output / name)
     (output / "operations.json").write_text(json.dumps(capture, allow_nan=False), encoding="utf-8")
+    from streaming.verify import validate
+    streaming = ROOT / "docs" / "evidence" / "streaming.json"
+    validate(json.loads(streaming.read_text(encoding="utf-8")))
+    shutil.copyfile(streaming, output / "streaming.json")
     (output / "mission-fixtures.js").write_text(
         "export default " + json.dumps(build_missions(), separators=(",", ":")) + ";\n",
         encoding="utf-8",

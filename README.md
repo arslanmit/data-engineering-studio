@@ -28,6 +28,12 @@ python3.12 -m venv .venv
 
 Open [the local Studio](http://127.0.0.1:18765). Use `--port 18766` if the default port is occupied. Use the mission navigation to switch between the six scenarios. Switch between English and Turkish with the language button. The server listens on loopback and recalculates the fixed, synthetic fixture in a temporary Parquet file on each run.
 
+## Distributed Streaming & Performance Engineering Lab
+
+[Compare Kafka routing and Spark recovery](https://arslanmit.github.io/data-engineering-studio/streaming.html) or open [the same evidence in local Studio](http://127.0.0.1:18765/streaming). Select the skewed baseline or balanced routing, move through the checkpoint timeline and inspect the Scala implementation. The lab displays a recorded hosted-runner measurement. Page views never start compute.
+
+[Method and results](docs/evidence/STREAMING-LAB.md) · [Scala benchmark](streaming/bench/src/main/scala/StreamingBench.scala) · [Terraform](streaming/infra/main.tf) · [CI workflow](.github/workflows/streaming.yml)
+
 ## Observability & Data Engineering Operations Lab
 
 [Explore the public Operations Lab](https://arslanmit.github.io/data-engineering-studio/operations.html) or [run a new local measurement](http://127.0.0.1:18765/operations) after starting Studio. Pages displays a timestamped build capture. Local Studio measures a fresh synthetic SQLite workload. The two interactive incidents use a separate modeled clock.

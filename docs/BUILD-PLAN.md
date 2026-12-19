@@ -64,7 +64,9 @@ Keep visitor streaming off by default. Replay opted-in events within 24 hours wi
 
 The [Operations Lab](evidence/OPERATIONS-LAB.md) measures a bounded SQLite producer and checkpointed consumer. The lab records freshness, lag, throughput, error rate and stage latency percentiles. Separate simulations cover upstream silence and insufficient consumer capacity, including alerts, target attainment, diagnosis and recovery. Pages publishes a build capture. Local Studio can repeat the measurement.
 
-S11 remains open for comparable before/after load and recovery runs across the distributed platform. The small local sample and modeled incidents do not establish live capacity or contractual compliance.
+[Distributed Streaming Lab](evidence/STREAMING-LAB.md) adds a measured two-route comparison on an isolated hosted VM. Both cases verified 600 unique Kafka IDs through Spark checkpoint restart, a separate audit group, per-stage latency, backlog and sink reconciliation. The balanced run had lower end-to-end P95 and lower restart throughput. Terraform tracks the local workload contract and the release build validates the saved evidence.
+
+S11 remains open for sustained multi-node capacity, repeated trials with reversed order, consumer-group rebalance and abrupt failure testing. The single-broker measurement and separate modeled incidents do not establish live capacity or contractual compliance.
 
 ## Delivery order and evidence
 

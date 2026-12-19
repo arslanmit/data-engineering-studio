@@ -44,6 +44,31 @@ class SiteSmoke(unittest.TestCase):
                 finally:
                     context.close()
 
+    def test_streaming_measured_comparison(self):
+        page = self.browser.new_page()
+        self.addCleanup(page.close)
+        page.goto(self.url)
+        with page.expect_response(self.url + "streaming.json") as reply:
+            page.locator('a[href="./streaming.html"]').click()
+        self.assertEqual(reply.value.json()["source"], "measured")
+        expect(page.locator("#report-status")).to_contain_text("Measured on an isolated runner")
+        for width in (320, 390, 768, 1366):
+            page.set_viewport_size({"width": width, "height": 850})
+            for case in ("baseline", "optimized"):
+                page.select_option("#scenario", case)
+                expect(page.locator("#partition-chart li")).to_have_count(3)
+                expect(page.locator("#stage-latency tbody tr")).to_have_count(4)
+                expect(page.locator("#throughput")).to_contain_text("events/s")
+                page.locator("#timeline button[data-index]").last.click()
+                expect(page.locator("#checkpoint")).not_to_be_empty()
+                self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width)
+        page.locator("#code-source summary").click()
+        expect(page.locator("#code-source code").first).to_be_visible()
+        page.route("**/streaming.json", lambda route: route.fulfill(status=503))
+        page.reload()
+        expect(page.locator("#scenario")).to_be_disabled()
+        expect(page.locator("#report-status")).to_contain_text("unavailable", ignore_case=True)
+
     def test_operations_capture_under_project_path(self):
         page = self.browser.new_page()
         self.addCleanup(page.close)

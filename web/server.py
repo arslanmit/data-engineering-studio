@@ -39,6 +39,10 @@ from web.script_runner import run_script
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = {
+    "/streaming": ("../site/streaming.html", "text/html; charset=utf-8"),
+    "/streaming.css": ("../site/streaming.css", "text/css; charset=utf-8"),
+    "/streaming.js": ("../site/streaming.js", "text/javascript; charset=utf-8"),
+    "/streaming.json": ("../docs/evidence/streaming.json", "application/json"),
     "/operations": ("operations.html", "text/html; charset=utf-8"),
     "/operations.css": ("operations.css", "text/css; charset=utf-8"),
     "/operations.js": ("operations.js", "text/javascript; charset=utf-8"),

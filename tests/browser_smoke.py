@@ -59,6 +59,15 @@ class BrowserSmoke(unittest.TestCase):
     def click(self, name):
         self.page.get_by_role("button", name=name, exact=True).click()
 
+    def test_streaming_local_capture(self):
+        self.page.goto(self.url)
+        self.page.locator('a[href="/streaming"]').click()
+        expect(self.page.locator("#report-status")).to_contain_text("Measured on an isolated runner")
+        self.page.select_option("#scenario", "optimized")
+        expect(self.page.locator("#comparison")).to_contain_text("End-to-end P95")
+        self.page.locator("#operations-link").click()
+        expect(self.page).to_have_url(self.url + "/operations")
+
     def test_operations_measures_then_replays_incidents(self):
         page = self.page
         page.goto(self.url)
