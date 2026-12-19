@@ -94,3 +94,15 @@ footer { margin-top: 16px; padding: 4px 0; }
   .compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 #stage-measurements table { table-layout: fixed; overflow-wrap: anywhere; }
+
+/* Keep long option labels and timestamps within narrow Linux browser layouts. */
+.scenario-label { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.scenario-label select { min-width: 0; width: 100%; }
+.section-heading > *, .hero > * { min-width: 0; max-width: 100%; }
+.wrap { overflow-wrap: anywhere; }
+.checkpoint-header, .range-label { flex-wrap: wrap; }
+@media (max-width: 420px) {
+  .scenario-label { width: 100%; }
+  .hero, .incident-grid, .target-grid { grid-template-columns: minmax(0, 1fr); }
+  h1 { font-size: 1.75rem; }
+}
