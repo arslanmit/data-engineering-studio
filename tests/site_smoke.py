@@ -44,6 +44,22 @@ class SiteSmoke(unittest.TestCase):
                 finally:
                     context.close()
 
+    def test_reliability_replays_under_project_path(self):
+        page = self.browser.new_page(viewport={"width": 320, "height": 800})
+        self.addCleanup(page.close)
+        requests = []
+        page.on("request", lambda request: requests.append(request.url))
+        page.goto(self.url)
+        page.locator('a[href="./reliability.html"]').click()
+        for case, count in (("corrupt", 6), ("late", 7), ("missing", 6)):
+            page.locator(f'[name=scenario][value={case}]').check()
+            page.locator("#reliability button[type=submit]").click()
+            expect(page.locator("#events-after")).to_have_text(str(count))
+            expect(page.locator("#recovery-status")).to_have_text("Verified")
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+        self.assertIn(self.url + "reliability.json", requests)
+        self.assertFalse(any("/api/" in url for url in requests))
+
     def test_public_mission_cases_work_without_a_backend(self):
         context = self.browser.new_context(viewport={"width": 320, "height": 800})
         self.addCleanup(context.close)

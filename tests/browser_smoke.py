@@ -59,6 +59,28 @@ class BrowserSmoke(unittest.TestCase):
     def click(self, name):
         self.page.get_by_role("button", name=name, exact=True).click()
 
+    def test_reliability_runs_real_recovery(self):
+        self.page.goto(self.url + "/reliability")
+        for case, count in (("late", 7), ("missing", 6), ("corrupt", 6)):
+            with self.subTest(case=case):
+                self.page.locator(f'[name=scenario][value={case}]').check()
+                with self.page.expect_response(self.url + "/api/reliability") as response:
+                    self.page.locator("#reliability button[type=submit]").click()
+                self.assertEqual(response.value.status, 200)
+                payload = response.value.json()
+                self.assertEqual(payload["scenario"], case)
+                self.assertTrue(payload["idempotent"])
+                expect(self.page.locator("#gate-status")).to_have_text("Blocked")
+                expect(self.page.locator("#recovery-status")).to_have_text("Verified")
+                expect(self.page.locator("#events-after")).to_have_text(str(count))
+                expect(self.page.locator("#lab-steps li")).to_have_count(6)
+                expect(self.page.locator("#retry-status")).to_have_text("Unchanged")
+        self.page.route("**/api/reliability", lambda route: route.fulfill(status=503))
+        self.page.locator("#reliability button[type=submit]").click()
+        expect(self.page.locator("#feedback")).to_contain_text("Could not complete")
+        expect(self.page.locator("#reliability-totals")).to_be_hidden()
+        expect(self.page.locator("#reliability-trace")).to_be_hidden()
+
     def test_six_routes_render_in_both_languages_at_four_widths(self):
         for width in VIEWPORTS:
             self.page.set_viewport_size({"width": width, "height": 900})

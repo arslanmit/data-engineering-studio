@@ -24,6 +24,7 @@ from pipeline.packets import FIXTURE as PACKET_FIXTURE
 from pipeline.packets import route_packets
 from pipeline.purchases import QUALITY_SQL, SQL, run_mission
 from pipeline.recovery import CHOICES, STREAM, advance_checkpoint, run_demo
+from pipeline.reliability import SCENARIOS, run as run_reliability
 from pipeline.revenue import REPORT_SQL, SOURCE_FILES, run_demo as run_revenue
 from pipeline.python_lab import evaluate as evaluate_python
 from pipeline.python_lab import load_private_cases
@@ -57,6 +58,8 @@ ASSETS = {
     "/incident.js": ("incident.js", "text/javascript; charset=utf-8"),
     "/revenue": ("revenue.html", "text/html; charset=utf-8"),
     "/revenue.js": ("revenue.js", "text/javascript; charset=utf-8"),
+    "/reliability": ("reliability.html", "text/html; charset=utf-8"),
+    "/reliability.js": ("reliability.js", "text/javascript; charset=utf-8"),
     "/recovery": ("recovery.html", "text/html; charset=utf-8"),
     "/recovery.js": ("recovery.js", "text/javascript; charset=utf-8"),
     "/packets": ("packets.html", "text/html; charset=utf-8"),
@@ -251,6 +254,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/python-lab": {"query"},
             "/api/python-script-lab": {"source"},
             "/api/python-interview": {"source"},
+            "/api/reliability": {"scenario"},
             "/api/consent/grant": {"retention"},
             "/api/consent/event": {"token", "event"},
             "/api/consent/revoke": {"token"},
@@ -259,6 +263,9 @@ class Handler(BaseHTTPRequestHandler):
         fields = operations.get(self.path)
         sql_lab = self.path in {"/api/sql-lab", "/api/python-lab"}
         enabled = getattr(self.server, "sql_lab", False) if sql_lab else database is not None
+        reliability_lab = self.path == "/api/reliability"
+        if reliability_lab:
+            enabled = True
         script_lab = self.path == "/api/python-script-lab"
         if script_lab:
             enabled = getattr(self.server, "python_scripts", False)
@@ -326,6 +333,14 @@ class Handler(BaseHTTPRequestHandler):
                     result = {"passed": graded["passed"]}
             elif script_lab:
                 result = run_script(data["source"])
+            elif reliability_lab:
+                if data["scenario"] not in SCENARIOS:
+                    raise ValueError
+                try:
+                    result = run_reliability(data["scenario"])
+                except (OSError, RuntimeError, duckdb.Error):
+                    self.send_error(500, "Reliability run could not complete")
+                    return
             elif sql_lab:
                 if python_lab:
                     result = evaluate_python(data["query"], exercise)

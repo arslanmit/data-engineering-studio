@@ -81,3 +81,5 @@ Local Bronze range reporting now verifies manifests, contiguous coverage, and un
 Verified Bronze range KPIs are available through an opt-in local dashboard with a CSV export that verifies the range again at download time. [Browser evidence](evidence/SYNTHETIC-BRONZE.md#local-browser-dashboard)
 
 An opt-in local foreground Bronze worker now rechecks a bounded window of closed hours and reports incomplete coverage. The optional Airflow DAG has passed isolated manual DagRun checks for creation, retry and missing coverage. Two consecutive scheduled UTC intervals passed source-to-Parquet row comparisons and hourly and combined DuckDB KPI checks. Long-running operation and live integration remain open. [Airflow evidence](../orchestration/README.md)
+
+The [Failure Recovery & Data Reliability Lab](evidence/RELIABILITY-LAB.md) exercises late data, missing coverage and checksum failure in disposable two-hour archives. The lab automatically isolates stale or corrupt output, backfills from SQLite, reconciles DuckDB results and repeats the repair to verify idempotency. Local Studio runs and static replays are separate. Live automated quarantine remains outside this lab.

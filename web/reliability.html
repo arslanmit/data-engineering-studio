@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Failure Recovery &amp; Data Reliability Lab · Data Engineering Studio</title>
+  <link rel="stylesheet" href="./studio.css">
+  <script src="./reliability.js" defer></script>
+  <style>
+    .reliability-page h1 { max-width: 18ch; }
+    .reliability-page .intro { max-width: 66ch; }
+    #reliability label { grid-template-columns: min-content minmax(0, 1fr); padding: 12px; }
+    #reliability label span { display: grid; gap: 2px; }
+    #reliability label strong { color: inherit; }
+    #reliability label small { color: #d8eae4; }
+    .reliability-path { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; list-style: none; margin: 0 0 20px; padding: 0; font-weight: 650; font-size: .87rem; }
+    .reliability-path li { display: flex; align-items: center; gap: 8px; }
+    .reliability-path span:not(.arrow) { display: block; padding: 4px 10px; border-radius: 6px; background: #e4ede5; }
+    .reliability-path .arrow { color: #456853; }
+    #lab-steps { padding-inline-start: 24px; margin-bottom: 0; }
+    #lab-steps li { padding: 10px 0 10px 6px; border-top: 1px solid var(--line); }
+    #lab-steps p { margin: 3px 0 0; overflow-wrap: anywhere; }
+    #reliability-walkthrough { margin-top: 16px; }
+    #reliability-walkthrough summary { cursor: pointer; font-weight: 650; }
+    #reliability-walkthrough p { margin-bottom: 0; }
+  </style>
+</head>
+<body>
+<header>
+  <div><strong>Ümit Arslan</strong><span>Data Engineering Studio</span></div>
+  <a href="./">Studio home</a>
+</header>
+<main class="reliability-page">
+  <h1>Failure Recovery &amp; Data Reliability Lab</h1>
+  <p class="intro">Choose a fault in a synthetic hourly pipeline. See which check detects it, how the bounded repair recovers the affected hour, and what happens on retry.</p>
+  <ol class="reliability-path" aria-label="Data flow">
+    <li><span>SQLite source</span></li>
+    <li><span class="arrow" aria-hidden="true">→</span><span>Bronze Parquet</span></li>
+    <li><span class="arrow" aria-hidden="true">→</span><span>DuckDB report</span></li>
+  </ol>
+  <div class="workspace">
+    <section class="console" aria-labelledby="scenario-heading">
+      <h2 id="scenario-heading">Inject a fault</h2>
+      <form id="reliability" aria-describedby="reliability-mode">
+        <fieldset>
+          <legend>Choose one scenario</legend>
+          <label><input name="scenario" type="radio" value="late" checked><span><strong>Late arrival</strong><small>An event arrives after its UTC hour has been archived.</small></span></label>
+          <label><input name="scenario" type="radio" value="missing"><span><strong>Missing partition</strong><small>The report requires an hour that is no longer present.</small></span></label>
+          <label><input name="scenario" type="radio" value="corrupt"><span><strong>Corrupt partition</strong><small>An archived file changes after its manifest is written.</small></span></label>
+        </fieldset>
+        <button class="run" type="submit" disabled>Run recovery lab</button>
+      </form>
+    </section>
+    <section class="report" aria-labelledby="result-heading">
+      <p class="source" id="reliability-mode">Isolated synthetic data · Local DuckDB</p>
+      <h2 id="result-heading">Recovery report</h2>
+      <p id="feedback" role="status">Choose a scenario and run it to inspect the result.</p>
+      <noscript><p>Enable JavaScript to select a scenario and view its trace.</p></noscript>
+      <dl id="reliability-totals" hidden>
+        <div><dt>Verified events before fault</dt><dd id="events-before"></dd></div>
+        <div><dt>Quality gate after fault</dt><dd id="gate-status"></dd></div>
+        <div><dt>Check that detected the fault</dt><dd id="gate-check"></dd></div>
+        <div><dt>Recovery verification</dt><dd id="recovery-status"></dd></div>
+        <div><dt>Verified events after repair</dt><dd id="events-after"></dd></div>
+        <div><dt>Repeat repair</dt><dd id="retry-status"></dd></div>
+      </dl>
+    </section>
+  </div>
+  <section class="lineage" id="reliability-trace" aria-labelledby="trace-heading" hidden>
+    <h2 id="trace-heading">Execution trace</h2>
+    <ol id="lab-steps"></ol>
+    <details id="reliability-walkthrough">
+      <summary>Show the repair logic</summary>
+      <p id="lab-concept"></p>
+      <pre><code id="lab-code"></code></pre>
+      <p>Conceptual pseudocode. <a href="https://github.com/arslanmit/data-engineering-studio/blob/main/pipeline/reliability.py">Read the Python implementation</a>.</p>
+    </details>
+  </section>
+</main>
+</body>
+</html>

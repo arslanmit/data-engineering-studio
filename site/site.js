@@ -22,6 +22,7 @@ for (const [index, row] of deliveries.entries()) {
 const copy = {
   tr: {
     academy: 'Akademi',
+    reliability: 'Güvenilirlik Laboratuvarı',
     missionLab: 'Görev Laboratuvarı', localTools: 'Yerel mühendislik araçlarını çalıştır', openMission: 'Görevi aç', skip: 'İçeriğe geç', play: 'Oyna', evidence: 'Kanıtlar',
     title: 'Oyun olaylarından güvenilir kararlara.',
     intro: 'Etkileşimli veri mühendisliği portföyü. Bir gelir doğrulama görevini oyna. Ardından yerel veri hattının sentetik olayları nasıl denetlediğini, yeniden işlediğini ve karşılaştırdığını incele.',

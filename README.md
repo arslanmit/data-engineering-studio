@@ -28,6 +28,12 @@ python3.12 -m venv .venv
 
 Open [the local Studio](http://127.0.0.1:18765). Use `--port 18766` if the default port is occupied. Use the mission navigation to switch between the six scenarios. Switch between English and Turkish with the language button. The server listens on loopback and recalculates the fixed, synthetic fixture in a temporary Parquet file on each run.
 
+## Failure Recovery & Data Reliability Lab
+
+[Run a local experiment](http://127.0.0.1:18765/reliability) after starting Studio, or [explore the recorded results on Pages](https://arslanmit.github.io/data-engineering-studio/reliability.html). Choose a late event, a missing hour or damaged Parquet. Predict whether the event count should change before running the recovery. Inspect the gate that stopped publication and the retry that checked for duplicate effects.
+
+Each local experiment uses a fresh temporary synthetic source and Bronze archive. Pages serves build-time results from the same Python scenarios. [Walkthrough and verification](docs/evidence/RELIABILITY-LAB.md)
+
 ## Reproduce the calculation
 
 ```sh
