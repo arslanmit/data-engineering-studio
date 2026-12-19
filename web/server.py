@@ -39,6 +39,11 @@ from web.script_runner import run_script
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = {
+    "/architecture": ("../site/architecture.html", "text/html; charset=utf-8"),
+    "/architecture.css": ("../site/architecture.css", "text/css; charset=utf-8"),
+    "/architecture.js": ("../site/architecture.js", "text/javascript; charset=utf-8"),
+    "/sizing.js": ("../site/sizing.js", "text/javascript; charset=utf-8"),
+    "/design-lessons.js": ("../site/design-lessons.js", "text/javascript; charset=utf-8"),
     "/resilience": ("../site/resilience.html", "text/html; charset=utf-8"),
     "/resilience.css": ("../site/resilience.css", "text/css; charset=utf-8"),
     "/resilience.js": ("../site/resilience.js", "text/javascript; charset=utf-8"),

@@ -34,6 +34,10 @@ The [Academy](https://arslanmit.github.io/data-engineering-studio/learn.html) co
 
 Each topic has Understand, Implement and Engineer views, guided feedback and an independent timed question. Personal progress and imported local checks are separate from release evidence. The architecture explorer distinguishes design topics from runnable fixtures. Live distributed services, private grading and dedicated deployment identities retain their separate acceptance gates.
 
+## System design interview simulator
+
+[Architecture Studio](evidence/ARCHITECTURE-STUDIO.md) provides three gaming workloads, editable capacity and cost inputs, AWS and GCP diagrams, recovery target checks, design comparison, ten engineering notes, timed challenges and a presenter view. Public and local browser checks cover the simulator. Formula tests run in Portfolio CI. Existing Academy, Kafka, Spark, Airflow, Terraform, warehouse and release evidence remain separate from scenario assumptions. Cloud provisioning, provider pricing validation and production capacity sign-off remain outside this simulator.
+
 ## Scope and architecture
 
 Data Odyssey is an original fictional game with Quick Play, six missions, Career Mode, and Sandbox. The Studio connects player engagement, game economy, and marketing questions to business decisions through Visual, Actual Code, and Full Pipeline views. The Playground supports SQL and Python. The public interface supports English and Turkish. The private Presenter View offers short and extended interview routes and a switchable Challenge Mode. A guest proposes a scenario and the presenter controls execution.

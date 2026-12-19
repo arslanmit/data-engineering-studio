@@ -28,6 +28,12 @@ python3.12 -m venv .venv
 
 Open [the local Studio](http://127.0.0.1:18765). Use `--port 18766` if the default port is occupied. Use the mission navigation to switch between the six scenarios. Switch between English and Turkish with the language button. The server listens on loopback and recalculates the fixed, synthetic fixture in a temporary Parquet file on each run.
 
+## Architecture Studio
+
+[Design a gaming data platform](https://arslanmit.github.io/data-engineering-studio/architecture.html) or open [local Studio](http://127.0.0.1:18765/architecture). Start with ten million daily players. Save a design and change the processing strategy, retention or recovery assumptions. Compare partition counts, Spark sizing and partial monthly costs. Presenter view hides the setup panel. Engineering notes connect the model to the existing labs. Try eight timed interview questions.
+
+[Model assumptions and demonstration guide](docs/evidence/ARCHITECTURE-STUDIO.md) · [Calculation tests](tests/test_sizing.mjs)
+
 ## Advanced Streaming Resilience & Failure Engineering Lab
 
 [Explore the six incidents](https://arslanmit.github.io/data-engineering-studio/resilience.html) or open [local Studio](http://127.0.0.1:18765/resilience). Follow a Kafka group from one member to two and back, inspect Spark driver termination and checkpoint recovery, then compare late events, schema handling, routing trials and leader failover. Choose a stage to inspect P50/P95/P99. All six chapters replay recorded results from an isolated three-broker workflow.

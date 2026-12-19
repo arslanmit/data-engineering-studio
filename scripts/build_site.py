@@ -8,6 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = (
+    "architecture.html", "architecture.css", "architecture.js", "sizing.js", "design-lessons.js",
     "resilience.html", "resilience.js", "resilience.css",
     "streaming.html", "streaming.js", "streaming.css",
     "index.html", "site.css", "site.js", "missions.html", "missions.js",

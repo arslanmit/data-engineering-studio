@@ -59,6 +59,15 @@ class BrowserSmoke(unittest.TestCase):
     def click(self, name):
         self.page.get_by_role("button", name=name, exact=True).click()
 
+    def test_architecture_local(self):
+        self.page.goto(self.url)
+        self.page.locator('a[href="/architecture"]').click()
+        expect(self.page.locator("#evidence")).to_contain_text("SIGKILL")
+        self.page.select_option("#pattern", "lambda")
+        expect(self.page.locator("#flow .line")).to_have_count(2)
+        self.page.locator("#links a", has_text="Kafka").click()
+        expect(self.page).to_have_url(self.url + "/streaming")
+
     def test_resilience_recorded_local_view(self):
         self.page.goto(self.url)
         self.page.locator('a[href="/resilience"]').click()

@@ -22,6 +22,7 @@ for (const [index, row] of deliveries.entries()) {
 const copy = {
   tr: {
     academy: 'Akademi',
+    architecture: 'Mimari Stüdyosu',
     resilience: 'Dayanıklılık Laboratuvarı',
     streaming: 'Akış Laboratuvarı',
     operations: 'Operasyon Laboratuvarı',

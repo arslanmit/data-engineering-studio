@@ -1,0 +1,56 @@
+:root{font:16px/1.5 system-ui,sans-serif;color:#163936;background:#f5f5ef;--line:#ccd9d2;--ink:#103634;--mint:#acedd0}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;overflow-wrap:anywhere}
+main,header,footer{width:min(1420px,94%);margin:auto}
+header,.intro,nav,.choices,.line{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+header,footer{padding:18px 0;border-bottom:1px solid var(--line)}
+header a{font-weight:800;text-decoration:none}
+header span,footer,p{color:#47625d}
+a{color:#17594d}
+.intro{margin:28px 0 22px}
+h1,h2,h3,p{margin:0 0 12px}
+h1{font-size:clamp(2rem,4vw,3.7rem);letter-spacing:-.06em;line-height:1.1}
+h2{font-size:1.27rem;letter-spacing:-.035em}
+small{display:block;font:700 .74rem/1.6 ui-monospace,monospace;letter-spacing:.075em;color:#367364;margin-bottom:6px}
+button,input,select{font:inherit;color:inherit;background:#fffefa;border:1px solid #aac1b8;border-radius:9px;padding:9px 12px;min-height:44px;max-width:100%}
+button,summary{cursor:pointer;font-weight:650}
+button:hover,summary:hover{color:#247054;background:#e2f5ec}
+button[aria-pressed=true],#start,#next{background:var(--ink);color:white}
+:focus-visible{outline:3px solid #d58125;outline-offset:2px}
+.workspace{display:grid;grid-template-columns:300px minmax(0,1fr);gap:22px}
+aside,article,details,.board{border:1px solid var(--line);background:#fffefa;border-radius:16px;padding:20px}
+aside{align-self:start}aside p,article p,details p{font-size:.91rem}
+label{display:grid;gap:4px;font-size:.87rem;font-weight:650;margin-bottom:10px}
+select,input{width:100%;font-size:1rem;font-variant-numeric:tabular-nums}
+.choices label{flex:1 1 145px}
+details{margin:12px 0}aside details{padding:12px 0;border-width:1px 0 0;border-radius:0}
+summary{padding:5px 0}details[open] summary{margin-bottom:12px}
+.board{background:#0e3434;color:#f5fff8;padding:clamp(16px,2vw,32px);background-image:radial-gradient(#ffffff0c 1px,transparent 1px);background-size:16px 16px}
+.board small{color:var(--mint)}.board h2{font-size:clamp(1.35rem,2.25vw,2rem)}
+.grid,.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.grid{grid-template-columns:repeat(4,minmax(0,1fr));margin:20px 0}
+.grid div{border-left:2px solid #75b69f;padding-left:10px;color:#c9e3dc;font-size:.8rem}
+.grid strong{display:block;font-size:clamp(1rem,1.75vw,1.6rem);color:white;font-variant-numeric:tabular-nums}
+.cards{margin-top:14px}
+.line{flex-wrap:nowrap;gap:5px;margin:12px 0}
+.line button{flex:1;font-size:.91rem;padding:12px 5px;background:#204d49;color:white;border-color:#4a7a70}
+.line button[aria-pressed=true],.line button:hover{background:var(--mint);color:var(--ink)}
+.line i{font-style:normal;color:var(--mint)}
+#explain{border-top:1px solid #49706c;margin-top:18px;padding-top:14px;color:#d7ede7}
+#links{display:flex;gap:8px 14px;flex-wrap:wrap}
+dl{margin:10px 0}dl div{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding:7px 0;font-size:.93rem}
+dd{margin:0;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+#error:not(:empty){background:#fce0cf;color:#762500;padding:14px;border-radius:10px}
+pre{padding:18px;background:#102f30;color:#ceffe7;border-radius:12px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.challenge{max-width:850px;margin:auto;padding:clamp(16px,4vw,48px)}
+#question button{display:block;margin:12px 0;text-align:left}
+#question button:disabled{cursor:default;background:#eee;color:#425952}
+#feedback{margin:16px 0;font-weight:600}
+.present aside,.present footer{display:none}.present .workspace{grid-template-columns:1fr}.present main{font-size:1.18rem}
+@media(max-width:1050px){.workspace{grid-template-columns:260px minmax(0,1fr)}.cards,.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.line button{font-size:.8rem}}
+@media(max-width:900px){.workspace{grid-template-columns:1fr}.intro{margin-top:20px}}
+@media(max-width:620px){.cards{grid-template-columns:1fr}.line{flex-direction:column}.line button{width:100%;font-size:.95rem}.line i{transform:rotate(90deg)}nav button{font-size:.85rem;padding:8px}.choices label{flex-basis:100%}}
+
+.compare{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+#difference{margin-top:14px;background:#e1f6eb}
+@media(max-width:600px){#deltas div{display:grid}#deltas dd{text-align:left}}

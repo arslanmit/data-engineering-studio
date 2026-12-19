@@ -44,6 +44,57 @@ class SiteSmoke(unittest.TestCase):
                 finally:
                     context.close()
 
+    def test_architecture_walkthrough(self):
+        page = self.browser.new_page()
+        self.addCleanup(page.close)
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(self.url)
+        page.locator('a[href="./architecture.html"]').click()
+        expect(page.locator("#kpis")).to_contain_text("400,000,000")
+        expect(page.locator("#cost")).to_contain_text("1,391.25")
+        expect(page.locator("#evidence")).to_contain_text("SIGKILL")
+        page.click("#pin")
+        page.fill("#dau", "0")
+        expect(page.locator("#pin")).to_be_disabled()
+        expect(page.locator("#output")).to_be_hidden()
+        page.fill("#dau", "5000000")
+        expect(page.locator("#kpis")).to_contain_text("200,000,000")
+        expect(page.locator("#deltas")).to_contain_text("400,000,000 → 200,000,000")
+        page.select_option("#preset", "launch")
+        expect(page.locator("#flow")).to_contain_text("Airflow")
+        expect(page.locator("#flow")).not_to_contain_text("Kafka")
+        page.select_option("#preset", "liveops")
+        expect(page.locator("#flow .line")).to_have_count(2)
+        expect(page.locator("#recovery")).to_contain_text("+10 min")
+        page.select_option("#cloud", "GCP")
+        page.select_option("#sink", "DuckDB")
+        page.locator("#flow button", has_text="Dataproc").first.click()
+        expect(page.locator("#explain")).to_contain_text("Spark")
+        for width in (320, 390, 768, 1024, 1366):
+            page.set_viewport_size({"width": width, "height": 900})
+            for mode in ("normal", "present"):
+                if mode == "present":
+                    page.click("#present")
+                    expect(page.locator("aside")).to_be_hidden()
+                self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (width, mode))
+                page.keyboard.press("Escape")
+        page.click('[data-view="learn"]')
+        expect(page.locator("#lessons details")).to_have_count(10)
+        page.locator("#lessons summary").first.click()
+        expect(page.locator("#lessons code").first).to_contain_text("fact_purchase")
+        page.clock.install()
+        page.click('[data-view="quiz"]')
+        page.click("#start")
+        page.clock.fast_forward(91000)
+        expect(page.locator("#feedback")).to_contain_text("Time expired")
+        page.click("#next")
+        for _ in range(7):
+            page.locator("#question button").first.click()
+            page.click("#next")
+        expect(page.locator("#feedback")).to_contain_text("/ 8")
+        self.assertEqual(errors, [])
+
     def test_resilience_capture(self):
         page = self.browser.new_page()
         self.addCleanup(page.close)

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Architecture Studio · Ümit Arslan</title>
+<link rel="stylesheet" href="./architecture.css">
+<script type="module" src="./architecture.js"></script>
+</head>
+<body>
+<header><a href="./">Ümit Arslan <span>/ Data Engineering Studio</span></a><button id="present" aria-pressed="false">Presenter view</button></header>
+<main>
+<div class="intro"><div><small>GAMING / SYSTEM DESIGN</small><h1>Architecture Studio</h1></div>
+<nav aria-label="Workspace"><button data-view="design" aria-pressed="true">Design</button><button data-view="learn">Engineering notes</button><button data-view="quiz">Interview challenge</button></nav></div>
+<section id="design">
+<div class="workspace">
+<aside>
+<h2>Workload assumptions</h2>
+<label>Game scenario<select id="preset"></select></label>
+<p id="brief"></p>
+<form id="inputs"></form>
+<button id="reset">Reset scenario</button>
+</aside>
+<div class="canvas">
+<div class="choices">
+<label>Processing<select id="pattern"><option value="kappa">Kappa · Streaming</option><option value="lambda">Lambda · Dual path</option><option value="batch">Batch · Hourly</option></select></label>
+<label>Cloud design<select id="cloud"><option>AWS</option><option>GCP</option></select></label>
+<label>Analytics<select id="sink"><option>Snowflake</option><option>DuckDB</option></select></label>
+</div>
+<div class="compare"><button id="pin">Save design for comparison</button><button id="clear" hidden>Clear comparison</button></div>
+<p id="error" role="alert"></p>
+<div id="output">
+<div class="board">
+<small>SIMULATED ARCHITECTURE / <span id="context"></span></small>
+<h2 id="goal"></h2>
+<div id="kpis" class="grid"></div>
+<div id="flow" aria-label="Interactive data flow"></div>
+<div id="explain" aria-live="polite"></div>
+</div>
+<article id="difference" hidden><small>WHAT-IF / SAVED → CURRENT</small><h2 id="compare-title"></h2><dl id="deltas"></dl><p>Saved in this tab until you clear or reload. All figures are modeled.</p></article>
+<div class="cards">
+<article><small>CAPACITY ESTIMATE</small><h2>Compute &amp; retention</h2><dl id="capacity"></dl></article>
+<article><small>ASSUMPTION CHECK</small><h2>Recovery targets</h2><dl id="recovery"></dl><p id="decision"></p></article>
+<article><small>ILLUSTRATIVE USD / MONTH</small><h2 id="cost"></h2><dl id="prices"></dl><p id="exclusions"></p></article>
+<article><small>MEASURED / ISOLATED RUNNER</small><h2>What was tested?</h2><p id="evidence">Loading recorded evidence…</p><div id="links"></div></article>
+</div>
+<details><summary>Calculation methods and limits</summary><div id="math"></div><p>GB uses decimal bytes. Spark memory uses GiB. Compression is a stored/raw fraction. These are planning assumptions. Benchmark the selected workload before allocating resources. Recovery targets must be verified with timed restores.</p></details>
+</div></div></div>
+</section>
+<section id="learn" hidden><h2>Engineering decisions</h2><p>Choose a topic to inspect the design, code and trade-offs. Cloud examples are illustrative. No commands run in this browser.</p><div id="lessons"></div></section>
+<section id="quiz" hidden><article class="challenge"><small>INTERVIEW / TIMED PRACTICE</small><h2>Defend your design</h2><p>Choose an answer within 90 seconds per question. Explain your trade-off aloud before revealing the feedback. Only this browser session holds your score.</p><button id="start">Start challenge</button><div id="question"></div><p id="feedback" role="status"></p></article></section>
+</main>
+<footer>Independent portfolio · Synthetic workloads · No cloud resources created</footer>
+</body></html>
