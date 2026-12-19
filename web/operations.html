@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Observability &amp; Operations Lab · Data Engineering Studio</title>
+  <link rel="stylesheet" href="./operations.css">
+  <script src="./operations.js" defer></script>
+</head>
+<body>
+  <header class="site-header wrap">
+    <a class="brand" href="./">Data Engineering Studio</a>
+    <a class="home" href="./">Studio home <span aria-hidden="true">↗</span></a>
+  </header>
+  <main class="wrap">
+    <section class="hero" aria-labelledby="title">
+      <div>
+        <h1 id="title">Observability &amp;<br> Operations Lab</h1>
+        <p>Follow an event from source to sink, then use the signals to diagnose a pipeline incident.</p>
+      </div>
+      <ol class="flow" aria-label="Pipeline flow">
+        <li><strong>Source</strong><span>Event timestamp</span></li>
+        <li><strong>Queue</strong><span>Pending events</span></li>
+        <li><strong>Consumer</strong><span>Commit and checkpoint</span></li>
+      </ol>
+    </section>
+
+    <section class="panel measured" aria-labelledby="measurement-heading">
+      <div class="section-heading">
+        <div>
+          <p class="origin">Measured · Isolated SQLite run</p>
+          <h2 id="measurement-heading">Pipeline measurement</h2>
+        </div>
+        <button class="primary" id="run-measurement" type="button" disabled>Run isolated measurement</button>
+      </div>
+      <p id="measurement-status" role="status">Run the lab to measure a disposable pipeline and load the incident scenarios.</p>
+      <dl id="measured-metrics" class="metrics" hidden>
+        <div><dt>Pipeline health</dt><dd id="measured-health"></dd><dd id="measured-alerts" hidden></dd></div>
+        <div><dt>Data freshness</dt><dd id="measured-freshness"></dd></div>
+        <div><dt>Consumer lag</dt><dd id="measured-lag"></dd></div>
+        <div><dt>Peak lag</dt><dd id="measured-peak"></dd></div>
+        <div><dt>Throughput</dt><dd id="measured-throughput"></dd></div>
+        <div><dt>P50 latency</dt><dd id="measured-p50"></dd></div>
+        <div><dt>P95 latency</dt><dd id="measured-p95"></dd></div>
+        <div><dt>P99 latency</dt><dd id="measured-p99"></dd></div>
+      </dl>
+      <details id="stage-measurements" hidden>
+        <summary>Per-stage latency and error rate</summary>
+        <p id="measured-samples"></p>
+        <table aria-label="Latency by pipeline stage">
+          <thead><tr><th scope="col">Stage</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th></tr></thead>
+          <tbody id="measured-stages"></tbody>
+        </table>
+      </details>
+      <details>
+        <summary>How the metrics are measured</summary>
+        <p>Freshness is the age of the latest committed event when the run ends. Lag is the difference between the latest source offset and the committed checkpoint. Throughput is the number of sink commits divided by drain time. Queue time includes the producer transaction and the wait before consumption. Processing ends when the consumer commits its checkpoint. End-to-end latency covers both stages. P95 is the value at or below which at least 95% of the samples fall. With 48 events, P99 is the maximum.</p>
+        <p>These timings describe the synthetic fixture and its host. Use the incident below to reason about changes in signals over time.</p>
+      </details>
+    </section>
+
+    <section id="simulation" class="panel simulation" aria-labelledby="simulation-heading" hidden>
+      <div class="section-heading">
+        <div>
+          <p class="origin">Simulation · Deterministic teaching trace</p>
+          <h2 id="simulation-heading">Incident timeline</h2>
+        </div>
+        <label class="scenario-label" for="scenario">Incident scenario
+          <select id="scenario"></select>
+        </label>
+      </div>
+      <div class="incident-grid">
+        <div class="timeline-panel">
+          <label class="range-label" for="time-step">Timeline checkpoint <output id="time-label" for="time-step"></output></label>
+          <input type="range" id="time-step" min="0" value="0">
+          <ol id="timeline" aria-label="Lag at each checkpoint"></ol>
+          <p class="chart-caption">Bar height shows pending events. Select a checkpoint to inspect its metrics and alerts.</p>
+        </div>
+        <div class="checkpoint">
+          <div class="checkpoint-header"><h3 id="stage"></h3><span id="pipeline-health"></span></div>
+          <dl class="metrics compact">
+            <div><dt>Input rate</dt><dd id="sim-arrivals"></dd></div>
+            <div><dt>Capacity</dt><dd id="sim-capacity"></dd></div>
+            <div><dt>Freshness</dt><dd id="sim-freshness"></dd></div>
+            <div><dt>Consumer lag</dt><dd id="sim-lag"></dd></div>
+            <div><dt>Throughput</dt><dd id="sim-throughput"></dd></div>
+            <div><dt>P50 latency</dt><dd id="sim-p50"></dd></div>
+            <div><dt>P95 latency</dt><dd id="sim-p95"></dd></div>
+            <div><dt>P99 latency</dt><dd id="sim-p99"></dd></div>
+          </dl>
+          <h4>Active alerts</h4>
+          <ul id="alerts"></ul>
+        </div>
+      </div>
+      <section class="objectives" aria-labelledby="objectives-heading">
+        <h3 id="objectives-heading">Service targets</h3>
+        <p id="thresholds"></p>
+        <div class="target-grid">
+          <div><h4>Internal SLO</h4><p id="slo"></p></div>
+          <div><h4>Example SLA</h4><p id="sla"></p></div>
+        </div>
+        <p class="muted">SLO and SLA results summarize the complete simulated incident window. The targets are examples for this lab.</p>
+      </section>
+      <details id="diagnosis">
+        <summary>Reveal root-cause analysis</summary>
+        <p id="root-cause"></p>
+        <p id="next-step"></p>
+      </details>
+    </section>
+    <noscript><p>Enable JavaScript to load measurements and explore the timeline.</p></noscript>
+    <footer>
+      <details>
+        <summary>Discuss the release decision</summary>
+        <p>At which checkpoint would you page the pipeline owner? Compare consumer lag and freshness before revealing the diagnosis. Which metric would you verify after the repair?</p>
+        <p><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/pipeline/operations.py">Read the Python implementation</a></p>
+      </details>
+    </footer>
+  </main>
+</body>
+</html>

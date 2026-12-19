@@ -22,6 +22,7 @@ for (const [index, row] of deliveries.entries()) {
 const copy = {
   tr: {
     academy: 'Akademi',
+    operations: 'Operasyon Laboratuvarı',
     reliability: 'Güvenilirlik Laboratuvarı',
     missionLab: 'Görev Laboratuvarı', localTools: 'Yerel mühendislik araçlarını çalıştır', openMission: 'Görevi aç', skip: 'İçeriğe geç', play: 'Oyna', evidence: 'Kanıtlar',
     title: 'Oyun olaylarından güvenilir kararlara.',

@@ -60,6 +60,12 @@ Keep visitor streaming off by default. Replay opted-in events within 24 hours wi
 | S11 | S3–S10 | Isolated load and recovery test. Report throughput, sample counts, per-stage P50/P95/P99, consumer lag, and error rate. Compare before and after baseline and record quality and security results. |
 | S12 | S11 | Confirm clean clone, public documentation, remote CI, deployed site, and remote commit equality. Record public links and release evidence. |
 
+## Operations evidence for S11
+
+The [Operations Lab](evidence/OPERATIONS-LAB.md) measures a bounded SQLite producer and checkpointed consumer. The lab records freshness, lag, throughput, error rate and stage latency percentiles. Separate simulations cover upstream silence and insufficient consumer capacity, including alerts, target attainment, diagnosis and recovery. Pages publishes a build capture. Local Studio can repeat the measurement.
+
+S11 remains open for comparable before/after load and recovery runs across the distributed platform. The small local sample and modeled incidents do not establish live capacity or contractual compliance.
+
 ## Delivery order and evidence
 
 Begin with one purchase mission. Two separate transactions of 499 cents and one replay must yield 1,497 cents before deduplication and 998 cents after, with two unique IDs. Add the remaining missions and infrastructure only after this slice passes its own controls. Treat the initial public repository as the planning publication and S12 as the verified product release.

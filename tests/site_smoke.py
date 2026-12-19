@@ -44,6 +44,26 @@ class SiteSmoke(unittest.TestCase):
                 finally:
                     context.close()
 
+    def test_operations_capture_under_project_path(self):
+        page = self.browser.new_page()
+        self.addCleanup(page.close)
+        requests = []
+        page.on("request", lambda request: requests.append(request.url))
+        page.goto(self.url)
+        with page.expect_response(self.url + "operations.json") as reply:
+            page.locator('a[href="./operations.html"]').click()
+        self.assertEqual(reply.value.json()["measured"]["source"], "measured")
+        expect(page.locator("#measured-p95")).to_be_visible()
+        page.locator("#stage-measurements summary").click()
+        expect(page.locator("#measured-stages tr")).to_have_count(2)
+        for width in (320, 390, 768, 1366):
+            page.set_viewport_size({"width": width, "height": 850})
+            page.select_option("#scenario", "stale_source")
+            page.locator("#timeline button[data-index='6']").click()
+            expect(page.locator("#pipeline-health")).to_contain_text("critical", ignore_case=True)
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width)
+        self.assertFalse(any("/api/" in url for url in requests))
+
     def test_reliability_replays_under_project_path(self):
         page = self.browser.new_page(viewport={"width": 320, "height": 800})
         self.addCleanup(page.close)

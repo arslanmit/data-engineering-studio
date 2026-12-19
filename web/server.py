@@ -8,6 +8,7 @@ import ipaddress
 import json
 import os
 import secrets
+import sqlite3
 import subprocess
 import time
 from contextlib import ExitStack, closing
@@ -24,6 +25,7 @@ from pipeline.packets import FIXTURE as PACKET_FIXTURE
 from pipeline.packets import route_packets
 from pipeline.purchases import QUALITY_SQL, SQL, run_mission
 from pipeline.recovery import CHOICES, STREAM, advance_checkpoint, run_demo
+from pipeline.operations import run as run_operations
 from pipeline.reliability import SCENARIOS, run as run_reliability
 from pipeline.revenue import REPORT_SQL, SOURCE_FILES, run_demo as run_revenue
 from pipeline.python_lab import evaluate as evaluate_python
@@ -37,6 +39,9 @@ from web.script_runner import run_script
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = {
+    "/operations": ("operations.html", "text/html; charset=utf-8"),
+    "/operations.css": ("operations.css", "text/css; charset=utf-8"),
+    "/operations.js": ("operations.js", "text/javascript; charset=utf-8"),
     "/bronze": ("bronze.html", "text/html; charset=utf-8"),
     "/bronze.js": ("bronze.js", "text/javascript; charset=utf-8"),
     "/guest": ("guest.html", "text/html; charset=utf-8"),
@@ -254,6 +259,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/python-lab": {"query"},
             "/api/python-script-lab": {"source"},
             "/api/python-interview": {"source"},
+            "/api/operations": set(),
             "/api/reliability": {"scenario"},
             "/api/consent/grant": {"retention"},
             "/api/consent/event": {"token", "event"},
@@ -264,7 +270,8 @@ class Handler(BaseHTTPRequestHandler):
         sql_lab = self.path in {"/api/sql-lab", "/api/python-lab"}
         enabled = getattr(self.server, "sql_lab", False) if sql_lab else database is not None
         reliability_lab = self.path == "/api/reliability"
-        if reliability_lab:
+        operations_lab = self.path == "/api/operations"
+        if reliability_lab or operations_lab:
             enabled = True
         script_lab = self.path == "/api/python-script-lab"
         if script_lab:
@@ -333,6 +340,12 @@ class Handler(BaseHTTPRequestHandler):
                     result = {"passed": graded["passed"]}
             elif script_lab:
                 result = run_script(data["source"])
+            elif operations_lab:
+                try:
+                    result = run_operations()
+                except (sqlite3.Error, OSError, RuntimeError, ValueError):
+                    self.send_error(500, "Operations measurement unavailable")
+                    return
             elif reliability_lab:
                 if data["scenario"] not in SCENARIOS:
                     raise ValueError

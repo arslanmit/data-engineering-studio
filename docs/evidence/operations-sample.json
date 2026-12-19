@@ -1,0 +1,32 @@
+{
+  "source": "measured",
+  "captured_at": "2026-12-19T11:48:07.177618+00:00",
+  "events": 48,
+  "elapsed_s": 0.015233083,
+  "attempts": 48,
+  "samples": 48,
+  "error_rate": 0.0,
+  "health": "healthy",
+  "freshness_s": 0.016618,
+  "lag": 0,
+  "peak_lag": 48,
+  "throughput_eps": 3151.04,
+  "latency_ms": {
+    "p50": 15.887,
+    "p95": 16.402,
+    "p99": 17.143
+  },
+  "stages_ms": {
+    "queue": {
+      "p50": 15.551,
+      "p95": 16.102,
+      "p99": 16.805
+    },
+    "processing": {
+      "p50": 0.3,
+      "p95": 0.401,
+      "p99": 0.584
+    }
+  },
+  "alerts": []
+}

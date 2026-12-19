@@ -59,6 +59,36 @@ class BrowserSmoke(unittest.TestCase):
     def click(self, name):
         self.page.get_by_role("button", name=name, exact=True).click()
 
+    def test_operations_measures_then_replays_incidents(self):
+        page = self.page
+        page.goto(self.url)
+        page.locator('a[href="/operations"]').click()
+        with page.expect_response(self.url + "/api/operations") as reply:
+            page.locator("#run-measurement").click()
+        self.assertEqual(reply.value.status, 200)
+        report = reply.value.json()
+        measured = report["measured"]
+        self.assertEqual(measured["source"], "measured")
+        self.assertEqual(measured["lag"], 0)
+        self.assertGreater(measured["throughput_eps"], 0)
+        expect(page.locator("#measured-throughput")).to_be_visible()
+        original = page.locator("#measured-metrics").inner_text()
+        for case, index in (("slow_consumer", 4), ("stale_source", 6)):
+            page.select_option("#scenario", case)
+            scenario = report["simulations"][case]
+            step = scenario["timeline"][index]
+            page.locator(f"#timeline button[data-index='{index}']").click()
+            expect(page.locator("#pipeline-health")).to_contain_text(step["health"], ignore_case=True)
+            expect(page.locator("#alerts")).to_contain_text(step["alerts"][0])
+            page.locator("#time-step").press("End")
+            expect(page.locator("#pipeline-health")).to_contain_text("healthy", ignore_case=True)
+            self.assertEqual(page.locator("#measured-metrics").inner_text(), original)
+        page.locator("#diagnosis > summary").click()
+        expect(page.locator("#root-cause")).to_contain_text(scenario["root_cause"])
+        page.route("**/api/operations", lambda route: route.fulfill(status=503))
+        page.locator("#run-measurement").click()
+        expect(page.locator("#measurement-status[data-error]")).to_be_visible()
+
     def test_reliability_runs_real_recovery(self):
         self.page.goto(self.url + "/reliability")
         for case, count in (("late", 7), ("missing", 6), ("corrupt", 6)):

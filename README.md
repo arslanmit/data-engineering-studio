@@ -28,6 +28,18 @@ python3.12 -m venv .venv
 
 Open [the local Studio](http://127.0.0.1:18765). Use `--port 18766` if the default port is occupied. Use the mission navigation to switch between the six scenarios. Switch between English and Turkish with the language button. The server listens on loopback and recalculates the fixed, synthetic fixture in a temporary Parquet file on each run.
 
+## Observability & Data Engineering Operations Lab
+
+[Explore the public Operations Lab](https://arslanmit.github.io/data-engineering-studio/operations.html) or [run a new local measurement](http://127.0.0.1:18765/operations) after starting Studio. Pages displays a timestamped build capture. Local Studio measures a fresh synthetic SQLite workload. The two interactive incidents use a separate modeled clock.
+
+Try the upstream stall first. Advance until the freshness alarm fires. Why is consumer lag still zero? Switch to the slow consumer, compare arrival rate with processing capacity and check whether clearing the queue immediately clears the latency alert.
+
+```sh
+.venv/bin/python -m pipeline.operations
+```
+
+[Metric definitions, test evidence and interview guide](docs/evidence/OPERATIONS-LAB.md)
+
 ## Failure Recovery & Data Reliability Lab
 
 [Run a local experiment](http://127.0.0.1:18765/reliability) after starting Studio, or [explore the recorded results on Pages](https://arslanmit.github.io/data-engineering-studio/reliability.html). Choose a late event, a missing hour or damaged Parquet. Predict whether the event count should change before running the recovery. Inspect the gate that stopped publication and the retry that checked for duplicate effects.

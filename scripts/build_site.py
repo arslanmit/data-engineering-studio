@@ -17,6 +17,7 @@ FIXTURE = ROOT / "pipeline" / "purchase_deliveries.jsonl"
 def build(output):
     from scripts.public_missions import build_missions
     from pipeline.reliability import run
+    from pipeline.operations import run as run_operations
 
     rows = [json.loads(line) for line in FIXTURE.read_text(encoding="utf-8").splitlines()]
     output.mkdir(parents=True)
@@ -29,6 +30,18 @@ def build(output):
         if not all(result[key] for key in ("blocked", "recovered", "idempotent")):
             raise ValueError(f"Unverified recovery replay for {case}")
     (output / "reliability.json").write_text(json.dumps(reports), encoding="utf-8")
+    capture = run_operations()
+    measured = capture["measured"]
+    scenarios = capture["simulations"]
+    if (measured["source"] != "measured" or measured["events"] <= 0 or measured["lag"] != 0
+            or measured["events"] != measured["samples"] or measured["samples"] != measured["attempts"]
+            or measured["error_rate"] != 0
+            or not {"slow_consumer", "stale_source"} <= scenarios.keys()
+            or any(case["source"] != "simulation" or not case["timeline"] for case in scenarios.values())):
+        raise ValueError("Incomplete or mislabeled operations evidence")
+    for name in ("operations.html", "operations.js", "operations.css"):
+        shutil.copyfile(ROOT / "web" / name, output / name)
+    (output / "operations.json").write_text(json.dumps(capture, allow_nan=False), encoding="utf-8")
     (output / "mission-fixtures.js").write_text(
         "export default " + json.dumps(build_missions(), separators=(",", ":")) + ";\n",
         encoding="utf-8",
