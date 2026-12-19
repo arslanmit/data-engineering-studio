@@ -61,7 +61,7 @@ for i in {1..12}; do
   if (( i == 12 )); then docker logs "${nodes[1]}"; exit 1; fi
   sleep 2
 done
-(cd streaming/bench && sbt 'runMain KafkaLab' 'runMain CrashLab' 'runMain StreamingBench')
+(cd streaming/bench && sbt 'runMain KafkaLab' && sbt 'runMain CrashLab' && sbt 'runMain StreamingBench')
 topic="failover-$GITHUB_RUN_ID"
 kafka topics --create --topic "$topic" --partitions 1 --replication-factor 3 --config min.insync.replicas=2
 leader() {

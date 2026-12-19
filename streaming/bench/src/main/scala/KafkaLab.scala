@@ -204,7 +204,7 @@ object KafkaLab {
     )
     input.zipWithIndex.foreach { case (row, index) => send(producer, source, 0, index.toString, row) }
     val accepted = ArrayBuffer.empty[(Int, String)]
-    val rejected = ArrayBuffer.empty[ObjectNode]
+    val rejected = ArrayBuffer.empty[String]
     read(source, input.size).foreach { record =>
       val decoded = try decode(Json.readTree(record.value())) catch {
         case _: com.fasterxml.jackson.core.JsonProcessingException => Left("malformed_json")
@@ -218,12 +218,13 @@ object KafkaLab {
           envelope.put("source_partition", record.partition())
           envelope.put("source_offset", record.offset())
           envelope.put("original_payload", record.value())
-          send(producer, target, 0, record.key(), Json.writeValueAsString(envelope))
-          rejected += envelope
+          val encoded = Json.writeValueAsString(envelope)
+          send(producer, target, 0, record.key(), encoded)
+          rejected += encoded
       }
     }
-    val dlq = read(target, 2).map(row => Json.readTree(row.value()))
-    val reasons = dlq.map(_.path("reason").textValue())
+    val dlq = read(target, 2).map(_.value())
+    val reasons = dlq.map(raw => Json.readTree(raw).path("reason").textValue())
     require(accepted.toVector == Vector(1 -> "USD", 2 -> "EUR"), "Version normalization did not match")
     require(reasons == Seq("unsupported_version", "invalid_amount") && dlq == rejected.toVector,
       "DLQ evidence differs from rejected source records")
