@@ -1,6 +1,11 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+case "${1:-}" in
+  '') export STUDIO_SMOKE_HOURS=1 ;;
+  --two-hours) export STUDIO_SMOKE_HOURS=2 ;;
+  *) echo "Usage: $0 [--two-hours]" >&2; exit 2 ;;
+esac
 runtime=$(mktemp -d)
 printf 'Scheduler fixture and logs: %s\n' "$runtime"
 api_port=$(python -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
@@ -26,10 +31,15 @@ from pipeline.synthetic import open_stream, produce
 end = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
 start = end - timedelta(hours=1)
 with closing(open_stream(Path(os.environ["STUDIO_SYNTHETIC_SOURCE"]))) as db:
-    produce(db, 6)
+    produce(db, 11 if os.environ["STUDIO_SMOKE_HOURS"] == "2" else 6)
     with db:
         db.execute("UPDATE events SET occurred_at=? WHERE sequence<=5", (start.isoformat(timespec="milliseconds"),))
         db.execute("UPDATE events SET occurred_at=? WHERE sequence=6", (end.isoformat(timespec="milliseconds"),))
+        if os.environ["STUDIO_SMOKE_HOURS"] == "2":
+            next_end = end + timedelta(hours=1)
+            db.execute("UPDATE events SET occurred_at=? WHERE sequence BETWEEN 7 AND 10",
+                       ((end + timedelta(minutes=59, seconds=59, milliseconds=999)).isoformat(timespec="milliseconds"),))
+            db.execute("UPDATE events SET occurred_at=? WHERE sequence=11", (next_end.isoformat(timespec="milliseconds"),))
 print(start.strftime("%Y-%m-%dT%H:00Z"))
 PY
 )
@@ -55,29 +65,4 @@ PYWAIT
 airflow dags unpause studio_bronze_hourly >"$runtime/unpause.log" 2>&1
 airflow scheduler >"$runtime/scheduler.log" 2>&1 &
 scheduler=$!
-python - "$hour" <<'PY'
-import os
-import sqlite3
-import sys
-import time
-from datetime import datetime, timedelta
-from pathlib import Path
-from pipeline.bronze_report import report
-
-start = sys.argv[1]
-end = (datetime.fromisoformat(start) + timedelta(hours=1)).strftime("%Y-%m-%dT%H:00Z")
-deadline = time.monotonic() + 90
-with sqlite3.connect(Path(os.environ["AIRFLOW_HOME"]) / "airflow.db") as db:
-    while time.monotonic() < deadline:
-        run = db.execute("SELECT run_id, run_type, state, data_interval_start, data_interval_end FROM dag_run WHERE dag_id = ?", ("studio_bronze_hourly",)).fetchone()
-        if run and run[2] in {"success", "failed"}:
-            break
-        time.sleep(1)
-print(run, flush=True)
-assert run and run[1:3] == ("scheduled", "success"), run
-for stored, expected in zip(run[3:], (start, end), strict=True):
-    assert datetime.fromisoformat(stored) == datetime.fromisoformat(expected).replace(tzinfo=None), run
-result = report(Path(os.environ["STUDIO_BRONZE_ROOT"]), start, end)
-assert (result["events"], result["players"], result["purchases"], result["revenue_cents"]) == (5, 2, 1, 499), result
-print(result)
-PY
+python -m orchestration.verify_scheduled_hours "$hour" "$STUDIO_SMOKE_HOURS"

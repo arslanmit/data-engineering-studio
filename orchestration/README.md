@@ -33,4 +33,18 @@ On December 16, 2026 at 06:33 UTC, Airflow 3.4.1 and Python 3.12 executed three 
 
 The verified hour contained five events, two players, one purchase and 499 USD cents. The next-hour boundary record was excluded. An independent report reopened the persisted Parquet and returned the same totals. The Airflow timetable resolved the next scheduled interval during DAG parsing. The bounded scheduler test starts a loopback task API, a DAG processor and a scheduler with one LocalExecutor slot. It waits for automatic scheduling and independently reads the resulting Parquet with DuckDB. The script stops its Airflow processes on exit and prints the temporary directory containing test data and logs.
 
-On December 16, 2026 at 09:59 UTC, the script exited successfully with Airflow 3.4.1 and Python 3.12. The scheduler created `scheduled__2026-12-16T09:00:00+00:00` with run type `scheduled` and state `success`. The verified 08:00–09:00 UTC partition contained five events, two players, one purchase and 499 USD cents. A sixth event at 09:00 UTC was outside the interval. Long-running operation across multiple hour boundaries and live integrations remain pending.
+On December 16, 2026 at 09:59 UTC, the script exited successfully with Airflow 3.4.1 and Python 3.12. The scheduler created `scheduled__2026-12-16T09:00:00+00:00` with run type `scheduled` and state `success`. The verified 08:00–09:00 UTC partition contained five events, two players, one purchase and 499 USD cents. A sixth event at 09:00 UTC was outside the interval. This run covered one interval.
+
+## Two consecutive scheduled intervals
+
+Run `bash orchestration/scheduler_smoke.sh --two-hours` in the same environment. Start several minutes before the next UTC hour to allow DAG registration. The scheduler first processes the last closed interval, then waits for the next real UTC hour. Allow up to an hour plus 90 seconds for the second run. The default command still checks one closed hour.
+
+On 2026-12-17 the isolated scheduler recorded both runs as scheduled and successful. The first started at 15:52:38 UTC and the second at 16:00:01 UTC. The verifier reopened both partitions, compared all seven columns in sequence order against SQLite and checked the report against independent SQLite aggregates.
+
+| Interval (UTC, exclusive end) | Events | Distinct players | Purchases | Revenue (USD cents) |
+| --- | ---: | ---: | ---: | ---: |
+| 14:00–15:00 | 5 | 2 | 1 | 499 |
+| 15:00–16:00 | 5 | 3 | 2 | 898 |
+| 14:00–16:00 | 10 | 4 | 3 | 1397 |
+
+Sequence 6 at 15:00 appeared only in the second partition. Sequences 7–10 at 15:59:59.999 were included. Sequence 11 at 16:00 was excluded. One player appeared in both hours. A longer continuous run and live integration remain open.
