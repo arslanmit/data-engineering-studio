@@ -18,3 +18,5 @@ Compile / run / javaOptions ++= Seq(
   "--add-opens=java.base/java.util=ALL-UNNAMED",
   "--add-opens=java.base/sun.nio.ch=ALL-UNNAMED"
 )
+
+Compile / run / mainClass := Some("StreamingBench")

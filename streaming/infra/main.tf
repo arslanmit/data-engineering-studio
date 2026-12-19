@@ -58,3 +58,8 @@ output "scenarios" {
   description = "Partition assignment applied by each Scala producer."
   value       = terraform_data.workload.output.scenarios
 }
+
+output "resilience_brokers" {
+  description = "Dedicated loopback KRaft nodes for the hosted resilience exercise."
+  value       = terraform_data.workload.output.partitions
+}

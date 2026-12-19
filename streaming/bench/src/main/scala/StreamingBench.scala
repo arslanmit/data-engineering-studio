@@ -50,15 +50,27 @@ object StreamingBench {
           .getOrCreate()
         spark.sparkContext.setLogLevel("WARN")
         try {
-          val cases = Json.createObjectNode()
-          cases.set[JsonNode]("baseline", runCase(admin, spark, workspace, events, cap, "baseline", _ => 0))
-          cases.set[JsonNode]("optimized", runCase(admin, spark, workspace, events, cap, "optimized", _ % Partitions))
           val report = Json.createObjectNode()
           report.put("source", "measured")
-          report.put("captured_at", Instant.now().toString)
           report.put("partitions", Partitions)
           report.put("cap", cap)
-          report.set[JsonNode]("cases", cases)
+          if (sys.env.get("STUDIO_ABBA").contains("1")) {
+            val trials = report.putArray("trials")
+            val order = Seq("baseline", "optimized", "baseline", "optimized", "optimized", "baseline")
+            order.zipWithIndex.foreach { case (route, index) =>
+              val result = runCase(admin, spark, workspace, events, cap, s"$route-$index",
+                id => if (route == "baseline") 0 else id % Partitions)
+              result.put("route", route)
+              if (index >= 2) trials.add(result)
+            }
+            report.put("warmups", 2)
+          } else {
+            val cases = Json.createObjectNode()
+            cases.set[JsonNode]("baseline", runCase(admin, spark, workspace, events, cap, "baseline", _ => 0))
+            cases.set[JsonNode]("optimized", runCase(admin, spark, workspace, events, cap, "optimized", _ % Partitions))
+            report.set[JsonNode]("cases", cases)
+          }
+          report.put("captured_at", Instant.now().toString)
           Files.createDirectories(reportPath.getParent)
           Json.writerWithDefaultPrettyPrinter().writeValue(reportPath.toFile, report)
           println(s"Verified both Spark streaming runs. Evidence written to ${reportPath.getFileName}")

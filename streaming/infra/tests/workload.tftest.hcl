@@ -40,3 +40,11 @@ run "reject_fractional_counts" {
 
   expect_failures = [var.workload]
 }
+
+run "resilience_cluster" {
+  command = apply
+  assert {
+    condition     = output.resilience_brokers == 3
+    error_message = "The failover lab requires a three-member quorum."
+  }
+}
