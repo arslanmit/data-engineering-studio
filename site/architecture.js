@@ -64,28 +64,45 @@ function flow(pattern, cloud, sink, m) {
     KPI:'Compare distinct daily players, first-session completion and settled revenue. Stop publication when a required input is missing.',
   };
   const live = ['Game','Kafka',spark,sink,'KPI'];
-  const hourly = ['Game',lake,'Airflow',spark,sink,'KPI'];
+  const hourly = [pattern === 'lambda' ? 'Kafka' : 'Game',lake,spark,sink,'KPI'];
   const paths = pattern === 'lambda' ? [live,hourly] : [pattern === 'batch' ? hourly : live];
-  if (!paths.flat().includes(selected)) selected = paths[0][1];
+  const scheduled = paths.includes(hourly);
+  if (!paths.flat().includes(selected) && !(scheduled && selected === 'Airflow')) selected = paths[0][1];
   const board = el('flow');
-  board.replaceChildren();
+  board.replaceChildren(node('h3','Gaming analytics · logical data flow'),
+    node('p','Modeled design · Solid arrows show data movement. Select a component to inspect its role.'));
   function highlight(name) {
     selected = name;
     board.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.textContent === name));
     el('explain').textContent = name + ' · ' + notes[name];
   }
+  function component(name) {
+    const button = node('button',name);
+    button.onclick = () => highlight(name);
+    return button;
+  }
   for (const path of paths) {
     const line = node('div');
     line.className = 'line';
-    for (const name of path) {
-      if (line.childElementCount) line.append(node('i','→'));
-      const button = node('button', name);
-      button.onclick = () => highlight(name);
-      line.append(button);
-    }
-    board.append(line);
+    const lane = path === live ? 'Streaming · continuous' : 'Batch · closed UTC hours';
+    const payloads = path === live ? ['Events','Records','Results','Metrics']
+      : ['Events','Parquet','Results','Metrics'];
+    line.setAttribute('role','group');
+    line.setAttribute('aria-label', lane);
+    path.forEach((name,index) => {
+      if (index) line.append(node('i',payloads[index-1]));
+      line.append(component(name));
+    });
+    board.append(node('small',lane),line);
   }
-  if (pattern !== 'batch') board.append(node('small', 'ARCHIVE · Kafka → ' + lake + ' → Spark replay'));
+  if (scheduled) {
+    const control = node('div');
+    control.className = 'schedule';
+    control.append(component('Airflow'),node('span','Orchestration only · schedules hourly Spark jobs on '+spark+' and checks input coverage.'));
+    board.append(control);
+  }
+  if (pattern === 'lambda') board.append(node('p','Both paths use the same event IDs. Reconcile by ID before publishing combined KPIs.'));
+  if (pattern === 'kappa') board.append(node('p','Replay · Archive Kafka events in '+lake+' and reprocess them through the same Spark logic.'));
   highlight(selected);
 }
 let saved, current;

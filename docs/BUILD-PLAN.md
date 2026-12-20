@@ -110,3 +110,9 @@ The [Failure Recovery & Data Reliability Lab](evidence/RELIABILITY-LAB.md) exerc
 - [x] Bilingual homepage flow, seven diagram chapters and [A4 handout](Studio-Portfolio.pdf).
 - [x] Show query-based summaries for all 11 verified exercises and preserve detailed output. Tested with a 360 px browser and checked that a wrong answer clears the previous chart.
 - [x] Local Chromium static smoke suite passed nine tests including revenue reconciliation and chapter links. Check CI and the public revision separately for each release.
+
+## Diagram review · 2026-12-20
+
+Use [C4 notation guidance](https://c4model.com/diagrams/notation) for scope and directional labels. Keep control actions outside data paths, and show logical dimension keys separately from build dependencies. The portfolio mixes explanatory diagrams and charts rather than claiming formal C4 conformance.
+
+Use [ONS bar chart guidance](https://service-manual.ons.gov.uk/data-visualisation/chart-types/bar-charts) for zero baselines and [W3C complex image guidance](https://www.w3.org/WAI/tutorials/images/complex/) for text equivalents. Preserve the raw SQL table. Review mobile, desktop and all seven print pages after layout changes.

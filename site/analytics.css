@@ -106,10 +106,59 @@ footer { margin-block: 28px 0; border-top: 1px solid var(--line); padding-block:
   .environment { grid-template-columns: minmax(0,1fr); }
 }
 
-#chart:not(:empty) { padding: 1rem; margin-bottom: 1rem; background: #edf5ef; border-radius: 12px; }
-#chart h3 { font-size: 1rem; margin: .5rem 0; }
-#chart div { display: grid; grid-template-columns: minmax(4rem, 30%) 1fr auto; gap: .6rem; align-items: center; margin: .45rem 0; font-variant-numeric: tabular-nums; }
-#chart span, #chart i { display: block; background: #d0dfd8; height: .72rem; border-radius: 4px; print-color-adjust: exact; }
-#chart i { background: #146657; }
-#chart div:last-of-type i { background: #b65b24; }
-#chart > small { display: block; margin-top: .8rem; color: #47635e; }
+.result-figure {
+  --chart-columns: minmax(0, 42%) minmax(0, 1fr) minmax(4.4rem, auto);
+  background: #f4f8f5;
+  border: 1px solid #b2cbbf;
+  border-radius: 10px;
+  margin: 0 0 1rem;
+  padding: clamp(.75rem, 2vw, 1.3rem);
+}
+.result-figure h3 { font-size: 1.05rem; margin: 0; }
+.result-figure p { color: #35554d; font-size: .88rem; margin: .4rem 0 1rem; }
+.chart-axis, .chart-bars li {
+  display: grid;
+  grid-template-columns: var(--chart-columns);
+  column-gap: .65rem;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.chart-axis { font-size: .75rem; color: #35554d; }
+.chart-axis > span:nth-child(2) { display: flex; justify-content: space-between; }
+.chart-bars { list-style: none; padding: 0; margin: .15rem 0 0; }
+.chart-bars li { padding-block: .32rem; font-size: .88rem; }
+.chart-bars li strong { text-align: right; white-space: nowrap; }
+.chart-track {
+  display: block;
+  height: .85rem;
+  border-inline-start: 1px solid #41695d;
+  background: #e0ebe5;
+}
+.chart-fill {
+  display: block;
+  height: 100%;
+  background: #126353;
+  print-color-adjust: exact;
+}
+.result-figure figcaption {
+  border-top: 1px solid #b2cbbf;
+  color: #35554d;
+  font-size: .8rem;
+  margin-top: .75rem;
+  padding-top: .55rem;
+}
+.chart-facts { display: grid; grid-template-columns: auto 1fr; gap: .5rem 1rem; }
+.chart-facts dd { font-variant-numeric: tabular-nums; font-weight: 700; margin: 0; }
+@media (max-width: 460px) {
+  .chart-axis { display: block; }
+  .chart-bars li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "label value" "bar bar";
+    row-gap: .15rem;
+  }
+  .chart-track { grid-area: bar; }
+  .chart-bars li strong { grid-area: value; }
+}
+@media (forced-colors: active) {
+  .chart-fill { forced-color-adjust: none; background-color: CanvasText; }
+}
