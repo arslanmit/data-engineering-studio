@@ -35,6 +35,61 @@ class SiteSmoke(unittest.TestCase):
         cls.browser = playwright.chromium.launch()
         cls.addClassCleanup(cls.browser.close)
 
+    def test_execution_simulator(self):
+        page = self.browser.new_page()
+        self.addCleanup(page.close)
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(self.url)
+        page.click('[data-text="simulator"]')
+        expect(page.locator("#title")).to_contain_text("evt-042")
+        page.select_option("#speed", "4")
+        page.click("#play")
+        expect(page.locator("#history li")).to_have_count(2)
+        page.click("#play")
+        expect(page.locator("#play")).to_have_text("Play")
+        page.click("#reset")
+        page.evaluate("document.querySelector('#seek').value = 999; document.querySelector('#seek').dispatchEvent(new Event('input'))")
+        expect(page.locator("#status")).to_have_text("Complete")
+        expect(page.locator("#detail")).to_contain_text("evt-042")
+        for name in ("terraform", "scala", "kafka", "spark", "ci"):
+            page.click(f'#topics a[href="#{name}"]')
+            expect(page.locator(f'#topics a[href="#{name}"]')).to_have_attribute("aria-current", "page")
+            for mode in ("normal", "incident"):
+                page.select_option("#mode", mode)
+                total = int(page.locator("#seek").get_attribute("max")) + 1
+                stops = 0
+                for index in range(total):
+                    if index:
+                        self.assertTrue(page.locator("#next").is_enabled(), (name,mode,index,total,errors))
+                        page.click("#next")
+                    if page.locator("#status").text_content().startswith("Paused"):
+                        stops += 1
+                    expect(page.locator("#snippet")).not_to_be_empty()
+                    if name == "scala":
+                        expect(page.locator("#snippet mark")).to_have_count(1)
+                self.assertEqual(stops, int(mode == "incident"))
+                expect(page.locator("#status")).to_have_text("Complete")
+                page.click("#prev")
+                self.assertEqual(int(page.locator("#seek").input_value()), total-2)
+            page.select_option("#mode", "interview")
+            page.click("#play")
+            expect(page.locator("#challenge")).to_be_visible(timeout=9000)
+            expect(page.locator("#next")).to_be_disabled()
+            expect(page.locator("#source")).to_be_hidden()
+            for width in (320, 768, 1366):
+                page.set_viewport_size({"width": width, "height": 900})
+                self.assertFalse(page.evaluate("document.documentElement.scrollWidth > innerWidth"), name)
+            page.click("#reveal")
+            expect(page.locator("#source")).to_be_visible()
+            page.click("#reset")
+        page.click("#present")
+        page.keyboard.press("Escape")
+        expect(page.locator("#present")).to_have_attribute("aria-pressed", "false")
+        page.click("#diagram")
+        expect(page.locator("#simulate")).to_have_attribute("href", "./simulator.html#ci")
+        self.assertEqual(errors, [])
+
     def test_technical_diagrams(self):
         page = self.browser.new_page()
         self.addCleanup(page.close)

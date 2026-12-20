@@ -99,6 +99,7 @@ function show() {
   const topic = topics.find(t=>location.hash === '#'+t.id) || topics[0];
   for (const a of el('topics').children) a.setAttribute('aria-current',a.hash==='#'+topic.id?'page':'false');
   el('kind').textContent = 'Technical diagrams / '+topic.steps.length+' steps';
+  el('simulate').href = './simulator.html#'+topic.id;
   el('headline').textContent = topic.title;
   el('summary').textContent = topic.summary;
   el('proof').href = repo+topic.proof;

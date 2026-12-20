@@ -1,5 +1,9 @@
 # Ümit Arslan Data Engineering Studio
 
+[Play the execution simulator](https://arslanmit.github.io/data-engineering-studio/simulator.html) or open `/simulator.html` locally. Follow synthetic event `evt-042` through Scala validation, Kafka ownership changes and Spark checkpoint recovery. The lineage view connects independent examples for teaching. It does not trace production traffic.
+
+Choose a technology for normal playback, failure and recovery, or a guided interview. In interview mode the timeline stops at the incident. Predict the next safe action, then reveal recovery. Terraform models local state. CI/CD shows parallel checks and release eligibility. Use the speed selector (0.5× to 4×), timeline, arrow keys and Presenter view. Reduced motion suppresses transitions. Recorded lab evidence is linked separately from the scripted clock.
+
 [Open interactive technical diagrams](https://arslanmit.github.io/data-engineering-studio/technical.html) or visit local `/technical.html`. Select a numbered step or use the left and right arrows to inspect its code and evidence. Predict the failure response before expanding the answer.
 
 | Walkthrough | Interview question |

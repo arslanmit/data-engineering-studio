@@ -1,0 +1,224 @@
+#stage {
+  --sim-line: #72847d;
+  --sim-ink: #183f38;
+  --sim-muted: #4c655e;
+  --sim-border: #bdcbc3;
+  --sim-live: #186852;
+  position: relative;
+  width: 100%;
+  color: var(--sim-ink);
+}
+
+#stage .sim-stage-flow {
+  --sim-gap: clamp(20px, 3.2vw, 48px);
+  display: grid;
+  grid-template-columns: repeat(var(--sim-lanes), minmax(0, 1fr));
+  gap: var(--sim-gap);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+#stage .sim-stage-lane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: .25rem;
+  min-width: 0;
+  min-height: 8.25rem;
+  padding: .85rem;
+  border: 1px solid var(--sim-border);
+  border-radius: .8rem;
+  background: #fcfdfb;
+  box-shadow: 0 1px 3px #183f3810;
+  overflow-wrap: anywhere;
+}
+
+#stage .sim-stage-flow > li + li::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: calc(-1 * var(--sim-gap));
+  width: calc(var(--sim-gap) - 2px);
+  height: 10px;
+  background: var(--sim-line);
+  clip-path: polygon(0 40%, calc(100% - 6px) 40%, calc(100% - 6px) 0, 100% 50%, calc(100% - 6px) 100%, calc(100% - 6px) 60%, 0 60%);
+}
+
+#stage .sim-stage-label {
+  color: var(--sim-muted);
+  font-weight: 650;
+  font-size: .84rem;
+}
+
+#stage .sim-stage-value {
+  font-size: clamp(.94rem, 1.5vw, 1.13rem);
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+#stage .sim-stage-indicator {
+  align-self: flex-start;
+  margin-top: auto;
+  padding: .09rem .5rem;
+  border: 1px solid currentColor;
+  border-radius: 1rem;
+  font-size: .69rem;
+  font-weight: 700;
+}
+
+#stage .sim-stage-lane[data-state="active"] {
+  background: #ecf7ef;
+  border-color: var(--sim-live);
+  box-shadow: inset 0 3px var(--sim-live);
+}
+
+#stage .sim-stage-lane[data-state="stop"] {
+  background: #fff3df;
+  border-color: #9c5a1a;
+  box-shadow: inset 0 3px #9c5a1a;
+}
+
+#stage .sim-stage-particle {
+  position: absolute;
+  pointer-events: none;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #f7fff9;
+  border-radius: 50%;
+  background: #247a5e;
+  outline: 2px solid #247a5e;
+  box-shadow: 0 0 0 5px #83c4a44d;
+}
+
+#stage .sim-stage-branches {
+  margin-top: 1.15rem;
+  padding-top: .85rem;
+  border-top: 1px solid var(--sim-border);
+}
+
+#stage .sim-stage-branches h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+#stage .sim-stage-owners {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  list-style: none;
+  padding: 0;
+  margin: .75rem 0 0;
+  gap: .65rem;
+}
+
+#stage .sim-stage-flow-branch {
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr) minmax(0, 1fr);
+}
+
+#stage .sim-stage-group {
+  display: block;
+  position: relative;
+  border: 1px solid var(--sim-border);
+  border-radius: .8rem;
+  padding: .6rem;
+  background: #f3f7f2;
+}
+
+#stage .sim-stage-group-label {
+  display: block;
+  margin: 0 0 .45rem;
+  color: var(--sim-muted);
+  font-size: .8rem;
+  font-weight: 750;
+}
+
+#stage .sim-stage-parallel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.8rem), 1fr));
+  list-style: none;
+  gap: .4rem;
+  margin: 0;
+  padding: 0;
+}
+
+#stage .sim-stage-parallel li {
+  min-height: 5.8rem;
+  padding: .55rem;
+}
+
+#stage .sim-stage-branch {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  min-width: 0;
+  min-height: 4.5rem;
+  padding: .65rem .8rem;
+  border: 1px solid var(--sim-border);
+  border-radius: .65rem;
+  background: #f3f7f2;
+}
+
+#stage .sim-stage-partitions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .42rem;
+  margin-top: .5rem;
+}
+
+#stage .sim-stage-partition {
+  border: 1px solid #87a99b;
+  border-radius: .35rem;
+  background: #e2f3e8;
+  padding: .21rem .5rem;
+  font-family: ui-monospace, monospace;
+  font-weight: 650;
+  font-size: .9rem;
+}
+
+#stage .sim-stage-partition[data-moved="true"] {
+  background: #d7e8ff;
+  border: 2px dashed #365a91;
+  padding: calc(.21rem - 1px) calc(.5rem - 1px);
+}
+
+@media (max-width: 720px) {
+  #stage .sim-stage-flow {
+    --sim-gap: 19px;
+    grid-template-columns: 1fr;
+  }
+  #stage .sim-stage-lane {
+    display: grid;
+    grid-template-columns: minmax(0, .93fr) minmax(0, 1fr);
+    align-items: start;
+    min-height: 0;
+    padding: .55rem .7rem;
+  }
+  #stage .sim-stage-flow > li + li::before {
+    top: calc(-1 * var(--sim-gap) + 4px);
+    left: calc(50% - 10px);
+    width: 20px;
+    transform: rotate(90deg);
+  }
+  #stage .sim-stage-indicator {
+    grid-column: 2;
+    justify-self: start;
+  }
+  #stage .sim-stage-flow-branch {
+    align-items: stretch;
+    grid-template-columns: 1fr;
+  }
+  #stage .sim-stage-parallel li {
+    display: flex;
+    min-height: 4.3rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #stage .sim-stage-particle {
+    display: none;
+  }
+}

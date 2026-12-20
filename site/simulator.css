@@ -1,0 +1,23 @@
+.canvas{background:#fffefa;border:1px solid #b7ccc4;border-radius:18px;padding:clamp(14px,2.4vw,30px)}
+.toolbar,.transport{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.toolbar{justify-content:space-between}
+h1{font-size:clamp(1.6rem,3vw,2.6rem)}
+select{background:white;color:inherit;font:inherit;font-weight:600;padding:9px;border-radius:8px;border:1px solid #6b9387;max-width:100%}
+#play,#reveal{background:#123f38;color:white;min-width:6rem}
+button:disabled{opacity:.55;cursor:default}
+#position{margin-left:auto;font-variant-numeric:tabular-nums}
+.transport{margin-top:1rem}
+#seek{width:100%;accent-color:#176450;margin:12px 0;height:24px}
+#story{padding:16px 20px;background:#e3f3e9;border-left:5px solid #23715f}
+#story p{margin-bottom:0}
+#story.fault,#challenge{background:#ffebd6;border-left:5px solid #a64815;color:#723208}
+#challenge{padding:1px 20px 18px}
+#challenge h3{margin:12px 0}
+#history{display:block;margin:12px 0;list-style:decimal;padding-left:1.5rem}
+#history li{display:list-item;margin:.35rem 0}
+#history li:last-child{font-weight:bold}
+#snippet span{display:block;white-space:pre-wrap;min-height:1em}
+#snippet mark{display:block;background:#b6eed4;color:#0c3932}
+.present #source pre{font-size:1.05rem}
+@media(max-width:520px){.transport{gap:6px}.transport button{flex:auto;font-size:.9rem}#play{min-width:0}}
+#stage { overflow: clip; padding: 2px; }

@@ -122,3 +122,10 @@ Use [ONS bar chart guidance](https://service-manual.ons.gov.uk/data-visualisatio
 - [x] Five walkthroughs with 23 selectable steps, code, evidence links, hypothetical faults and recovery prompts. Available on the local server and static site.
 - [x] Recorded Kafka group membership and separate Spark file-stream termination. Terraform validation, Scala replay and CI release choices are illustrations.
 - [x] Chromium checked repository excerpts, links to evidence files, keyboard navigation, recovery answers, scenarios and Presenter view at the project subpath. The layout was checked at widths 320, 768 and 1366. Reproduce with `.venv/bin/python -m unittest discover -s tests -p site_smoke.py -k technical -v` after the README setup.
+
+## Animated Data Flow & Interactive Execution Simulator · 2026-12-20
+
+- [x] Ten scripted timelines with 52 frames across Scala, Kafka, Spark, Terraform and CI/CD. A composite walkthrough connects the three normal event-processing examples using evt-042.
+- [x] Transport, speed, fault pauses, guided interview reveal, Presenter view, source excerpts, highlighted Scala lines, execution history and separate evidence links.
+- [x] Chromium tested all five interview stops and recoveries locally. The static test covers normal and incident steps, interview locks, responsive layouts and the technical diagram link. Run `.venv/bin/python -m unittest discover -s tests -p site_smoke.py -k execution_simulator -v` after the README setup.
+- Scope: the player changes browser state only. No live fault injection, remote code execution or measured duration is implied.
