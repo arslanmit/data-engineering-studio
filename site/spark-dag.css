@@ -1,0 +1,214 @@
+.spark-dag {
+  --dag-ink: #12352e;
+  --dag-muted: #426054;
+  --dag-line: #a9bdb0;
+  --dag-accent: #126454;
+  --dag-paper: #fffdf5;
+  color: var(--dag-ink);
+  background: var(--dag-paper);
+  border: 1px solid var(--dag-line);
+  border-radius: 18px;
+  padding: clamp(12px, 3vw, 26px);
+  min-width: 0;
+}
+.spark-dag .spark-dag-head,
+.spark-dag .spark-controls,
+.spark-dag .spark-buttons,
+.spark-dag #spark-phases {
+  display: flex;
+  gap: .65rem;
+  flex-wrap: wrap;
+}
+.spark-dag .spark-dag-head {
+  justify-content: space-between;
+  align-items: flex-start;
+  margin: 0 0 .8rem;
+}
+.spark-dag h2,
+.spark-dag h3,
+.spark-dag h4,
+.spark-dag .spark-dag-head p {
+  margin: 0;
+}
+.spark-dag h2 {font-size: clamp(1.45rem, 3vw, 2.2rem)}
+.spark-dag .spark-simulation {
+  display: inline-block;
+  border: 1px solid var(--dag-line);
+  border-radius: 999px;
+  padding: .2rem .65rem;
+  background: #eaf5eb;
+  font-size: .82rem;
+  font-weight: 650;
+}
+.spark-dag .spark-controls {align-items: end}
+.spark-dag .spark-controls label {
+  display: grid;
+  gap: .25rem;
+  font-weight: 700;
+  font-size: .9rem;
+}
+.spark-dag button,
+.spark-dag select {
+  padding: .42rem .72rem;
+  border-radius: .52rem;
+  border: 1px solid var(--dag-line);
+  color: var(--dag-ink);
+  background: var(--dag-paper);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.spark-dag button:focus-visible,
+.spark-dag select:focus-visible {
+  outline: 3px solid #287c67;
+  outline-offset: 2px;
+}
+.spark-dag #spark-step:not(:disabled),
+.spark-dag button[aria-pressed="true"],
+.spark-dag button[aria-current="step"] {
+  color: white;
+  background: var(--dag-accent);
+  border-color: var(--dag-accent);
+}
+.spark-dag button:disabled {opacity: .45; cursor: default}
+.spark-dag #spark-phases {
+  list-style: none;
+  margin: 1.15rem 0 .65rem;
+  padding: 0;
+}
+.spark-dag #spark-graph {
+  display: grid;
+  padding: .85rem;
+  gap: 1.45rem;
+  background: #f0f5eb;
+  border: 1px solid #c5d3c5;
+  border-radius: .72rem;
+}
+.spark-dag .spark-row {
+  display: grid;
+  gap: .7rem;
+  position: relative;
+}
+.spark-dag .spark-row-0,
+.spark-dag .spark-row-1 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.spark-dag .spark-card {
+  display: grid;
+  align-content: start;
+  gap: .1rem;
+  min-width: 0;
+  padding: .48rem .7rem;
+  border: 1px solid var(--dag-line);
+  border-left: 4px solid var(--dag-line);
+  background: var(--dag-paper);
+  border-radius: .55rem;
+  overflow-wrap: anywhere;
+}
+.spark-dag .spark-card span,
+.spark-dag .spark-worker span,
+.spark-dag .spark-worker small {
+  display: block;
+  font-size: .82rem;
+  color: var(--dag-muted);
+}
+.spark-dag .spark-row:not(:last-child) .spark-card::after {
+  content: '↓';
+  text-align: center;
+  color: var(--dag-accent);
+  position: absolute;
+  top: 100%;
+  width: calc(50% - .35rem);
+  height: 1.45rem;
+  font-weight: 700;
+}
+.spark-dag .spark-row-0 .spark-card:nth-child(2)::after,
+.spark-dag .spark-row-1 .spark-card:nth-child(2)::after {
+  left: calc(50% + .35rem);
+}
+.spark-dag .spark-row-0 .spark-card:first-child::after,
+.spark-dag .spark-row-1 .spark-card:first-child::after {
+  left: 0;
+}
+.spark-dag .spark-row-2 .spark-card::after {
+  width: 100%;
+  left: 0;
+}
+.spark-dag .spark-current .spark-card {
+  border-color: var(--dag-accent);
+  background: #dceee0;
+}
+.spark-dag #spark-stage {
+  margin-top: 1rem;
+  padding: .8rem;
+  background: #f5f6ed;
+  border-radius: .6rem;
+}
+.spark-dag #spark-stage p {margin: .1rem 0 .55rem}
+.spark-dag .spark-stage-details {
+  display: grid;
+  grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+  gap: .9rem;
+}
+.spark-dag .spark-partitions,
+.spark-dag .spark-worker ul {
+  list-style: none;
+  padding: 0;
+  margin: .2rem 0 0;
+}
+.spark-dag .spark-partitions li {
+  position: relative;
+  margin: .25rem 0;
+  padding: .15rem .4rem;
+  border-radius: .3rem;
+  background: linear-gradient(90deg, #baddca var(--fill), #e3ecdf var(--fill));
+  font-size: .83rem;
+  font-variant-numeric: tabular-nums;
+}
+.spark-dag .spark-workers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .55rem;
+}
+.spark-dag .spark-worker {
+  padding: .4rem;
+  border: 1px solid var(--dag-line);
+  border-radius: .4rem;
+  background: var(--dag-paper);
+}
+.spark-dag .spark-worker li {
+  background: #dceee0;
+  border-radius: .3rem;
+  margin: .2rem 0;
+  padding: .16rem .4rem;
+  font-size: .8rem;
+}
+.spark-dag .spark-partitions li.spark-hot,
+.spark-dag .spark-worker li.spark-hot {
+  background: #f1d6ae;
+  color: #563213;
+}
+.spark-dag #spark-check {
+  padding: .45rem .7rem;
+  border-left: 3px solid var(--dag-accent);
+}
+@media (max-width: 520px) {
+  .spark-dag .spark-stage-details {grid-template-columns: minmax(0, 1fr)}
+  .spark-dag .spark-row {font-size: .88rem}
+}
+@media (prefers-reduced-motion: no-preference) {
+  .spark-dag .spark-current .spark-card {
+    animation: spark-dag-focus .75s ease both;
+  }
+  .spark-dag .spark-partitions li {
+    animation: spark-dag-arrive .55s ease both;
+  }
+  @keyframes spark-dag-focus {
+    from {transform: translateY(-3px); box-shadow: 0 0 0 4px #99cbb1}
+    to {transform: translateY(0); box-shadow: 0 0 0 0 transparent}
+  }
+  @keyframes spark-dag-arrive {
+    from {opacity: .4; transform: translateX(-3px)}
+    to {opacity: 1; transform: translateX(0)}
+  }
+}

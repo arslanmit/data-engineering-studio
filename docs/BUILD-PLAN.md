@@ -155,3 +155,12 @@ Use [ONS bar chart guidance](https://service-manual.ons.gov.uk/data-visualisatio
 - [x] Workspace sources for Auto Loader, Scala Structured Streaming, Unity Catalog paths, Delta SQL and Lakeflow Jobs. Terraform validation and two mock plans passed locally.
 - [x] Local Spark 4.0.3 and Delta 4.0.1 passed in 322.73 s. Six Bronze rows, one rejection, replayed batch 1, Silver version 1 read back, four rows after schema evolution and Gold points 16 and 9. The streaming query restarted in the same JVM. CI repeats this test before Pages.
 - [ ] Verify deployment, notebook execution, permissions and costs on an approved Databricks workspace.
+
+### Advanced Databricks Notebook and Spark Performance Engineering
+
+- [x] Independent cell editor, browser DuckDB, timed sample SQL and local randomized SQL grading. The server keeps tests outside Pages. Presenter and mobile DAG checks passed in Chromium.
+- [x] Animated five-strategy scheduling simulation and real task evidence kept separate. After JVM warm-up, three runs per plan over 200,000 synthetic rows yielded median query times of 407.86 ms (sort-merge) and 282.67 ms (broadcast). See lakehouse/performance/evidence.json for each run and its stage metrics.
+- [x] Local Delta transaction inspection, MERGE, version read, OPTIMIZE (8 files to 2, 400 rows) and partition-filter checks.
+- [x] Manual Scala join-plan notebook compiled against Spark 4.0.3 and Terraform mock checks passed. The Lakeflow task chain stays unchanged.
+- [ ] Verify local Spark SQL, Scala and PySpark container execution, timeout and cleanup.
+- [ ] Hosted Databricks execution, distributed cluster performance and actual DBU spend remain unverified.

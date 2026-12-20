@@ -286,3 +286,10 @@ Open [Whiteboard](site/whiteboard.html) on an empty canvas and choose **Databric
 1. In the browser, interrupt the second purchase batch after Silver, query the stale Gold and replay. Compare snapshots with the time travel selector. The timeline is simulated. The editable SQL cell runs real DuckDB on synthetic snapshot tables. The two-minute challenge checks the current result, not the query strategy.
 2. [Run Spark and Delta locally](lakehouse/local/README.md) for a separate revisioned points exercise with disposable checkpoints, a forced failure and a restart.
 3. [Inspect the workspace template](lakehouse/workspace/README.md) for the game coins exercise. CI validates Terraform with a mocked provider and checks notebook sources. Workspace execution and charges are outside the browser and CI.
+
+### [Spark Performance Notebook](https://arslanmit.github.io/data-engineering-studio/notebook.html)
+
+- Run DuckDB SQL in the browser or [start the local runner](lakehouse/runner/README.md) for Spark SQL, PySpark, Scala and private SQL checks. Shift + Enter executes the current cell. Each Spark cell starts a new network-isolated container. Copy your work before closing the tab.
+- Use the animated DAG to reason about skew, salting, adaptive execution, join selection and cache reuse. The diagram simulates scheduling.
+- Compare [captured Spark measurements](lakehouse/performance/evidence.json) and [reproduce the benchmark](lakehouse/performance/README.md). CI reruns the experiment independently. The published record stays tied to the original local machine.
+- The optional [Scala notebook](lakehouse/workspace/notebooks/performance.scala) is provisioned by the Terraform template for manual use. No hosted benchmark has been run.

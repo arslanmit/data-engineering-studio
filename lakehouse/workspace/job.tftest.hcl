@@ -13,6 +13,8 @@ run "job_dag" {
   assert {
     condition = (
       length(databricks_job.lab.task) == 3 &&
+      databricks_notebook.lab["performance"].language == "SCALA" &&
+      alltrue([for task in databricks_job.lab.task : task.task_key != "performance"]) &&
       databricks_job.lab.max_concurrent_runs == 1 &&
       databricks_notebook.lab["bronze"].path == "/Shared/LakehouseLab/bronze"
     )

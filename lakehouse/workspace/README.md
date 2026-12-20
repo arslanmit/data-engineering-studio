@@ -15,3 +15,5 @@ Add a JSON line such as `{"event_id":"demo-1","player_id":"demo-player","event_t
 Use the [inspection notebook](notebooks/inspection.sql) to inspect rescued fields, query Delta history and select a retained version. The schema-evolution policy rescues new columns for contract review. Approve fields in the contract and backfill from preserved source files with a separate checkpoint and target before switching consumers. Historical queries depend on table and file retention.
 
 References [Auto Loader schema evolution](https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/schema), [Databricks widgets](https://docs.databricks.com/aws/en/notebooks/widgets), and [Terraform Lakeflow job](https://registry.terraform.io/providers/databricks/databricks/1.142.0/docs/resources/job).
+
+The manual Scala performance notebook compares two join plans over synthetic rows and checks output parity. Terraform registers it alongside the scheduled-path notebooks but keeps it outside the three-task job. Running the notebook in a workspace consumes compute. The website reports separate local Spark results.

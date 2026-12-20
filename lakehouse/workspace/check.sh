@@ -8,6 +8,7 @@ from pathlib import Path
 
 for name, header in (
     ("bronze.py", "# Databricks notebook source"),
+    ("performance.scala", "// Databricks notebook source"),
     ("silver.scala", "// Databricks notebook source"),
     ("gold.sql", "-- Databricks notebook source"),
     ("inspection.sql", "-- Databricks notebook source"),
