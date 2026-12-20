@@ -66,3 +66,7 @@ pre{padding:18px;background:#102f30;color:#ceffe7;border-radius:12px;overflow:au
 .compare{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
 #difference{margin-top:14px;background:#e1f6eb}
 @media(max-width:600px){#deltas div{display:grid}#deltas dd{text-align:left}}
+
+/* The orchestration control sits on the dark board but has a light surface. */
+.schedule button[aria-pressed=false] {background:#fffefa;color:#103634}
+.schedule button[aria-pressed=false]:hover {background:var(--mint)}
