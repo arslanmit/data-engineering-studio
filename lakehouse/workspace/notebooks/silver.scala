@@ -45,6 +45,7 @@ val query = spark.readStream.table(bronze).writeStream
     DeltaTable.forName(spark, silver).as("stored")
       .merge(events.as("incoming"), "stored.event_id = incoming.event_id")
       .whenNotMatched().insertAll().execute()
+    ()
   }
   .start()
 query.awaitTermination()
