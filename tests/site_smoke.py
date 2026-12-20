@@ -35,6 +35,25 @@ class SiteSmoke(unittest.TestCase):
         cls.browser = playwright.chromium.launch()
         cls.addClassCleanup(cls.browser.close)
 
+    def test_databricks(self):
+        page = self.browser.new_page()
+        self.addCleanup(page.close)
+        page.goto(self.url + 'whiteboard.html')
+        page.click('#deltaSample')
+        page.click('#tick')
+        expect(page.locator('[data-flow="true"]')).to_have_count(4)
+        page.click('.board-node[data-type="databricks"]')
+        page.click('#fail')
+        expect(page.locator('[data-flow-status="failed"]')).to_have_count(1)
+        page.click('#recover')
+        expect(page.locator('#outcome')).to_contain_text('Databricks recovering')
+        page.goto(self.url + 'architecture.html')
+        page.select_option('#compute', 'Databricks')
+        page.locator('#flow button', has_text='Databricks').first.click()
+        expect(page.locator('#explain')).to_contain_text('Databricks')
+        page.select_option('#compute', 'native')
+        expect(page.locator('#flow')).not_to_contain_text('Databricks')
+
     def test_whiteboard_player(self):
         page = self.browser.new_page()
         self.addCleanup(page.close)

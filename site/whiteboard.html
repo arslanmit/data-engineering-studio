@@ -30,6 +30,7 @@
 <div class="strip">
 <h2 id="sim-title">Flow simulation</h2>
 <button id="sample">Try a sample</button>
+<button id="deltaSample">Databricks example</button>
 <button id="run">Run simulation</button>
 <button id="tick">Step +1s</button>
 <button id="stop">Reset run</button>
@@ -46,6 +47,22 @@
 </div>
 <div class="strip"><span id="outcome" role="status"></span><div id="trace" aria-label="Total queued events over the last 30 simulated seconds"></div></div>
 </section>
+<details>
+<summary>Databricks lab · Kafka to Delta with PySpark</summary>
+<p>On an empty board choose Databricks example, step once and select Databricks. Set its limit to 10,000 events/s and step again. Fail the component, then recover it. Why does the queue keep growing? Raise the limit above incoming traffic to drain it.</p>
+<p>Simulation only · 26,000 events/s is an editable assumption. The queue models pending work. It does not persist offsets or run Spark.</p>
+<pre style="overflow:auto"><code># Notebook example · supply an accessible broker, table and unique durable checkpoint
+raw = (spark.readStream.format("kafka")
+       .option("kafka.bootstrap.servers", brokers)
+       .option("subscribe", "game-events")
+       .option("startingOffsets", "earliest").load())
+query = (raw.selectExpr("topic", "partition", "offset", "timestamp",
+                        "CAST(value AS STRING) AS payload")
+         .writeStream.format("delta")
+         .option("checkpointLocation", checkpoint)
+         .toTable(bronze_table))</code></pre>
+<p>Restart the same query with its checkpoint to resume progress. Compare topic, partition and offset for replay checks. Distinct offsets can still carry the same game event. Deduplicate by event ID before computing KPIs.</p>
+</details>
 <div class="workspace">
 <aside><h2>Components</h2><p>Drag or click to add</p><div id="palette"></div></aside>
 <div class="drawing">

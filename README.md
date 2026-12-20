@@ -276,3 +276,7 @@ Use `.venv/bin/python -m pipeline.bronze_schedule --source demo-output/synthetic
 ## Optional Airflow orchestration
 
 The independent synthetic archive has an hourly Airflow DAG and disposable tests for manual and automatically scheduled runs. [Setup and DagRun evidence](orchestration/README.md)
+
+### Databricks streaming exercise
+
+Open [Whiteboard](site/whiteboard.html) on an empty canvas and choose **Databricks example**. Trace Kafka → Databricks → Delta tables → BI. Lower the processing limit, fail the component and compare recovery at the original and reduced limits. Expand the lab for a PySpark notebook example. In [Architecture Studio](site/architecture.html), switch **Spark platform** to Databricks to compare designs. All rates are illustrative. No workspace connection, checkpoint writes or DBU charges occur in the browser.

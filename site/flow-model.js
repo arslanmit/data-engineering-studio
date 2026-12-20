@@ -1,9 +1,11 @@
 // Each tick is one simulated second. Edges have no modeled transit time.
 // Every data branch receives a copy of the upstream output.
+const modeledSparkRate = 26000;
 const capacitiesByType = new Map([
   ['source', 60000],
   ['kafka', 32000],
-  ['spark', 26000],
+  ['spark', modeledSparkRate],
+  ['databricks', modeledSparkRate],
   ['lake', 48000],
   ['airflow', 0],
   ['snowflake', 36000],

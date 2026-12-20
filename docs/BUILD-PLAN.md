@@ -142,3 +142,9 @@ Use [ONS bar chart guidance](https://service-manual.ons.gov.uk/data-visualisatio
 - [x] Simulate a visitor-drawn directed graph with animated transfers, component limits, queue status, failure and recovery. Preserve blank startup, design editing and JSON round trips.
 - [x] Exercise overload, stopped output, replay of buffered work, source allocation, branches, cycle rejection and reduced motion. [Reproduction and scope](evidence/WHITEBOARD-FLOW.md).
 - Runtime settings and incident history are session-only. No real infrastructure is provisioned or interrupted.
+
+### Databricks design and simulation
+
+- [x] Add managed Spark selection, Kafka to Delta sample, design review, failure and recovery controls, and an annotated notebook example.
+- [x] Verify modeled queue growth and drain in unit tests and component failure, recovery and platform switching in Chromium.
+- [ ] Separately validate checkpoint restart and Delta output on an authorized workspace before reporting real throughput or cost.

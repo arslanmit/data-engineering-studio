@@ -54,7 +54,7 @@ export function createPlayer(canvas, read) {
     const changed=key!==signature;
     const prior=el('target').value;
     targets=state.nodes.filter(n=>!['airflow','terraform'].includes(n.type));
-    el('sample').hidden=!!state.nodes.length;
+    el('deltaSample').hidden=el('sample').hidden=!!state.nodes.length;
     el('tune').hidden=!targets.length;
     el('target').replaceChildren(...targets.map(n=>new Option(n.label+' · '+n.id,n.id)));
     const chosen=targets.find(n=>n.id===selected)||targets.find(n=>n.id===prior)||targets[0];

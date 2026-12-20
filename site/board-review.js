@@ -7,7 +7,7 @@ export const assumptions = [
     defaults.partitionMBps + ' MB/s per partition) and the consumer limit (' +
     defaults.partitionEventsPerSecond.toLocaleString('en-US') + ' events/s per partition).',
   'Spark assumes ' + defaults.sparkEventsPerCore.toLocaleString('en-US') +
-    ' events/s per core and rounds up to ' + defaults.coresPerExecutor + ' cores per executor.',
+    ' events/s per core and rounds up to ' + defaults.coresPerExecutor + ' cores per executor. The same sizing assumptions apply to Spark on Databricks.',
   'Lake retention multiplies daily bytes by retention days and a ' + defaults.compressionRatio +
     ' stored-to-raw ratio. The result uses decimal GB and excludes replicas, logs and indexes.',
   'These are planning estimates. Confirm partition skew, processing rates, freshness and recovery with a representative load test.',
@@ -16,6 +16,7 @@ export const assumptions = [
 const controls = new Set(['airflow', 'terraform']);
 const serving = new Set(['bi', 'snowflake', 'duckdb']);
 const storage = new Set(['lake', 'snowflake']);
+const streamProcessing = new Set(['spark', 'databricks']);
 const precise = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 
@@ -60,19 +61,22 @@ function graphNotes(nodes, edges, realtime) {
   }
 
   const kafka = byType(new Set(['kafka']), fromSources);
-  const spark = byType(new Set(['spark']), fromSources);
+  const processors = byType(streamProcessing, fromSources);
   if (realtime) {
     const afterKafka = reachable(outgoing, kafka.map(node => node.id));
-    const afterSpark = reachable(outgoing, spark.filter(node => afterKafka.has(node.id)).map(node => node.id));
-    if (!byType(serving, afterSpark).length) {
-      notes.push('For the streaming requirement, explain how a continuous source reaches the serving layer. A connected Kafka → Spark → serving path is one option.');
+    const afterProcessing = reachable(outgoing, processors.filter(node => afterKafka.has(node.id)).map(node => node.id));
+    if (!byType(serving, afterProcessing).length) {
+      notes.push('For the streaming requirement, explain how a continuous source reaches the serving layer. One option is Kafka → Spark or Databricks → serving.');
     }
   }
   if (kafka.length) {
     notes.push('Check skew and rebalance recovery. A hot partition can saturate before average throughput reaches the modeled limit.');
   }
-  if (spark.length) {
+  if (processors.length) {
     notes.push('Define checkpoint storage, sink idempotency and how you verify recovery after a restart.');
+  }
+  if (processors.some(node => node.type === 'databricks')) {
+    notes.push('For Databricks, identify the compute sizing, checkpoint location and Delta table retention that support your replay and recovery targets.');
   }
 
   const isolated = dataNodes.filter(node => !fromSources.has(node.id));

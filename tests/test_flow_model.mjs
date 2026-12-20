@@ -56,6 +56,31 @@ test('simulates an outage and preserves all waiting records for recovery', () =>
   assert.equal(recovered.nodes.n4.processed, 300);
 });
 
+test('Databricks uses the modeled Spark rate and resumes queued processing after recovery', () => {
+  const {initial, tick} = createFlow({
+    ...workload,
+    events: 40000,
+    nodes: [node('n1', 'source'), node('n2', 'databricks'), node('n3', 'lake')],
+    edges: [edge('e1', 'n1', 'n2'), edge('e2', 'n2', 'n3')],
+  });
+  assert.equal(initial.nodes.n2.capacity, capacity('spark'));
+
+  const overload = tick();
+  assert.equal(overload.nodes.n2.status, 'bottleneck');
+  assert.equal(overload.nodes.n2.queue, 14000);
+  assert.equal(overload.edges.e2, 26000);
+
+  const failed = tick({failed: 'n2'});
+  assert.equal(failed.nodes.n2.status, 'failed');
+  assert.equal(failed.nodes.n2.queue, 54000);
+  assert.equal(failed.edges.e2, 0);
+
+  const recovered = tick({load: 0, capacities: {n2: 54000, n3: 54000}});
+  assert.equal(recovered.nodes.n2.status, 'recovering');
+  assert.equal(recovered.nodes.n2.queue, 0);
+  assert.equal(recovered.nodes.n3.processed, 54000);
+});
+
 test('copies fan-out traffic, sums at a merge and leaves control links idle', () => {
   const {tick} = createFlow({
     ...workload,

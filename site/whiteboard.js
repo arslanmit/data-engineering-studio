@@ -3,7 +3,7 @@ import {createCanvas} from './board-canvas.js';
 import {review, assumptions} from './board-review.js';
 
 const el = id => document.getElementById(id);
-const types = {source:'Event source',kafka:'Kafka',spark:'Spark',lake:'Object storage',
+const types = {source:'Event source',kafka:'Kafka',spark:'Spark',databricks:'Databricks',lake:'Object storage',
   airflow:'Airflow',snowflake:'Snowflake',duckdb:'DuckDB',dbt:'dbt',bi:'BI dashboard',
   terraform:'Terraform',redis:'Redis',custom:'Custom service'};
 const numbers = ['dau','events','peak','bytes','days'];
@@ -27,19 +27,21 @@ const canvas = createCanvas(el('canvas'), {
     }
     const id = 'e'+(++serial);
     const type = graph.nodes.find(n=>n.id===from).type;
-    const label = ({terraform:'provisions',airflow:'schedules',lake:'files',spark:'results',dbt:'models'})[type] || 'events';
+    const label = ({terraform:'provisions',airflow:'schedules',lake:'files',spark:'results',databricks:'Delta writes',dbt:'models'})[type] || 'events';
     change(()=>graph.edges.push({id,from,to,label}),id);
   }
 });
 
 const player = createPlayer(canvas, () => ({...graph,...settings()}));
-el('sample').onclick = () => {
+el('sample').onclick = () => sample('spark');
+el('deltaSample').onclick = () => sample('databricks');
+function sample(engine) {
   if (graph.nodes.length) return;
   change(()=>{
-    for (const [i,type] of ['source','kafka','spark','lake','bi'].entries()) {
+    for (const [i,type] of ['source','kafka',engine,'lake','bi'].entries()) {
       const id='n'+(++serial);
-      graph.nodes.push({id,type,label:types[type],x:12+i*196,y:152});
-      if (i) graph.edges.push({id:'e'+(++serial),from:graph.nodes[i-1].id,to:id,label:['','events','records','results','files'][i]});
+      graph.nodes.push({id,type,label:engine==='databricks' && type==='lake'?'Delta tables':types[type],x:12+i*196,y:152});
+      if (i) graph.edges.push({id:'e'+(++serial),from:graph.nodes[i-1].id,to:id,label:['','events','records',engine==='databricks'?'Delta writes':'results',engine==='databricks'?'SQL':'files'][i]});
     }
   });
 };

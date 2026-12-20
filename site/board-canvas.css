@@ -107,6 +107,7 @@
 }
 
 #canvas .board-node[data-type="kafka"] { border-left-color: #67598c; }
+#canvas .board-node[data-type="databricks"] { border-left-color: #c63e26; }
 #canvas .board-node[data-type="spark"] { border-left-color: #9d572f; }
 #canvas .board-node[data-type="snowflake"] { border-left-color: #376b95; }
 #canvas .board-node[data-type="airflow"] { border-left-color: #576687; }

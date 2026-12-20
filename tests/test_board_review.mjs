@@ -22,6 +22,14 @@ test('sequential data path satisfies streaming and serving checks', () => {
   assert.match(notes[1], /checkpoint/);
 });
 
+test('Databricks on the Kafka serving path satisfies the streaming check', () => {
+  const nodes = ['source', 'kafka', 'databricks', 'lake', 'bi'].map(node);
+  const edges = [edge('source', 'kafka'), edge('kafka', 'databricks'), edge('databricks', 'lake'), edge('lake', 'bi')];
+  const {notes} = review({ ...workload, nodes, edges });
+  assert.ok(notes.every(note => !note.includes('streaming requirement')));
+  assert.ok(notes.some(note => /Databricks.*checkpoint.*Delta table retention/.test(note)));
+});
+
 test('parallel branches and control nodes cannot imply a continuous Kafka to Spark path', () => {
   const nodes = ['source', 'kafka', 'spark', 'lake', 'bi', 'airflow'].map(node);
   const edges = [edge('source', 'kafka'), edge('source', 'spark'), edge('spark', 'lake'),

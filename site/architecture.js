@@ -52,7 +52,7 @@ const goals = {
 let selected = 'Kafka';
 function flow(pattern, cloud, sink, m) {
   const lake = cloud === 'AWS' ? 'Amazon S3' : 'Cloud Storage';
-  const spark = cloud === 'AWS' ? 'Amazon EMR' : 'Dataproc';
+  const spark = el('compute').value === 'Databricks' ? 'Databricks' : cloud === 'AWS' ? 'Amazon EMR' : 'Dataproc';
   const notes = {
     Game:'Generate an event ID on the client. Attach event time, anonymous player ID and contract version. Retry with the original ID.',
     Kafka:fmt(m.kafkaPartitions) + ' partitions at the assumed peak. Hash by player for per-player order. Watch for hot keys and consumer lag.',
@@ -124,7 +124,7 @@ function render() {
   el('pin').disabled = false;
   el('output').hidden = false;
   el('error').textContent = '';
-  el('context').textContent = fmt(input.dau) + ' DAU · ' + el('cloud').value + ' · ' + el('sink').value;
+  el('context').textContent = fmt(input.dau) + ' DAU · ' + el('cloud').value + (el('compute').value === 'Databricks' ? ' · Databricks' : '') + ' · ' + el('sink').value;
   el('goal').textContent = goals[el('preset').value];
   el('kpis').replaceChildren(...[
     ['Events / day',fmt(m.dailyEvents)],['Peak events/s',fmt(m.peakEventsPerSecond)],
@@ -162,7 +162,7 @@ function render() {
   const subtotal = compute + disk + m.monthlyStorageUsd;
   el('cost').textContent = usd(subtotal) + ' subtotal';
   current = {
-    name: fmt(input.dau) + ' DAU · ' + pattern + ' · ' + el('cloud').value + ' · ' + el('sink').value,
+    name: fmt(input.dau) + ' DAU · ' + pattern + ' · ' + el('cloud').value + (el('compute').value === 'Databricks' ? ' · Databricks' : '') + ' · ' + el('sink').value,
     'Events per day': fmt(m.dailyEvents),
     'Kafka partitions': batch ? 'Off' : fmt(m.kafkaPartitions),
     'Spark executors': fmt(m.sparkExecutors * paths),
@@ -177,7 +177,7 @@ function render() {
     rows('deltas',Object.keys(current).filter(k => k !== 'name').map(k => [k,saved[k] + ' → ' + current[k]]));
   }
   rows('prices', [['Spark CPU',usd(compute)],['Lake storage',usd(m.monthlyStorageUsd)],['Kafka disk',usd(disk)]]);
-  el('exclusions').textContent = 'Editable example rates only. Excludes warehouse, network, memory, broker compute, orchestration, standby and tax. Cloud selection changes the design, not the rates.';
+  el('exclusions').textContent = 'Editable example rates only. Excludes Databricks DBUs, warehouse, network, memory, broker compute, orchestration, standby and tax. Cloud selection changes the design, not the rates.';
   el('math').replaceChildren(...[
     'Events/day = DAU × events/player. Peak events/s = events/day ÷ 86,400 × peak ratio. Multiply by headroom for sizing.',
     'Partitions = round up the larger of provisioned MB/s ÷ MB/s per partition and provisioned events/s ÷ consumer rate. Assumes even routing.',
@@ -193,13 +193,14 @@ function reset() {
   for (const [k,v] of Object.entries(preset.inputs)) el(k).value = v;
   el('pattern').value = key === 'launch' ? 'batch' : key === 'liveops' ? 'lambda' : 'kappa';
   el('sink').value = key === 'launch' ? 'DuckDB' : 'Snowflake';
+  el('compute').value = 'native';
   el('cloud').value = 'AWS';
   render();
 }
 el('inputs').onsubmit = e => e.preventDefault();
 el('inputs').oninput = render;
 el('preset').onchange = el('reset').onclick = reset;
-for (const id of ['cloud','sink','pattern']) el(id).onchange = render;
+for (const id of ['cloud','compute','sink','pattern']) el(id).onchange = render;
 reset();
 
 for (const [title, path] of Object.entries({
