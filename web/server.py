@@ -41,6 +41,10 @@ ROOT = Path(__file__).resolve().parent
 from scripts.analytics_assets import ASSETS as SQL_FILES, payload
 
 ASSETS = {
+    "/technical.html": ("../site/technical.html", "text/html; charset=utf-8"),
+    "/technical.css": ("../site/technical.css", "text/css"),
+    **{"/" + name: ("../site/" + name, "text/javascript")
+       for name in ("technical.js", "delivery-nodes.js", "stream-nodes.js")},
     "/atlas.html": ("../site/atlas.html", "text/html; charset=utf-8"),
     **{"/" + name: ("../site/" + name, mime) for name, mime in SQL_FILES.items()},
     "/analytics": ("../site/analytics.html", "text/html"),

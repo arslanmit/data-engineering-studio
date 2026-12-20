@@ -1,5 +1,17 @@
 # Ümit Arslan Data Engineering Studio
 
+[Open interactive technical diagrams](https://arslanmit.github.io/data-engineering-studio/technical.html) or visit local `/technical.html`. Select a numbered step or use the left and right arrows to inspect its code and evidence. Predict the failure response before expanding the answer.
+
+| Walkthrough | Interview question |
+| --- | --- |
+| [Terraform](https://arslanmit.github.io/data-engineering-studio/technical.html#terraform) | When should a worker count fail validation? |
+| [Scala](https://arslanmit.github.io/data-engineering-studio/technical.html#scala) | Which records enter quarantine and why? |
+| [Kafka](https://arslanmit.github.io/data-engineering-studio/technical.html#kafka) | How do three partitions move between consumers? |
+| [Spark](https://arslanmit.github.io/data-engineering-studio/technical.html#spark) | What survives a driver restart? |
+| [CI/CD](https://arslanmit.github.io/data-engineering-studio/technical.html#ci) | Why can a passing pull request skip deployment? |
+
+The Kafka and Spark panels replay isolated measurements from [the resilience capture](docs/evidence/resilience.json). The forced Spark stop used a separate synthetic file stream. Other scenario controls illustrate expected outcomes without running jobs or modifying infrastructure.
+
 [Explore the visual portfolio](https://arslanmit.github.io/data-engineering-studio/atlas.html) · [Download the seven-page PDF](docs/Studio-Portfolio.pdf)
 
 Follow the diagrams from a duplicate purchase through revenue verification, analytics, streaming recovery, operations and deployment. The SQL workbench charts matching results alongside the raw table. Run `.venv/bin/python scripts/export_atlas.py` with Playwright Chromium installed to refresh the handout. The local guide is at `/atlas.html`. Local Academy and Mission Lab links open the public site.

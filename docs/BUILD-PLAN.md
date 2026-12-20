@@ -116,3 +116,9 @@ The [Failure Recovery & Data Reliability Lab](evidence/RELIABILITY-LAB.md) exerc
 Use [C4 notation guidance](https://c4model.com/diagrams/notation) for scope and directional labels. Keep control actions outside data paths, and show logical dimension keys separately from build dependencies. The portfolio mixes explanatory diagrams and charts rather than claiming formal C4 conformance.
 
 Use [ONS bar chart guidance](https://service-manual.ons.gov.uk/data-visualisation/chart-types/bar-charts) for zero baselines and [W3C complex image guidance](https://www.w3.org/WAI/tutorials/images/complex/) for text equivalents. Preserve the raw SQL table. Review mobile, desktop and all seven print pages after layout changes.
+
+## Interactive technical diagrams · 2026-12-20
+
+- [x] Five walkthroughs with 23 selectable steps, code, evidence links, hypothetical faults and recovery prompts. Available on the local server and static site.
+- [x] Recorded Kafka group membership and separate Spark file-stream termination. Terraform validation, Scala replay and CI release choices are illustrations.
+- [x] Chromium checked repository excerpts, links to evidence files, keyboard navigation, recovery answers, scenarios and Presenter view at the project subpath. The layout was checked at widths 320, 768 and 1366. Reproduce with `.venv/bin/python -m unittest discover -s tests -p site_smoke.py -k technical -v` after the README setup.

@@ -35,6 +35,52 @@ class SiteSmoke(unittest.TestCase):
         cls.browser = playwright.chromium.launch()
         cls.addClassCleanup(cls.browser.close)
 
+    def test_technical_diagrams(self):
+        page = self.browser.new_page()
+        self.addCleanup(page.close)
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(self.url)
+        page.click('[data-text="technical"]')
+        root = Path(__file__).resolve().parents[1]
+        for topic, count, outcome in [
+            ("terraform", 5, "Rejected"), ("scala", 4, "$9.98"),
+            ("kafka", 5, "Member 1"), ("spark", 4, "Missing IDs"), ("ci", 5, "Skipped")
+        ]:
+            page.click(f'#topics a[href="#{topic}"]')
+            steps = page.locator("#diagram button")
+            expect(steps).to_have_count(count)
+            steps.first.press("ArrowRight")
+            expect(steps.nth(1)).to_have_attribute("aria-pressed", "true")
+            for i in range(count):
+                steps.nth(i).click()
+                expect(steps.nth(i)).to_have_attribute("aria-pressed", "true")
+                code = page.locator("#code").text_content()
+                self.assertTrue(code.strip())
+                self.assertIn(code, (root / page.locator("#file").text_content()).read_text())
+                expect(page.locator("#answer")).not_to_have_attribute("open", "")
+                page.click("#answer summary")
+                expect(page.locator("#action")).to_be_visible()
+            proof = page.locator("#proof").get_attribute("href").split("/blob/main/")[1]
+            self.assertTrue((root / proof).is_file())
+            page.locator("#choices button").last.click()
+            expect(page.locator("#state")).to_contain_text(outcome)
+            if topic == "kafka":
+                page.locator("#choices button").nth(1).click()
+                expect(page.locator(".partitions")).to_have_count(2)
+                expect(page.locator(".partitions i")).to_have_count(3)
+            if topic == "ci":
+                page.locator("#choices button").nth(1).click()
+                expect(page.locator(".checks li")).to_have_count(4)
+                expect(page.locator("#state")).to_contain_text("Blocked")
+            for width in (320, 768, 1366):
+                page.set_viewport_size({"width": width, "height": 920})
+                self.assertFalse(page.evaluate("document.documentElement.scrollWidth > innerWidth"))
+        page.click("#present")
+        page.keyboard.press("Escape")
+        expect(page.locator("#present")).to_have_attribute("aria-pressed", "false")
+        self.assertEqual(errors, [])
+
     def test_visual_portfolio(self):
         page = self.browser.new_page()
         self.addCleanup(page.close)

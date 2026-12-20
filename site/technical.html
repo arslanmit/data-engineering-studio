@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Technical diagrams · Ümit Arslan</title>
+<link rel="stylesheet" href="./technical.css">
+<script type="module" src="./technical.js"></script>
+<header><a href="./">Ümit Arslan / Studio</a><a href="./atlas.html">Portfolio Atlas</a><button id="present" aria-pressed="false">Presenter view</button></header>
+<main>
+<nav aria-label="Technology" id="topics"></nav>
+<section class="board">
+<small id="kind"></small>
+<h1 id="headline"></h1>
+<p id="summary"></p>
+<ol id="diagram" aria-label="Select a step"></ol>
+<p class="legend">Arrows label the next transfer or dependency. Select a numbered step or use the left and right arrow keys for its source and failure case.</p>
+</section>
+<section class="grid">
+<article id="inspect" aria-live="polite">
+<small id="count"></small>
+<h2 id="step"></h2>
+<p id="detail"></p>
+<a id="file"></a>
+<pre tabindex="0"><code id="code"></code></pre>
+<h3>Evidence &amp; scope</h3>
+<p id="evidence"></p>
+<a id="proof">Inspect repository evidence ↗</a>
+</article>
+<aside>
+<article>
+<small id="origin"></small>
+<h2 id="question"></h2>
+<div id="choices"></div>
+<figure aria-live="polite"><div id="state"></div><figcaption id="caption"></figcaption></figure>
+<a id="related"></a>
+</article>
+<article class="drill">
+<small>Interview · hypothetical failure</small>
+<h2 id="failure"></h2>
+<details id="answer"><summary>Reveal recovery approach</summary><p id="action"></p></details>
+</article>
+</aside>
+</section>
+<footer>Read-only walkthrough · No infrastructure is provisioned and no processes are stopped. Press Escape to leave Presenter view.</footer>
+</main>
+</html>
