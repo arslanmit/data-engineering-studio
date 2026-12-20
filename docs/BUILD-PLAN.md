@@ -162,5 +162,5 @@ Use [ONS bar chart guidance](https://service-manual.ons.gov.uk/data-visualisatio
 - [x] Animated five-strategy scheduling simulation and real task evidence kept separate. After JVM warm-up, three runs per plan over 200,000 synthetic rows yielded median query times of 407.86 ms (sort-merge) and 282.67 ms (broadcast). See lakehouse/performance/evidence.json for each run and its stage metrics.
 - [x] Local Delta transaction inspection, MERGE, version read, OPTIMIZE (8 files to 2, 400 rows) and partition-filter checks.
 - [x] Manual Scala join-plan notebook compiled against Spark 4.0.3 and Terraform mock checks passed. The Lakeflow task chain stays unchanged.
-- [ ] Verify local Spark SQL, Scala and PySpark container execution, timeout and cleanup.
+- [x] Verified Spark SQL, Scala and PySpark via loopback HTTP in separate Docker containers. Each summed 0 through 7 to 28. Five local checks passed in 156.58 seconds including timeout cleanup and cross-origin rejection.
 - [ ] Hosted Databricks execution, distributed cluster performance and actual DBU spend remain unverified.

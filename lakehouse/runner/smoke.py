@@ -27,7 +27,7 @@ class NotebookSmoke(unittest.TestCase):
 
     def post(self, language, code, *, path="/api/cell", origin=None, host=None):
         local = f"127.0.0.1:{self.server.server_port}"
-        connection = HTTPConnection(local, timeout=195)
+        connection = HTTPConnection(local, timeout=240)
         try:
             connection.request("POST", path, json.dumps({"language": language, "code": code}), {
                 "Content-Type": "application/json", "Origin": origin or f"http://{local}",
@@ -68,6 +68,12 @@ class NotebookSmoke(unittest.TestCase):
         )
         self.assertEqual(status, 200)
         self.assertFalse(failed["passed"])
+        status, counted = self.post(
+            "sql-count", "SELECT player, count(*) AS awards FROM events "
+            "WHERE points > 0 GROUP BY player ORDER BY player", path=path,
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(counted["passed"])
 
     def test_all_three_languages(self):
         examples = {

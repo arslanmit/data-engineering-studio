@@ -102,9 +102,16 @@ def run_cell(language, code, *, timeout=TIMEOUT_SECONDS):
     except (OSError, subprocess.SubprocessError):
         return {"output": "", "error": "Unable to start the Spark container. Check Docker and the local image."}
     finally:
-        try:
-            subprocess.run(["docker", "rm", "--force", name], capture_output=True, timeout=15)
-        except (OSError, subprocess.SubprocessError):
+        for _ in range(2):
+            try:
+                removed = subprocess.run(
+                    ["docker", "rm", "--force", name], capture_output=True, text=True, timeout=25,
+                )
+                if removed.returncode == 0 or "No such container" in removed.stderr:
+                    break
+            except (OSError, subprocess.SubprocessError):
+                continue
+        else:
             print(f"Check cleanup of container {name}", flush=True)
 
 
