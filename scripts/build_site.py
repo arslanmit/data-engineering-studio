@@ -8,6 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = (
+    "lakehouse.html", "lakehouse.css", "lakehouse.js",
     "flow-model.js", "flow-player.js",
     "whiteboard.html", "whiteboard.css", "whiteboard.js", "board-review.js", "board-canvas.js", "board-canvas.css",
     "simulator.html", "simulator.css", "simulator.js", "sim-data.js", "sim-stage.js", "sim-stage.css",
@@ -29,6 +30,18 @@ def build(output):
 
     rows = [json.loads(line) for line in FIXTURE.read_text(encoding="utf-8").splitlines()]
     output.mkdir(parents=True)
+    workspace = ROOT / "lakehouse" / "workspace"
+    examples = {
+        label: (workspace / path).read_text(encoding="utf-8")
+        for label, path in (
+            ("PySpark · Auto Loader", "notebooks/bronze.py"),
+            ("Scala · MERGE", "notebooks/silver.scala"),
+            ("SQL · Gold", "notebooks/gold.sql"),
+            ("SQL · Time travel", "notebooks/inspection.sql"),
+            ("Terraform · Jobs", "main.tf"),
+        )
+    }
+    (output / "notebooks.json").write_text(json.dumps(examples), encoding="utf-8")
     from scripts.analytics_assets import ASSETS, payload
     (output / "vendor").mkdir()
     (output / "analytics.json").write_bytes(payload())

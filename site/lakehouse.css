@@ -1,0 +1,39 @@
+*{box-sizing:border-box}
+body{margin:0;background:#f5f4ed;color:#13332f;font:16px/1.5 system-ui}
+main{width:min(1100px,94%);margin:auto;padding-bottom:3rem}
+header,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:18px}
+main>header{padding:18px 0;border-bottom:1px solid #bbcac2}
+a{color:#125e56}
+small{font-weight:750;letter-spacing:.14em}
+h1{font-size:clamp(2rem,5vw,3.6rem);letter-spacing:-.05em;line-height:1.08;margin:12px 0}
+section{padding:clamp(14px,3vw,28px);border:1px solid #cdd6cd;border-radius:18px;background:#fffefa;margin-top:20px}
+button,select{cursor:pointer;font:inherit;font-weight:600;border:1px solid #91aaa3;border-radius:9px;background:#fffefa;color:inherit;padding:8px 12px}
+button:disabled{opacity:.48;cursor:default}
+button:enabled:hover,button[aria-pressed=true],#next,#run{background:#10534b;color:white}
+#fail{color:#ab341e;background:#fff1ea}
+#layers{display:grid;grid-template-columns:repeat(3,1fr);gap:44px;margin:20px 0}
+#layers button{text-align:left;position:relative;border-top:5px solid #b25e37}
+#layers button:nth-child(2){border-top-color:#8695aa}
+#layers button:last-child{border-top-color:#dda328}
+b{display:block;font-size:1.5em}
+#layers button+button:before{content:'→';position:absolute;top:30%;left:-34px;color:#14635c;font-size:22px}
+@media(prefers-reduced-motion:no-preference){
+.active{animation:pass .65s ease}
+@keyframes pass{50%{transform:translateY(-6px);box-shadow:0 0 0 5px #59cba5}}
+}
+#log{padding:10px;background:#e8f5ef;border-left:4px solid #127961}
+#pipeline.crash #log{background:#ffeae0;border-color:#b43e21}
+.scroll,pre{overflow:auto;max-height:380px}
+table{width:100%;border-collapse:collapse;text-align:left;font-variant-numeric:tabular-nums}
+td,th{padding:7px 12px;border-bottom:1px solid #d2ded9}
+th{background:#eef2ed}
+textarea,pre{width:100%;background:#102f2f;color:#c5ffde;font:15px/1.55 monospace;border-radius:10px;padding:16px}
+textarea{min-height:125px;resize:vertical}
+.show{font-size:1.23rem}
+.show main{width:95%}
+.show #code,.show main>small,.show main>p{display:none}
+@media(max-width:640px){
+#layers{grid-template-columns:1fr;gap:24px}
+#layers button+button:before{content:'↓';left:48%;top:-33px}
+}

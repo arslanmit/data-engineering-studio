@@ -127,6 +127,7 @@ jobs:
           terraform_version: "1.11.4"
           terraform_wrapper: false
       - run: bash infra/check.sh
+      - run: bash lakehouse/workspace/check.sh
 
   release:
     needs: [test, airflow, scala, terraform]

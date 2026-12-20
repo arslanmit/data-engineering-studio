@@ -280,3 +280,9 @@ The independent synthetic archive has an hourly Airflow DAG and disposable tests
 ### Databricks streaming exercise
 
 Open [Whiteboard](site/whiteboard.html) on an empty canvas and choose **Databricks example**. Trace Kafka → Databricks → Delta tables → BI. Lower the processing limit, fail the component and compare recovery at the original and reduced limits. Expand the lab for a PySpark notebook example. In [Architecture Studio](site/architecture.html), switch **Spark platform** to Databricks to compare designs. All rates are illustrative. No workspace connection, checkpoint writes or DBU charges occur in the browser.
+
+### [Databricks Lakehouse Engineering Lab](https://arslanmit.github.io/data-engineering-studio/lakehouse.html)
+
+1. In the browser, interrupt the second purchase batch after Silver, query the stale Gold and replay. Compare snapshots with the time travel selector. The timeline is simulated. The editable SQL cell runs real DuckDB on synthetic snapshot tables. The two-minute challenge checks the current result, not the query strategy.
+2. [Run Spark and Delta locally](lakehouse/local/README.md) for a separate revisioned points exercise with disposable checkpoints, a forced failure and a restart.
+3. [Inspect the workspace template](lakehouse/workspace/README.md) for the game coins exercise. CI validates Terraform with a mocked provider and checks notebook sources. Workspace execution and charges are outside the browser and CI.

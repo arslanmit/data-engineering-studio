@@ -148,3 +148,10 @@ Use [ONS bar chart guidance](https://service-manual.ons.gov.uk/data-visualisatio
 - [x] Add managed Spark selection, Kafka to Delta sample, design review, failure and recovery controls, and an annotated notebook example.
 - [x] Verify modeled queue growth and drain in unit tests and component failure, recovery and platform switching in Chromium.
 - [ ] Separately validate checkpoint restart and Delta output on an authorized workspace before reporting real throughput or cost.
+
+### Databricks Lakehouse Engineering Lab
+
+- [x] Browser purchase simulation with incremental batches, additive channel, rejection, MERGE replay, snapshot inspection and presenter view. Mobile Chromium verified the timed DuckDB challenge and recovery from $8.00 to $10.50.
+- [x] Workspace sources for Auto Loader, Scala Structured Streaming, Unity Catalog paths, Delta SQL and Lakeflow Jobs. Terraform validation and two mock plans passed locally.
+- [ ] Verify the separate local Delta run and capture its checkpoint, time travel and schema assertions.
+- [ ] Verify deployment, notebook execution, permissions and costs on an approved Databricks workspace.
