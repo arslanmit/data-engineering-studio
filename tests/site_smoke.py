@@ -35,6 +35,21 @@ class SiteSmoke(unittest.TestCase):
         cls.browser = playwright.chromium.launch()
         cls.addClassCleanup(cls.browser.close)
 
+    def test_visual_portfolio(self):
+        page = self.browser.new_page()
+        self.addCleanup(page.close)
+        page.goto(self.url)
+        page.click(".atlas-cta")
+        for width in (320, 768, 1366):
+            page.set_viewport_size({"width": width, "height": 860})
+            self.assertFalse(page.evaluate("document.documentElement.scrollWidth > innerWidth"))
+        page.click('[data-revenue="raw"]')
+        expect(page.locator("#revenue-state")).to_contain_text("$14.97")
+        page.click('[data-revenue="verified"]')
+        expect(page.locator("#revenue-state")).to_contain_text("$9.98")
+        for link in set(page.locator('a[href^="./"]').evaluate_all("links => links.map(a=>a.href)")):
+            self.assertEqual(page.request.get(link).status, 200, link)
+
     def test_browser_duckdb(self):
         page = self.browser.new_page(viewport={"width": 390, "height": 900})
         self.addCleanup(page.close)
@@ -47,6 +62,7 @@ class SiteSmoke(unittest.TestCase):
                 page.fill("#editor", item["solution"])
                 page.click("#run")
                 expect(page.locator("#feedback")).to_contain_text("matches the reference", timeout=35000)
+                expect(page.locator("#chart")).to_contain_text("Verified query result")
                 self.assertEqual(page.locator("#results tbody tr").count(), len(item["rows"]))
         page.click("#explain")
         expect(page.locator("#plan-text")).to_contain_text("Total Time", timeout=35000)
@@ -125,6 +141,7 @@ class SiteSmoke(unittest.TestCase):
         self.addCleanup(page.close)
         page.goto(self.url)
         with page.expect_response(self.url + "resilience.json") as reply:
+            page.click(".lab-menu summary")
             page.locator('a[href="./resilience.html"]').click()
         self.assertEqual(reply.value.json()["source"], "measured")
         expect(page.locator("#evidence-status")).to_contain_text("Measured on an isolated runner")
@@ -146,7 +163,7 @@ class SiteSmoke(unittest.TestCase):
         self.addCleanup(page.close)
         page.goto(self.url)
         with page.expect_response(self.url + "streaming.json") as reply:
-            page.locator('a[href="./streaming.html"]').click()
+            page.locator('a.journey-node[href="./streaming.html"]').click()
         self.assertEqual(reply.value.json()["source"], "measured")
         expect(page.locator("#report-status")).to_contain_text("Measured on an isolated runner")
         for width in (320, 390, 768, 1366):
@@ -173,6 +190,7 @@ class SiteSmoke(unittest.TestCase):
         page.on("request", lambda request: requests.append(request.url))
         page.goto(self.url)
         with page.expect_response(self.url + "operations.json") as reply:
+            page.click(".lab-menu summary")
             page.locator('a[href="./operations.html"]').click()
         self.assertEqual(reply.value.json()["measured"]["source"], "measured")
         expect(page.locator("#measured-p95")).to_be_visible()
@@ -192,7 +210,7 @@ class SiteSmoke(unittest.TestCase):
         requests = []
         page.on("request", lambda request: requests.append(request.url))
         page.goto(self.url)
-        page.locator('a[href="./reliability.html"]').click()
+        page.locator('a.journey-node[href="./reliability.html"]').click()
         for case, count in (("corrupt", 6), ("late", 7), ("missing", 6)):
             page.locator(f'[name=scenario][value={case}]').check()
             page.locator("#reliability button[type=submit]").click()

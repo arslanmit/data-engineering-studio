@@ -1,3 +1,4 @@
+import {drawResult} from './charts.js';
 import {execute, cancel} from './duck-engine.js';
 
 const el = id => document.getElementById(id);
@@ -142,6 +143,7 @@ function stopRun() {
 }
 
 function clearOutput() {
+  el("chart").replaceChildren();
   el('results').hidden = el('plan').hidden = true;
 }
 
@@ -191,6 +193,8 @@ async function run(explain = false) {
     }
     showResults(result);
     const matches = result.columns.length === target.columns.length && equalRows(result.rows, target.rows);
+    el('chart').replaceChildren();
+    if (matches) drawResult(el('chart'), target.id, result.rows);
     if (matches && deadline) endChallenge('Challenge passed. Result matches the reference output.', 'success');
     else if (matches) announce(startedInChallenge
       ? 'Time expired before the result returned. The output matches in practice mode.'

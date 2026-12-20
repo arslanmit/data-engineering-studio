@@ -1,5 +1,9 @@
 # Ümit Arslan Data Engineering Studio
 
+[Explore the visual portfolio](https://arslanmit.github.io/data-engineering-studio/atlas.html) · [Download the seven-page PDF](docs/Studio-Portfolio.pdf)
+
+Follow the diagrams from a duplicate purchase through revenue verification, analytics, streaming recovery, operations and deployment. The SQL workbench charts matching results alongside the raw table. Run `.venv/bin/python scripts/export_atlas.py` with Playwright Chromium installed to refresh the handout. The local guide is at `/atlas.html`. Local Academy and Mission Lab links open the public site.
+
 An independent portfolio for exploring how fictional game events become product decisions. [Open the public portfolio and play Purchase Replay](https://arslanmit.github.io/data-engineering-studio/).
 
 [Open Advanced SQL](https://arslanmit.github.io/data-engineering-studio/analytics.html) or use [local analytics](http://127.0.0.1:18765/analytics). Run 11 gaming exercises on synthetic data in DuckDB, inspect actual query plans, practice timed interviews and [explore the star schema](https://arslanmit.github.io/data-engineering-studio/modeling.html). With uv installed, run `bash analytics_dbt/check.sh` to reproduce [profile history, incremental repair and contracts](analytics_dbt/README.md). See [test evidence](docs/evidence/ANALYTICS-LAB.md).

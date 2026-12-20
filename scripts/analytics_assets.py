@@ -5,6 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = {
+    'charts.js': 'text/javascript',
     'analytics.html': 'text/html', 'analytics.css': 'text/css', 'analytics.js': 'text/javascript',
     'modeling.html': 'text/html', 'duck-engine.js': 'text/javascript',
     'vendor/duckdb.js': 'text/javascript', 'vendor/duckdb-browser-mvp.worker.js': 'text/javascript',

@@ -104,3 +104,9 @@ The [Failure Recovery & Data Reliability Lab](evidence/RELIABILITY-LAB.md) exerc
 - [x] Timed practice, automatic result comparison, hints, solutions and Presenter view.
 - [x] dbt star schema, Type 1 and 2 dimensions, incremental merges, late keys, snapshot, macros, tests, enforced contract and lineage. [Reproduction and evidence](evidence/ANALYTICS-LAB.md).
 - Release gate per revision: verify the CI and Pages jobs and match the deployed revision.txt to the pushed commit. Local evidence alone cannot close this gate.
+
+## Visual portfolio · 2026-12-20
+
+- [x] Bilingual homepage flow, seven diagram chapters and [A4 handout](Studio-Portfolio.pdf).
+- [x] Show query-based summaries for all 11 verified exercises and preserve detailed output. Tested with a 360 px browser and checked that a wrong answer clears the previous chart.
+- [x] Local Chromium static smoke suite passed nine tests including revenue reconciliation and chapter links. Check CI and the public revision separately for each release.

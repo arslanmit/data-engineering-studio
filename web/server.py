@@ -41,6 +41,7 @@ ROOT = Path(__file__).resolve().parent
 from scripts.analytics_assets import ASSETS as SQL_FILES, payload
 
 ASSETS = {
+    "/atlas.html": ("../site/atlas.html", "text/html; charset=utf-8"),
     **{"/" + name: ("../site/" + name, mime) for name, mime in SQL_FILES.items()},
     "/analytics": ("../site/analytics.html", "text/html"),
     "/architecture": ("../site/architecture.html", "text/html; charset=utf-8"),
@@ -101,6 +102,17 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlsplit(self.path)
+        if url.path in {"/learn.html", "/missions.html"}:
+            self.send_response(302)
+            self.send_header("Location", "https://arslanmit.github.io/data-engineering-studio" + url.path)
+            self.end_headers()
+            return
+        if url.path in {"/architecture.html", "/streaming.html", "/resilience.html",
+                        "/operations.html", "/reliability.html"}:
+            self.send_response(302)
+            self.send_header("Location", url.path.removesuffix(".html"))
+            self.end_headers()
+            return
         if url.path == "/interview.js" and not getattr(self.server, "interview", None):
             self.respond("text/javascript", b"")
         elif url.path == "/guest" and not getattr(self.server, "interview", None):

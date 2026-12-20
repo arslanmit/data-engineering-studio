@@ -12,18 +12,21 @@
   <a href="#content" class="skip" data-text="skip">Skip to content</a>
   <header class="shell">
     <a class="identity" href="./"><strong>Ümit Arslan</strong><span>Data Engineering Studio</span></a>
-    <nav aria-label="Site">
+    <nav class="studio-nav" aria-label="Site">
       <a href="./architecture.html" data-text="architecture">Architecture Studio</a>
       <a href="./learn.html" data-text="academy">Academy</a>
-
-      <a href="#play" data-text="play">Play</a>
-      <a href="./analytics.html" data-text="analytics">SQL &amp; dbt</a>
-      <a href="./resilience.html" data-text="resilience">Resilience Lab</a>
-      <a href="./streaming.html" data-text="streaming">Streaming Lab</a>
-      <a href="./operations.html" data-text="operations">Operations Lab</a>
-      <a href="./reliability.html" data-text="reliability">Reliability Lab</a>
-      <a href="./missions.html" data-text="missionLab">Mission Lab</a>
-      <a href="#evidence" data-text="evidence">Evidence</a>
+      <details class="lab-menu">
+        <summary data-text="labs">Labs &amp; evidence</summary>
+        <ul>
+          <li><a href="./analytics.html" data-text="analytics">SQL &amp; dbt</a></li>
+          <li><a href="./streaming.html" data-text="streaming">Streaming Lab</a></li>
+          <li><a href="./resilience.html" data-text="resilience">Resilience Lab</a></li>
+          <li><a href="./reliability.html" data-text="reliability">Reliability Lab</a></li>
+          <li><a href="./operations.html" data-text="operations">Operations Lab</a></li>
+          <li><a href="./missions.html" data-text="missionLab">Mission Lab</a></li>
+          <li><a href="#evidence" data-text="evidence">Evidence</a></li>
+        </ul>
+      </details>
       <button id="language" type="button" lang="tr" aria-label="Türkçe">TR</button>
     </nav>
   </header>
@@ -31,8 +34,46 @@
     <div class="intro">
       <p class="project">Data Odyssey</p>
       <h1 data-text="title">From game events to decisions you can trust.</h1>
-      <p data-text="intro">A hands-on data engineering portfolio. Play a revenue-quality mission, then inspect how the local pipeline validates, replays, and reconciles synthetic events.</p>
+      <p data-text="intro">Follow a purchase through the data pipeline, from an event in the game to a reconciled revenue report.</p>
+      <div class="intro-actions">
+        <a class="atlas-cta" href="./atlas.html"><span data-text="atlas">Open the visual portfolio</span><span aria-hidden="true">↗</span></a>
+        <a href="#play" data-text="play">Play Purchase Replay</a>
+      </div>
     </div>
+    <section class="journey" aria-labelledby="journey-title">
+      <h2 id="journey-title" data-text="journeyTitle">The data journey</h2>
+      <ol class="journey-flow">
+        <li>
+          <a href="#play" class="journey-node">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h5l3-7 3 14 3-7h4"/></svg>
+            <strong data-text="journeySource">Capture</strong>
+            <span data-text="journeySourceNote">A player makes a purchase</span>
+          </a>
+        </li>
+        <li>
+          <a href="./streaming.html" class="journey-node">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h14l-3-3m3 3-3 3M3 12h18m-4-3 4 3-4 3M3 19h14l-3-3m3 3-3 3"/></svg>
+            <strong data-text="journeyStream">Process</strong>
+            <span data-text="journeyStreamNote">Kafka partitions and Spark checkpoints</span>
+          </a>
+        </li>
+        <li>
+          <a href="./reliability.html" class="journey-node">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 6 3 9 8 11 5-2 8-5 8-11V5L12 2Z"/><path d="m8 12 3 3 5-6"/></svg>
+            <strong data-text="journeyVerify">Verify</strong>
+            <span data-text="journeyVerifyNote">Recover and verify Bronze events</span>
+          </a>
+        </li>
+        <li>
+          <a href="./modeling.html" class="journey-node">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M8 17v-4m5 4V9m5 8V5"/></svg>
+            <strong data-text="journeyReport">Report</strong>
+            <span data-text="journeyReportNote">DuckDB and dbt produce business metrics</span>
+          </a>
+        </li>
+      </ol>
+      <p class="journey-caption" data-text="journeyCaption">Conceptual flow across the labs. Each section documents its own runtime and test evidence.</p>
+    </section>
     <section id="play" class="play" aria-labelledby="mission">
       <div class="inputs">
         <p class="tag" data-text="mode">Browser demo · Synthetic fixture</p>

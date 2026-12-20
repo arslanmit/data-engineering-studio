@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="A visual tour of the Data Engineering Studio, with diagrams, measured evidence and a printable interview guide.">
+<title>Portfolio Atlas · Ümit Arslan Data Engineering Studio</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #173331; --muted: #48615e; --line: #c5d6d0; --paper: #f8f7ef;
+  --jade: #106052; --dark: #123531; --mint: #d6efe3; --amber: #ffe7b1; --indigo: #e2e6fb;
+  font-family: system-ui, sans-serif; line-height: 1.44; color: var(--ink); background: var(--paper);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 5rem; }
+body { margin: 0; }
+main, .bar { width: min(76rem, 94%); margin-inline: auto; }
+header { color: #ecfff7; background: var(--dark); position: sticky; z-index: 2; top: 0; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .45rem 1.2rem; min-height: 3.5rem; padding: .55rem 0; }
+.bar a { color: inherit; text-decoration: none; font-weight: 750; }
+a { color: #095750; text-underline-offset: .22em; }
+button { font: inherit; cursor: pointer; border: 1px solid var(--line); border-radius: .55rem; padding: .45rem .7rem; color: var(--ink); background: #fff; font-weight: 700; }
+button[aria-pressed=true] { background: var(--jade); color: white; }
+:focus-visible { outline: 3px solid #c05a0a; outline-offset: 3px; }
+.chapter { background: #fff; border: 1px solid var(--line); border-radius: 1rem; padding: clamp(1rem, 3vw, 2.25rem); margin-block: 1.4rem; }
+.hero { color: #f0fff8; background: #123531; border-color: #123531; }
+.hero a { color: #c8ffeb; }
+.hero p { color: #d8eee6; }
+.hero .node p { color: var(--muted); }
+h1, h2, h3, p { margin: 0 0 .55em; }
+h1 { font-family: Georgia, serif; font-size: clamp(2.7rem, 7vw, 5rem); line-height: .98; letter-spacing: -.047em; }
+h2 { font-family: Georgia, serif; font-size: clamp(1.75rem, 4vw, 3rem); line-height: 1.05; letter-spacing: -.025em; }
+h3 { font-size: 1.02rem; line-height: 1.2; }
+p { max-width: 82ch; }
+.overline { font-size: .77rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.types, .toc, .links { display: flex; flex-wrap: wrap; gap: .45rem .95rem; margin-block: .85rem; padding: 0; list-style: none; }
+.toc a { display: block; padding-block: .3rem; }
+.tag { display: inline-block; color: var(--ink); border-radius: 2rem; padding: .15rem .6rem; font-size: .78rem; font-weight: 700; }
+.measured { background: var(--mint); }
+.fixture { background: var(--indigo); }
+.model { background: var(--amber); }
+.flow { display: grid; grid-template-columns: repeat(var(--steps, 4), minmax(0, 1fr)); gap: 1.4rem; list-style: none; padding: 0; margin-block: 1rem; }
+.node { background: #eaf3ee; border: 1px solid var(--line); border-radius: .8rem; color: var(--ink); padding: .85rem; position: relative; overflow-wrap: anywhere; }
+.node p { color: var(--muted); margin: .3rem 0 0; font-size: .88rem; }
+.flow .node:not(:last-child)::after { content: "→"; position: absolute; left: 100%; top: 50%; transform: translate(.15rem,-50%); color: var(--jade); font-weight: 900; font-size: 1rem; }
+.hero .flow .node::after { color: #cafde8; }
+.split, .triplet { display: grid; gap: .8rem; margin-block: .9rem; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.triplet { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.note, .metric, .policy { border: 1px solid var(--line); background: #f4f8f5; border-radius: .65rem; padding: .75rem .85rem; }
+.metric strong { display: block; font-size: clamp(1.35rem, 4vw, 2rem); color: var(--jade); line-height: 1.12; }
+.metric small, figcaption { color: var(--muted); }
+figure { margin: .75rem 0; }
+.svg-chart { display: block; width: 100%; max-width: 34rem; margin-inline: auto; height: auto; }
+.svg-chart text { font: 700 13px system-ui,sans-serif; fill: var(--ink); }
+.svg-chart .sum { font-size: 17px; }
+figcaption { font-size: .88rem; margin-top: .3rem; }
+.funnel { display: grid; gap: .3rem; padding: 0; list-style: none; }
+.funnel li { display: grid; gap: .5rem; grid-template-columns: 7.4rem 1fr 2rem; align-items: center; }
+.funnel span { height: .85rem; border-radius: .3rem; background: var(--jade); }
+.schema { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; gap: .3rem; }
+.schema .node { min-width: 0; }
+.step-list { padding-left: 1.25rem; }
+.step-list li { margin-block: .3rem; }
+.evidence { color: var(--muted); font-size: .86rem; margin: .9rem 0 0; overflow-wrap: anywhere; }
+.links a { font-size: .9rem; font-weight: 650; }
+.controls { display: flex; flex-wrap: wrap; gap: .4rem; margin-block: .8rem .4rem; }
+#revenue-state { font-weight: 650; min-height: 1.5em; }
+.print-only { display: none; }
+@media(max-width: 730px) {
+  .flow { grid-template-columns: 1fr; gap: .8rem; }
+  .flow .node:not(:last-child)::after { content: "↓"; top: calc(100% - .12rem); left: 50%; transform: translateX(-50%); }
+  .triplet { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media(max-width: 470px) {
+  .split { grid-template-columns: 1fr; }
+  .chapter { margin-block: .75rem; }
+}
+@page { size: A4 landscape; margin: 12mm 14mm; }
+@media print {
+  :root { font-size: 12pt; color: #173331; background: white; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  main { width: 100%; }
+  header, .toc, .controls, #revenue-state, .screen-only { display: none; }
+  .print-only { display: inline; }
+  .chapter { break-inside: avoid; break-after: page; margin: 0; padding: 0; border: 0; border-radius: 0; }
+  .chapter:last-child { break-after: auto; }
+  .hero { background: white; color: var(--ink); }
+  .hero p { color: var(--ink); }
+  h1 { font-size: 38pt; }
+  h2 { font-size: 26pt; }
+  h3 { font-size: 13pt; }
+  .flow { grid-template-columns: repeat(var(--steps,4),minmax(0,1fr)); }
+  .flow .node:not(:last-child)::after, .hero .flow .node:not(:last-child)::after { content: "→"; color: var(--jade); left: 100%; top: 50%; transform: translate(.15rem,-50%); }
+  .split { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .triplet { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .svg-chart { max-width: 23rem; }
+  a { color: #095750; }
+  .print-only .source { font-family: ui-monospace, monospace; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <a href="./" aria-label="Data Engineering Studio home">Ümit Arslan <span>· Data Engineering Studio</span></a>
+    <button type="button" id="print">Print / Save PDF</button>
+  </div>
+</header>
+<main>
+  <section class="chapter hero" id="overview" aria-labelledby="title">
+    <p class="overline">Ümit Arslan · Data Engineering Studio</p>
+    <h1 id="title">From game event<br>to business decision</h1>
+    <p>Explore the portfolio by following an event through collection, processing, recovery, analysis and release.</p>
+    <ul class="types" aria-label="Evidence key">
+      <li class="tag fixture">Synthetic input · fictional gaming data</li>
+      <li class="tag measured">Measured · recorded lab execution</li>
+      <li class="tag model">Modeled · assumptions or simulation</li>
+    </ul>
+    <ol class="flow" aria-label="Portfolio architecture at a glance">
+      <li class="node"><h3>Collect</h3><p>Game events, purchase IDs and explicit consent for optional visitor events.</p></li>
+      <li class="node"><h3>Process</h3><p>Kafka &amp; Spark lab, or local SQLite queue and hourly Bronze archive.</p></li>
+      <li class="node"><h3>Verify</h3><p>Checkpoint, quality gates, reconciliation and recovery.</p></li>
+      <li class="node"><h3>Analyze</h3><p>DuckDB and dbt models, gaming metrics and GitHub Pages presentation.</p></li>
+    </ol>
+    <p>The arrows show shared engineering ideas across separate exercises. Each lab documents its own execution environment and data source.</p>
+    <nav aria-label="Portfolio chapters">
+      <ul class="toc">
+        <li><a href="#revenue">Revenue</a></li><li><a href="#analytics">Analytics</a></li>
+        <li><a href="#streaming">Streaming</a></li><li><a href="#recovery">Reliability</a></li>
+        <li><a href="#operations">Operations</a></li><li><a href="#delivery">Release &amp; interview</a></li>
+      </ul>
+    </nav>
+    <p class="print-only">Portfolio · <span class="source">arslanmit.github.io/data-engineering-studio/atlas.html</span></p>
+  </section>
+
+  <section class="chapter" id="revenue" aria-labelledby="revenue-title">
+    <p class="overline">Collection &amp; reconciliation <span class="tag fixture">Synthetic input</span></p>
+    <h2 id="revenue-title">Three deliveries. Two sales.</h2>
+    <div class="split">
+      <figure>
+        <svg class="svg-chart" viewBox="0 0 360 180" role="img" aria-labelledby="waterfall-title waterfall-desc">
+          <title id="waterfall-title">Purchase revenue waterfall</title>
+          <desc id="waterfall-desc">Raw deliveries total 14 dollars and 97 cents. A duplicate confirmation accounts for 4 dollars and 99 cents. Verified purchase revenue is 9 dollars and 98 cents.</desc>
+          <path d="M15 145H344" stroke="#91a7a3"/>
+          <rect x="27" y="33" width="76" height="112" rx="4" fill="#88b6ae"/>
+          <path d="M103 33H141M217 70H255" stroke="#607b76" stroke-dasharray="3 3"/>
+          <rect x="141" y="33" width="76" height="37" rx="4" fill="#f9cb7f"/>
+          <rect x="255" y="70" width="76" height="75" rx="4" fill="#236456"/>
+          <text class="sum" x="65" y="27" text-anchor="middle">$14.97</text>
+          <text class="sum" x="179" y="27" text-anchor="middle">−$4.99</text>
+          <text class="sum" x="293" y="63" text-anchor="middle">$9.98</text>
+          <text x="65" y="166" text-anchor="middle">Deliveries</text>
+          <text x="179" y="166" text-anchor="middle">Duplicate</text>
+          <text x="293" y="166" text-anchor="middle">Sales</text>
+        </svg>
+        <figcaption>USD · Data Odyssey purchase replay fixture.</figcaption>
+      </figure>
+      <div class="note">
+        <h3>Choose what to count</h3>
+        <div class="controls" role="group" aria-label="Revenue calculation">
+          <button type="button" data-revenue="raw" aria-pressed="false">Count deliveries</button>
+          <button type="button" data-revenue="verified" aria-pressed="true">Count unique sales</button>
+        </div>
+        <p id="revenue-state" aria-live="polite">2 purchase IDs × $4.99 = $9.98 revenue.</p>
+        <p>Both distinct purchase IDs are valid, even though they have the same amount. A repeated confirmation keeps its original purchase ID.</p>
+      </div>
+    </div>
+    <ol class="flow" aria-label="Revenue verification flow">
+      <li class="node"><h3>Read</h3><p>Collect three purchase delivery records.</p></li>
+      <li class="node"><h3>Validate</h3><p>Check required fields and currency.</p></li>
+      <li class="node"><h3>Deduplicate</h3><p>Choose one record for each purchase ID.</p></li>
+      <li class="node"><h3>Reconcile</h3><p>Check the expected IDs and sum the verified cents.</p></li>
+    </ol>
+    <ul class="links">
+      <li><a href="./#play">Play Purchase Replay</a></li>
+      <li><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/docs/evidence/PURCHASE-REPLAY.md">Purchase verification notes</a></li>
+    </ul>
+  </section>
+
+  <section class="chapter" id="analytics" aria-labelledby="analytics-title">
+    <p class="overline">SQL &amp; dimensional modeling <span class="tag measured">Executed on synthetic records</span></p>
+    <h2 id="analytics-title">Turn player activity into KPIs</h2>
+    <div class="split">
+      <figure>
+        <div class="schema" role="group" aria-label="Dimension keys join to the event fact">
+          <div>
+            <div class="node"><h3>Player current</h3><p>Type 1 · latest attributes</p></div>
+            <div class="node"><h3>Player history</h3><p>Type 2 · effective intervals</p></div>
+            <div class="node"><h3>Date</h3><p>One row per calendar day</p></div>
+          </div>
+          <span aria-hidden="true">→</span>
+          <div class="node"><h3>Player event fact</h3><p>One row per event ID. Surrogate keys join to dimensions. An incremental merge repairs unknown player keys after a late profile arrives.</p></div>
+        </div>
+        <figcaption>dbt star schema · facts roll up into the daily KPI mart.</figcaption>
+      </figure>
+      <figure>
+        <h3>First-session funnel</h3>
+        <ol class="funnel">
+          <li>Session started <span style="width:100%"></span><b>64</b></li>
+          <li>Level started <span style="width:100%"></span><b>64</b></li>
+          <li>Level complete <span style="width:81.25%"></span><b>52</b></li>
+          <li>Purchased <span style="width:20.3125%"></span><b>13</b></li>
+        </ol>
+        <figcaption>Distinct fictional players at each ordered funnel stage.</figcaption>
+      </figure>
+    </div>
+    <div class="triplet" aria-label="Analytics verification results">
+      <div class="metric"><strong>2,682</strong><small>events across 64 players</small></div>
+      <div class="metric"><strong>671</strong><small>sessions account for every event</small></div>
+      <div class="metric"><strong>11 / 11</strong><small>DuckDB-Wasm query results matched native DuckDB</small></div>
+    </div>
+    <p>Practice retention, active players, revenue, experiments, churn, segments and game economy. Compare query plans, then open the dbt lineage to examine how snapshots, contracts and tests protect the mart.</p>
+    <ul class="links"><li><a href="./analytics.html">SQL workbench</a></li><li><a href="./modeling.html">dbt model explorer</a></li><li><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/docs/evidence/ANALYTICS-LAB.md">Analytics evidence</a></li></ul>
+  </section>
+
+  <section class="chapter" id="streaming" aria-labelledby="streaming-title">
+    <p class="overline">Kafka, Spark &amp; Scala <span class="tag measured">Isolated runner capture</span></p>
+    <h2 id="streaming-title">Follow an event through a restart</h2>
+    <ol class="flow" aria-label="Streaming lab processing sequence">
+      <li class="node"><h3>Scala producer</h3><p>Send synthetic IDs with skewed or balanced routing.</p></li>
+      <li class="node"><h3>Kafka partitions</h3><p>Buffer events while the consumer restarts.</p></li>
+      <li class="node"><h3>Spark restart</h3><p>Resume offsets from the checkpoint and write Parquet.</p></li>
+      <li class="node"><h3>ID audit</h3><p>Compare the independent consumer group and sink with expected IDs.</p></li>
+    </ol>
+    <div class="split">
+      <div class="note"><h3>Planned restart</h3><p>Commit 120 events, stop cleanly, queue 480 more and resume. The audit checks all 600 IDs for loss and duplication.</p></div>
+      <div class="note"><h3>Forced Spark stop</h3><p>With a separate file stream, stop the JVM after six committed rows. The documented restart recovered all 12 IDs with no missing or duplicate rows.</p></div>
+    </div>
+    <p>Also inspect consumer group membership, message versions and dead-letter records, event-time watermarks and Kafka leader failover. The three-broker test shared one runner host. Compare bounded latency and throughput captures across test orders.</p>
+    <ul class="links"><li><a href="./streaming.html">Streaming performance lab</a></li><li><a href="./resilience.html">Streaming resilience lab</a></li><li><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/docs/evidence/RESILIENCE-LAB.md">Runner evidence</a></li></ul>
+  </section>
+
+  <section class="chapter" id="recovery" aria-labelledby="recovery-title">
+    <p class="overline">Airflow, Bronze &amp; DuckDB <span class="tag measured">Isolated replay</span></p>
+    <h2 id="recovery-title">Repair the hour before releasing KPIs</h2>
+    <ol class="flow" aria-label="Hourly data verification and recovery">
+      <li class="node"><h3>Close the hour</h3><p>Archive fictional events to UTC-partitioned Bronze Parquet. Airflow can schedule the local archive.</p></li>
+      <li class="node"><h3>Run the gate</h3><p>Compare expected coverage, manifest checksums and archived records against the source.</p></li>
+      <li class="node"><h3>Repair and recheck</h3><p>Block on failure. Rebuild the affected hour from original records and repeat the checks.</p></li>
+      <li class="node"><h3>Release</h3><p>DuckDB publishes totals after the complete range passes. Repeat the backfill to check idempotency.</p></li>
+    </ol>
+    <div class="triplet" aria-label="Recovered synthetic counts">
+      <div class="metric"><strong>7 events</strong><small>Late event added. Rebuild its original hour.</small></div>
+      <div class="metric"><strong>6 events</strong><small>Missing partition restored from the source.</small></div>
+      <div class="metric"><strong>6 events</strong><small>Damaged Parquet rebuilt and verified.</small></div>
+    </div>
+    <p>The incident exercises extend the same idea to invalid packets, lost acknowledgement, missing sales and skewed traffic. The protected publication gate is the common outcome.</p>
+    <ul class="links"><li><a href="./reliability.html">Failure recovery lab</a></li><li><a href="./missions.html">Six Data Odyssey missions</a></li><li><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/docs/evidence/RELIABILITY-LAB.md">Recovery evidence</a></li></ul>
+  </section>
+
+  <section class="chapter" id="operations" aria-labelledby="operations-title">
+    <p class="overline">Operations &amp; architecture <span class="tag model">Modeled incident examples</span></p>
+    <h2 id="operations-title">Diagnose the bottleneck before scaling</h2>
+    <div class="split">
+      <div class="policy">
+        <h3>Source stalls</h3>
+        <ol class="step-list"><li>New events stop arriving.</li><li>Consumer lag remains zero.</li><li>Newest committed event ages to six seconds.</li><li>Inspect the source and inbound delivery.</li></ol>
+      </div>
+      <div class="policy">
+        <h3>Consumer falls behind</h3>
+        <ol class="step-list"><li>Six arrivals per second exceed capacity of two.</li><li>Lag builds to 12 events.</li><li>Capacity recovers. Lag clears while P95 stays high.</li><li>Track latency until newer events are processed.</li></ol>
+      </div>
+    </div>
+    <ol class="flow" aria-label="Architecture sizing dependencies">
+      <li class="node"><h3>Workload</h3><p>Start from daily players, event rate and burst assumptions.</p></li>
+      <li class="node"><h3>Capacity</h3><p>Estimate partitions and Spark workers.</p></li>
+      <li class="node"><h3>Storage</h3><p>Choose retention and compare batch and streaming paths.</p></li>
+      <li class="node"><h3>Trade-offs</h3><p>Compare recovery targets and partial monthly cost estimates.</p></li>
+    </ol>
+    <p>Architecture Studio starts from a modeled 10 million daily players. Its cost output depends on the entered assumptions. The Operations Lab also includes a separately recorded SQLite measurement using synthetic input.</p>
+    <ul class="links"><li><a href="./operations.html">Operations lab</a></li><li><a href="./architecture.html">Architecture Studio</a></li><li><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/docs/evidence/OPERATIONS-LAB.md">Measurements and simulation inputs</a></li></ul>
+  </section>
+
+  <section class="chapter" id="delivery" aria-labelledby="delivery-title">
+    <p class="overline">Terraform, CI/CD &amp; interview delivery</p>
+    <h2 id="delivery-title">Publish a reproducible demonstration</h2>
+    <ol class="flow" aria-label="Portfolio deployment sequence">
+      <li class="node"><h3>Commit</h3><p>Check in code, synthetic fixtures and evidence validators.</p></li>
+      <li class="node"><h3>Verify</h3><p>Run Python, Chromium, Scala, Terraform lifecycle and scheduled Airflow checks.</p></li>
+      <li class="node"><h3>Build and deploy</h3><p>Bundle the browser engine and promote the static site after the test jobs pass.</p></li>
+      <li class="node"><h3>Confirm</h3><p>Compare the public revision with the released commit and smoke-test the live pages.</p></li>
+    </ol>
+    <div class="triplet">
+      <div class="note"><h3>Public portfolio</h3><p>Browser SQL, recorded streaming evidence, six missions, architecture simulator and Academy lessons.</p></div>
+      <div class="note"><h3>Local Studio</h3><p>Synthetic pipelines, optional visitor consent, SQLite SQL Playground, isolated Python scripts and private assessment.</p></div>
+      <div class="note"><h3>Interview practice</h3><p>Use Presenter View for a walkthrough. Run fixed Scala and Terraform exercises through the optional presenter gateway.</p></div>
+    </div>
+    <ul class="links"><li><a href="./learn.html">Open the Academy</a></li><li><a href="https://github.com/arslanmit/data-engineering-studio/actions/workflows/ci.yml">GitHub Actions</a></li><li><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/README.md">Local setup and evidence</a></li></ul>
+  </section>
+</main>
+<script>
+document.getElementById('print').addEventListener('click', () => window.print());
+
+const revenueButtons = document.querySelectorAll('[data-revenue]');
+const revenueState = document.getElementById('revenue-state');
+for (const selected of revenueButtons) {
+  selected.addEventListener('click', () => {
+    for (const button of revenueButtons) {
+      button.setAttribute('aria-pressed', String(button === selected));
+    }
+    revenueState.textContent = selected.dataset.revenue === 'raw'
+      ? '3 deliveries × $4.99 = $14.97 before reconciliation.'
+      : '2 purchase IDs × $4.99 = $9.98 revenue.';
+  });
+}
+</script>
+</body>
+</html>

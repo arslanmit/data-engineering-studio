@@ -105,3 +105,11 @@ footer { margin-block: 28px 0; border-top: 1px solid var(--line); padding-block:
   .topbar nav { gap: 8px; }
   .environment { grid-template-columns: minmax(0,1fr); }
 }
+
+#chart:not(:empty) { padding: 1rem; margin-bottom: 1rem; background: #edf5ef; border-radius: 12px; }
+#chart h3 { font-size: 1rem; margin: .5rem 0; }
+#chart div { display: grid; grid-template-columns: minmax(4rem, 30%) 1fr auto; gap: .6rem; align-items: center; margin: .45rem 0; font-variant-numeric: tabular-nums; }
+#chart span, #chart i { display: block; background: #d0dfd8; height: .72rem; border-radius: 4px; print-color-adjust: exact; }
+#chart i { background: #146657; }
+#chart div:last-of-type i { background: #b65b24; }
+#chart > small { display: block; margin-top: .8rem; color: #47635e; }

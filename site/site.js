@@ -1,6 +1,7 @@
 import deliveries from './fixture.js';
 
 const language = document.querySelector('#language');
+const labMenu = document.querySelector('.lab-menu');
 const form = document.querySelector('#purchase');
 const results = document.querySelector('#metrics');
 const status = document.querySelector('#status');
@@ -28,9 +29,17 @@ const copy = {
     streaming: 'Akış Laboratuvarı',
     operations: 'Operasyon Laboratuvarı',
     reliability: 'Güvenilirlik Laboratuvarı',
-    missionLab: 'Görev Laboratuvarı', localTools: 'Yerel mühendislik araçlarını çalıştır', openMission: 'Görevi aç', skip: 'İçeriğe geç', play: 'Oyna', evidence: 'Kanıtlar',
+    missionLab: 'Görev Laboratuvarı', localTools: 'Yerel mühendislik araçlarını çalıştır', openMission: 'Görevi aç', skip: 'İçeriğe geç', play: 'Gelir görevini oyna', evidence: 'Kanıtlar',
+    labs: 'Laboratuvarlar ve kanıtlar',
     title: 'Oyun olaylarından güvenilir kararlara.',
-    intro: 'Etkileşimli veri mühendisliği portföyü. Bir gelir doğrulama görevini oyna. Ardından yerel veri hattının sentetik olayları nasıl denetlediğini, yeniden işlediğini ve karşılaştırdığını incele.',
+    intro: 'Oyun içi bir satın almanın veri hattından geçip doğrulanmış gelir raporuna nasıl yansıdığını takip et.',
+    atlas: 'Görsel portföyü aç',
+    journeyTitle: 'Veri akışı',
+    journeySource: 'Yakala', journeySourceNote: 'Oyuncu bir satın alma işlemi yapar',
+    journeyStream: 'İşle', journeyStreamNote: 'Kafka bölümleri ve Spark kontrol noktaları',
+    journeyVerify: 'Doğrula', journeyVerifyNote: 'Bronze olaylarını kurtar ve doğrula',
+    journeyReport: 'Raporla', journeyReportNote: 'DuckDB ve dbt iş metriklerini üretir',
+    journeyCaption: 'Laboratuvarlar arası kavramsal akış. Her bölüm kendi çalışma ortamını ve test kanıtlarını gösterir.',
     mode: 'Tarayıcı demosu · Sentetik veri', mission: 'Üç teslimat. Kaç satış?',
     brief: 'İki oyuncu eşit tutarda ödeme yaptı. Bir onay iki kez ulaştı. Her satış için tek teslimat seç.',
     choices: 'Gelir raporuna dahil et', run: 'Kararımı kontrol et', resultTitle: 'Gelir raporu',
@@ -129,6 +138,15 @@ language.addEventListener('click', () => {
   locale = locale === 'en' ? 'tr' : 'en';
   localStorage.setItem('studio-language', locale);
   render();
+});
+labMenu.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && labMenu.open) {
+    labMenu.open = false;
+    labMenu.querySelector('summary').focus();
+  }
+});
+labMenu.querySelector('a[href="#evidence"]').addEventListener('click', () => {
+  labMenu.open = false;
 });
 form.addEventListener('change', () => {
   selectedRows = undefined;
