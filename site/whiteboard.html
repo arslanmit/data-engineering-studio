@@ -26,6 +26,26 @@
 <div class="tools"><button id="link" aria-pressed="false">Connect</button><button id="undo">Undo</button><button id="redo">Redo</button><button id="clear">Clear diagram</button></div>
 <span role="status" id="message"></span>
 </div>
+<section id="lab" aria-labelledby="sim-title">
+<div class="strip">
+<h2 id="sim-title">Flow simulation</h2>
+<button id="sample">Try a sample</button>
+<button id="run">Run simulation</button>
+<button id="tick">Step +1s</button>
+<button id="stop">Reset run</button>
+<label>Speed <select id="rate"><option value="1000">1×</option><option value="500">2×</option><option value="250">4×</option></select></label>
+<output id="time">0 s</output>
+</div>
+<div class="strip" id="tune" hidden>
+<label>Peak load <select id="loadFactor"><option value="0">0× · drain</option><option value=".5">0.5×</option><option selected value="1">1×</option><option value="2">2×</option><option value="5">5×</option></select></label>
+<label>Component <select id="target"></select></label>
+<label>Limit / s <input id="limit" type="number" min="1" max="10000000000" step="1" required></label>
+<button id="apply">Apply limit</button>
+<button id="fail">Fail component</button>
+<button id="recover">Recover</button>
+</div>
+<div class="strip"><span id="outcome" role="status"></span><div id="trace" aria-label="Total queued events over the last 30 simulated seconds"></div></div>
+</section>
 <div class="workspace">
 <aside><h2>Components</h2><p>Drag or click to add</p><div id="palette"></div></aside>
 <div class="drawing">
@@ -34,6 +54,13 @@
 <form id="inspector" hidden><label><span id="selected"></span> <input id="label" maxlength="36" required></label><button>Rename</button><button type="button" id="remove">Delete</button></form>
 </div></div>
 </div>
+<details id="telemetry">
+<summary>Simulated rates, queues and incident history</summary>
+<p>Each step represents one second. Input is shared across sources. Each outgoing data branch gets a copy. A failed node buffers incoming events. Restore it with spare capacity to drain the queue. Airflow and Terraform are control links. Feedback loops are unsupported.</p>
+<p>Limits are illustrative, independent of the capacity planner. Particles indicate activity, not individual records. Numbers in component badges count waiting events. Fail and Recover each advance one second, even while paused. Reset run restores default limits and load. The queue chart uses the maximum of the last 30 steps. Changing topology or workload starts a new run. Save JSON stores the design only.</p>
+<div class="table-scroll"><table><caption>Last simulated second · event counts</caption><thead><tr><th>Component</th><th>State</th><th>In</th><th>Processed</th><th>Queued</th><th>Limit/s</th></tr></thead><tbody id="stats"></tbody></table></div>
+<ol id="incidents"></ol>
+</details>
 <section id="report"><div class="row"><h2>Capacity estimates</h2><small>Planning assumptions · no live measurements</small></div>
 <div id="metrics"></div>
 <details><summary>Formulas and assumptions</summary><p id="assumptions"></p></details>

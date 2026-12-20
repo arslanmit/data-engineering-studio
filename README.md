@@ -4,6 +4,12 @@
 
 The board supports 20 components. Capacity estimates use workload assumptions. Review prompts inspect directed analytics paths and exclude control links from data reachability. Discuss other constraints explicitly in the decision notes. Use **Save JSON** before navigating away, **Open JSON** to resume and **Print / PDF** for a landscape handout. Design data stays in the browser until you export it.
 
+### Simulate your own architecture
+
+Connect an Event source to downstream components or use **Try a sample** on an empty board. Choose **Run simulation** or **Step +1s**. Increase peak load to 2×, select Spark, and choose **Fail component**. Predict whether a restart alone clears its backlog. Select **Recover** and compare the queue at 2×, 1× and 0× (drain). Expand the telemetry panel for exact counts and incident history.
+
+This browser model runs on the drawn graph. Load and component limits are temporary simulation inputs. JSON saves the design and workload, excluding runtime overrides. [Model assumptions and reproducible exercise](docs/evidence/WHITEBOARD-FLOW.md).
+
 [Play the execution simulator](https://arslanmit.github.io/data-engineering-studio/simulator.html) or open `/simulator.html` locally. Follow synthetic event `evt-042` through Scala validation, Kafka ownership changes and Spark checkpoint recovery. The lineage view connects independent examples for teaching. It does not trace production traffic.
 
 Choose a technology for normal playback, failure and recovery, or a guided interview. In interview mode the timeline stops at the incident. Predict the next safe action, then reveal recovery. Terraform models local state. CI/CD shows parallel checks and release eligibility. Use the speed selector (0.5× to 4×), timeline, arrow keys and Presenter view. Reduced motion suppresses transitions. Recorded lab evidence is linked separately from the scripted clock.

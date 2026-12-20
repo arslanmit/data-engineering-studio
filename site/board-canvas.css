@@ -54,6 +54,21 @@
   stroke-width: 4;
 }
 
+#canvas .board-connector[data-flow="true"] {
+  stroke: #087461;
+  stroke-width: 4;
+}
+
+#canvas .board-flow-particles {
+  pointer-events: none;
+}
+
+#canvas .board-flow-particle {
+  fill: #006d5b;
+  stroke: #effff9;
+  stroke-width: 1.5;
+}
+
 #canvas .board-connector-hit {
   fill: none;
   stroke: transparent;
@@ -113,6 +128,61 @@
   font-weight: 650;
   text-transform: uppercase;
   letter-spacing: .035em;
+}
+
+#canvas .board-node[data-flow-status] .board-node-type {
+  display: none;
+}
+
+#canvas .board-node .board-flow-badge:not([hidden]) {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #284b42;
+  background: #e5f0eb;
+  border-radius: 4px;
+  padding: 1px 4px;
+  font-size: .71rem;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+#canvas .board-node[data-flow-status="flow"] .board-flow-badge {
+  background: #d2f0e5;
+  color: #0e5141;
+}
+
+#canvas .board-node[data-flow-status="bottleneck"] {
+  border-left-color: #9a5300;
+}
+
+#canvas .board-node[data-flow-status="bottleneck"] .board-flow-badge {
+  background: #ffedc7;
+  color: #683900;
+}
+
+#canvas .board-node[data-flow-status="failed"] {
+  border-left-color: #ab3229;
+}
+
+#canvas .board-node[data-flow-status="failed"] .board-flow-badge {
+  background: #fbdeda;
+  color: #871d16;
+}
+
+#canvas .board-node[data-flow-status="recovering"] {
+  border-left-color: #285993;
+}
+
+#canvas .board-node[data-flow-status="recovering"] .board-flow-badge {
+  background: #dceafa;
+  color: #184477;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #canvas .board-flow-particles { display: none; }
 }
 
 #canvas .board-node[aria-pressed="true"],

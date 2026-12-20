@@ -1,3 +1,4 @@
+import {createPlayer} from './flow-player.js';
 import {createCanvas} from './board-canvas.js';
 import {review, assumptions} from './board-review.js';
 
@@ -31,6 +32,17 @@ const canvas = createCanvas(el('canvas'), {
   }
 });
 
+const player = createPlayer(canvas, () => ({...graph,...settings()}));
+el('sample').onclick = () => {
+  if (graph.nodes.length) return;
+  change(()=>{
+    for (const [i,type] of ['source','kafka','spark','lake','bi'].entries()) {
+      const id='n'+(++serial);
+      graph.nodes.push({id,type,label:types[type],x:12+i*196,y:152});
+      if (i) graph.edges.push({id:'e'+(++serial),from:graph.nodes[i-1].id,to:id,label:['','events','records','results','files'][i]});
+    }
+  });
+};
 function settings() {
   return {brief:el('brief').value,decisions:el('decisions').value,realtime:el('realtime').checked,
     ...Object.fromEntries(numbers.map(id=>[id,el(id).valueAsNumber]))};
@@ -59,6 +71,7 @@ function assess() {
 function item() {return [...graph.nodes,...graph.edges].find(n=>n.id===selected);}
 function draw() {
   canvas.render(graph,selected,connecting);
+  player.sync(selected);
   const name = id => graph.nodes.find(n=>n.id===id).label;
   el('edgeList').replaceChildren(...graph.edges.map(edge=>{
     const li=document.createElement('li');
@@ -145,7 +158,7 @@ el('inspector').onsubmit=e=>{
   const label=el('label').value.trim();
   if (label && item()) change(()=>{item().label=label;},selected);
 };
-for (const id of [...numbers,'realtime']) el(id).oninput=assess;
+for (const id of [...numbers,'realtime']) el(id).oninput=()=>{assess();player.sync(selected);};
 
 function validInputs() {
   return numbers.every(id=>el(id).value && el(id).reportValidity());
@@ -200,6 +213,7 @@ el('upload').onchange=async e=>{
     const next=validate(data);
     if ((graph.nodes.length||el('brief').value||el('decisions').value||undo.length) &&
         !confirm('Replace the current design, notes and undo history?')) return;
+    player.reset();
     graph=next;
     for (const k of ['brief','decisions',...numbers]) el(k).value=data[k];
     el('realtime').checked=data.realtime;

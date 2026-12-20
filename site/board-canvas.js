@@ -2,6 +2,15 @@ const SVG = 'http://www.w3.org/2000/svg';
 const CARD = { width: 148, height: 64 };
 const BOARD = { width: 960, height: 560 };
 const STEP = 4;
+const FLOW_STATUS = {
+  idle: 'Idle',
+  flow: 'Flowing',
+  bottleneck: 'Bottleneck',
+  failed: 'Failed',
+  recovering: 'Recovering',
+};
+const eventCount = new Intl.NumberFormat('en-US', {maximumFractionDigits: 1});
+const compactCount = new Intl.NumberFormat('en-US', {notation: 'compact', maximumFractionDigits: 1});
 
 function point(x, y) {
   const snap = (value, maximum) => Math.max(0, Math.min(maximum, Math.round(value / STEP) * STEP));
@@ -48,6 +57,7 @@ export function createCanvas(root, hooks) {
   const marker = svg('marker', {id: 'board-arrow-tip', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 13, markerHeight: 13, markerUnits: 'userSpaceOnUse', orient: 'auto'});
   marker.append(svg('path', {d: 'M 0 0 L 10 5 L 0 10 Z', fill: 'context-stroke'}));
   definition.append(marker);
+  const particles = svg('g', {class: 'board-flow-particles'});
   arrows.append(definition);
   const tags = document.createElement('div');
   tags.className = 'board-tags';
@@ -60,12 +70,90 @@ export function createCanvas(root, hooks) {
   root.replaceChildren(stage);
 
   let state, selection, connecting, origin, drag, skipClick;
+  let snapshot, frameRequest;
   const buttons = new Map();
+  const badges = new Map();
   const edgeLabels = new Map();
   const strokes = new Map();
 
   function describeNode(node) {
     return node.label || node.name || node.type;
+  }
+
+  function clearParticles() {
+    cancelAnimationFrame(frameRequest);
+    frameRequest = undefined;
+    particles.replaceChildren();
+  }
+
+  function animateTransfers(transfers, duration) {
+    if (!transfers.length || !Number.isFinite(duration) || duration <= 0) return;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (reducedMotion.matches) return;
+    const start = performance.now();
+    // Each pulse signifies activity. The event totals remain available in the labels.
+    const tracks = transfers.map(path => {
+      const pulse = svg('circle', {class: 'board-flow-particle', r: 4});
+      particles.append(pulse);
+      return {pulse, path, length: path.getTotalLength()};
+    });
+    function drawFrame(now) {
+      if (!root.isConnected || reducedMotion.matches || now - start >= duration) {
+        clearParticles();
+        return;
+      }
+      const progress = Math.max(0, (now - start) / duration);
+      for (const {pulse, path, length} of tracks) {
+        const position = path.getPointAtLength(progress * length);
+        pulse.setAttribute('cx', position.x);
+        pulse.setAttribute('cy', position.y);
+      }
+      frameRequest = requestAnimationFrame(drawFrame);
+    }
+    drawFrame(start);
+  }
+
+  function paint(nextSnapshot, duration = 0) {
+    snapshot = nextSnapshot;
+    clearParticles();
+    for (const node of state?.nodes ?? []) {
+      const button = buttons.get(node.id);
+      const badge = badges.get(node.id);
+      const stats = snapshot?.nodes[node.id];
+      const status = stats && FLOW_STATUS[stats.status];
+      badge.hidden = !status;
+      if (status) {
+        button.dataset.flowStatus = stats.status;
+        const queue = stats.queue > 0 ? ` · ${compactCount.format(stats.queue)}` : '';
+        badge.textContent = status + queue;
+        const exact = `${status}. ${eventCount.format(stats.queue)} events queued.`;
+        button.title = `${describeNode(node)} · ${exact}`;
+        button.setAttribute('aria-label', button.title);
+      } else {
+        delete button.dataset.flowStatus;
+        button.removeAttribute('title');
+        button.removeAttribute('aria-label');
+      }
+    }
+    const transfers = [];
+    for (const edge of state?.edges ?? []) {
+      const stroke = strokes.get(edge.id)?.[0];
+      if (!stroke) continue;
+      const label = edgeLabels.get(edge.id);
+      const count = snapshot?.edges[edge.id];
+      if (count > 0) {
+        stroke.dataset.flow = 'true';
+        transfers.push(stroke);
+      } else {
+        delete stroke.dataset.flow;
+      }
+      const description = label.dataset.description;
+      const title = count === undefined ? description : `${description} · ${eventCount.format(count)} events moved`;
+      label.setAttribute('aria-label', title);
+      if (count === undefined) label.removeAttribute('title');
+      else label.title = title;
+    }
+    animateTransfers(transfers, duration);
   }
 
   function updateGeometry(moving) {
@@ -102,6 +190,7 @@ export function createCanvas(root, hooks) {
     tags.replaceChildren();
     arrows.replaceChildren(definition);
     buttons.clear();
+    badges.clear();
     edgeLabels.clear();
     strokes.clear();
 
@@ -117,11 +206,16 @@ export function createCanvas(root, hooks) {
       const title = document.createElement('strong');
       title.textContent = describeNode(node);
       const type = document.createElement('span');
+      type.className = 'board-node-type';
       type.textContent = node.type.replaceAll('-', ' ');
       if (origin === node.id) type.textContent += ' · connect from';
-      button.append(title, type);
+      const badge = document.createElement('span');
+      badge.className = 'board-flow-badge';
+      badge.hidden = true;
+      button.append(title, type, badge);
       cards.append(button);
       buttons.set(node.id, button);
+      badges.set(node.id, badge);
     }
 
     for (const edge of state.edges) {
@@ -141,12 +235,14 @@ export function createCanvas(root, hooks) {
       label.className = 'board-edge';
       label.dataset.id = edge.id;
       label.setAttribute('aria-pressed', String(selection === edge.id));
-      label.setAttribute('aria-label', describeNode(from) + ' to ' + describeNode(to) + (edge.label ? ' · ' + edge.label : ''));
+      label.dataset.description = describeNode(from) + ' to ' + describeNode(to) + (edge.label ? ' · ' + edge.label : '');
       label.textContent = edge.label || '→';
       tags.append(label);
       edgeLabels.set(edge.id, label);
     }
+    arrows.append(particles);
     updateGeometry();
+    paint(snapshot);
     if (oldFocus) (buttons.get(oldFocus) || edgeLabels.get(oldFocus))?.focus({preventScroll: true});
   }
 
@@ -166,7 +262,7 @@ export function createCanvas(root, hooks) {
         if (buttons.has(id)) {
           const button = buttons.get(id);
           button.dataset.origin = 'true';
-          button.querySelector('span').textContent = state.nodes.find(node => node.id === id).type.replaceAll('-', ' ') + ' · connect from';
+          button.querySelector('.board-node-type').textContent = state.nodes.find(node => node.id === id).type.replaceAll('-', ' ') + ' · connect from';
         }
       }
       return;
@@ -195,6 +291,7 @@ export function createCanvas(root, hooks) {
   stage.addEventListener('pointerdown', event => {
     const node = state.nodes.find(entry => entry.id === event.target.closest('.board-node')?.dataset.id);
     if (!node || connecting || event.button !== 0 || !event.isPrimary) return;
+    clearParticles();
     drag = {id: node.id, pid: event.pointerId, x: node.x, y: node.y, left: event.clientX + root.scrollLeft, top: event.clientY + root.scrollTop, position: null};
     buttons.get(node.id).setPointerCapture(event.pointerId);
   });
@@ -241,5 +338,5 @@ export function createCanvas(root, hooks) {
     hooks.add(type, to.x, to.y);
   });
 
-  return {render};
+  return {render, paint};
 }

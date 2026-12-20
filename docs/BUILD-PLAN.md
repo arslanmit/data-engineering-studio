@@ -136,3 +136,9 @@ Use [ONS bar chart guidance](https://service-manual.ons.gov.uk/data-visualisatio
 - [x] Recalculate modeled throughput, partition and Spark sizing, and retained lake bytes. Flag missing paths and review checkpoints. Inputs and diagrams remain local to the browser.
 - [x] Reopen exported JSON, preserve the current drawing on invalid imports, and print an A4 landscape handout with connection labels. The five-node sample printed on two pages.
 - Verification: run `node --test tests/test_board_review.mjs tests/test_sizing.mjs` and `.venv/bin/python -m unittest discover -s tests -p site_smoke.py -k whiteboard -v`. The review is a discussion aid for analytics systems, not an infrastructure deployment or a load test.
+
+## Advanced Interactive Architecture Designer · 2026-12-20
+
+- [x] Simulate a visitor-drawn directed graph with animated transfers, component limits, queue status, failure and recovery. Preserve blank startup, design editing and JSON round trips.
+- [x] Exercise overload, stopped output, replay of buffered work, source allocation, branches, cycle rejection and reduced motion. [Reproduction and scope](evidence/WHITEBOARD-FLOW.md).
+- Runtime settings and incident history are session-only. No real infrastructure is provisioned or interrupted.
