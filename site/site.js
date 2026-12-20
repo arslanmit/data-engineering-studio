@@ -33,6 +33,7 @@ const copy = {
     labs: 'Laboratuvarlar ve kanıtlar',
     title: 'Oyun olaylarından güvenilir kararlara.',
     intro: 'Oyun içi bir satın almanın veri hattından geçip doğrulanmış gelir raporuna nasıl yansıdığını takip et.',
+    board: 'Mimari tasarım tahtası',
     simulator: 'Akış simülatörü',
     technical: 'Teknik diyagramlar',
     atlas: 'Görsel portföyü aç',

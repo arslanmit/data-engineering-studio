@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>System design whiteboard · Ümit Arslan</title>
+<link rel="stylesheet" href="./whiteboard.css">
+<link rel="stylesheet" href="./board-canvas.css">
+<script type="module" src="./whiteboard.js"></script>
+<header><a href="./">Ümit Arslan / Studio</a><a href="./architecture.html">Capacity planner</a><a href="./simulator.html">Execution simulator</a>
+<button id="present" aria-pressed="false">Presenter view</button></header>
+<main>
+<div class="row"><h1>System design whiteboard</h1>
+<div class="tools"><button id="save">Save JSON</button><button id="load">Open JSON</button><input type="file" id="upload" accept=".json" hidden><button id="print">Print / PDF</button></div></div>
+<section class="brief">
+<label>Interview brief<textarea id="brief" rows="2" maxlength="2000" placeholder="What should we build? Capture the product goal, latency, data loss tolerance and constraints."></textarea></label>
+<div class="inputs">
+<label>Daily users<input id="dau" type="number" min="1" max="500000000" value="10000000"></label>
+<label>Events / user / day<input id="events" type="number" min="1" max="10000" value="40"></label>
+<label>Peak ×<input id="peak" type="number" min="1" max="100" step="any" value="5"></label>
+<label>Bytes / event<input id="bytes" type="number" min="1" max="1000000" value="500"></label>
+<label>Retention (days)<input id="days" type="number" min="1" max="10000" value="30"></label>
+<label><input type="checkbox" id="realtime" checked> Real time</label>
+</div>
+</section>
+<div class="row controls">
+<div class="tools"><button id="link" aria-pressed="false">Connect</button><button id="undo">Undo</button><button id="redo">Redo</button><button id="clear">Clear diagram</button></div>
+<span role="status" id="message"></span>
+</div>
+<div class="workspace">
+<aside><h2>Components</h2><p>Drag or click to add</p><div id="palette"></div></aside>
+<div class="drawing">
+<div id="canvas" aria-label="Architecture drawing area"></div>
+<div id="edit"><span id="instruction">Select a component or arrow to edit its label. Connect from source to destination.</span>
+<form id="inspector" hidden><label><span id="selected"></span> <input id="label" maxlength="36" required></label><button>Rename</button><button type="button" id="remove">Delete</button></form>
+</div></div>
+</div>
+<section id="report"><div class="row"><h2>Capacity estimates</h2><small>Planning assumptions · no live measurements</small></div>
+<div id="metrics"></div>
+<details><summary>Formulas and assumptions</summary><p id="assumptions"></p></details>
+<section class="review"><div><h2>Design review</h2><ul id="notes"></ul></div>
+<label>Decisions and trade-offs<textarea id="decisions" rows="5" maxlength="3000" placeholder="Which alternative did you reject? How would you handle skew, replay or a regional outage?"></textarea></label></section>
+<details id="connections"><summary>Connections and labels</summary><ol id="edgeList"></ol></details></section>
+<footer>Browser only. Save a JSON copy before leaving. The review covers event analytics patterns. No services are provisioned.</footer>
+</main></html>

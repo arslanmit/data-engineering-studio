@@ -129,3 +129,10 @@ Use [ONS bar chart guidance](https://service-manual.ons.gov.uk/data-visualisatio
 - [x] Transport, speed, fault pauses, guided interview reveal, Presenter view, source excerpts, highlighted Scala lines, execution history and separate evidence links.
 - [x] Chromium tested all five interview stops and recoveries locally. The static test covers normal and incident steps, interview locks, responsive layouts and the technical diagram link. Run `.venv/bin/python -m unittest discover -s tests -p site_smoke.py -k execution_simulator -v` after the README setup.
 - Scope: the player changes browser state only. No live fault injection, remote code execution or measured duration is implied.
+
+## System design interview whiteboard · 2026-12-20
+
+- [x] Start blank, record the brief, place up to 20 components, draw directed connections, edit labels, undo or redo graph changes and present the design.
+- [x] Recalculate modeled throughput, partition and Spark sizing, and retained lake bytes. Flag missing paths and review checkpoints. Inputs and diagrams remain local to the browser.
+- [x] Reopen exported JSON, preserve the current drawing on invalid imports, and print an A4 landscape handout with connection labels. The five-node sample printed on two pages.
+- Verification: run `node --test tests/test_board_review.mjs tests/test_sizing.mjs` and `.venv/bin/python -m unittest discover -s tests -p site_smoke.py -k whiteboard -v`. The review is a discussion aid for analytics systems, not an infrastructure deployment or a load test.

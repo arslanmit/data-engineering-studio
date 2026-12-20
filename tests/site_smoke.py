@@ -35,6 +35,55 @@ class SiteSmoke(unittest.TestCase):
         cls.browser = playwright.chromium.launch()
         cls.addClassCleanup(cls.browser.close)
 
+    def test_whiteboard(self):
+        page = self.browser.new_page()
+        self.addCleanup(page.close)
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(self.url)
+        page.click('[data-text="board"]')
+        expect(page.locator(".board-node")).to_have_count(0)
+        page.fill("#brief", "Retain game events for 60 days")
+        page.fill("#days", "60")
+        expect(page.locator("#metrics")).to_contain_text("4,200 GB")
+        for name in ("source", "kafka", "spark", "lake", "bi"):
+            page.click(f'#palette [data-type="{name}"]')
+        for i in range(1, 5):
+            page.click("#link")
+            page.click(f'.board-node[data-id="n{i}"]')
+            page.click(f'.board-node[data-id="n{i+1}"]')
+        expect(page.locator(".board-edge")).to_have_count(4)
+        page.fill("#label", "Daily revenue")
+        page.press("#label", "Enter")
+        expect(page.locator("#canvas")).to_contain_text("Daily revenue")
+        page.locator(".board-node").first.press("Shift+ArrowDown")
+        page.click('.board-node[data-id="n2"]')
+        page.click("#remove")
+        expect(page.locator(".board-edge")).to_have_count(2)
+        page.click("#undo")
+        expect(page.locator(".board-edge")).to_have_count(4)
+        with page.expect_download() as download:
+            page.click("#save")
+        page.click("#clear")
+        page.click("#undo")
+        expect(page.locator(".board-node")).to_have_count(5)
+        page.click("#redo")
+        expect(page.locator(".board-node")).to_have_count(0)
+        page.on("dialog", lambda d: d.accept())
+        page.set_input_files("#upload", download.value.path())
+        expect(page.locator(".board-edge")).to_have_count(4)
+        expect(page.locator("#canvas")).to_contain_text("Daily revenue")
+        page.set_input_files("#upload", {"name":"bad.json", "mimeType":"application/json", "buffer":b'{}'})
+        expect(page.locator("#message")).to_contain_text("Cannot open")
+        expect(page.locator(".board-node")).to_have_count(5)
+        page.click("#present")
+        expect(page.locator("#palette")).to_be_hidden()
+        page.keyboard.press("Escape")
+        for width in (320, 768, 1366):
+            page.set_viewport_size({"width":width, "height":900})
+            self.assertFalse(page.evaluate("document.documentElement.scrollWidth>innerWidth"))
+        self.assertEqual(errors, [])
+
     def test_execution_simulator(self):
         page = self.browser.new_page()
         self.addCleanup(page.close)
@@ -103,6 +152,7 @@ class SiteSmoke(unittest.TestCase):
             ("kafka", 5, "Member 1"), ("spark", 4, "Missing IDs"), ("ci", 5, "Skipped")
         ]:
             page.click(f'#topics a[href="#{topic}"]')
+            expect(page.locator(f'#topics a[href="#{topic}"]')).to_have_attribute("aria-current", "page")
             steps = page.locator("#diagram button")
             expect(steps).to_have_count(count)
             steps.first.press("ArrowRight")

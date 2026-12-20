@@ -1,5 +1,9 @@
 # Ümit Arslan Data Engineering Studio
 
+[Start a blank interview whiteboard](https://arslanmit.github.io/data-engineering-studio/whiteboard.html) or open `/whiteboard.html` locally. Capture the brief, set traffic and retention, then drag or click services to place them. Use **Connect** and select the source followed by the destination. Rename arrows to describe the payload. Move cards with the arrow keys or Shift + arrow keys.
+
+The board supports 20 components. Capacity estimates use workload assumptions. Review prompts inspect directed analytics paths and exclude control links from data reachability. Discuss other constraints explicitly in the decision notes. Use **Save JSON** before navigating away, **Open JSON** to resume and **Print / PDF** for a landscape handout. Design data stays in the browser until you export it.
+
 [Play the execution simulator](https://arslanmit.github.io/data-engineering-studio/simulator.html) or open `/simulator.html` locally. Follow synthetic event `evt-042` through Scala validation, Kafka ownership changes and Spark checkpoint recovery. The lineage view connects independent examples for teaching. It does not trace production traffic.
 
 Choose a technology for normal playback, failure and recovery, or a guided interview. In interview mode the timeline stops at the incident. Predict the next safe action, then reveal recovery. Terraform models local state. CI/CD shows parallel checks and release eligibility. Use the speed selector (0.5× to 4×), timeline, arrow keys and Presenter view. Reduced motion suppresses transitions. Recorded lab evidence is linked separately from the scripted clock.

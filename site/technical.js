@@ -148,7 +148,10 @@ el('present').onclick = () => {
 window.addEventListener('keydown', e=>{
   if (e.key==='Escape' && document.body.classList.contains('present')) el('present').click();
 });
-window.addEventListener('hashchange',show);
+window.addEventListener('hashchange', () => {
+  // Clicking the default topic adds its hash without changing the diagram.
+  if (el('topics').querySelector('[aria-current="page"]')?.hash !== location.hash) show();
+});
 show();
 fetch('./resilience.json').then(r=>r.json()).then(data=>{
   recorded(data);

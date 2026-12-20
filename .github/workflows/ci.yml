@@ -40,7 +40,7 @@ jobs:
           python -m pip install uv
           bash analytics_dbt/check.sh
       - name: Verify architecture planning formulas
-        run: node --test tests/test_sizing.mjs
+        run: node --test tests/test_sizing.mjs tests/test_board_review.mjs
       - name: Verify data pipeline and simulation
         run: python -m unittest discover -s tests -v
       - name: Rehearse a failing data check

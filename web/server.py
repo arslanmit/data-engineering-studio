@@ -41,6 +41,11 @@ ROOT = Path(__file__).resolve().parent
 from scripts.analytics_assets import ASSETS as SQL_FILES, payload
 
 ASSETS = {
+    "/whiteboard.html": ("../site/whiteboard.html", "text/html; charset=utf-8"),
+    "/whiteboard.css": ("../site/whiteboard.css", "text/css"),
+    "/board-canvas.css": ("../site/board-canvas.css", "text/css"),
+    **{"/" + name: ("../site/" + name, "text/javascript")
+       for name in ("board-review.js", "board-canvas.js", "whiteboard.js")},
     "/simulator.html": ("../site/simulator.html", "text/html; charset=utf-8"),
     "/simulator.css": ("../site/simulator.css", "text/css"),
     "/sim-stage.css": ("../site/sim-stage.css", "text/css"),
