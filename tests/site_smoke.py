@@ -264,7 +264,8 @@ class SiteSmoke(unittest.TestCase):
                 expect(page.locator(".partitions i")).to_have_count(3)
             if topic == "ci":
                 page.locator("#choices button").nth(1).click()
-                expect(page.locator(".checks li")).to_have_count(4)
+                expect(page.locator(".checks li")).to_have_count(5)
+                expect(page.locator(".checks")).to_contain_text("Spark / Delta")
                 expect(page.locator("#state")).to_contain_text("Blocked")
             for width in (320, 768, 1366):
                 page.set_viewport_size({"width": width, "height": 920})

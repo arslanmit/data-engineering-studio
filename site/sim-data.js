@@ -28,13 +28,13 @@ const terraform = (frames) => timeline(
   frames
 );
 function ci(frames) {
-  return timeline(['Trigger', 'Python and Chromium', 'Scala', 'Airflow and Terraform', 'Pages'], frames)
+  return timeline(['Trigger', 'Python and Chromium', 'Scala', 'Airflow, Terraform and Delta', 'Pages'], frames)
     .map(state => {
       const combined = state.lanes[3][1].replace(/^Both /, '');
       const status = combined[0].toUpperCase() + combined.slice(1);
       return {
         ...state,
-        jobs: [...state.lanes.slice(1, 3), ['Airflow', status], ['Terraform', status]]
+        jobs: [...state.lanes.slice(1, 3), ['Airflow', status], ['Terraform', status], ['Spark / Delta', status]]
       };
     });
 }
@@ -107,14 +107,14 @@ const ciTrigger = frame(
   [0], 0
 );
 const ciRunning = frame(
-  'Run the four required jobs in parallel',
-  'Python and Chromium, Scala, Airflow, and Terraform each report a result. The last two jobs share a diagram lane.',
+  'Run the five required jobs in parallel',
+  'Python and Chromium, Scala, Airflow, Terraform and Delta each report a result. The last three jobs share a diagram lane.',
   ['Push to main', 'Running', 'Running', 'Both running', 'Waiting on checks'],
   [1, 2, 3], 1
 );
 const ciBuild = frame(
   'Build the Pages artifact',
-  'All four checks passed for this main revision. The Pages workflow builds the static files and writes the commit SHA to revision.txt.',
+  'All five checks passed for this main revision. The Pages workflow builds the static files and writes the commit SHA to revision.txt.',
   ['Push to main', 'Passed', 'Passed', 'Both passed', 'Artifact ready'],
   [4], 3
 );

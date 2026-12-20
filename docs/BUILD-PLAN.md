@@ -28,7 +28,7 @@ The [Academy](https://arslanmit.github.io/data-engineering-studio/learn.html) co
 | --- | --- | --- |
 | P0 | Scala and data contracts | Compile and test on Java 17, match all seven Python decisions, recover a lost acknowledgment without duplicate revenue. |
 | P0 | Terraform and resource planning | Validate typed inputs, show a local create and update, feed outputs to Traffic Storm, reach a no-change plan and destroy the fixture. |
-| P0 | CI/CD and release safety | Gate Pages on four jobs, show a failed data check blocking release, then verify the public SHA and browser behavior. |
+| P0 | CI/CD and release safety | Gate Pages on five jobs, show a failed data check blocking release, then verify the public SHA and browser behavior. |
 | P1 | Transformation and operations | Practice Python/SQL/dbt, streaming, Airflow, warehouse reconciliation and quality using existing synthetic missions. |
 | P1 | Design and decisions | Explain feature freshness, governed AI, game metrics and image provenance. Combine eight decisions in the revenue incident. |
 
@@ -153,5 +153,5 @@ Use [ONS bar chart guidance](https://service-manual.ons.gov.uk/data-visualisatio
 
 - [x] Browser purchase simulation with incremental batches, additive channel, rejection, MERGE replay, snapshot inspection and presenter view. Mobile Chromium verified the timed DuckDB challenge and recovery from $8.00 to $10.50.
 - [x] Workspace sources for Auto Loader, Scala Structured Streaming, Unity Catalog paths, Delta SQL and Lakeflow Jobs. Terraform validation and two mock plans passed locally.
-- [ ] Verify the separate local Delta run and capture its checkpoint, time travel and schema assertions.
+- [x] Local Spark 4.0.3 and Delta 4.0.1 passed in 322.73 s. Six Bronze rows, one rejection, replayed batch 1, Silver version 1 read back, four rows after schema evolution and Gold points 16 and 9. The streaming query restarted in the same JVM. CI repeats this test before Pages.
 - [ ] Verify deployment, notebook execution, permissions and costs on an approved Databricks workspace.

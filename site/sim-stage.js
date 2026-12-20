@@ -31,7 +31,7 @@ function flow(topic, frame) {
     group.append(element('span', 'sim-stage-group-label', kafka ? 'Topic partitions' : 'Parallel checks'), branch);
     const lanes = kafka ? frame.lanes.slice(1, 4) : frame.jobs;
     lanes.forEach((lane, index) => {
-      // The source timeline treats Airflow and Terraform as a common stage.
+      // The source timeline treats Airflow, Terraform and Delta as a common stage.
       const card = laneCard(frame, Math.min(index + 1, 3), lane);
       if (!kafka && String(lane[1]).toLowerCase() === 'failed') card.dataset.state = 'stop';
       branch.append(card);
