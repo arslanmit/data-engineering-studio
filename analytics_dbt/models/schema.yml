@@ -1,0 +1,95 @@
+version: 2
+
+models:
+  - name: stg_events
+    description: One row per synthetic application event. Event timestamps represent UTC.
+    columns:
+      - name: event_id
+        data_tests: [unique, not_null]
+      - name: event_type
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [session_start, level_start, level_complete, purchase, coin_earned, coin_spent]
+  - name: stg_player_profiles
+    description: One current player profile per business key. source_updated_at is the source effective time.
+    columns:
+      - name: player_id
+        data_tests: [unique, not_null]
+      - name: variant
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [A, B]
+  - name: dim_player_current
+    description: Type 1 projection keyed by a stable surrogate. The unknown member preserves unresolved facts.
+    columns:
+      - name: player_key
+        data_tests: [unique, not_null]
+  - name: dim_player_history
+    description: Type 2 versions keyed by player and effective time. Validity intervals are start-inclusive and end-exclusive.
+    columns:
+      - name: version_key
+        data_tests: [unique, not_null]
+  - name: dim_event_date
+    description: One calendar row per observed event date.
+    columns:
+      - name: date_key
+        data_tests: [unique, not_null]
+  - name: fct_player_event
+    description: One row per application event, incrementally merged by event ID. Keys point to current and historical dimensions.
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: event_id
+        data_type: varchar
+        data_tests: [unique, not_null]
+      - name: player_id
+        data_type: varchar
+        data_tests: [not_null]
+      - name: event_at
+        data_type: timestamp
+        data_tests: [not_null]
+      - name: date_key
+        data_type: date
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_event_date')
+                field: date_key
+      - name: event_type
+        data_type: varchar
+        data_tests: [not_null]
+      - name: amount_cents
+        description: Synthetic USD cents, with zero for non-purchases.
+        data_type: bigint
+        data_tests: [not_null]
+      - name: coins
+        description: Positive earns, negative spends and zero for unrelated events.
+        data_type: bigint
+        data_tests: [not_null]
+      - name: player_key
+        data_type: varchar
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_player_current')
+                field: player_key
+      - name: version_key
+        data_type: varchar
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_player_history')
+                field: version_key
+  - name: mart_daily_game_kpis
+    description: DAU, distinct paying players, settled purchase cents and net economy coins by UTC day.
+    columns:
+      - name: date_key
+        data_tests: [unique, not_null]

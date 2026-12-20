@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Practice gaming analytics with real DuckDB queries, query plans and timed SQL exercises.">
+  <title>Gaming Analytics Lab · Data Engineering Studio</title>
+  <link rel="stylesheet" href="./analytics.css">
+  <script type="module" src="./analytics.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the workbench</a>
+  <header class="shell topbar">
+    <a class="brand" href="./"><strong>Ümit Arslan</strong><span>Data Engineering Studio</span></a>
+    <nav aria-label="Studio navigation">
+      <a href="./modeling.html">Data modeling &amp; dbt</a>
+      <button id="present" type="button" aria-pressed="false">Presenter view</button>
+    </nav>
+  </header>
+  <main id="main" class="shell">
+    <section class="hero" aria-labelledby="page-title">
+      <div>
+        <h1 id="page-title">Gaming Analytics Lab</h1>
+        <p>Write SQL for product and economy decisions. Run each query in DuckDB, inspect its plan and compare the result with the exercise target.</p>
+      </div>
+      <dl class="environment">
+        <div><dt>Execution</dt><dd>DuckDB in this browser</dd></div>
+        <div><dt>Dataset</dt><dd>Synthetic gaming events</dd></div>
+        <div><dt>Comparison</dt><dd>Verified reference queries</dd></div>
+      </dl>
+    </section>
+    <p id="load-status" role="status">Loading exercises and the synthetic dataset…</p>
+    <div id="workspace" class="workspace" hidden>
+      <aside id="reference" class="panel reference" aria-label="Exercise reference">
+        <label for="exercise">Exercise</label>
+        <select id="exercise"></select>
+        <div class="reference-actions">
+          <button id="hint" type="button" aria-expanded="false" aria-controls="hint-text">Show hint</button>
+          <button id="solution" type="button" aria-expanded="false" aria-controls="solution-text">Show solution</button>
+        </div>
+        <p id="hint-text" class="hint" hidden></p>
+        <div id="solution-text" hidden>
+          <p id="explanation"></p>
+          <pre><code id="reference-sql"></code></pre>
+          <button id="use-solution" type="button">Use reference query</button>
+        </div>
+        <details class="dataset">
+          <summary>Dataset schema</summary>
+          <pre><code id="schema"></code></pre>
+        </details>
+      </aside>
+      <div class="main-column">
+        <section class="panel task" aria-labelledby="exercise-title">
+          <div class="task-heading">
+            <h2 id="exercise-title">Exercise</h2>
+            <div class="interview-actions">
+              <span id="timer" hidden aria-label="Time remaining"></span>
+              <button id="challenge" type="button" aria-pressed="false">Start 3-minute challenge</button>
+            </div>
+          </div>
+          <p id="prompt"></p>
+          <p id="expected"></p>
+        </section>
+        <section class="editor-panel" aria-label="SQL editor">
+          <label for="editor">SQL query</label>
+          <textarea id="editor" rows="12" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea>
+          <div class="toolbar">
+            <button id="run" class="primary" type="button">Run &amp; check</button>
+            <button id="explain" type="button">Explain analyze</button>
+            <button id="cancel" type="button" hidden>Cancel</button>
+            <button id="reset-query" class="secondary" type="button">Reset query</button>
+            <span class="keyboard"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Enter</kbd> to run</span>
+          </div>
+        </section>
+        <p id="feedback" role="status" class="feedback">Run the starter query or replace it with your own.</p>
+        <section id="results" class="panel" aria-labelledby="results-heading" hidden>
+          <h2 id="results-heading">Result</h2>
+          <p id="result-info" class="muted"></p>
+          <div id="result-table" class="table-scroll"></div>
+        </section>
+        <section id="plan" class="panel" aria-labelledby="plan-heading" hidden>
+          <h2 id="plan-heading">Executed query plan</h2>
+          <p id="plan-info" class="muted"></p>
+          <p class="muted">Read operators from the input scans toward the result. Compare rows and filters before comparing runtimes. The displayed runtime belongs to this browser and fixture.</p>
+          <pre><code id="plan-text"></code></pre>
+        </section>
+      </div>
+    </div>
+    <noscript><p>Enable JavaScript to run DuckDB and open the exercises.</p></noscript>
+  </main>
+  <footer class="shell"><a href="./modeling.html">Explore the data model and dbt checks</a><span>Synthetic inputs · Measured execution times</span></footer>
+</body>
+</html>

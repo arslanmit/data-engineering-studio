@@ -38,7 +38,11 @@ from web.remote_exercises import RemoteExercises
 from web.script_runner import run_script
 
 ROOT = Path(__file__).resolve().parent
+from scripts.analytics_assets import ASSETS as SQL_FILES, payload
+
 ASSETS = {
+    **{"/" + name: ("../site/" + name, mime) for name, mime in SQL_FILES.items()},
+    "/analytics": ("../site/analytics.html", "text/html"),
     "/architecture": ("../site/architecture.html", "text/html; charset=utf-8"),
     "/architecture.css": ("../site/architecture.css", "text/css; charset=utf-8"),
     "/architecture.js": ("../site/architecture.js", "text/javascript; charset=utf-8"),
@@ -111,6 +115,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond("application/json", json.dumps(available_ranges(root)).encode())
         elif url.path in {"/api/bronze", "/api/bronze.csv"}:
             self.bronze(url.query, csv_export=url.path.endswith(".csv"))
+        elif url.path == "/analytics.json":
+            self.respond("application/json", payload())
         elif url.path in ASSETS:
             filename, content_type = ASSETS[url.path]
             self.respond(content_type, (ROOT / filename).read_bytes())

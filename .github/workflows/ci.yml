@@ -33,6 +33,12 @@ jobs:
           python-version: '3.12'
       - name: Install test dependencies
         run: python -m pip install -r requirements-ci.txt
+      - name: Bundle browser DuckDB
+        run: npm ci --prefix browser_sql --ignore-scripts && npm --prefix browser_sql run build
+      - name: Verify isolated dbt models
+        run: |
+          python -m pip install uv
+          bash analytics_dbt/check.sh
       - name: Verify architecture planning formulas
         run: node --test tests/test_sizing.mjs
       - name: Verify data pipeline and simulation

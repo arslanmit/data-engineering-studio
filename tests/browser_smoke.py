@@ -59,6 +59,24 @@ class BrowserSmoke(unittest.TestCase):
     def click(self, name):
         self.page.get_by_role("button", name=name, exact=True).click()
 
+    def test_analytics_challenge(self):
+        page = self.page
+        page.goto(self.url + "/analytics")
+        page.click("#challenge")
+        expect(page.locator("#hint")).to_be_disabled()
+        page.fill("#editor", "SELECT 0")
+        page.click("#run")
+        expect(page.locator("#feedback")).to_contain_text("differs", timeout=35000)
+        page.click("#challenge")
+        page.click("#solution")
+        page.click("#use-solution")
+        page.click("#run")
+        expect(page.locator("#feedback")).to_contain_text("matches the reference", timeout=35000)
+        page.click("#present")
+        expect(page.locator("#present")).to_have_attribute("aria-pressed", "true")
+        page.keyboard.press("Escape")
+        expect(page.locator("#present")).to_have_attribute("aria-pressed", "false")
+
     def test_architecture_local(self):
         self.page.goto(self.url)
         self.page.locator('a[href="/architecture"]').click()

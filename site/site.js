@@ -23,6 +23,7 @@ const copy = {
   tr: {
     academy: 'Akademi',
     architecture: 'Mimari Stüdyosu',
+    analytics: 'SQL ve dbt',
     resilience: 'Dayanıklılık Laboratuvarı',
     streaming: 'Akış Laboratuvarı',
     operations: 'Operasyon Laboratuvarı',

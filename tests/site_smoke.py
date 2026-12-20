@@ -35,6 +35,31 @@ class SiteSmoke(unittest.TestCase):
         cls.browser = playwright.chromium.launch()
         cls.addClassCleanup(cls.browser.close)
 
+    def test_browser_duckdb(self):
+        page = self.browser.new_page(viewport={"width": 390, "height": 900})
+        self.addCleanup(page.close)
+        page.goto(self.url + "analytics.html")
+        exercises = page.evaluate("async()=> (await (await fetch('./analytics.json')).json()).exercises")
+        self.assertGreaterEqual(len(exercises), 11)
+        for item in exercises:
+            with self.subTest(exercise=item["id"]):
+                page.select_option("#exercise", item["id"])
+                page.fill("#editor", item["solution"])
+                page.click("#run")
+                expect(page.locator("#feedback")).to_contain_text("matches the reference", timeout=35000)
+                self.assertEqual(page.locator("#results tbody tr").count(), len(item["rows"]))
+        page.click("#explain")
+        expect(page.locator("#plan-text")).to_contain_text("Total Time", timeout=35000)
+        page.fill("#editor", "SELECT 1; SELECT 2")
+        page.click("#run")
+        expect(page.locator("#feedback")).to_contain_text("one SELECT")
+        page.goto(self.url + "modeling.html")
+        page.select_option("#join", index=1)
+        expect(page.locator("#answer")).to_contain_text("US")
+        page.click('[data-file="models/fct_player_event.sql"]')
+        expect(page.locator("#source")).to_contain_text("is_incremental()")
+        self.assertFalse(page.evaluate("document.documentElement.scrollWidth > innerWidth"))
+
     def test_project_subpath_responsive_bilingual_and_operable_offline(self):
         for width in (320, 390, 768, 1366):
             with self.subTest(width=width):

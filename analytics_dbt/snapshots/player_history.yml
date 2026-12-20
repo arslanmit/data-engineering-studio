@@ -1,0 +1,8 @@
+snapshots:
+  - name: player_profile_history
+    relation: ref('stg_player_profiles')
+    description: Snapshot of observed source profile versions using the source's effective timestamp.
+    config:
+      strategy: timestamp
+      updated_at: source_updated_at
+      unique_key: player_id

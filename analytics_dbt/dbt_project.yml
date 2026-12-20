@@ -1,0 +1,31 @@
+name: gaming_analytics
+version: "1.0.0"
+config-version: 2
+profile: gaming_analytics
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+snapshot-paths: ["snapshots"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+
+seeds:
+  gaming_analytics:
+    events:
+      +column_types:
+        event_id: varchar
+        player_id: varchar
+        event_at: timestamp
+        event_type: varchar
+        amount_cents: bigint
+        coins: bigint
+    players:
+      +column_types:
+        player_id: varchar
+        signup_date: date
+        variant: varchar
+        country: varchar
+    profile_updates:
+      +column_types:
+        player_id: varchar
+        effective_at: timestamp

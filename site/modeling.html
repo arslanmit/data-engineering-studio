@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Player history · Analytics Engineering</title>
+<link rel="stylesheet" href="./analytics.css">
+<style>
+main{max-width:980px;margin:auto;padding:20px}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:20px;background:#dcece2;border-radius:16px}
+.flow button{flex:auto}
+article{padding:16px;background:white;border-radius:16px;margin:16px 0}
+pre{background:#112d2e;color:#b8edd5;padding:18px;overflow:auto;border-radius:12px;font-size:15px}
+select{max-width:100%}
+</style>
+<main>
+<nav class="topbar"><a href="./analytics.html">← SQL workbench</a><strong>Model explorer · dbt / DuckDB</strong></nav>
+<h1>Which country earned the revenue?</h1>
+<p>A player moved from the US to Germany on 1 February. Finance needs the country at purchase time. Live operations needs the player’s current market. Choose a join to see how the answer changes.</p>
+<article>
+<label>Attribute a January purchase
+<select id="join"><option>Current profile · Type 1</option><option>Event time · Type 2</option></select></label>
+<p id="answer" aria-live="polite"></p>
+<small>Illustrative scenario from the synthetic profile update in check.py. This page displays source files. Run the dbt checks locally to reproduce the change.</small>
+</article>
+<h2>Trace the star schema</h2>
+<p>Follow an event through the graph. Each fact represents one event_id. Join by date_key for calendar reporting and by one of two surrogate keys for player attributes.</p>
+<div class="flow">
+<button data-file="models/stg_events.sql">Events</button> →
+<button data-file="models/fct_player_event.sql">Event fact</button> →
+<button data-file="models/mart_daily_game_kpis.sql">Daily KPIs</button>
+</div>
+<p>Dimension paths into the fact and reporting layer</p>
+<div class="flow">
+<button data-file="models/dim_player_current.sql">Current player</button>
+<button data-file="snapshots/player_history.yml">Snapshot</button> →
+<button data-file="models/dim_player_history.sql">Player versions</button>
+<button data-file="models/dim_event_date.sql">Calendar</button>
+</div>
+<p>Late profile? Preserve the event with an unknown key. The incremental merge compares staged rows with stored values, so the next run can repair old keys without counting the purchase twice. This scans history. At scale, track changed player IDs and reprocess affected intervals.</p>
+<label>Explore models, contracts, tests and macros <select id="files"></select></label>
+<pre tabindex="0" id="source">Loading project files…</pre>
+<p>Review the fact contract in schema.yml, then inspect the revenue reconciliation test. A type check alone cannot detect double counting.</p>
+<a href="https://github.com/arslanmit/data-engineering-studio/tree/main/analytics_dbt">Reproduce with bash analytics_dbt/check.sh</a>
+</main>
+<script type="module">
+const el = id => document.getElementById(id);
+const files = el('files');
+function choose() {
+  const history = el('join').selectedIndex;
+  el('answer').textContent = history
+    ? 'US · version_key identifies the interval containing event_at. The February boundary belongs to Germany.'
+    : 'DE · player_key joins to the latest profile. This restates historical sales when the country changes.';
+  files.value = history ? 'models/dim_player_history.sql' : 'models/dim_player_current.sql';
+  files.onchange?.();
+}
+el('join').onchange = choose;
+try {
+  const {sources} = await (await fetch('./analytics.json')).json();
+  for (const name of Object.keys(sources)) files.add(new Option(name,name));
+  files.onchange = () => el('source').textContent = sources[files.value];
+  for (const node of document.querySelectorAll('[data-file]')) node.onclick = () => {
+    files.value = node.dataset.file;
+    files.onchange();
+    files.focus();
+  };
+  choose();
+} catch { el('source').textContent = 'Project files unavailable. Open the repository below.'; }
+</script>
+</html>

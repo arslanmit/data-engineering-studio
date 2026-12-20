@@ -1,0 +1,3 @@
+dbt-core==1.11.7
+dbt-duckdb==1.11.1
+duckdb==1.5.1

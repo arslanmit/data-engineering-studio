@@ -6,3 +6,6 @@ __pycache__/
 /packet-output/
 
 /_site/
+
+/browser_sql/node_modules/
+/site/vendor/

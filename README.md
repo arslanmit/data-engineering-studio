@@ -2,6 +2,8 @@
 
 An independent portfolio for exploring how fictional game events become product decisions. [Open the public portfolio and play Purchase Replay](https://arslanmit.github.io/data-engineering-studio/).
 
+[Open Advanced SQL](https://arslanmit.github.io/data-engineering-studio/analytics.html) or use [local analytics](http://127.0.0.1:18765/analytics). Run 11 gaming exercises on synthetic data in DuckDB, inspect actual query plans, practice timed interviews and [explore the star schema](https://arslanmit.github.io/data-engineering-studio/modeling.html). With uv installed, run `bash analytics_dbt/check.sh` to reproduce [profile history, incremental repair and contracts](analytics_dbt/README.md). See [test evidence](docs/evidence/ANALYTICS-LAB.md).
+
 [Open the bilingual Academy](https://arslanmit.github.io/data-engineering-studio/learn.html) to investigate synthetic incidents, try a 90-second challenge or present a 3, 10 or 30 minute walkthrough. Start with [Scala](scala/README.md), [Terraform](infra/README.md) and the [release workflow](.github/workflows/ci.yml). The [lab guide](docs/evidence/ACADEMY.md) covers all thirteen lessons and local code checks.
 
 **Data Odyssey / Purchase Replay** asks which of three deliveries count as sales. Select the records, check the result, and inspect the SQL that turns $14.97 in raw deliveries into $9.98 in verified revenue.
@@ -18,11 +20,13 @@ An independent portfolio for exploring how fictional game events become product 
 
 ## Run locally
 
-Prerequisite: Python 3.12.
+Use Python 3.12 and Node.js with npm. The npm steps bundle DuckDB-Wasm for the analytics editor and static site. Other local labs can run independently.
 
 ```sh
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
+npm ci --prefix browser_sql --ignore-scripts
+npm --prefix browser_sql run build
 .venv/bin/python -m web.server
 ```
 
@@ -148,6 +152,8 @@ The command uses a disposable SQLite store and one fictional visitor event. It d
 
 ```sh
 python3 -m pip install -r requirements.txt
+npm ci --prefix browser_sql --ignore-scripts
+npm --prefix browser_sql run build
 python3 scripts/build_site.py --output _site
 python3 -m http.server 18791 --bind 127.0.0.1 --directory _site
 ```

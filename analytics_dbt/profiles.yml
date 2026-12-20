@@ -1,0 +1,8 @@
+gaming_analytics:
+  target: isolated
+  outputs:
+    isolated:
+      type: duckdb
+      path: "{{ env_var('STUDIO_DBT_PATH') }}"
+      schema: analytics
+      threads: 1

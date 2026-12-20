@@ -24,7 +24,10 @@ def build(output):
 
     rows = [json.loads(line) for line in FIXTURE.read_text(encoding="utf-8").splitlines()]
     output.mkdir(parents=True)
-    for name in FILES:
+    from scripts.analytics_assets import ASSETS, payload
+    (output / "vendor").mkdir()
+    (output / "analytics.json").write_bytes(payload())
+    for name in (*FILES, *ASSETS):
         shutil.copyfile(ROOT / "site" / name, output / name)
     for name in ("reliability.html", "reliability.js", "studio.css"):
         shutil.copyfile(ROOT / "web" / name, output / name)
