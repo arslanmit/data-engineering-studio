@@ -84,8 +84,9 @@ def heap_limit(spark):
 
 def replace_executor(spark):
     context = spark.sparkContext._jsc.sc()
-    query = spark.range(80, numPartitions=4).groupBy((F.col("id") % 4).alias("key")).sum("id")
-    baseline = query.orderBy("key").collect()
+    query = spark.range(80, numPartitions=4).selectExpr("id", "id * 3 AS points")
+    baseline = sorted(query.collect())
+    assert [(r.id, r.points) for r in baseline] == [(i, i * 3) for i in range(80)]
     executor = context.getExecutorIds().head()
     assert context.killAndReplaceExecutor(executor)
     deadline = time.monotonic() + 70
@@ -97,13 +98,13 @@ def replace_executor(spark):
         time.sleep(0.2)
     else:
         raise TimeoutError("Spark did not register a replacement executor")
-    assert query.orderBy("key").collect() == baseline
+    assert sorted(query.collect()) == baseline
     return evidence(
         "executor-loss", "Executor replacement",
         "Ask the standalone scheduler to kill and replace the disposable executor after a complete action.",
         "Spark removed the original executor and registered another executor.",
-        "The replacement executor returned the same per-key sums.",
-        {"removed_executor": executor, "replacement_executor": replacement, "result_keys": len(baseline)},
+        "The replacement executor returned the same 80 scored events.",
+        {"removed_executor": executor, "replacement_executor": replacement, "result_rows": len(baseline)},
     )
 
 

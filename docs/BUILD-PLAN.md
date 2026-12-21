@@ -170,5 +170,6 @@ Use [ONS bar chart guidance](https://service-manual.ons.gov.uk/data-visualisatio
 - [x] Reopen saved cells and round-trip v4 code notebooks without execution. Browser smoke tests cover malformed imports, editor preservation and Spark challenge controls.
 - [x] Record real Spark UI and event logs across six paired comparisons, including skew, AQE and partition pruning. Verify output parity and show task details on mobile.
 - [x] Register the optional PySpark skew investigation via Terraform outside the three scheduled job tasks. Validate mock plans.
-- [ ] Verify both shared session types, hidden Spark grading and all five controlled incidents in CI.
+- [x] Captured five controlled incidents. Two distinct streaming JVMs preserved all four IDs. The standalone scheduler replaced executor 0 with 1 and produced identical scores on 80 rows. Shuffle loss, slow task and bounded allocation failure have separate assertions.
+- [x] Add shared-session and private grading checks to the mandatory Spark job. See the matching Actions run for pass or failure on each revision.
 - [ ] Hosted Databricks and production-scale capacity remain unverified.

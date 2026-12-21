@@ -22,7 +22,8 @@
           0
         ],
         "rows": 40
-      }
+      },
+      "captured_utc": "2026-12-20T21:06:50.741451+00:00"
     },
     {
       "id": "shuffle-loss",
@@ -37,7 +38,8 @@
         "sum": 3160,
         "fetch_failed_events": 3,
         "failed_stage_id": 5
-      }
+      },
+      "captured_utc": "2026-12-20T21:06:50.741451+00:00"
     },
     {
       "id": "heap-oom",
@@ -50,9 +52,47 @@
         "max_heap_bytes": 536870912,
         "requested_bytes": 545259520,
         "recovery_sum": 28
-      }
+      },
+      "captured_utc": "2026-12-20T21:06:50.741451+00:00"
+    },
+    {
+      "id": "checkpoint-restart",
+      "title": "Checkpoint restart across driver JVMs",
+      "status": "passed",
+      "trigger": "Stop a streaming driver after its first committed batch. Start a fresh driver against the same checkpoint and file sink.",
+      "observed": "The second driver opened the same query ID with a new run ID.",
+      "recovery": "Only the new file was appended. The Parquet sink contained each of four event IDs once.",
+      "metrics": {
+        "rows_before": [
+          1,
+          2
+        ],
+        "rows_after": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "driver_runs": 2,
+        "same_query_id": true
+      },
+      "captured_utc": "2026-12-21T12:50:39.049973+00:00"
+    },
+    {
+      "id": "executor-loss",
+      "title": "Executor replacement",
+      "status": "passed",
+      "trigger": "Ask the standalone scheduler to kill and replace the disposable executor after a complete action.",
+      "observed": "Spark removed the original executor and registered another executor.",
+      "recovery": "The replacement executor returned the same 80 scored events.",
+      "metrics": {
+        "removed_executor": "0",
+        "replacement_executor": "1",
+        "result_rows": 80
+      },
+      "captured_utc": "2026-12-21T12:54:06.726529+00:00"
     }
   ],
   "execution": "isolated_local_spark",
-  "generated_utc": "2026-12-20T21:06:50.741451+00:00"
+  "generated_utc": "2026-12-21T12:54:06.726529+00:00"
 }

@@ -91,7 +91,7 @@ fetch('./execution.json').then(r=>r.json()).then(data=>{
 fetch('./incidents.json').then(r=>r.json()).then(data=>{
   text('origin','Isolated Spark '+data.spark+' · controlled faults · '+data.generated_utc);
   choices('cases',data.cases,c=>c.title,c=>{
-    text('case',c.title+' · '+c.status);
+    text('case',c.title+' · '+c.status+' · '+(c.captured_utc||data.generated_utc).slice(0,10));
     el('steps').replaceChildren();
     for(const k of ['trigger','observed','recovery']){
       const li=make('li','');

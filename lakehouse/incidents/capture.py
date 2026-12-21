@@ -22,6 +22,7 @@ def capture(scope):
     command = [
         "docker", "run", "--rm", "--name", name, "--pull=never", "--interactive",
         "--network=none", "--hostname=localhost", "--ipc=none", "--read-only",
+        "--tmpfs", "/usr/local/lib/python3.12/site-packages/pyspark/work:rw,nosuid,nodev,size=32m,mode=1777",
         "--tmpfs", "/tmp:rw,nosuid,nodev,size=128m,mode=1777", "--workdir", "/tmp",
         "--user", "65534:65534", "--cap-drop=ALL", "--security-opt", "no-new-privileges=true",
         "--pids-limit=192", "--memory=1g", "--memory-swap=1g", "--cpus=2",
