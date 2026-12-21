@@ -187,7 +187,7 @@ class NotebookHandler(SimpleHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed_host():
             return
-        if self.path not in {"/api/cell", "/api/session", "/api/grade"}:
+        if self.path not in {"/api/cell", "/api/session", "/api/grade", "/api/delivery"}:
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         if (self.headers.get_all("Origin") != [f"http://{self.local_host}"]
@@ -216,6 +216,9 @@ class NotebookHandler(SimpleHTTPRequestHandler):
         try:
             if self.path == "/api/session":
                 result = run_session(envelope["cells"])
+            elif self.path == "/api/delivery":
+                from delivery.practice import evaluate
+                result = evaluate(language, code)
             elif self.path == "/api/grade":
                 if language in ("pyspark", "scala"):
                     result = grade_spark(language, code)

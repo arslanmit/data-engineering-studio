@@ -1,0 +1,39 @@
+{
+  "scope": "Local, synthetic, 2026-12-21 UTC",
+  "terraform": {
+    "artifact": {
+      "players": 2,
+      "points": 25
+    },
+    "destroyed": true,
+    "drift": "staging manifest deletion",
+    "drift_plan_exit": 2,
+    "editor_validated": true,
+    "environments": [
+      "development",
+      "staging"
+    ],
+    "initial_plan_exit": 2,
+    "quality_gate_exit": 1,
+    "recovered": true,
+    "state_isolated": true,
+    "terraform": "1.17.3",
+    "unchanged_plan_exit": 0
+  },
+  "deployment": {
+    "artifact": {
+      "players": 2,
+      "points": 25
+    },
+    "sha256": "03539cff12783075e4e28a33402d3ebf4db76645c90a3f89b87199008f909add",
+    "local_checks": {
+      "pull request": "blocked",
+      "feature branch": "blocked",
+      "failed check": "blocked",
+      "no approval": "blocked",
+      "changed artifact": "blocked",
+      "failed health check": "rolled back",
+      "recovery": "published"
+    }
+  }
+}

@@ -299,3 +299,11 @@ Open [Whiteboard](site/whiteboard.html) on an empty canvas and choose **Databric
 Trace six measured comparisons from Spark UI jobs down to stage dependencies, partitions and individual event-log tasks. [Reproduce with a loopback Spark UI](lakehouse/execution/README.md). The hosted explorer reads recorded telemetry. [Incident tests](lakehouse/incidents/README.md) run only in disposable environments.
 
 In the [notebook](https://arslanmit.github.io/data-engineering-studio/notebook.html), append the shared example and run selected cells using the [local runner](lakehouse/runner/README.md). One request shares one SparkSession for up to six cells. Scala runs as a separate batch. Each subsequent request starts clean. Save locally replaces one browser-local copy. Import and export support Jupyter v4 code cells up to 1 MiB and 60 cells. Outputs and Markdown are omitted. Review imported code before running it. The timed Spark debugging exercises use local randomized fixtures and grade output rather than implementation style.
+
+### [Scala, Terraform & CI/CD Engineering Studio](https://arslanmit.github.io/data-engineering-studio/delivery.html)
+
+Start with four synthetic deliveries. Two distinct eight-point awards count separately. A retry of the same event does not. The tested Scala 3 release project produces two players and 25 points. Terraform checks thresholds, creates local manifests in separate state directories, repairs staging drift and destroys both exercises. A temporary file release tests digest approval, rejected changes, failed health checks and rollback.
+
+Run `bash delivery/check.sh` from the root with Java 17, sbt, Python 3 and Terraform 1.11.4+. This is also part of the Scala CI job. See [Scala](scala/README.md), [Terraform](infra/release/README.md) and the [captured rehearsal](delivery/evidence.json).
+
+Open `/delivery.html` through the [loopback notebook runner](lakehouse/runner/README.md) for Spark Scala 2.13 execution, private grading and a real Terraform plan from three validated literal tfvars. The browser cannot apply infrastructure. Pages provides editable examples, source, recorded results and an animated simulation. Approval decisions in the simulation and synthetic digest fixtures do not approve real GitHub deployments.

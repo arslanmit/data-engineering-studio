@@ -1,5 +1,6 @@
 """Exercise the public site under its project path, with and without a network."""
 
+import re
 import tempfile
 import threading
 import unittest
@@ -34,6 +35,44 @@ class SiteSmoke(unittest.TestCase):
         playwright = cls.enterClassContext(sync_playwright())
         cls.browser = playwright.chromium.launch()
         cls.addClassCleanup(cls.browser.close)
+
+    def test_delivery_studio(self):
+        page = self.browser.new_page(viewport={"width": 375, "height": 800})
+        self.addCleanup(page.close)
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(self.url + "delivery.html")
+        expect(page.locator("#execute")).to_be_disabled()
+        page.select_option("#level", "Advanced")
+        expect(page.locator("#code")).to_have_value(re.compile("Future"))
+        page.click('[data-mode="tf"]')
+        page.fill("#points", "31")
+        page.click("#generate")
+        expect(page.locator("#code")).to_have_value(re.compile("min_points = 31"))
+        page.locator("#states button").nth(2).click()
+        expect(page.locator("#state")).to_contain_text("deletion")
+        page.select_option("#problem", "gate")
+        page.click("#start")
+        expect(page.locator("#submit")).to_be_disabled()
+        page.select_option("#release-trigger", "pr")
+        for _ in range(3):
+            page.click("#release-step")
+        expect(page.locator("#release-status")).to_contain_text("Pull request checks passed")
+        page.click("#release-reset")
+        page.select_option("#release-trigger", "main")
+        page.select_option("#release-outcome", "fail")
+        for _ in range(4):
+            page.click("#release-step")
+        page.click("#release-approve")
+        for _ in range(2):
+            page.click("#release-step")
+        page.click("#release-rollback")
+        expect(page.locator("#release-status")).to_contain_text("Recovery verified")
+        expect(page.locator("#listing")).to_contain_text("rolled back")
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+        page.click("#present")
+        expect(page.locator("#present")).to_have_attribute("aria-pressed", "true")
+        self.assertEqual(errors, [])
 
     def test_notebook_io(self):
         page = self.browser.new_page()

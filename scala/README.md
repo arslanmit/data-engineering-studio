@@ -24,3 +24,18 @@ The parser decides whether an input satisfies the event contract before construc
 - [Checkpoint and replay simulation](src/main/scala/studio/Replay.scala)
 - [Data contract tests](src/test/scala/studio/PacketContractSuite.scala)
 - [Acknowledgement and replay tests](src/test/scala/studio/ReplaySuite.scala)
+
+## Publish a tested rewards summary
+
+Run this from the repository root with Java 17 and sbt.
+
+```sh
+bash scala/release.sh /tmp/studio-rewards.json
+cat /tmp/studio-rewards.json
+```
+
+The synthetic release fixture contains three distinct rewards worth 25 points across two players. One retry repeats an existing event ID and leaves the totals unchanged. Two equal-point awards with distinct IDs both contribute. A reused ID with changed data blocks the release.
+
+[RewardRelease.scala](src/main/scala/studio/RewardRelease.scala) demonstrates case classes, collection aggregation, `Option` pattern matching, `Try` conversion, `Either` validation and `Future` around the report work. The release script runs the existing test suites and the [ScalaTest and ScalaCheck suite](src/test/scala/studio/RewardReleaseSuite.scala) before replacing the output file. The property test varies player IDs, reward amounts and batch size, then checks that reordering and replay preserve the totals. The fixture and final file are deterministic.
+
+See the [ScalaTest and ScalaCheck integration](https://www.scalatest.org/plus/scalacheck) for the property-checking API.

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scala, Terraform &amp; CI/CD · Delivery Studio</title>
+<link rel="stylesheet" href="./lakehouse.css"><link rel="stylesheet" href="./delivery.css"><link rel="stylesheet" href="./release-flow.css">
+<script type="module" src="./delivery.js"></script><script type="module" src="./release-flow.js"></script>
+<main>
+<header><a href="./index.html">← Studio</a><a href="#lab">Editor</a><a href="#release-flow">Pipeline designer</a><a href="#challenge">Interview</a><a href="#sources">Source</a><button id="present" aria-pressed="false">Presenter view</button></header>
+<small>ENGINEERING / RELEASE READINESS</small>
+<h1>Can we ship these rewards?</h1>
+<p>A game client retries an award. Two distinct awards have equal values. Keep every legitimate point and stop a bad release before players see it.</p>
+<div class="journey" aria-label="Synthetic release contract">
+<a href="#lab" id="goScala"><small>01 / SCALA</small><b>4 deliveries</b>3 unique event IDs</a>
+<a href="#lab" id="goTf"><small>02 / TERRAFORM</small><b>25 points</b>2 players · 1 manifest</a>
+<a href="#release-flow"><small>03 / CI/CD</small><b>Release gate</b>Verify, promote or revert</a>
+</div>
+<section id="lab">
+<header><strong>01 / Engineering workbench</strong><span id="runtime">Checking runtime…</span></header>
+<div id="tracks" class="row"><button data-mode="scala">Scala</button><button data-mode="tf">Terraform</button><button data-mode="ci">CI/CD</button></div>
+<div class="grid">
+<div><h2 id="topic"></h2><label>Learning level <select id="level"><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></label>
+<p id="lesson"></p><p id="why"></p>
+<div id="infra" hidden>
+<label>Environment <select id="env"><option>development</option><option>staging</option></select></label>
+<label>Minimum players <input id="players" required type="number" value="2" min="1" max="1000"></label>
+<label>Minimum points <input id="points" required type="number" value="25" min="1" max="1000"></label>
+<button id="generate">Generate HCL</button><p id="forecast" role="status"></p>
+</div></div>
+<div class="editor"><label id="caption" for="code">Code</label>
+<textarea id="code" spellcheck="false"></textarea>
+<div class="row"><button id="execute" disabled>Run locally</button><button id="resetCode">Restore example</button></div>
+<pre id="result" role="status"></pre></div>
+</div>
+<div id="architecture" hidden>
+<h3>Resource dependencies · design model</h3>
+<div class="path" id="path"></div><p id="explanation"></p>
+<div class="row" id="states"></div><p id="state" role="status"></p>
+</div>
+</section>
+<section id="release-flow"></section>
+<section id="challenge">
+<header><strong>03 / Debugging interview</strong><output id="timer">5 min</output></header>
+<label>Problem <select id="problem"><option value="scala">Scala · losing awards</option><option value="thresholds">Terraform · policy drift</option><option value="gate">CI/CD · unsafe promotion</option></select></label>
+<p id="question"></p>
+<textarea id="answer" aria-label="Interview solution" spellcheck="false"></textarea>
+<div class="row"><button id="start">Start timer</button><button id="submit" disabled>Run private checks</button></div>
+<p id="verdict" role="status"></p>
+<details id="help"><summary>Hint</summary><p id="hint"></p></details>
+<details id="reveal"><summary>Solution and reasoning</summary><pre id="solution"></pre><p id="reason"></p></details>
+</section>
+<section id="sources">
+<header><strong>04 / Source and verification</strong><a href="https://github.com/arslanmit/data-engineering-studio/actions/workflows/ci.yml">GitHub Actions ↗</a></header>
+<p>These files come from the published revision. CI tests a temporary local deployment. The approval token is a test fixture. Production infrastructure is never provisioned.</p>
+<label>File <select id="source"></select></label><pre id="listing"></pre>
+</section>
+<footer>Independent project · Synthetic data · <a href="./notebook.html">Spark Notebook</a> · <a href="./execution.html">Spark Explorer</a></footer>
+</main></html>

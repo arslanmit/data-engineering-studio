@@ -8,6 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = (
+    "delivery.html", "delivery.js", "delivery.css", "release-flow.js", "release-flow.css",
     "session.js", "execution.html", "execution.js", "execution.css",
     "notebook.html", "notebook.js", "notebook.css", "spark-dag.js", "spark-dag.css",
     "lakehouse.html", "lakehouse.css", "lakehouse.js",
@@ -35,6 +36,16 @@ def build(output):
     shutil.copyfile(ROOT / "lakehouse/performance/evidence.json", output / "performance.json")
     for lab in ("execution", "incidents"):
         shutil.copyfile(ROOT / "lakehouse" / lab / "evidence.json", output / f"{lab}.json")
+    sources = (
+        "scala/src/main/scala/studio/RewardRelease.scala",
+        "scala/src/test/scala/studio/RewardReleaseSuite.scala",
+        "infra/release/main.tf", "infra/release/module/main.tf",
+        "delivery/check.sh", "delivery/rehearse.py", ".github/workflows/ci.yml",
+    )
+    (output / "delivery.json").write_text(json.dumps({
+        "sources": {name: (ROOT / name).read_text(encoding="utf-8") for name in sources},
+        "evidence": json.loads((ROOT / "delivery/evidence.json").read_text()),
+    }), encoding="utf-8")
     workspace = ROOT / "lakehouse" / "workspace"
     examples = {
         label: (workspace / path).read_text(encoding="utf-8")

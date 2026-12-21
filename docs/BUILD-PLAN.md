@@ -173,3 +173,11 @@ Use [ONS bar chart guidance](https://service-manual.ons.gov.uk/data-visualisatio
 - [x] Captured five controlled incidents. Two distinct streaming JVMs preserved all four IDs. The standalone scheduler replaced executor 0 with 1 and produced identical scores on 80 rows. Shuffle loss, slow task and bounded allocation failure have separate assertions.
 - [x] Add shared-session and private grading checks to the mandatory Spark job. See the matching Actions run for pass or failure on each revision.
 - [ ] Hosted Databricks and production-scale capacity remain unverified.
+
+### Scala, Terraform and CI/CD Engineering Studio
+
+- [x] Validate case classes, parsing, duplicate handling, conflicting IDs and asynchronous release writing with ScalaTest and ScalaCheck (100 generated cases).
+- [x] Run the generated 2-player, 25-point artifact through isolated Terraform create, no-op, drift detection, repair, failed precondition and destroy. Compare original state bytes so unordered diagnostic entries cannot cause spurious failures.
+- [x] Rehearse promotion and byte-for-byte rollback in a temporary directory. Exercise simulated PR, approval, failed smoke check and recovery paths in mobile Chromium.
+- [x] Add three learning levels, editable examples and timed debugging for each track. Local checks use isolated Spark, a fixed Terraform module or a release-policy evaluator.
+- [ ] Live managed infrastructure, real production approval and production rollback remain unverified. These are outside the local rehearsal.
