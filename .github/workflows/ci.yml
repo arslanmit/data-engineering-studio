@@ -137,8 +137,12 @@ jobs:
           java-version: "17"
       - run: python -m pip install -r lakehouse/local/requirements.txt
       - run: python lakehouse/local/verify_delta.py
+        env:
+          PYSPARK_SUBMIT_ARGS: "--repositories https://repo.maven.apache.org/maven2 pyspark-shell"
       - name: Verify join parity, event logs and Delta maintenance
         run: python lakehouse/performance/benchmark.py --output "$RUNNER_TEMP/performance.json"
+        env:
+          PYSPARK_SUBMIT_ARGS: "--repositories https://repo.maven.apache.org/maven2 pyspark-shell"
       - name: Verify disposable Spark cells, grading and timeout cleanup
         run: |
           python -m pip install -r requirements.txt
