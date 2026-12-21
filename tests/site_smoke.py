@@ -35,6 +35,56 @@ class SiteSmoke(unittest.TestCase):
         cls.browser = playwright.chromium.launch()
         cls.addClassCleanup(cls.browser.close)
 
+    def test_notebook_io(self):
+        page = self.browser.new_page()
+        self.addCleanup(page.close)
+        page.on('dialog', lambda d: d.accept())
+        page.goto(self.url + 'notebook.html')
+        page.click('#demo')
+        expect(page.locator('.include:checked')).to_have_count(3)
+        page.click('#save')
+        page.locator('.remove').last.click()
+        page.click('#open')
+        expect(page.locator('#cells article')).to_have_count(7)
+        with page.expect_download() as saving:
+            page.click('#export')
+        path = saving.value.path()
+        page.click('#add')
+        page.set_input_files('#file', path)
+        expect(page.locator('#cells article')).to_have_count(7)
+        expect(page.locator('#cells select').last).to_have_value('sql')
+        expect(page.locator('#cells textarea').last).to_have_value('SELECT sum(id) AS total FROM players')
+        page.set_input_files('#file', {'name':'bad.ipynb', 'mimeType':'application/json', 'buffer':b'{}'})
+        expect(page.locator('#notice')).to_contain_text('Expected a v4')
+        expect(page.locator('#cells article')).to_have_count(7)
+        page.select_option('#language', 'scala')
+        page.click('#begin')
+        expect(page.locator('#remaining')).to_contain_text(' s')
+        expect(page.locator('#check')).to_be_disabled()
+        expect(page.locator('#correct')).to_contain_text('def awards')
+
+    def test_spark_explorer(self):
+        page = self.browser.new_page(viewport={"width":390,"height":844})
+        self.addCleanup(page.close)
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(self.url + 'execution.html')
+        expect(page.locator('#experiments button')).to_have_count(6)
+        for button in page.locator('#experiments button').all():
+            button.click()
+            page.select_option('#run','1')
+            for side in ['baseline','optimized']:
+                page.select_option('#side',side)
+                expect(page.locator('#parity')).to_have_text('Results matched')
+                page.locator('#stages button').last.click()
+                page.locator('#tasks button').first.click()
+                expect(page.locator('#details')).to_contain_text('executor')
+                expect(page.locator('#plan')).not_to_be_empty()
+        page.locator('#cases button').last.click()
+        expect(page.locator('#steps li')).to_have_count(3)
+        self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+        self.assertEqual(errors, [])
+
     def test_spark_notebook(self):
         page = self.browser.new_page(viewport={"width": 390, "height": 844})
         self.addCleanup(page.close)

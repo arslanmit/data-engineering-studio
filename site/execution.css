@@ -1,0 +1,26 @@
+.rail{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.rail button{font-size:.95em}
+h2{font-size:1.4em;line-height:1.2}
+#parity{color:#155443;font-weight:600}
+#tasks{display:grid;gap:5px;max-height:380px;overflow:auto;padding:4px}
+#tasks button{display:grid;align-items:center;gap:10px;grid-template-columns:6em 1fr 5em;text-align:left;border-color:transparent;font-size:.9em}
+#tasks i{display:block;height:10px;min-width:2px;background:#26987e;border-radius:3px;transform-origin:left}
+#tasks .slow i{background:#e89c49}
+#details,#jobs,#trade{background:#eef4ee;border-radius:10px;padding:14px}
+#steps{list-style:none;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+#steps li{border-top:4px solid #be603f;padding:14px;background:#f7f5ef;overflow-wrap:anywhere}
+#steps li:last-child{border-color:#237561}
+#steps strong{display:block;margin-bottom:8px}
+td,th{min-width:140px}
+details{margin:14px 0}
+summary{cursor:pointer;font-weight:bold}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(prefers-reduced-motion:no-preference){
+ #tasks i{animation:grow .45s ease-out}
+ #steps li{animation:enter .35s both}
+ #steps li:nth-child(2){animation-delay:.18s}
+ #steps li:nth-child(3){animation-delay:.36s}
+ @keyframes grow{from{transform:scaleX(0)}}
+ @keyframes enter{from{opacity:0;transform:translateY(6px)}}
+}
+@media(max-width:720px){#steps{grid-template-columns:1fr}section{padding:12px}#tasks button{gap:4px}}

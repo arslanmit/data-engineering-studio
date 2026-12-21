@@ -14,3 +14,8 @@ footer{padding:24px 0}
 .show section{scroll-margin-top:120px}
 .show textarea,.show pre{font-size:18px}
 @media(prefers-reduced-motion:reduce){#comparison i{transition:none}}
+#session{padding:15px;background:#e8f2ed;border-radius:12px}
+#batch:not([hidden]){white-space:pre-wrap;overflow-wrap:anywhere}
+#shared:enabled,#check:enabled{background:#12564d;color:white}
+#cells article:has(.include:checked){border:2px solid #14745f}
+#notice{font-size:.92em}

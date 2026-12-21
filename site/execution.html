@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spark Execution Studio · Ümit Arslan</title>
+<link rel="stylesheet" href="./lakehouse.css"><link rel="stylesheet" href="./execution.css">
+<script type="module" src="./execution.js"></script>
+<main>
+<header><a href="./index.html">← Studio</a><a href="./notebook.html">Notebook</a><a href="#incidents">Incident lab</a><button id="present" aria-pressed="false">Presenter view</button></header>
+<small>SPARK / EXECUTION STUDIO</small>
+<h1>Trace a slow Spark job</h1>
+<p id="machine" role="status">Loading recorded local events…</p>
+<section>
+<header><strong>01 / Compare physical plans</strong><a href="./execution.json">Event evidence ↗</a></header>
+<div id="experiments" class="rail"></div>
+<h2 id="title"></h2><p id="trade"></p>
+<div class="rail"><label>Measurement <select id="run"></select></label><span id="parity"></span></div>
+<div class="scroll"><table id="comparison"></table></div>
+<p>Task percentiles describe the selected action. Peak execution memory is the largest task value. JVM GC time can overlap across tasks. Differences on this host do not predict cluster costs.</p>
+</section>
+<section>
+<header><strong>02 / Job → stage → task</strong><select id="side" aria-label="Physical plan"><option value="baseline">Baseline</option><option value="optimized">Alternative</option></select></header>
+<p id="executor"></p><p id="jobs"></p><div id="joblist" class="rail"></div><p id="jobinfo"></p><div id="stages" class="rail"></div>
+<p id="stage"></p><div id="tasks"></div>
+<p id="details"></p>
+<details><summary>Physical plan</summary><pre id="plan"></pre></details>
+<details><summary>Spark UI · captured application data</summary>
+<p>Recorded through the local Spark UI API. Open the local UI during your own run to inspect the live process.</p>
+<pre id="ui"></pre>
+<a href="https://github.com/arslanmit/data-engineering-studio/tree/main/lakehouse/execution">Reproduce this run ↗</a></details>
+</section>
+<section id="incidents">
+<header><strong>03 / Incident lab</strong><a href="./incidents.json">Incident evidence ↗</a></header>
+<p id="origin">Loading incident records…</p>
+<div class="rail" id="cases"></div>
+<h2 id="case"></h2>
+<ol id="steps"></ol><pre id="facts"></pre>
+<details><summary>Checkpoint replay · separate local Delta test</summary>
+<p>A failure after Silver MERGE left batch 1 without a streaming commit. Restarting the query in the same JVM replayed the batch. Stable event IDs and revision checks kept Silver idempotent.</p>
+<a href="./lakehouse.html">Rehearse in the simulated Lakehouse</a> · <a href="https://github.com/arslanmit/data-engineering-studio/blob/main/lakehouse/local/verify_delta.py">Inspect the real test</a></details>
+</section>
+</main></html>

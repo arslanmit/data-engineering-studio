@@ -26,10 +26,13 @@ class NotebookSmoke(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
 
     def post(self, language, code, *, path="/api/cell", origin=None, host=None):
+        return self.post_payload({"language": language, "code": code}, path, origin=origin, host=host)
+
+    def post_payload(self, payload, path, *, origin=None, host=None):
         local = f"127.0.0.1:{self.server.server_port}"
         connection = HTTPConnection(local, timeout=240)
         try:
-            connection.request("POST", path, json.dumps({"language": language, "code": code}), {
+            connection.request("POST", path, json.dumps(payload), {
                 "Content-Type": "application/json", "Origin": origin or f"http://{local}",
                 "Host": host or local,
             })
@@ -87,6 +90,52 @@ class NotebookSmoke(unittest.TestCase):
                 self.assertEqual(status, 200)
                 self.assertEqual(result.get("exitCode"), 0, result)
                 self.assertRegex(result["output"], r"\|\s*28\s*\|")
+
+    def test_pyspark_sql_session(self):
+        status, result = self.post_payload({"cells": [
+            {"language": "pyspark", "code": "spark.range(8).createOrReplaceTempView('events')"},
+            {"language": "sql", "code": "SELECT sum(id) AS total FROM events"},
+        ]}, "/api/session")
+        self.assertEqual(status, 200, result)
+        self.assertEqual(result.get("exitCode"), 0, result)
+        self.assertRegex(result["output"], r"\|\s*28\s*\|")
+
+    def test_scala_session(self):
+        status, result = self.post_payload({"cells": [
+            {"language": "scala", "code": "val events = spark.range(8)"},
+            {"language": "scala", "code": 'events.selectExpr("sum(id) AS total").show()'},
+        ]}, "/api/session")
+        self.assertEqual(status, 200, result)
+        self.assertEqual(result.get("exitCode"), 0, result)
+        self.assertRegex(result["output"], r"\|\s*28\s*\|")
+
+    def test_session_validation(self):
+        path = "/api/session"
+        self.assertEqual(self.post_payload({"cells": []}, path)[0], 400)
+        cells = [{"language": "sql", "code": "SELECT 1"}, {"language": "scala", "code": "println(1)"}]
+        self.assertEqual(self.post_payload({"cells": cells}, path)[0], 400)
+        self.assertEqual(self.post_payload({"cells": cells}, path, origin="http://localhost")[0], 403)
+
+    def test_pyspark_debugging_grade(self):
+        code = """def awards(events):
+    return events.where("points > 0").groupBy("player").sum("points").withColumnRenamed("sum(points)", "total").orderBy("player")
+"""
+        status, result = self.post("pyspark", code, path="/api/grade")
+        self.assertEqual(status, 200, result)
+        self.assertTrue(result["passed"], result)
+        status, result = self.post("pyspark", code.replace("points > 0", "points >= 0"), path="/api/grade")
+        self.assertEqual(status, 200, result)
+        self.assertFalse(result["passed"], result)
+        self.assertNotIn("STUDIO_GRADE_", result["output"])
+
+    def test_scala_debugging_grade(self):
+        code = """def awards(events: org.apache.spark.sql.DataFrame): org.apache.spark.sql.DataFrame =
+  events.where("points > 0").groupBy("player").sum("points")
+    .withColumnRenamed("sum(points)", "total").orderBy("player")
+"""
+        status, result = self.post("scala", code, path="/api/grade")
+        self.assertEqual(status, 200, result)
+        self.assertTrue(result["passed"], result)
 
     def test_timeout_releases_the_container(self):
         def cells():

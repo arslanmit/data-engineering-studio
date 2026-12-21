@@ -1,0 +1,58 @@
+{
+  "spark": "4.0.3",
+  "cases": [
+    {
+      "id": "slow-task",
+      "title": "Slow partition",
+      "status": "passed",
+      "trigger": "Sleep for 1.2 seconds in Spark partition 1.",
+      "observed": "Successful Spark tasks returned partition-local timings. Partition 1 became a straggler.",
+      "recovery": "All four partitions returned their expected row counts.",
+      "metrics": {
+        "baseline_ms": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "injected_ms": [
+          1,
+          1201,
+          0,
+          0
+        ],
+        "rows": 40
+      }
+    },
+    {
+      "id": "shuffle-loss",
+      "title": "Missing shuffle data",
+      "status": "passed",
+      "trigger": "Remove one synthetic shuffle data file after a successful action and repeat the action.",
+      "observed": "Spark recorded a fetch failure for the missing block.",
+      "recovery": "Spark recomputed the shuffle and returned identical per-key sums.",
+      "metrics": {
+        "files_removed": 1,
+        "result_keys": 4,
+        "sum": 3160,
+        "fetch_failed_events": 3,
+        "failed_stage_id": 5
+      }
+    },
+    {
+      "id": "heap-oom",
+      "title": "JVM heap allocation failure",
+      "status": "passed",
+      "trigger": "Request a single driver-heap buffer larger than the JVM maximum.",
+      "observed": "The driver JVM threw java.lang.OutOfMemoryError.",
+      "recovery": "A subsequent Spark aggregation in the same driver returned 28.",
+      "metrics": {
+        "max_heap_bytes": 536870912,
+        "requested_bytes": 545259520,
+        "recovery_sum": 28
+      }
+    }
+  ],
+  "execution": "isolated_local_spark",
+  "generated_utc": "2026-12-20T21:06:50.741451+00:00"
+}

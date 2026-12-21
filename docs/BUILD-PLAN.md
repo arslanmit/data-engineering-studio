@@ -164,3 +164,11 @@ Use [ONS bar chart guidance](https://service-manual.ons.gov.uk/data-visualisatio
 - [x] Manual Scala join-plan notebook compiled against Spark 4.0.3 and Terraform mock checks passed. The Lakeflow task chain stays unchanged.
 - [x] Verified Spark SQL, Scala and PySpark via loopback HTTP in separate Docker containers. Each summed 0 through 7 to 28. Five local checks passed in 156.58 seconds including timeout cleanup and cross-origin rejection.
 - [ ] Hosted Databricks execution, distributed cluster performance and actual DBU spend remain unverified.
+
+### Advanced Spark Execution, Debugging and Optimization Studio
+
+- [x] Reopen saved cells and round-trip v4 code notebooks without execution. Browser smoke tests cover malformed imports, editor preservation and Spark challenge controls.
+- [x] Record real Spark UI and event logs across six paired comparisons, including skew, AQE and partition pruning. Verify output parity and show task details on mobile.
+- [x] Register the optional PySpark skew investigation via Terraform outside the three scheduled job tasks. Validate mock plans.
+- [ ] Verify both shared session types, hidden Spark grading and all five controlled incidents in CI.
+- [ ] Hosted Databricks and production-scale capacity remain unverified.

@@ -38,6 +38,7 @@ variable "notebook_folder" {
 
 locals {
   notebooks = {
+    debugging   = { file = "debugging.py", language = "PYTHON" }
     performance = { file = "performance.scala", language = "SCALA" }
     bronze      = { file = "bronze.py", language = "PYTHON" }
     silver      = { file = "silver.scala", language = "SCALA" }

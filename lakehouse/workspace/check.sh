@@ -8,6 +8,7 @@ from pathlib import Path
 
 for name, header in (
     ("bronze.py", "# Databricks notebook source"),
+    ("debugging.py", "# Databricks notebook source"),
     ("performance.scala", "// Databricks notebook source"),
     ("silver.scala", "// Databricks notebook source"),
     ("gold.sql", "-- Databricks notebook source"),
@@ -16,6 +17,7 @@ for name, header in (
     path = Path("notebooks") / name
     assert path.read_text().startswith(header + "\n"), path
 ast.parse(Path("notebooks/bronze.py").read_text())
+ast.parse(Path("notebooks/debugging.py").read_text())
 print("Notebook source headers and Python syntax checked.")
 PY
 

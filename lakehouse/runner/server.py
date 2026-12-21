@@ -14,10 +14,13 @@ import threading
 import time
 import uuid
 
+from lakehouse.runner.programs import (
+    LANGUAGES, check_grade, grade_program, session_program, validate_source,
+)
+
 IMAGE = "studio-spark-notebook:4.0.3"
-LANGUAGES = {"sql", "pyspark", "scala"}
-MAX_CODE_BYTES = 12_288
-MAX_REQUEST_BYTES = 80_000
+# A JSON encoder can use six ASCII characters per source byte.
+MAX_REQUEST_BYTES = 450_000
 MAX_OUTPUT_BYTES = 24_576
 TIMEOUT_SECONDS = 150
 SLOT = threading.Lock()
@@ -71,19 +74,30 @@ def collect(name, source, *, timeout):
             return {"output": output[:MAX_OUTPUT_BYTES].decode(errors="replace"), "error": error}
 
 
-def validate_source(code):
-    if not isinstance(code, str) or not code.strip():
-        raise ValueError("Enter a cell to run.")
-    body = code.encode("utf-8")
-    if len(body) > MAX_CODE_BYTES:
-        raise ValueError(f"Enter at most {MAX_CODE_BYTES} bytes of code.")
-    return body
-
-
 def run_cell(language, code, *, timeout=TIMEOUT_SECONDS):
     if not isinstance(language, str) or language not in LANGUAGES:
         raise ValueError("Choose sql, pyspark or scala.")
-    body = validate_source(code)
+    return run_program(language, validate_source(code), timeout=timeout)
+
+
+def run_session(cells):
+    language, program = session_program(cells)
+    return run_program(language, program)
+
+
+def grade_spark(language, code):
+    program, marker, expected = grade_program(language, code)
+    result = run_program(language, program)
+    passed = check_grade(result, marker, expected)
+    feedback = "All three private checks passed." if passed else (
+        "Private checks failed. Review positive-point filtering, duplicates, aliases, and player order."
+    )
+    if "error" in result:
+        return {"passed": False, "output": feedback, "error": result["error"]}
+    return {"passed": passed, "output": feedback}
+
+
+def run_program(language, body, *, timeout=TIMEOUT_SECONDS):
     require_local_docker()
     name = f"studio-spark-cell-{uuid.uuid4().hex}"
     try:
@@ -173,7 +187,7 @@ class NotebookHandler(SimpleHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed_host():
             return
-        if self.path not in {"/api/cell", "/api/grade"}:
+        if self.path not in {"/api/cell", "/api/session", "/api/grade"}:
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         if (self.headers.get_all("Origin") != [f"http://{self.local_host}"]
@@ -185,22 +199,31 @@ class NotebookHandler(SimpleHTTPRequestHandler):
             if len(lengths) != 1 or not 1 <= int(lengths[0]) <= MAX_REQUEST_BYTES:
                 raise ValueError("Request body is missing or exceeds the notebook limit.")
             envelope = json.loads(self.rfile.read(int(lengths[0])))
-            if not isinstance(envelope, dict) or set(envelope) != {"language", "code"}:
-                raise ValueError("Send language and code.")
-            language, code = envelope["language"], envelope["code"]
-            validate_source(code)
-        except (ValueError, TimeoutError) as error:
+            if self.path == "/api/session":
+                if not isinstance(envelope, dict) or set(envelope) != {"cells"}:
+                    raise ValueError("Send cells in execution order.")
+            else:
+                if not isinstance(envelope, dict) or set(envelope) != {"language", "code"}:
+                    raise ValueError("Send language and code.")
+                language, code = envelope["language"], envelope["code"]
+                validate_source(code)
+        except (ValueError, RecursionError, TimeoutError) as error:
             self.respond({"output": "", "error": str(error)}, HTTPStatus.BAD_REQUEST)
             return
         if not SLOT.acquire(blocking=False):
             self.respond({"output": "", "error": "Wait for the current cell to finish."}, HTTPStatus.CONFLICT)
             return
         try:
-            if self.path == "/api/grade":
-                if language not in ("sql", "sql-count"):
-                    raise ValueError("Submit SQL for this challenge.")
-                from lakehouse.grading import grade
-                result = grade(code, "count") if language == "sql-count" else grade(code)
+            if self.path == "/api/session":
+                result = run_session(envelope["cells"])
+            elif self.path == "/api/grade":
+                if language in ("pyspark", "scala"):
+                    result = grade_spark(language, code)
+                elif language in ("sql", "sql-count"):
+                    from lakehouse.grading import grade
+                    result = grade(code, "count") if language == "sql-count" else grade(code)
+                else:
+                    raise ValueError("Choose sql, sql-count, pyspark or scala.")
             else:
                 result = run_cell(language, code)
             self.respond(result)

@@ -5,19 +5,28 @@
 <link rel="stylesheet" href="./spark-dag.css">
 <script type="module" src="./notebook.js"></script><script type="module" src="./spark-dag.js"></script>
 <main>
-<header><a href="./index.html">← Studio</a><a href="./lakehouse.html">Lakehouse</a><a href="#dag">DAG</a><a href="#metrics">Benchmark</a><a href="#delta">Delta log</a><button id="present" aria-pressed="false">Presenter view</button></header>
+<header><a href="./index.html">← Studio</a><a href="./lakehouse.html">Lakehouse</a><a href="./execution.html">Spark Explorer ↗</a><a href="#dag">DAG</a><a href="#metrics">Benchmark</a><a href="#delta">Delta log</a><button id="present" aria-pressed="false">Presenter view</button></header>
 <small>SPARK / PERFORMANCE ENGINEERING</small>
 <h1>Where does the time go?</h1>
 <p>Run a cell, follow a shuffle and compare two physical plans for the same result.</p>
 <section>
 <header><strong>01 / Notebook</strong><span id="runtime"></span></header>
 <p id="scope"></p>
+<div class="row" id="io-tools">
+<button id="save">Save locally</button><button id="open">Reopen</button>
+<button id="export">Export .ipynb</button><button id="load">Import .ipynb</button>
+<input hidden type="file" id="file" accept=".ipynb">
+</div><p id="notice" role="status">Code only · no output or credentials required. Review imported code before running.</p>
+<div id="session"><strong>Shared SparkSession</strong>
+<p>Select up to six cells in order. Mix PySpark and Spark SQL, or select Scala cells together. Each run starts fresh. Only the selected batch shares state.</p>
+<div class="row"><button id="demo">Append shared example</button><button id="shared">Run selected together</button></div>
+<pre id="batch" role="status" hidden></pre></div>
 <div id="cells"></div>
 <div class="row"><button id="add">+ Cell</button><button id="all">Run all</button><a href="https://github.com/arslanmit/data-engineering-studio/tree/main/lakehouse/runner">Local setup ↗</a></div>
 </section>
 <template id="cell">
 <article><div class="row"><label>Language <select><option value="duck">DuckDB SQL</option><option value="sql">Spark SQL</option><option value="pyspark">PySpark</option><option value="scala">Scala</option></select></label>
-<button class="execute">▶ Run cell</button><button class="remove">Remove</button></div>
+<label><input type="checkbox" class="include"> Share</label><button class="execute">▶ Run cell</button><button class="remove">Remove</button></div>
 <textarea spellcheck="false" aria-label="Cell code"></textarea><pre role="status"></pre></article>
 </template>
 <section id="exam">
@@ -33,6 +42,14 @@
 FROM events WHERE points &gt; 0
 GROUP BY player ORDER BY player</pre>
 <span id="reason">Filter before grouping to exclude negative awards. DISTINCT would drop repeated awards of equal value.</span></details>
+</section>
+<section id="debug"><header><strong>Debugging interview · Spark</strong><output id="remaining">5 min</output></header>
+<p>Fix awards(events). Sum positive points per player, retain repeated awards, exclude players without positive awards and sort by player. Return player and total. Both input columns are nullable integers.</p>
+<div class="row"><select id="language" aria-label="Challenge language"><option value="pyspark">PySpark</option><option value="scala">Scala</option></select>
+<button id="begin">Start timer</button><button id="check" disabled>Run private tests</button></div>
+<textarea spellcheck="false" id="fix" aria-label="Spark debugging solution"></textarea>
+<p id="verdict" role="status"></p>
+<details id="reveal"><summary>Explain the bug and show a solution</summary><p>Duplicate awards may be genuine. Deduplicating equal rows loses points. Filter before grouping so zero-only players do not appear.</p><pre id="correct"></pre></details>
 </section>
 <section id="dag"></section>
 <section id="metrics"><header><strong>04 / Recorded Spark benchmark</strong><label>Run <select id="trial"></select></label></header>

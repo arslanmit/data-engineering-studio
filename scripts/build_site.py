@@ -8,6 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = (
+    "session.js", "execution.html", "execution.js", "execution.css",
     "notebook.html", "notebook.js", "notebook.css", "spark-dag.js", "spark-dag.css",
     "lakehouse.html", "lakehouse.css", "lakehouse.js",
     "flow-model.js", "flow-player.js",
@@ -32,6 +33,8 @@ def build(output):
     rows = [json.loads(line) for line in FIXTURE.read_text(encoding="utf-8").splitlines()]
     output.mkdir(parents=True)
     shutil.copyfile(ROOT / "lakehouse/performance/evidence.json", output / "performance.json")
+    for lab in ("execution", "incidents"):
+        shutil.copyfile(ROOT / "lakehouse" / lab / "evidence.json", output / f"{lab}.json")
     workspace = ROOT / "lakehouse" / "workspace"
     examples = {
         label: (workspace / path).read_text(encoding="utf-8")
@@ -41,6 +44,7 @@ def build(output):
             ("SQL · Gold", "notebooks/gold.sql"),
             ("SQL · Time travel", "notebooks/inspection.sql"),
             ("Scala · Join plans", "notebooks/performance.scala"),
+            ("PySpark · Skew", "notebooks/debugging.py"),
             ("Terraform · Jobs", "main.tf"),
         )
     }

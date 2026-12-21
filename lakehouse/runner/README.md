@@ -9,15 +9,23 @@ npm --prefix browser_sql run build
 .venv/bin/python -m scripts.build_site --output _site
 ```
 
-Start the notebook after building. Use a Python environment with the repository's DuckDB requirements installed to enable grading.
+Start the notebook after building. Use a Python environment with the repository's DuckDB requirements installed to enable the SQL challenges.
 
 ```sh
 .venv/bin/python -m lakehouse.runner.server --site _site
 ```
 
-Open [the local notebook](http://127.0.0.1:8765/notebook.html). The engine starts a fresh Spark session per cell. In SQL, try `SELECT sum(id) FROM range(8)`. In PySpark and Scala, use the prebound session in `spark.range(8).show()`. Each cell must create or load all in-session data it uses. The browser retains your cell editors and outputs during the session.
+Open [the local notebook](http://127.0.0.1:8765/notebook.html). Run an individual cell in a fresh Spark session, or **Run selected together** to execute up to six cells in order. A PySpark cell can register a temporary SQL view for a later SQL cell. Scala cells share definitions when run in a Scala-only batch. The Spark session and its data are discarded when the batch ends.
 
-The cell engine accepts requests only from the site's loopback origin. Docker runs the cell as an unprivileged user with no network, a read-only root, disposable temporary storage, and bounded CPU, memory, process count, output and execution time. It uses no host mounts. Build-time dependency downloads run separately. CI can run the same three-language smoke test, check origin validation and verify timeout cleanup with:
+| Cell | Example |
+| --- | --- |
+| PySpark 1 | `spark.range(8).createOrReplaceTempView("events")` |
+| SQL 2 | `SELECT sum(id) AS total FROM events` |
+| Scala 1 and 2 in a separate batch | Define `val events = spark.range(8)`, then run `events.show()`. |
+
+The local PySpark and Scala challenge grades an `awards(events)` function against three randomized fixtures. Keep only positive points, preserve duplicates, group by player, and return `player` and `total` in ascending player order. The server computes expected results and returns feedback without printing fixture data. These checks support practice on a trusted local machine.
+
+The cell engine accepts requests only from the site's loopback origin. Docker runs the cell as an unprivileged user with no network, a read-only root, disposable temporary storage, and bounded CPU, memory, process count, output and execution time. It uses no host mounts. Build-time dependency downloads run separately. CI can verify individual cells, shared sessions, private grading, origin validation and timeout cleanup with:
 
 ```sh
 .venv/bin/python -m lakehouse.runner.smoke

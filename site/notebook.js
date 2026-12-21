@@ -1,3 +1,4 @@
+import {studio} from './session.js';
 import {execute} from './duck-engine.js';
 
 const el=id=>document.getElementById(id);
@@ -14,8 +15,8 @@ if(location.hostname==='127.0.0.1' && location.pathname==='/notebook.html'){
 }
 el('runtime').textContent=local?'Local runner · Spark + DuckDB':'Browser · DuckDB only';
 el('scope').textContent=local?
-  'Every Spark cell starts a clean offline container. Variables and tables do not carry over. Run all executes in order.':
-  'Run DuckDB here. Spark SQL, PySpark and Scala remain editable examples until opened with the local runner. Cells are independent and live only in this tab.';
+  'Run cell and Run all use independent containers. Use Run selected together for shared state.':
+  'Run DuckDB here. Spark SQL, PySpark and Scala remain editable examples until opened with the local runner. Save explicitly to keep code in this browser.';
 async function post(path,language,code){
   const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({language,code})});
   const data=await r.json();
@@ -32,7 +33,7 @@ function ready(){
   }
 }
 async function run(cells){
-  el('cells').inert=true;
+  el('cells').inert=el('session').inert=el('io-tools').inert=true;
   el('add').disabled=el('all').disabled=true;
   try {
     for(const cell of cells){
@@ -51,7 +52,7 @@ async function run(cells){
       } catch(error){out.textContent='Stopped · '+error.message;break;}
     }
   } finally {
-    el('cells').inert=false;
+    el('cells').inert=el('session').inert=el('io-tools').inert=false;
     el('add').disabled=el('all').disabled=false;
   }
 }
@@ -72,6 +73,7 @@ function add(lang){
   ready();
 }
 Object.keys(sample).forEach(add);
+studio(local,add,post);
 el('add').onclick=()=>add('duck');
 el('all').onclick=()=>run([...el('cells').children]);
 el('present').onclick=()=>el('present').setAttribute('aria-pressed',document.body.classList.toggle('show'));

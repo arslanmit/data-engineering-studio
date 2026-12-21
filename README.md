@@ -293,3 +293,9 @@ Open [Whiteboard](site/whiteboard.html) on an empty canvas and choose **Databric
 - Use the animated DAG to reason about skew, salting, adaptive execution, join selection and cache reuse. The diagram simulates scheduling.
 - Compare [captured Spark measurements](lakehouse/performance/evidence.json) and [reproduce the benchmark](lakehouse/performance/README.md). CI reruns the experiment independently. The published record stays tied to the original local machine.
 - The optional [Scala notebook](lakehouse/workspace/notebooks/performance.scala) is provisioned by the Terraform template for manual use. No hosted benchmark has been run.
+
+### [Spark Execution Studio](https://arslanmit.github.io/data-engineering-studio/execution.html)
+
+Trace six measured comparisons from Spark UI jobs down to stage dependencies, partitions and individual event-log tasks. [Reproduce with a loopback Spark UI](lakehouse/execution/README.md). The hosted explorer reads recorded telemetry. [Incident tests](lakehouse/incidents/README.md) run only in disposable environments.
+
+In the [notebook](https://arslanmit.github.io/data-engineering-studio/notebook.html), append the shared example and run selected cells using the [local runner](lakehouse/runner/README.md). One request shares one SparkSession for up to six cells. Scala runs as a separate batch. Each subsequent request starts clean. Save locally replaces one browser-local copy. Import and export support Jupyter v4 code cells up to 1 MiB and 60 cells. Outputs and Markdown are omitted. Review imported code before running it. The timed Spark debugging exercises use local randomized fixtures and grade output rather than implementation style.

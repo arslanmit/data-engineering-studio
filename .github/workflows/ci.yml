@@ -117,7 +117,7 @@ jobs:
   delta:
     name: Isolated Spark and Delta replay
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -138,6 +138,12 @@ jobs:
           python -m pip install -r requirements.txt
           docker build -t studio-spark-notebook:4.0.3 lakehouse/runner
           python -m lakehouse.runner.smoke
+      - name: Verify isolated Spark UI and task metrics
+        run: python lakehouse/execution/benchmark.py --output "$RUNNER_TEMP/execution.json"
+      - name: Verify container-only fault injection
+        run: |
+          python lakehouse/incidents/capture.py --output "$RUNNER_TEMP/incidents.json"
+          python -c 'import json,sys; print("SPARK_INCIDENT_REPORT", json.dumps(json.load(open(sys.argv[1]))))' "$RUNNER_TEMP/incidents.json"
 
   terraform:
     name: Terraform local lifecycle
