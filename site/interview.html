@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Technical Interview Center · Ümit Arslan</title>
+<link rel="stylesheet" href="./interview.css">
+<script type="module" src="./interview.js"></script>
+<main>
+<header><a href="./index.html">← Data Engineering Studio</a><nav><a href="#labs">Labs</a><a href="#history">Progress</a><button id="present" aria-pressed="false">Presenter view</button></nav></header>
+<div id="setup">
+<small>INTERVIEW CENTER / DATA ENGINEERING</small>
+<h1>Explain your decisions.<br>Test your code.</h1>
+<p>Start with Scala, Terraform and CI/CD, or build your own round. Speak in English, debug a failure and defend a trade-off.</p>
+<section>
+<div class="bar"><strong>Interview setup</strong><span id="runtime"></span></div>
+<div class="row" id="times" aria-label="Minutes"></div>
+<div class="row"><label>Difficulty <select id="level"><option>Junior</option><option>Mid-level</option><option selected>Senior</option><option>Advanced</option></select></label>
+<label>Format <select id="format"><option value="mixed">Interview + live coding</option><option value="talk">Technical discussion</option><option value="code">Coding topics + discussion</option></select></label></div>
+<div class="bar"><h2>Choose topics</h2><div class="row"><button id="focus">HR priorities</button><button id="every">All topics</button></div></div>
+<div id="topics"></div>
+<p id="schedule"></p>
+<div class="bar"><button id="start" class="primary">Start interview →</button><a href="#history">Review a past round</a></div>
+</section>
+<p class="note">Written answers, code and reports stay in this browser. Recording is optional. Use synthetic data only. Local checks send code to the loopback runner. Public SQL runs in DuckDB.</p>
+</div>
+<div id="interview" hidden>
+<div class="clock"><div class="bar"><strong id="position"></strong><span id="clock"></span><button id="finish">Finish early</button></div><progress id="progress" max="100"></progress></div>
+<section>
+<small id="badge"></small><h2 id="prompt"></h2>
+<div id="coding"><p id="instructions"></p><label id="language" for="code"></label><textarea id="code" spellcheck="false"></textarea>
+<div class="row"><button id="execute">Run checks</button><span id="kind"></span></div><pre id="output" role="status"></pre></div>
+<div class="row"><button id="openLab">Open lab here</button><button id="draw">Whiteboard</button><a id="external" target="_blank" rel="noopener">Open separately ↗</a></div>
+<div id="panel" hidden><button id="hideLab">Hide workspace</button><div id="frames"></div></div>
+<label for="answer">Your English explanation</label>
+<textarea id="answer" maxlength="8000" placeholder="State your assumption, describe the evidence and explain how you would verify the result."></textarea>
+<div id="voice"></div>
+<div class="row"><button id="probe">Ask a follow-up</button><span class="note">Rule-based interviewer · uses written answers and test outcomes</span></div>
+<div id="follow" hidden><label for="response" id="followText"></label><textarea id="response" maxlength="4000"></textarea></div>
+<div class="bar"><button id="back">← Previous</button><button id="next" class="primary">Next →</button></div>
+</section>
+</div>
+<p id="warning" role="alert"></p>
+<div id="report" hidden>
+<div class="bar"><h1>Interview review</h1><button id="again">New interview</button></div>
+<div id="results"></div>
+<div class="row"><button id="download">Download written report</button><button id="print">Print / PDF</button></div>
+</div>
+<section id="history"><div class="bar"><h2>Progress</h2><button id="clear">Clear history &amp; audio</button></div><div id="trend"></div></section>
+<section id="labs"><h2>Practice library</h2><p>Open a dedicated workspace. Its scores are separate from interview checks.</p><div id="library"></div></section>
+</main></html>

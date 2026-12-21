@@ -181,3 +181,9 @@ Use [ONS bar chart guidance](https://service-manual.ons.gov.uk/data-visualisatio
 - [x] Rehearse promotion and byte-for-byte rollback in a temporary directory. Exercise simulated PR, approval, failed smoke check and recovery paths in mobile Chromium.
 - [x] Add three learning levels, editable examples and timed debugging for each track. Local checks use isolated Spark, a fixed Terraform module or a release-policy evaluator.
 - [ ] Live managed infrastructure, real production approval and production rollback remain unverified. These are outside the local rehearsal.
+
+## Technical Interview Simulator & Live Coding Assessment Center — partial
+
+- Implemented 52 level-specific questions, five shared coding exercises, timed rounds, embedded labs and board, rule-based probes, local voice practice, seven estimated dimensions and daily review.
+- Verified locally in Chromium: navigation, early finish and timeout, history, public SQL, local grading adapters and synthetic audio. Isolated Python tests passed sequentially. Terraform and CI/CD assess configuration behavior only. No production incident was induced.
+- Open checks: physical microphone compatibility and human calibration of English feedback. No semantic or spoken-answer grading. Verify CI and Pages for each published revision separately.

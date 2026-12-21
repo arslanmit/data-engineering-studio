@@ -1,5 +1,11 @@
 # Ümit Arslan Data Engineering Studio
 
+[Technical Interview Simulator & Live Coding Assessment Center](https://arslanmit.github.io/data-engineering-studio/interview.html) · Start a 15-minute Scala, Terraform and CI/CD round or choose 30, 45, 60 or 90 minutes. Select topics after choosing a duration. One deadline covers the round. Pick one of four levels for 13 discussion topics. Five debugging tasks are shared across levels. Use the follow-up button after writing an English answer, then defend the trade-off on the embedded whiteboard.
+
+Public practice runs SQL against a visible DuckDB WASM fixture. For additional checks open `/interview.html` through the [local runner](lakehouse/runner/README.md). Spark Scala and Python use isolated containers. SQL uses DuckDB. Terraform variables and CI policy are checked against local release cases without provisioning infrastructure or deploying. Cases are omitted from the public bundle. This open-source practice environment is unsuitable for proctored exams.
+
+Finish to save a report and seven-day practice plan in this browser. Follow-ups use rules and scoring uses English terms and writing cues. These estimates can miss paraphrases or reward incorrect claims. Recordings require permission and stay in IndexedDB (five minutes or 12 MiB per question). Save recordings separately from JSON and export the board before leaving. Reloading loses an unfinished round. Clear history removes reports and audio for this origin.
+
 [Start a blank interview whiteboard](https://arslanmit.github.io/data-engineering-studio/whiteboard.html) or open `/whiteboard.html` locally. Capture the brief, set traffic and retention, then drag or click services to place them. Use **Connect** and select the source followed by the destination. Rename arrows to describe the payload. Move cards with the arrow keys or Shift + arrow keys.
 
 The board supports 20 components. Capacity estimates use workload assumptions. Review prompts inspect directed analytics paths and exclude control links from data reachability. Discuss other constraints explicitly in the decision notes. Use **Save JSON** before navigating away, **Open JSON** to resume and **Print / PDF** for a landscape handout. Design data stays in the browser until you export it.

@@ -58,6 +58,7 @@ jobs:
         run: |
           python -c 'from web.script_runner import IMAGE; print(IMAGE)' | xargs docker pull
           python -m unittest discover -s tests -p test_script_runner.py -v
+          python -m unittest discover -s tests -p test_interview_runner.py -v
       - name: Install Chromium and Linux dependencies
         run: python -m playwright install --with-deps chromium
       - name: Verify playable missions in Chromium
