@@ -187,3 +187,36 @@ Use [ONS bar chart guidance](https://service-manual.ons.gov.uk/data-visualisatio
 - Implemented 52 level-specific questions, five shared coding exercises, timed rounds, embedded labs and board, rule-based probes, local voice practice, seven estimated dimensions and daily review.
 - Verified locally in Chromium: navigation, early finish and timeout, history, public SQL, local grading adapters and synthetic audio. Isolated Python tests passed sequentially. Terraform and CI/CD assess configuration behavior only. No production incident was induced.
 - Open checks: physical microphone compatibility and human calibration of English feedback. No semantic or spoken-answer grading. Verify CI and Pages for each published revision separately.
+
+## Engineering roadmap
+
+The following proposed extensions use a synthetic rewards service. Track each extension independently of the existing lab demonstrations. A stage passes when a reviewer can reproduce its acceptance check from a clean environment.
+
+### Reference workload
+
+Player 7 earns eight points twice, in events A and B. A retry delivers A again. Player 5 earns nine points in event C. The expected output contains three awards, two players and 25 points. Counting every delivery gives 33. Deduplicating by player and amount gives 17. This fixture exposes both errors.
+
+Use an immutable event ID, UTC event time, ingestion time, schema version and source partition. Quarantine conflicting payloads that share an ID. Preserve the original input for deterministic replay.
+
+| Stage | Extension | Depends on | Acceptance check |
+|---|---|---|---|
+| S1 | Reproducible workspace | Local runner | Restore a snapshot and compare sorted output hashes. Cancel a second run and verify project isolation and cleanup. |
+| S2 | Python ingestion and incremental SQL | S1 | Inject HTTP 429, a repeated page and a crash before cursor update. Recover all expected events exactly once in the result. |
+| S3 | Warehouse modeling and dbt | S2 | Compare full refresh and incremental backfill. Check dimension validity intervals, foreign keys and totals. |
+| S4 | Orchestration and release | S3 | Block an incomplete window and a changed artifact digest. Restore the previous artifact and reconcile output. |
+| S5 | Infrastructure and isolation | S4 | Test Terraform state separation, least privilege, worker restart and teardown in a disposable cluster. |
+| S6 | Streaming recovery and performance | S4 | Interrupt Spark before committing a Kafka batch. Restore from checkpoint and reconcile every ID against the input ledger. |
+| S7 | Semantic metrics | S3 | Reconcile cohort totals across SQL and an analytics export with late refunds and UTC boundaries. |
+| S8 | ML data operations | S3, S4 | Reproduce retrieval metrics on versioned synthetic documents. Test access restrictions and dataset rollback. |
+
+### Experiment design
+
+1. Record the code revision, fixture seed, input digest, runtime versions, partitions and resource limits.
+2. Run warm-up trials separately. Alternate the baseline and candidate in repeated A–B–B–A blocks with the same input and cache policy.
+3. Check event counts, keys and totals before comparing performance. Retain failed runs and explain any exclusions.
+4. Report unique accepted events per second, partition lag, stage latency percentiles (P50, P95 and P99), sample sizes, peak memory, shuffle bytes and spill. Specify the error-rate denominator.
+5. Record the first failure, detection, restart and verified recovery times. Keep observed measurements, recorded demonstrations, simulations and cost estimates clearly labeled.
+
+### Review and handoff
+
+For each change, record the stage, revision, reproduction command, expected and actual results, remaining gaps and review outcome. Use synthetic fixtures and inspect the publication bundle before release.

@@ -9,3 +9,13 @@ __pycache__/
 
 /browser_sql/node_modules/
 /site/vendor/
+
+# Local working files
+Studio-Analysis-*/
+*-Technical-Roadmap.md
+*-Evidence.md
+Technical-Plan.md
+Inventory.csv
+Evidence.csv
+Demand.csv
+Studio.html
