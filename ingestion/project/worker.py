@@ -101,13 +101,16 @@ class Client:
         query = urlencode({"limit": self.limit, **({"cursor": cursor} if cursor else {})})
         self.connection.request("GET", f"/v1/deliveries?{query}")
         response = self.connection.getresponse()
+        asked = seconds_to_wait(response.headers["Retry-After"])
+        if response.status != 200:
+            return response.status, asked, b""  # Nobody needs its body, and failing to read it would lose the wait.
         if response.length is None:
             # The service always announces a length, so the connection ended inside the headers.
             raise http.client.IncompleteRead(b"")
         if response.length > MAX_BODY:
             raise RuntimeError(f"The service announces {response.length} bytes. A page needs less than {MAX_BODY}.")
         # Reading without a limit is safe now, and only then does Python complain about a body that ends early.
-        return response.status, seconds_to_wait(response.headers["Retry-After"]), response.read()
+        return response.status, asked, response.read()
 
     def fetch(self, cursor):
         """Return the body of one complete answer. Reading changes nothing, so any failed request can be repeated."""

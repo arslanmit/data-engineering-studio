@@ -59,7 +59,8 @@ class ClientTest(WorkerCase):
 
     def test_every_incomplete_answer_is_asked_for_again(self):
         good = page(FEED[2:], "after-4", False)
-        failures = {"503": answer(503), "a body that ends early": good[:-10], "headers that end early": good[:40],
+        failures = {"503": answer(503), "a huge error page": b"HTTP/1.1 503 Busy\r\nContent-Length: 5000000000\r\n\r\n",
+                    "a body that ends early": good[:-10], "headers that end early": good[:40],
                     "a status line that ends early": good[:5], "a connection without an answer": b""}
         for name, failure in failures.items():
             with self.subTest(name=name):
@@ -92,6 +93,18 @@ class ClientTest(WorkerCase):
                 waited = self.sleep.call_args.args[0]
                 self.assertGreater(waited, least)
                 self.assertLess(waited, least + 2.5)
+
+
+    def test_a_refusal_counts_even_if_the_rest_of_it_is_missing(self):
+        refusal = answer(429, b'{"error":"Too many requests."}', Retry_After=7)
+        start = refusal.index(b"\r\n\r\n") + 4
+        for name, first in {"no body": refusal[:start], "half a body": refusal[:-15],
+                            "no length": b"HTTP/1.1 429 Slow Down\r\nRetry-After: 7\r\n\r\n"}.items():
+            with self.subTest(name=name):
+                self.log.clear()
+                self.fetch(first, page([], "after-2", False))
+                self.assertGreater(self.sleep.call_args.args[0], 7)
+                self.assertEqual([(facts["reason"], facts["retry_after"]) for _, facts in self.log], [(429, 7)])
 
 
 class ContractTest(WorkerCase):

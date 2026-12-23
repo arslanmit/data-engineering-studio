@@ -258,7 +258,8 @@ class SiteSmoke(unittest.TestCase):
                 ("WHEN 'event_id' THEN event_id", "WHEN 'event_id' THEN load || ':' || position",
                  "✗ 4 pages gave A ×4, B ×2 and C ×2. The feed holds A, B and C."),
                 ("ON CONFLICT (award_key) DO NOTHING\n", "", "violates primary key constraint"),
-                ("INSERT INTO award", "INSERT INTO awards", "awards does not exist")):
+                ("INSERT INTO award", "INSERT INTO awards", "awards does not exist"),
+                ("WHERE load = $load AND", "WHERE load = $loads AND", "Expected 1 parameters, but none were supplied")):
             self.assertEqual(sql.count(old), 1)
             edited = sql.replace(old, new)
             for text in (edited, re.sub(r"--.*|\s+", " ", edited)):  # The second one is a single line.

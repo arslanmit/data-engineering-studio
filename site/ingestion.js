@@ -102,7 +102,8 @@ el('merge').onclick=async()=>{
       const values={load,position:index+1,...row,payload_digest:payload(row)};
       script.push(`INSERT INTO delivery (${Object.keys(values)}) VALUES (${Object.values(values).map(literal)})`);
     });
-    script.push(...statements(el('sql').value.replaceAll('$load',load).replaceAll('$dedupe_key',literal(key))));
+    const values={load,dedupe_key:literal(key)};
+    script.push(...statements(el('sql').value.replace(/\$(load|dedupe_key)\b/g,(_,name)=>values[name])));
   }
   text('merged','Loading DuckDB and merging…');
   let told;

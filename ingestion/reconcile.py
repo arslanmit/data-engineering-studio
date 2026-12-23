@@ -5,6 +5,7 @@ replay() repeats increment.sql over the kept pages of a run, so the kept input i
 """
 
 import json
+import re
 from collections import Counter
 
 import duckdb
@@ -53,7 +54,7 @@ def replay(raw_pages, dedupe_key="event_id"):
             values = {"load": page["load"], "dedupe_key": dedupe_key}
             for statement in INCREMENT:
                 # DuckDB refuses a parameter that the statement does not use.
-                db.execute(statement, {name: value for name, value in values.items() if f"${name}" in statement})
+                db.execute(statement, {name: values[name] for name in re.findall(r"\$(\w+)", statement)})
         return {name: rows(db, DATASETS[name]) for name in RESULT}
 
 
