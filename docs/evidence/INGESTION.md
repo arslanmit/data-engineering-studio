@@ -10,19 +10,19 @@ Status: in review. The stage reviewer has passed `40b3793` and has not seen the 
 .venv/bin/python -m ingestion.acceptance
 ```
 
-[Install the requirements and pull the pinned image](../../ingestion/README.md#run-it) first. The command performs 96 runs in real containers with original synthetic data and a temporary directory. It took 43 seconds here. The runs used the pinned Python 3.12 image on a local arm64 Docker engine with 96 MB of memory and half a CPU per run. The crash maps used two CPUs.
+[Install the requirements and pull the pinned image](../../ingestion/README.md#run-it) first. The command performs 96 runs in real containers with original synthetic data and a temporary directory. It took 44 seconds here. The runs used the pinned Python 3.12 image on a local arm64 Docker engine with 96 MB of memory and half a CPU per run. The crash maps used two CPUs.
 
 | Requirement | How it is tested | Observed |
 | --- | --- | --- |
 | All three faults in one run | The service refuses the first request with HTTP 429 and sends one page twice. The supervisor kills the worker with `SIGKILL` between the last page and its cursor | Events A, B and C once each: 3 awards, 2 players and 25 points. Saving the cursor after the data and saving both in one transaction gave the same result |
-| HTTP 429 | Compare the refusal with the next request on the clock of the service, in 37 runs. Python's HTTP client confirms that the refusal arrived | The worker came back after 1.02 to 1.03 seconds when it was asked to wait one, and after 2.02 seconds when it was asked to wait two |
+| HTTP 429 | Compare the refusal with the next request on the clock of the service, in 37 runs. Python's HTTP client confirms that the refusal arrived | The worker came back after 1.02 to 1.07 seconds when it was asked to wait one, and after 2.02 seconds when it was asked to wait two |
 | Repeated page | Compare the SHA-256 of the pages that the service sent with the pages that the database kept | One page arrived for two places in the feed. It was kept for both and counted once |
 | Crash before the cursor update | Read the exit status, the last statement that SQLite announced and a copy of the database | The worker died from signal 9 before `INSERT INTO saved_cursor`. Its successor asked for the last page again |
 | Crash before any statement | Kill a new worker before its first SQL statement, another one before its second, and so on. Compare awards, contradictions, pages and cursor with the states that the design allows. Then let a successor finish. Two of the 14 maps contradict an event after its award was saved | 604 kills, and 353 of them left a half-written file. With the event ID, both safe designs ended like a full pass after all 278 kills. Saving the cursor first lost an event after 33 of 94 |
 | Unsafe designs | Run all 72 combinations of faults, cursor order and key. Compare each result with a prediction on paper | 20 were right and 52 were wrong, each in the predicted way |
 | Next sync | One delivery appears after the first sync | The second sync asked only for that delivery and saved the cursor behind it |
 | Kept input | DuckDB on the host runs the same `increment.sql` over the kept pages of each run | Each of the 72 replays gave the digest that its own run had published |
-| Larger feed | Six runs with up to 361 deliveries of 300 events. Some IDs differ only in case, one total needs more than 32 bits, and 12 events have contradictory versions. The service answers 429 and 503, cuts answers off, sends the previous or an older page and stays down for six requests. In four runs, 40 workers in all die at random moments | 288 awards and 24 quarantined versions, equal to a full pass over the feed. No worker came back earlier than asked, and no commit wrote more than 62 rows |
+| Larger feed | Six runs with up to 361 deliveries of 300 events. Some IDs differ only in case, one total needs more than 32 bits, and 12 events have contradictory versions. The service answers 429 and 503, cuts answers off, sends the previous or an older page and stays down for six requests. In four runs, 43 workers in all die at random moments | 288 awards and 24 quarantined versions, equal to a full pass over the feed. No worker came back earlier than asked, and no commit wrote more than 62 rows |
 | Failed sync | The service stays down behind the first page | The sync gave up after six failed answers in a row. The run failed, and readers still saw the last complete snapshot |
 
 The checks do not use the worker's own log. [How the check judges](../../ingestion/README.md#how-the-check-judges) lists the witnesses.
@@ -33,12 +33,12 @@ These times come from the recorded run with all three faults and the cursor afte
 
 | Moment | Seconds |
 | --- | --- |
-| First failure, the kill | 1.108 |
-| Detection, the supervisor reads the exit status | 1.111 |
-| Restart of the next worker | 1.116 |
-| Recovery, that worker has reached the end of the feed | 1.131 |
+| First failure, the kill | 1.049 |
+| Detection, the supervisor reads the exit status | 1.051 |
+| Restart of the next worker | 1.053 |
+| Recovery, that worker has reached the end of the feed | 1.063 |
 
-The host confirmed the published result 2.03 seconds after the run had started. In all 36 combinations with a crash, a successor had finished 8 to 55 milliseconds after the kill. The feed holds four deliveries, so these times say nothing about a larger one.
+The host confirmed the published result 1.95 seconds after the run had started. In all 36 combinations with a crash, a successor had finished 9 to 65 milliseconds after the kill. The feed holds four deliveries, so these times say nothing about a larger one.
 
 ## Review outcome
 
@@ -50,13 +50,13 @@ AI reviewers read the change and reproduced each defect before reporting it. The
 | 2 | Whole change, four reviewers | 20 more broken programs passed, for example one that commits without a journal and one that forgets an event after six pages |
 | 3 | The pull request, three reviewers and a fourth one who tried to refute them | 20 confirmed findings, four of them important. No crash map withdrew an award. On the page, a merge with wrong points got a check mark, an event in quarantine looked lost, and a changed `increment.sql` was not shown |
 | 4 | The changes after the second stage review, two reviewers | 12 findings, three of them important. A correct program with another backoff or another default page size failed the check, and the page drew points that a changed program had not stored |
-| GitHub | Automated reviews by Codex and Graphify | Four defects. The worker forgot how long to wait if a 429 broke off, and it did not say which page nobody could read. The page took a retry with reordered fields for a contradiction, and called an engine that died during a query unavailable |
+| GitHub | Automated reviews by Codex and Graphify | Five defects. The worker forgot how long to wait if a 429 broke off, and it did not say which page nobody could read. The check crashed for a worker that stops after each page. The page took a retry with reordered fields for a contradiction, and called an engine that died during a query unavailable |
 
 All of them are fixed, and tests cover the fixes. The second pass stopped early at a usage limit, so only its finished experiments count.
 
 The reviewers found no wrong result of the safe designs. Among other things, they tried 85 larger runs with 828 kills, 173 histories with up to three workers at once and 1,975 kills, and an answer that ends after each of its bytes. They did this before the last changes to the worker. For the final code, 112 larger runs with random kills passed, half of them on busy cores.
 
-`tests/test_ingestion_checks.py` repeats 63 broken programs without Docker, and the matching check must notice each of them. It also requires that harmless changes pass, for example SQLite's write-ahead mode, shorter pauses, a lost connection and a worker whose log is silent or invented.
+`tests/test_ingestion_checks.py` repeats 64 broken programs without Docker, and the matching check must notice each of them. It also requires that harmless changes pass, for example SQLite's write-ahead mode, shorter pauses, a lost connection and a worker whose log is silent or invented.
 
 ### Stage review by Codex
 
