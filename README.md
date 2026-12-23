@@ -300,6 +300,10 @@ Open [Whiteboard](site/whiteboard.html) on an empty canvas and choose **Databric
 - Compare [captured Spark measurements](lakehouse/performance/evidence.json) and [reproduce the benchmark](lakehouse/performance/README.md). CI reruns the experiment independently. The published record stays tied to the original local machine.
 - The optional [Scala notebook](lakehouse/workspace/notebooks/performance.scala) is provisioned by the Terraform template for manual use. No hosted benchmark has been run.
 
+### [Reproducible Workspace](https://arslanmit.github.io/data-engineering-studio/workspace.html)
+
+Change a deduplication key, cancel a run while its output file is open, and confirm that readers still see the last complete snapshot. Restore the project and compare sorted digests across different file layouts. The public page replays recorded runs. The [local runner](lakehouse/runner/README.md) starts real containers. [Design, manifest and acceptance check](workspace_runner/README.md).
+
 ### [Spark Execution Studio](https://arslanmit.github.io/data-engineering-studio/execution.html)
 
 Trace six measured comparisons from Spark UI jobs down to stage dependencies, partitions and individual event-log tasks. [Reproduce with a loopback Spark UI](lakehouse/execution/README.md). The hosted explorer reads recorded telemetry. [Incident tests](lakehouse/incidents/README.md) run only in disposable environments.

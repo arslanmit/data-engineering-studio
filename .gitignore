@@ -19,3 +19,6 @@ Inventory.csv
 Evidence.csv
 Demand.csv
 Studio.html
+
+# Persistent local projects and run history
+/.workspaces/

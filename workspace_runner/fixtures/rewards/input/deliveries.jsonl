@@ -1,0 +1,4 @@
+{"event_id":"A","player":7,"points":8,"event_time":"2026-01-05T10:00:00Z","ingested_at":"2026-01-05T10:00:02Z","schema_version":1,"source_partition":0}
+{"event_id":"B","player":7,"points":8,"event_time":"2026-01-05T10:01:00Z","ingested_at":"2026-01-05T10:01:01Z","schema_version":1,"source_partition":0}
+{"event_id":"A","player":7,"points":8,"event_time":"2026-01-05T10:00:00Z","ingested_at":"2026-01-05T10:03:00Z","schema_version":1,"source_partition":0}
+{"event_id":"C","player":5,"points":9,"event_time":"2026-01-05T10:04:00Z","ingested_at":"2026-01-05T10:04:01Z","schema_version":1,"source_partition":1}

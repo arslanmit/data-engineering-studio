@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import selectors
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -168,11 +169,31 @@ class NotebookHandler(SimpleHTTPRequestHandler):
                 local_image = False
             self.respond({"spark": local_image})
             return
+        if self.path in {"/api/workspace", "/api/workspace/progress"}:
+            self.respond(*self.workspace("view" if self.path == "/api/workspace" else "progress"))
+            return
         super().do_GET()
 
     def do_HEAD(self):
         if self.allowed_host():
             super().do_HEAD()
+
+    def workspace(self, action, *arguments):
+        """Ask the project workspace, if this server opened one. Return an answer and its status."""
+        lab, problem = (getattr(self.server, name, None) for name in ("lab", "lab_error"))
+        if lab is None:
+            if problem:
+                return {"error": problem}, HTTPStatus.SERVICE_UNAVAILABLE
+            return {"error": "This server has no workspace."}, HTTPStatus.NOT_FOUND
+        from workspace_runner.store import Busy
+        try:
+            return getattr(lab, action)(*arguments), HTTPStatus.OK
+        except Busy as error:
+            return {"error": str(error)}, HTTPStatus.CONFLICT
+        except ValueError as error:
+            return {"error": str(error)}, HTTPStatus.BAD_REQUEST
+        except OSError:
+            return {"error": "Local workspace storage is unavailable."}, HTTPStatus.SERVICE_UNAVAILABLE
 
     def respond(self, result, status=HTTPStatus.OK):
         body = json.dumps(result).encode("utf-8")
@@ -187,7 +208,9 @@ class NotebookHandler(SimpleHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed_host():
             return
-        if self.path not in {"/api/cell", "/api/session", "/api/grade", "/api/delivery", "/api/interview"}:
+        workspace_actions = {f"/api/workspace/{name}": name for name in ("run", "restore", "cancel")}
+        if self.path not in {"/api/cell", "/api/session", "/api/grade", "/api/delivery", "/api/interview",
+                             *workspace_actions}:
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         if (self.headers.get_all("Origin") != [f"http://{self.local_host}"]
@@ -199,7 +222,9 @@ class NotebookHandler(SimpleHTTPRequestHandler):
             if len(lengths) != 1 or not 1 <= int(lengths[0]) <= MAX_REQUEST_BYTES:
                 raise ValueError("Request body is missing or exceeds the notebook limit.")
             envelope = json.loads(self.rfile.read(int(lengths[0])))
-            if self.path == "/api/session":
+            if self.path in workspace_actions:
+                pass  # The workspace validates its own request fields.
+            elif self.path == "/api/session":
                 if not isinstance(envelope, dict) or set(envelope) != {"cells"}:
                     raise ValueError("Send cells in execution order.")
             else:
@@ -210,11 +235,19 @@ class NotebookHandler(SimpleHTTPRequestHandler):
         except (ValueError, RecursionError, TimeoutError) as error:
             self.respond({"output": "", "error": str(error)}, HTTPStatus.BAD_REQUEST)
             return
-        if not SLOT.acquire(blocking=False):
-            self.respond({"output": "", "error": "Wait for the current cell to finish."}, HTTPStatus.CONFLICT)
+        if self.path == "/api/workspace/cancel":
+            # Cancellation must reach a run that already holds the execution slot.
+            self.respond(*self.workspace("cancel"))
             return
+        if not SLOT.acquire(blocking=False):
+            self.respond({"output": "", "error": "Wait for the active cell or workspace run to finish."},
+                         HTTPStatus.CONFLICT)
+            return
+        status = HTTPStatus.OK
         try:
-            if self.path == "/api/session":
+            if self.path in workspace_actions:
+                result, status = self.workspace(workspace_actions[self.path], envelope)
+            elif self.path == "/api/session":
                 result = run_session(envelope["cells"])
             elif self.path == "/api/interview":
                 if language != "python":
@@ -234,27 +267,55 @@ class NotebookHandler(SimpleHTTPRequestHandler):
                     raise ValueError("Choose sql, sql-count, pyspark or scala.")
             else:
                 result = run_cell(language, code)
-            self.respond(result)
         except ValueError as error:
-            self.respond({"output": "", "error": str(error)}, HTTPStatus.BAD_REQUEST)
+            result, status = {"output": "", "error": str(error)}, HTTPStatus.BAD_REQUEST
         except (OSError, subprocess.SubprocessError):
-            self.respond({"output": "", "error": "Local Docker is unavailable."}, HTTPStatus.SERVICE_UNAVAILABLE)
+            result, status = {"output": "", "error": "Local Docker is unavailable."}, HTTPStatus.SERVICE_UNAVAILABLE
         finally:
             SLOT.release()
+        # Answer after the release, because a client may send its next request at once.
+        self.respond(result, status)
+
+
+def open_lab(path):
+    """Return (lab, problem). Whatever is wrong with the workspace, the notebook stays available."""
+    try:
+        from workspace_runner.lab import Lab
+        return Lab(path), None
+    except Exception as error:
+        print(f"Workspace unavailable: {type(error).__name__}: {error}", flush=True)
+        return None, "The local workspace could not be opened. Check the runner's terminal output."
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--site", type=Path, required=True, help="Output directory from scripts/build_site.py")
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--workspace", type=Path, default=Path(__file__).resolve().parents[2] / ".workspaces",
+                        help="Directory for persistent local projects")
     args = parser.parse_args()
     root = args.site.resolve()
     if not (root / "notebook.html").is_file():
         parser.error("Build the notebook site before starting the server.")
+    lab, lab_error = open_lab(args.workspace)
     handler = functools.partial(NotebookHandler, directory=str(root))
     with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
+        server.lab, server.lab_error = lab, lab_error
         print(f"Notebook: http://127.0.0.1:{server.server_port}/notebook.html", flush=True)
-        server.serve_forever()
+        try:
+            if lab:
+                from workspace_runner.runs import on_stop
+                # Leave the loop at a safe point, so that the active run is cancelled and its container removed.
+                stopped = []
+                on_stop(stopped.append)
+                server.service_actions = lambda: stopped and sys.exit(128 + stopped[0])
+                # Cleaning up after a crash can wait for Docker. The notebook must not.
+                threading.Thread(target=lab.recover, daemon=True).start()
+                print(f"Workspace: http://127.0.0.1:{server.server_port}/workspace.html", flush=True)
+            server.serve_forever(poll_interval=0.1)
+        finally:
+            if lab:
+                lab.close()
 
 
 if __name__ == "__main__":

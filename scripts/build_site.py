@@ -11,6 +11,7 @@ FILES = (
     "interview.html", "interview.css", "interview.js", "interview-bank.js",
     "interview-code.js", "interview-voice.js", "interview-review.js",
     "delivery.html", "delivery.js", "delivery.css", "release-flow.js", "release-flow.css",
+    "workspace.html", "workspace.js", "workspace.css",
     "session.js", "execution.html", "execution.js", "execution.css",
     "notebook.html", "notebook.js", "notebook.css", "spark-dag.js", "spark-dag.css",
     "lakehouse.html", "lakehouse.css", "lakehouse.js",
@@ -62,6 +63,13 @@ def build(output):
         )
     }
     (output / "notebooks.json").write_text(json.dumps(examples), encoding="utf-8")
+    from workspace_runner.acceptance import CHECKS, validate_evidence
+    recorded = validate_evidence(json.loads((ROOT / "docs/evidence/workspace.json").read_text(encoding="utf-8")))
+    (output / "workspace.json").write_text(json.dumps({
+        "evidence": recorded, "checks": CHECKS,
+        "sources": {name: (ROOT / "workspace_runner" / name).read_text(encoding="utf-8")
+                    for name in ("fixtures/rewards/main.py", "runs.py", "store.py", "container.py", "probe.py")},
+    }), encoding="utf-8")
     from scripts.analytics_assets import ASSETS, payload
     (output / "vendor").mkdir()
     (output / "analytics.json").write_bytes(payload())

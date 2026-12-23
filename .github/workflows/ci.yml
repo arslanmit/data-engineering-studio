@@ -59,12 +59,17 @@ jobs:
           python -c 'from web.script_runner import IMAGE; print(IMAGE)' | xargs docker pull
           python -m unittest discover -s tests -p test_script_runner.py -v
           python -m unittest discover -s tests -p test_interview_runner.py -v
+          python -m unittest discover -s tests -p test_workspace_lab.py -v
+      - name: Verify workspace restore, cancellation and isolation
+        run: python -m workspace_runner.acceptance --output "$RUNNER_TEMP/workspace.json"
       - name: Install Chromium and Linux dependencies
         run: python -m playwright install --with-deps chromium
       - name: Verify playable missions in Chromium
         run: python -m unittest discover -s tests -p browser_smoke.py -v
       - name: Verify public static site in Chromium
         run: python -m unittest discover -s tests -p site_smoke.py -v
+      - name: Verify the local workspace page in Chromium
+        run: python -m unittest discover -s tests -p workspace_smoke.py -v
       - name: Verify Academy and project subpath
         run: python -m unittest discover -s tests -p academy_smoke.py -v
       - name: Verify local visitor consent in Chromium
