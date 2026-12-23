@@ -2,15 +2,16 @@
 export const ORDERS={after_data:'After the data',with_data:'One transaction',before_data:'Before the data'};
 export const OUTCOMES={exact:'Every award exactly once',missing:'An award is missing',duplicated:'An award counts more than once',both:'One award is missing and another counts more than once',wrong:'The result differs from the full pass'};
 export const list=names=>names.length<2?names.join():names.slice(0,-1).join(', ')+' and '+names.at(-1);
-export const times=names=>names.reduce((seen,name)=>({...seen,[name]:(seen[name]||0)+1}),{});
+export const times=names=>names.reduce((seen,name)=>({...seen,[name]:(Object.hasOwn(seen,name)?seen[name]:0)+1}),{});
 export const outcome=({exactly_once,missing,duplicated})=>exactly_once?'exact':missing.length?duplicated.length?'both':'missing':duplicated.length?'duplicated':'wrong';
 const seconds=ms=>(ms/1000).toFixed(2)+' s';
 const verb=names=>names.length>1?'are':'is';
 const place=cursor=>Number(cursor.split('-')[1]||0); // "after-2" names a place in the feed.
 
 export function story({request:{save_cursor:order},datasets},feed){
-  const points=Object.fromEntries(feed.map(row=>[row.event_id,row.points]));
-  let number=0, saved=[], cursor='', service='Waiting', worker='', held=[], killed=false, refused=null;
+  const points=Object.fromEntries([...feed].reverse().map(row=>[row.event_id,row.points])); // The first version is saved first.
+  const conflicts=new Set((datasets.quarantine||[]).map(row=>row.event_id)), quarantined=new Set();
+  let number=0, saved=[], cursor='', service='Waiting', worker='', held=[], killed=false, between=false, status=0, refused=null;
   const still=()=>cursor?`The cursor still says ${cursor}.`:'There is still no cursor.';
   const steps=[];
   for(const row of datasets.timeline){
@@ -22,20 +23,20 @@ export function story({request:{save_cursor:order},datasets},feed){
         killed?`Worker ${number} takes over. It knows only what the database holds, so it continues at ${from}.`:
         `The next scheduled sync starts as worker ${number} and continues at ${from}.`;
       killed=false;
-    }else if(row.event==='answer'&&row.status===200){
-      const ids=list(row.deliveries), late=refused===null?'':` This request came ${seconds(row.at_ms-refused)} after the refusal.`;
+    }else if(row.event==='answer'&&row.status===200&&row.fault!=='cut_off'){
+      const ids=list(row.deliveries), again=['repeated_page','older_page'].includes(row.fault), late=refused===null?'':` This request came ${seconds(row.at_ms-refused)} after the refusal.`;
       refused=null;
       held=row.deliveries;
-      service=`Request ${row.request}: ${ids||'an empty page'}${row.fault==='repeated_page'?' again':''}`;
+      service=`Request ${row.request}: ${ids||'an empty page'}${again?' again':''}`;
       worker=ids?`Worker ${number} holds ${ids} in memory`:`Worker ${number} has nothing to save`;
       told=!ids?`Request ${row.request} continues at ${from} and gets an empty page.`:
-        row.fault==='repeated_page'?`Request ${row.request} continues at ${from}, but the service sends ${ids} again.`:
+        again?`Request ${row.request} continues at ${from}, but the service sends ${ids} again.`:
         `Request ${row.request} returns ${ids}. The next cursor is ${row.next_cursor}.${late}`;
     }else if(row.event==='answer'){
       refused=row.at_ms;
       state='stopped';
-      service=`Request ${row.request}: HTTP ${row.status}`;
-      told=`The service refuses request ${row.request} with HTTP ${row.status}${row.retry_after?` and asks the worker to wait ${row.retry_after} s`:''}.`;
+      service=`Request ${row.request}: ${row.fault==='cut_off'?'broken off':'HTTP '+row.status}`;
+      told=row.fault==='cut_off'?`The service breaks off its answer to request ${row.request}.`:`The service refuses request ${row.request} with HTTP ${row.status}${row.retry_after?` and asks the worker to wait ${row.retry_after} s`:''}.`;
     }else if(row.event==='wait'){
       worker=`Worker ${number} waits ${row.seconds.toFixed(2)} s`;
       told=`The worker waits ${row.seconds.toFixed(2)} s: ${row.retry_after?`the ${row.retry_after} s it was asked for and `:''}a random extra, so that many clients do not return together.`;
@@ -44,17 +45,23 @@ export function story({request:{save_cursor:order},datasets},feed){
       let change='';
       lane='database';
       if(row.received){
-        const known=row.received.filter(id=>!row.added.includes(id)&&!row.withdrawn.includes(id));
         saved=saved.filter(id=>!row.withdrawn.includes(id)).concat(row.added);
-        change=` It adds ${list(row.added)||'nothing'}${known.length?` and recognizes ${list(known)} as ${known.length>1?'repeats':'a repeat'}`:''}.${row.withdrawn.length?` It withdraws ${list(row.withdrawn)}, because the deliveries contradict each other.`:''}`;
+        const aside=[...new Set(row.received)].filter(id=>conflicts.has(id)&&!saved.includes(id));
+        const known=row.received.filter(id=>!row.added.includes(id)&&!aside.includes(id));
+        for(const id of aside)quarantined.add(id);
+        change=` It adds ${list(row.added)||'nothing'}${known.length?` and recognizes ${list(known)} as ${known.length>1?'repeats':'a repeat'}`:''}.${aside.length?` It keeps ${list(aside)} in quarantine, because the deliveries contradict each other.`:''}`;
       }
       if(moved)cursor=row.cursor;
       worker=`Worker ${number} has saved ${row.received?moved?'both':'the page':'the cursor'}`;
       told=!row.received?`The cursor ${move} ${cursor}.${order==='before_data'?' The page is not saved yet.':''}`:
         moved?`One transaction saves the page and the cursor.${change} The cursor ${move} ${cursor}.`:
         `The page is saved.${change}${order==='after_data'?' '+still():''}`;
+    }else if(row.event==='ended'){
+      status=row.status; // Nothing to tell. If the worker died, the next row shows what it left.
+      continue;
     }else if(row.event==='next'){
       lane='worker';
+      between=true;
       worker=`Worker ${number} is between its two writes`;
       told={after_data:`${list(held)} ${verb(held)} saved. ${still()}`,
         with_data:`${list(held)} ${verb(held)} written, but the transaction is still open. The cursor is its next write.`,
@@ -66,16 +73,18 @@ export function story({request:{save_cursor:order},datasets},feed){
       killed=true;
       saved=row.awards.map(([id])=>id);
       cursor=row.cursor;
-      worker=`Worker ${number} was killed (SIGKILL)`;
-      told={after_data:`The worker is killed. The page stays saved. ${still()}`,
+      worker=`Worker ${number} ${status===1?'gave up':'was killed (SIGKILL)'}`;
+      told=!between?`${status===1?'The worker gives up':'The worker is killed'}. ${still()}`:{
+        after_data:`The worker is killed. The page stays saved. ${still()}`,
         with_data:'The worker is killed. The database rolls the open transaction back, so neither the page nor the new cursor was saved.',
         before_data:`The worker is killed. The cursor stays at ${cursor}, and the page is gone.`}[order];
+      between=false;
     }else if(row.event==='finish'){
       state='done';
       worker=`Worker ${number} is finished`;
       told=`Worker ${number} has reached the end of the feed.`;
-    }else continue; // The page tells the story of the worker. The other rows are there for the checks.
-    steps.push({lane,state,told,service,worker,saved:[...saved].sort(),place:place(cursor),
+    }else continue; // The other rows are there for the checks.
+    steps.push({lane,state,told,service,worker,saved:[...saved].sort(),quarantined:[...quarantined],place:place(cursor),
       database:`${saved.reduce((sum,id)=>sum+points[id],0)} points · ${cursor?'cursor '+cursor:'no cursor'}`});
   }
   return steps;
@@ -113,15 +122,26 @@ export function original({attempt:{manifest:run}},{attempt:{manifest:recorded}})
 
 /* What a delivery says without its arrival time. The worker ignores the order of the names as well. */
 export const payload=({ingested_at,...row})=>JSON.stringify(Object.entries(row).sort());
-/* Which events did a merge keep? Compare names, because wrong awards can add up to the right total. */
-export function compare(ids,feed){
-  const versions={};
-  for(const row of feed)(versions[row.event_id]??=new Set()).add(payload(row));
-  const wanted=Object.keys(versions).filter(id=>versions[id].size===1).sort(), got=[...ids].sort();
-  return {right:got.join()===wanted.join(),wanted:list(wanted),got:list(Object.entries(times(got)).map(([id,count])=>count>1?`${id} ×${count}`:id))||'nothing'};
+/* Judge a merge by its rows, because two mistakes can still add up to the right total. */
+export function compare({awards,totals,conflicts},feed){
+  const versions=new Map(), players=new Map(), text=row=>JSON.stringify(Object.entries(row).sort());
+  for(const row of feed)versions.set(row.event_id,(versions.get(row.event_id)||new Map()).set(payload(row),row));
+  const wanted=[...versions.keys()].filter(id=>versions.get(id).size===1).sort(), got=awards.map(row=>row.event_id).sort();
+  const names=`${list(Object.entries(times(got)).map(([id,count])=>count>1?`${id} ×${count}`:id))||'nothing'}`;
+  if(JSON.stringify(got)!==JSON.stringify(wanted))return {right:false,told:`${names}. The feed holds ${list(wanted)||'no award'}.`};
+  const changed=awards.filter(row=>!versions.get(row.event_id).has(payload(row))).map(row=>row.event_id).sort();
+  if(changed.length)return {right:false,told:`${names}, but with other values for ${list(changed)} than the feed.`};
+  for(const {player,points} of awards){
+    const {awards:count=0,points:sum=0}=players.get(player)||{};
+    players.set(player,{player,awards:count+1,points:sum+points});
+  }
+  if([...players.values()].map(text).sort().join()!==totals.map(text).sort().join())return {right:false,told:`${names}, each once, but the player totals do not fit.`};
+  if(JSON.stringify([...conflicts].sort())!==JSON.stringify([...versions.keys()].filter(id=>versions.get(id).size>1).sort()))
+    return {right:false,told:`${names}, each once, but the list of contradictions does not fit.`};
+  return {right:true,told:got.length?`${names}, each once.`:'no award, and the feed holds none.'};
 }
 /* Split a script at each semicolon outside of comments and quotes. Drop parts that hold only comments. */
-export const statements=sql=>(sql.match(/(?:--.*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'|[^;])+/g)||[]).filter(part=>part.replace(/--.*|\/\*[\s\S]*?\*\//g,'').trim());
+export const statements=sql=>(sql.match(/(?:--.*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'|"(?:""|[^"])*"|[^;])+/g)||[]).filter(part=>part.replace(/--.*|\/\*[\s\S]*?\*\//g,'').trim());
 /* The first error in a log names the cause. The supervisor's own error follows it. */
 export const cause=log=>log.split('\n').find(line=>/^[\w.]+(Error|Exception): /.test(line))||'';
 
@@ -134,7 +154,7 @@ export function crashMap({matrix,maps},{save_cursor:chosen,dedupe_key:key,crash}
     return {ids:ids.join(),text:total+(wrong.length?': '+wrong.join(', '):' ✓'),state:!wrong.length?'exact':base&&base.ids!==ids.join()?'changed':''};
   };
   const never=orders.map(order=>cell(matrix.find(({request:r})=>r.save_cursor===order&&r.dedupe_key===key&&!r.crash&&!r.repeated_page&&!r.rate_limit).datasets.awards.map(row=>row.event_id)));
-  const kills=orders.map(order=>maps.find(({request:r})=>r.save_cursor===order).points.filter(point=>point.dedupe_key===key&&!point.repeated_page));
+  const kills=orders.map(order=>maps.find(({request:r})=>r.save_cursor===order&&r.dedupe_key===key&&!r.repeated_page).points);
   const count=(order,changed)=>kills[order].filter(({end})=>!changed||cell(end.awards.map(([id])=>id),never[order]).state==='changed').reduce((sum,{numbers})=>sum+numbers.length,0);
   const rows=[['Nothing is saved yet',0,false],['Between the two writes of page 1',0,true],['Page 1 and its cursor are saved',1,false],['Between the two writes of page 2',1,true]];
   // The story kills between two writes. In one open transaction, that leaves only page 1.

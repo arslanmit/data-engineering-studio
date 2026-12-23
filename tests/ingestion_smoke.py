@@ -14,9 +14,9 @@ from playwright.sync_api import expect, sync_playwright
 from ingestion.lab import IngestionLab
 from lakehouse.runner.server import NotebookHandler
 from scripts.build_site import build
-from tests.ingestion_support import LocalCase, local
+from tests.ingestion_support import FEED, LocalCase, local
 from tests.workspace_support import complete, guest
-from workspace_runner import runs
+from workspace_runner import container, runs
 
 
 class QuietNotebook(NotebookHandler):
@@ -103,14 +103,22 @@ class IngestionPage(LocalCase):
         page, project = self.page, self.lab.workspace.project("rewards-ingestion")
         project.write("increment.sql", project.read("increment.sql").replace(
             b"WHEN 'event_id' THEN event_id", b"WHEN 'event_id' THEN load || ':' || position"))
-        self.open()
-        page.uncheck("[name=rate_limit]")
-        page.click("#run")
-        expect(page.locator("#told")).to_contain_text("Worker 1 starts")
-        page.click("#end")
+        self.play()
         expect(page.locator("#verdict")).to_have_text("✗ An award counts more than once.")
         expect(page.locator("#changed")).to_be_visible()
         expect(page.locator("#explained")).to_be_hidden()
+        # The box and the source show the program of this run. Its merge fails in the same way.
+        self.merge("✗ 4 pages gave A ×4, B ×2 and C ×2. The feed holds A, B and C.")
+        changed = page.input_value("#sql")
+        self.assertIn("THEN load || ':' || position", changed)
+        page.select_option("#file", "project/increment.sql")
+        expect(page.locator("#source")).to_contain_text("WHEN 'event_id' THEN load || ':' || position")
+        page.fill("#sql", "SELECT 1")
+        page.click("#run")
+        expect(page.locator("#merged")).to_have_text("The run above kept 4 pages.")
+        self.assertEqual(page.input_value("#sql"), "SELECT 1")  # A new run keeps the learner's text.
+        page.click("#reset")
+        self.assertEqual(page.input_value("#sql"), changed)
 
     def test_a_key_of_the_learner_stays_selected(self):
         page, project = self.page, self.lab.workspace.project("rewards-ingestion")
@@ -127,22 +135,87 @@ class IngestionPage(LocalCase):
         page.reload()
         expect(page.locator("[name=dedupe_key]")).to_have_value("mine")
 
-    def test_the_order_of_the_names_in_a_delivery_means_nothing(self):
-        page, project = self.page, self.lab.workspace.project("rewards-ingestion")
-        rows = [json.loads(line) for line in project.read("input/deliveries.jsonl").splitlines()]
-        rows[2] = dict(reversed(rows[2].items()))  # The retry of A says the same in another order.
+    def feed(self, change):
+        """Give the project another feed, made from the reference deliveries."""
+        project = self.lab.workspace.project("rewards-ingestion")
+        rows = change([json.loads(line) for line in project.read("input/deliveries.jsonl").splitlines()])
         project.write("input/deliveries.jsonl", "".join(json.dumps(row) + "\n" for row in rows).encode())
+
+    def play(self):
+        """Run without the refusal and go to the last step."""
         self.open()
+        self.page.uncheck("[name=rate_limit]")
+        self.page.click("#run")
+        expect(self.page.locator("#told")).to_contain_text("Worker 1 starts")
+        self.page.click("#end")
+
+    def merge(self, answer):
+        self.page.click("#merge")
+        expect(self.page.locator("#merged")).to_have_text(answer, timeout=30_000)
+
+    def test_the_order_of_the_names_in_a_delivery_means_nothing(self):
+        self.feed(lambda rows: [*rows[:2], dict(reversed(rows[2].items())), rows[3]])  # The retry of A says the same.
+        self.play()
+        expect(self.page.locator("#verdict")).to_have_text("✓ Every award exactly once.")
+        self.merge("✓ 4 pages gave A, B and C, each once.")
+
+    def test_a_contradiction_is_shown_in_quarantine(self):
+        page = self.page
+        self.feed(lambda rows: [*rows[:2], {**rows[2], "points": 80}, rows[3]])
+        self.play()
+        expect(page.locator("#verdict")).to_have_text("✓ Every award exactly once.")
+        expect(page.locator("#feed .quarantined")).to_have_count(2)
+        expect(page.locator("#feed .missing")).to_have_count(0)
+        self.merge("✓ 4 pages gave B and C, each once.")
+
+    def test_feeds_of_other_sizes(self):
+        page = self.page
+        self.feed(lambda rows: [])
+        self.play()
+        expect(page.locator("#verdict")).to_have_text("✓ Every award exactly once.")
+        expect(page.locator("#totals")).to_contain_text("points00")
+        self.merge("✓ 2 pages gave no award, and the feed holds none.")
+        project = self.lab.workspace.project("rewards-ingestion")
+        project.write("parameters.json", project.read("parameters.json").replace(b'"page_size": 2', b'"page_size": 100'))
+        self.feed(lambda _: [{**FEED[0], "event_id": f"evt-{number:05}"} for number in range(1100)])
+        self.play()
+        expect(page.locator("#verdict")).to_have_text("✓ Every award exactly once.")
+        page.click("#merge")
+        expect(page.locator("#merged")).to_contain_text("evt-01099, each once.", timeout=30_000)
+        for width in (390, 1000):
+            page.set_viewport_size({"width": width, "height": 900})
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width)
+
+    def test_other_values_are_named(self):
+        project = self.lab.workspace.project("rewards-ingestion")
+        project.write("worker.py", project.read("worker.py").replace(b"SELECT event_id, player, points, event_time,",
+                                                                     b"SELECT event_id, player, points, 'x' AS event_time,"))
+        self.play()
+        expect(self.page.locator("#verdict")).to_have_text("✗ The result differs from the full pass.")
+        expect(self.page.locator("#totals")).to_contain_text("stored with other valuesnoneA, B and C")
+        expect(self.page.locator("#totals")).to_contain_text("tables that differnoneawards")
+
+    def test_a_reload_during_a_run_waits_for_its_result(self):
+        page, go = self.page, threading.Event()
+        self.addCleanup(go.set)
+        self.open()
+        self.runner = lambda *arguments: (go.wait(20), local(*arguments))[1]
         page.uncheck("[name=rate_limit]")
         page.click("#run")
-        expect(page.locator("#told")).to_contain_text("Worker 1 starts")
-        page.click("#merge")
-        expect(page.locator("#merged")).to_have_text("✓ 4 pages gave A, B and C, each once.", timeout=30_000)
-        page.click("#end")
-        expect(page.locator("#verdict")).to_have_text("✓ Every award exactly once.")
+        expect(page.locator("#told")).to_contain_text("Running in a new container")
+        page.reload()
+        expect(page.locator("#told")).to_have_text("A run is still active. Its result will appear here.")
+        page.click("#run")  # It must not start another one.
+        expect(page.locator("#told")).to_have_text("A run is still active. Its result will appear here.")
+        go.set()
+        expect(page.locator("#told")).to_contain_text("Worker 1 starts", timeout=20_000)
+        self.assertEqual(len(self.lab.workspace.project("rewards-ingestion").runs(9)), 1)
 
     def test_a_runner_that_stops_answering(self):
+        self.runner = lambda *arguments: container.Outcome("timed_out")
         self.open()
+        self.page.click("#run")
+        expect(self.page.locator("#told")).to_have_text("There is no new result. The run exceeded its time limit.")
         self.server.shutdown()
         self.server.server_close()
         self.page.click("#run")

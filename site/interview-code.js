@@ -90,16 +90,17 @@ const fixture = 'CREATE TABLE events(player INT, points INT); ' +
 
 async function assessPublicSql(code) {
   const kind = 'Public sample · DuckDB WASM';
+  let execute;
+  try { ({execute} = await import('./duck-engine.js')); }
+  catch (error) { return {passed: null, kind, output: error.message}; }
   try {
-    const {execute} = await import('./duck-engine.js');
     const {columns, rows, elapsedMs} = await execute(fixture, code);
     const passed = columns.join(',') === 'player,total' && JSON.stringify(rows) === '[[5,9],[7,16]]';
     const report = [columns.join(' | '), ...rows.slice(0, 12).map(row => row.join(' | '))];
     const verdict = passed ? 'The visible sample passed.' : 'Expected player 5 → 9 and player 7 → 16, in that order.';
     return {passed, kind, output: [verdict, elapsedMs.toFixed(1) + ' ms', ...report].join('\n')};
   } catch (error) {
-    const unavailable = /failed to load|failed to fetch|import|wasm|instantiate/i.test(error.message);
-    return {passed: unavailable ? null : false, kind, output: error.message};
+    return {passed: error.unavailable ? null : false, kind, output: error.message};
   }
 }
 

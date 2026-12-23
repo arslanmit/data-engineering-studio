@@ -59,26 +59,66 @@ test('a changed program, feed or setting gets no ready-made explanation',()=>{
   assert.equal(changed(manifest=>{manifest.parameters.page_size=1;}),false);
 });
 
-test('sentences also fit pages of other sizes and contradictions',()=>{
-  const row=(event,facts)=>({at_ms:0,actor:'worker',event,...facts}), tell=(...timeline)=>story({request:calm,datasets:{timeline}},feed).map(({told})=>told);
+const row=(event,facts)=>({at_ms:0,actor:'worker',event,...facts});
+const steps=(timeline,{quarantine=[],rows=feed}={})=>story({request:calm,datasets:{timeline,quarantine}},rows);
+
+test('sentences also fit pages of other sizes',()=>{
   const sent=row('answer',{request:1,status:200,deliveries:['C'],next_cursor:'after-1',has_more:false});
-  assert.match(tell(sent,row('next'))[1],/^C is saved\. There is still no cursor\./);
-  assert.match(tell(row('found',{awards:[],cursor:''}))[0],/The page stays saved\. There is still no cursor\.$/);
-  assert.equal(tell(row('saved',{received:['B','C'],added:['C'],withdrawn:['B']}))[0],
-    'The page is saved. It adds C. It withdraws B, because the deliveries contradict each other. There is still no cursor.');
+  assert.match(steps([sent,row('next')])[1].told,/^C is saved\. There is still no cursor\./);
+  assert.equal(steps([{...sent,fault:'cut_off'}])[0].told,'The service breaks off its answer to request 1.');
+  assert.match(steps([{...sent,fault:'older_page'}])[0].told,/but the service sends C again\.$/);
 });
 
-test('a merge is compared by its events and not by its totals',()=>{
-  assert.deepEqual(compare(['C','B','A'],feed),{right:true,wanted:'A, B and C',got:'A, B and C'});
+test('a death is told as it happened',()=>{
+  const found=row('found',{awards:[],cursor:'after-2'}), ended=status=>row('ended',{status}), told=(...rows)=>steps(rows).at(-1).told;
+  assert.equal(told(row('next'),ended(-9),found),'The worker is killed. The page stays saved. The cursor still says after-2.');
+  assert.equal(told(ended(-9),found),'The worker is killed. The cursor still says after-2.');
+  assert.equal(told(ended(1),found),'The worker gives up. The cursor still says after-2.');
+  assert.equal(steps([ended(1),found])[0].worker,'Worker 0 gave up');
+});
+
+test('contradictory deliveries are shown in quarantine and not as missing or repeated',()=>{
+  const rows=[feed[0],feed[1],{...feed[2],points:80},feed[3]], quarantine=[rows[0],rows[2]];
+  const [first,second,third]=steps([row('saved',{received:['A','B'],added:['A','B'],withdrawn:[]}),
+    row('saved',{received:['A','C'],added:['C'],withdrawn:['A']}),row('saved',{received:['A','C'],added:[],withdrawn:[]})],{quarantine,rows});
+  assert.equal(first.told,'The page is saved. It adds A and B. There is still no cursor.');
+  assert.equal(first.database,'16 points · no cursor'); // Nobody has seen the 80 points yet.
+  assert.deepEqual([first.quarantined,second.quarantined,second.saved],[[],['A'],['B','C']]);
+  assert.equal(second.told,'The page is saved. It adds C. It keeps A in quarantine, because the deliveries contradict each other. There is still no cursor.');
+  assert.equal(third.told,'The page is saved. It adds nothing and recognizes C as a repeat. It keeps A in quarantine, because the deliveries contradict each other. There is still no cursor.');
+});
+
+const award=({ingested_at,...rest})=>rest;
+const right={awards:[feed[1],feed[0],feed[3]].map(award),totals:[{player:7,awards:2,points:16},{player:5,awards:1,points:9}],conflicts:[]};
+
+test('a merge is judged by its rows and not by its totals',()=>{
+  assert.deepEqual(compare(right,feed),{right:true,told:'A, B and C, each once.'});
+  const told=(changes,rows=feed)=>{const judged=compare({...right,...changes},rows);assert.equal(judged.right,false);return judged.told;};
+  const [b,a,c]=right.awards;
   // Two awards for A and none for B also make 3 awards, 2 players and 25 points.
-  assert.deepEqual(compare(['A','A','C'],feed),{right:false,wanted:'A, B and C',got:'A ×2 and C'});
-  assert.deepEqual(compare(['B','C'],[...feed,{...feed[0],points:9}]),{right:true,wanted:'B and C',got:'B and C'});
-  assert.equal(compare([],feed).got,'nothing');
+  assert.equal(told({awards:[a,a,c]}),'A ×2 and C. The feed holds A, B and C.');
+  assert.equal(told({awards:[]}),'nothing. The feed holds A, B and C.');
+  assert.equal(told({awards:[{...a,points:7},{...b,points:9},c]}),'A, B and C, but with other values for A and B than the feed.');
+  assert.equal(told({totals:[right.totals[0],{player:5,awards:1,points:8}]}),'A, B and C, each once, but the player totals do not fit.');
+  assert.equal(told({totals:right.totals.slice(1)}),'A, B and C, each once, but the player totals do not fit.');
+  assert.equal(told({conflicts:['A']}),'A, B and C, each once, but the list of contradictions does not fit.');
+  const contradicted=[...feed,{...feed[0],points:9}], rest={awards:[b,c],totals:[{player:7,awards:1,points:8},right.totals[1]],conflicts:['A']};
+  assert.deepEqual(compare(rest,contradicted),{right:true,told:'B and C, each once.'});
+  assert.equal(told(right,contradicted),'A, B and C. The feed holds B and C.');
+  assert.deepEqual(compare({awards:[],totals:[],conflicts:[]},[]),{right:true,told:'no award, and the feed holds none.'});
+});
+
+test('unusual event IDs are names like any other',()=>{
+  const rename=(rows,names)=>rows.map(row=>({...row,event_id:names[row.event_id]})), names={A:'constructor',B:'A,B',C:'__proto__'};
+  assert.equal(compare({...right,awards:rename(right.awards,names)},rename(feed,names)).right,true);
+  const [b,,c]=right.awards;
+  assert.equal(compare({...right,awards:[{...b,event_id:'A,B'},c]},feed).right,false);
+  assert.deepEqual({...times(['constructor','constructor'])},{constructor:2});
 });
 
 test('the order of the names in a delivery means nothing',()=>{
   const turned=Object.fromEntries(Object.entries(feed[2]).reverse());
-  assert.equal(compare(['A','B','C'],[feed[0],feed[1],turned,feed[3]]).right,true);
+  assert.equal(compare(right,[feed[0],feed[1],turned,feed[3]]).right,true);
   assert.equal(payload(turned),payload(feed[0]));
   for(const [name,value] of Object.entries(feed[0]))if(name!=='ingested_at')assert.notEqual(payload({...feed[0],[name]:value+1}),payload(feed[0]),name);
 });
@@ -87,6 +127,7 @@ test('a script is split only where a statement ends',()=>{
   assert.equal(statements(read('ingestion/project/increment.sql')).length,5);
   assert.deepEqual(statements("SELECT ';' ; -- a; b\n/* c; */ SELECT 2;; -- only; words").map(part=>part.trim()),["SELECT ';'",'-- a; b\n/* c; */ SELECT 2']);
   assert.deepEqual(statements(' '),[]);
+  assert.equal(statements('SELECT 1 AS "a;b"; SELECT 2').length,2);
 });
 
 test('the cause of a failure is the first error in the log',()=>{

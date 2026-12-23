@@ -243,6 +243,23 @@ class SiteSmoke(unittest.TestCase):
             self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width)
         self.assertEqual(errors, [])
 
+    def test_interview_tells_wrong_sql_from_a_missing_engine(self):
+        page = self.browser.new_page()
+        self.addCleanup(page.close)
+        page.goto(self.url + "interview.html")
+        assess = """sql => import('./interview-code.js').then(({assess}) => assess('SQL', sql, false))"""
+        wrong = page.evaluate(assess, "SELECT player,\n  important\nFROM events")
+        self.assertIs(wrong["passed"], False)  # The name of the column holds the word import.
+        self.assertIn('"important" not found', wrong["output"])
+        self.assertIn("LINE 2:", wrong["output"])
+        page.clock.install()
+        page.route("**/duckdb-eh.wasm", lambda route: route.abort())
+        with page.expect_event("requestfailed"):
+            page.evaluate(f"window.answer = ({assess})('SELECT 1'); 0")
+        page.clock.fast_forward(31_000)
+        missing = page.evaluate("window.answer")
+        self.assertEqual((missing["passed"], missing["output"][:22]), (None, "DuckDB failed to load."))
+
     def test_ingestion_merge_runs_in_the_browser(self):
         page = self.browser.new_page()
         self.addCleanup(page.close)
@@ -259,7 +276,11 @@ class SiteSmoke(unittest.TestCase):
                  "✗ 4 pages gave A ×4, B ×2 and C ×2. The feed holds A, B and C."),
                 ("ON CONFLICT (award_key) DO NOTHING\n", "", "violates primary key constraint"),
                 ("INSERT INTO award", "INSERT INTO awards", "awards does not exist"),
-                ("WHERE load = $load AND", "WHERE load = $loads AND", "Expected 1 parameters, but none were supplied")):
+                ("WHERE load = $load AND", "WHERE load = $loads AND", "Expected 1 parameters, but none were supplied"),
+                ("event_id, player, points, event", "event_id, player, points * 2, event",
+                 "✗ 4 pages gave A, B and C, but with other values for A, B and C than the feed."),
+                ("count(*), sum(points)", "count(*), max(points)",
+                 "✗ 4 pages gave A, B and C, each once, but the player totals do not fit.")):
             self.assertEqual(sql.count(old), 1)
             edited = sql.replace(old, new)
             for text in (edited, re.sub(r"--.*|\s+", " ", edited)):  # The second one is a single line.
