@@ -104,6 +104,11 @@ class ClientTest(WorkerCase):
                 self.assertLess(waited, least + 2.5)
 
 
+    def test_a_refusal_counts_on_every_try(self):
+        self.fetch(answer(503), answer(429, Retry_After=7), answer(503, Retry_After=3), page([], "after-2", False))
+        waited = [call.args[0] for call in self.sleep.call_args_list]
+        self.assertEqual([int(seconds) for seconds in waited], [0, 7, 3])
+
     def test_a_refusal_counts_even_if_the_rest_of_it_is_missing(self):
         refusal = answer(429, b'{"error":"Too many requests."}', Retry_After=7)
         start = refusal.index(b"\r\n\r\n") + 4

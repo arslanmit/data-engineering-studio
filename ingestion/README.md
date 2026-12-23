@@ -78,7 +78,7 @@ All of them except the host share the worker's container, so they catch mistakes
 
 ## Change it
 
-The page shows its evidence beside this source, so a test and the site build reject evidence of other code. The checks compare whole rows, so a new column in a published table needs its place in `reconcile.py` as well. After a change here or in `workspace_runner/`, record the evidence again:
+The page shows its evidence beside this source, so a test and the site build reject evidence of other code. The checks compare whole rows, so a new column in a published table needs its place in `reconcile.py` as well. They also expect every transaction to start with `BEGIN IMMEDIATE`, which keeps two workers from merging at the same time. After a change here or in `workspace_runner/`, record the evidence again:
 
 ```sh
 .venv/bin/python -m ingestion.acceptance --output docs/evidence/ingestion.json

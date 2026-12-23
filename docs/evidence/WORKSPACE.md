@@ -66,7 +66,7 @@ Another automated review of the pull request found a rare race in the `recover` 
 
 ### Change in S2
 
-S2 runs its [ingestion exercise](INGESTION.md) as a project of this workspace. For this, `lab.py` now accepts more than one exercise. The requests and answers of `/api/workspace` are the same as before. The acceptance check now also says when a run exceeded its time limit. The evidence was recorded again at `ba4ffee`, and all nine checks passed.
+S2 runs its [ingestion exercise](INGESTION.md) as a project of this workspace. For this, `lab.py` now accepts more than one exercise. The requests and answers of `/api/workspace` are the same as before. The acceptance check now also says when a run exceeded its time limit. The evidence was recorded again at `ba4ffee`, and all nine checks passed. Codex repeated this check in both of its reviews of S2. It has therefore seen the final code of this stage, with `5c96363` and the change above.
 
 ## Handoff
 
@@ -101,7 +101,6 @@ These results belong to the final code of this change. The Python suite and the 
 
 ## Open gaps
 
-- Codex has not repeated the acceptance check for the final code, and it has not seen `5c96363`. GitHub Actions and Claude ran the check.
 - Outside GitHub Actions, the acceptance check has only run on macOS with Docker Desktop.
 - Power loss and Spark projects are untested. The resource check needs a host with cgroup version 2.
 - Automatic deletion of old snapshots, suspending idle projects, Git integration, a terminal, dependency installation, notebook import and export are not implemented.

@@ -2,7 +2,7 @@
 
 [Replay the evidence](https://arslanmit.github.io/data-engineering-studio/ingestion.html) · [Recorded JSON](ingestion.json) · [Design and guarantee](../../ingestion/README.md)
 
-Status: in review. The stage reviewer has passed `40b3793` and has not seen the later changes yet.
+Status: passed on 2026-12-23 (UTC). The stage reviewer, Codex, reproduced the acceptance check and passed `40b3793`. Another reviewer passed the final code at `8d7f2c6`, because Codex had reached its usage limit. The check also passes on GitHub Actions.
 
 ## Acceptance check
 
@@ -69,7 +69,13 @@ Codex CLI 0.172.0 with `gpt-6.3-astra` reviewed the stage on 2026-12-23. Claude 
 
 Both times, Codex also repeated the requirement with its own supervisor in place of `acceptance.py`. In the first review, its broken programs showed that the check had missed a crash map with 41 points, a map without its last commit, a page kept under the wrong cursor and a service that never asked for a wait. Its other findings concern totals above 32 bits, an empty feed, the browser merge and some wording in the documents. `1500c85` and `205e7b3` fix them.
 
-The second review found narrower gaps. The check had believed the service that a 429 was sent, had not compared the contradictions and pages of every kill, and could be confused by a worker that logs an event named `started`. The page did not compare quarantined versions. `9c7005d` fixes these gaps. One finding remains by design: the digest of the evidence reveals an edit, but it is no signature.
+The second review found narrower gaps. The check had believed the service that a 429 was sent, had not compared the contradictions and pages of every kill, and could be confused by a worker that logs an event named `started`. The page did not compare quarantined versions. `9c7005d` fixes these gaps. Three findings remain by design. The digest of the evidence reveals an edit, but it is no signature. No check requires that a kill leaves a half-written file, because a program in write-ahead mode never does. The command prints how many did. And the check limits only the rows that a commit writes, so a unit test reads the query plans to find a statement that scans a whole table.
+
+### Closing review
+
+Codex reached its usage limit before it could see the changes after `40b3793`. A Claude agent that had not written any of them therefore did the closing review of `8d7f2c6`, with the task that was written for Codex. It belongs to the same model family as the owner, so it does not replace Codex.
+
+It passed the stage. In a fresh clone with a new environment and real containers, all ten checks of S2 and all nine of S1 passed, and all 72 combinations gave the recorded verdicts, awards and digests. It also repeated the requirement without `acceptance.py` and recomputed the numbers in this document. It found eight of the eleven findings from the second review fixed. The other three are the limits above. It had four findings of its own that do not block the stage. The most useful one was a missing test: a worker that obeys Retry-After only on its first try would have passed. `test_a_refusal_counts_on_every_try` now covers it. The README now explains why the check expects `BEGIN IMMEDIATE`. The other two concern the first two limits.
 
 ## Handoff
 
@@ -83,6 +89,7 @@ The second review found narrower gaps. The check had believed the service that a
 | Reproduction | The command above. [Setup and environment](../../ingestion/README.md#run-it) |
 | Expected and observed results | The table above. [Recorded manifests](ingestion.json) hold the code, input and output digests |
 | Rollback | Revert the merge. It also brings back the earlier S1 evidence. The older runner ignores `.workspaces/projects/rewards-ingestion/`, so delete that folder only if you no longer need it |
+| Commit and CI | [Pull request](https://github.com/arslanmit/data-engineering-studio/pull/4), with the results of GitHub Actions on Ubuntu 24.04 |
 | Next action | S3 can model `awards`, `quarantine` and `player_totals`. Its full refresh reads all of `raw_pages`, and its backfill replays a range of them in the order of `load` |
 
 ## Checks
@@ -93,15 +100,17 @@ These results belong to the final code of this change. The Python suite and the 
 | --- | --- |
 | `python -m ingestion.acceptance`, from a clean clone with its own environment | 10 of 10 passed, 95 runs recorded |
 | `python -m workspace_runner.acceptance`, from the same clone | 9 of 9 passed, 24 choices recorded |
-| `STUDIO_TEST_DOCKER=1 python -m unittest discover -s tests` | 263 passed |
+| `STUDIO_TEST_DOCKER=1 python -m unittest discover -s tests` | 264 passed |
 | `site_smoke.py`, the public pages in Chromium | 24 passed |
 | `ingestion_smoke.py` and `workspace_smoke.py`, the local pages in Chromium | 13 and 11 passed |
 | `browser_smoke.py`, `academy_smoke.py` and `consent_smoke.py` | 21, 13 and 1 passed |
 | `node --test` for page logic and planning formulas | 37 passed |
 | `python -m lakehouse.runner.smoke`, the notebook with real Spark cells | 10 passed |
+| GitHub Actions on Ubuntu 24.04, which runs all of the above | Passed at `8d7f2c6` |
 
 ## Open gaps
 
+- Codex has not seen the changes after `40b3793`. They concern the acceptance check, the page and the documents. In the worker, they concern the error for a page that nobody can read and comments at the end of a SQL file.
 - Every run starts with an empty database in the memory of its container. A later run does not continue from an earlier snapshot.
 - Power loss, a lost container and a full disk are untested. The checks kill processes, and the operating system keeps everything that a killed process has written.
 - The database is SQLite. Other databases commit in the same order but have not been tested.
