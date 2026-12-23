@@ -252,6 +252,19 @@ class SiteSmoke(unittest.TestCase):
         self.assertIs(wrong["passed"], False)  # The name of the column holds the word import.
         self.assertIn('"important" not found', wrong["output"])
         self.assertIn("LINE 2:", wrong["output"])
+        crash = """async () => {
+            const start = Worker.prototype.postMessage;
+            Worker.prototype.postMessage = function (...message) {
+                // The engine has loaded. Its worker dies with the query, as it does without memory.
+                if (JSON.stringify(message[0].data ?? '').includes('LIMIT 1001')) this.onerror(new ErrorEvent('error'));
+                else start.apply(this, message);
+            };
+            const answer = await import('./interview-code.js').then(({assess}) => assess('SQL', 'SELECT 1', false));
+            Worker.prototype.postMessage = start;
+            return answer;
+        }"""
+        crashed = page.evaluate(crash)
+        self.assertEqual((crashed["passed"], crashed["output"]), (False, "DuckDB stopped unexpectedly."))
         page.clock.install()
         page.route("**/duckdb-eh.wasm", lambda route: route.abort())
         with page.expect_event("requestfailed"):

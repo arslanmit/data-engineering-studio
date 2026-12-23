@@ -228,6 +228,17 @@ class IngestionPage(LocalCase):
         go.set()
         expect(page.locator("#told")).to_contain_text("Worker 1 starts", timeout=20_000)
         self.assertEqual(len(self.lab.workspace.project("rewards-ingestion").runs(9)), 1)
+        # If the run fails, the result before it stays open below the reason.
+        go.clear()
+        self.runner = lambda *arguments: (go.wait(20), container.Outcome("timed_out"))[1]
+        page.click("#run")
+        expect(page.locator("#told")).to_contain_text("Running in a new container")
+        page.reload()
+        expect(page.locator("#told")).to_have_text("A run is still active. Its result will appear here.")
+        go.set()
+        expect(page.locator("#told")).to_have_text("There is no new result. The run exceeded its time limit.", timeout=20_000)
+        page.click("#end")
+        expect(page.locator("#verdict")).to_have_text("✓ Every award exactly once.")
 
     def test_a_runner_that_stops_answering(self):
         self.runner = lambda *arguments: container.Outcome("timed_out")

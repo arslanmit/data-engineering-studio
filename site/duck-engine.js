@@ -14,7 +14,7 @@ export async function execute(setup, sql, explain=false, most=1000) {
   const unavailable = reason => Object.assign(Error('DuckDB failed to load. '+reason), {unavailable: true});
   const abort = new Promise((_, reject) => {
     stop = () => reject(Error('Query cancelled.'));
-    worker.onerror = () => reject(unavailable('Its worker did not start.'));
+    worker.onerror = () => reject(ready ? Error('DuckDB stopped unexpectedly.') : unavailable('Its worker did not start.'));
     // The worker reports nothing if it cannot fetch its WebAssembly file.
     timer = setTimeout(() => reject(ready ? Error('Query exceeded 30 seconds.') : unavailable('It needed more than 30 seconds.')), 30000);
   });

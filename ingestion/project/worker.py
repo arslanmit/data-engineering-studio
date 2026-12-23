@@ -145,7 +145,10 @@ class Client:
 def check(body, cursor, limit):
     """Accept only a page that keeps the contract, so that nothing half understood is ever saved."""
     place = f"the page at {cursor or 'the start'}"
-    page = json.loads(body.decode("utf-8"))  # Only this text is kept, so nothing else may be readable.
+    try:
+        page = json.loads(body.decode("utf-8"))  # Only this text is kept, so nothing else may be readable.
+    except (ValueError, RecursionError) as error:
+        raise ValueError(f"The service broke the contract with {place}. Nobody can read it: {error}") from None
     if (not isinstance(page, dict) or set(page) != {"deliveries", "next_cursor", "has_more"}
             or not isinstance(page["deliveries"], list) or len(page["deliveries"]) > limit
             or not isinstance(page["next_cursor"], str) or not page["next_cursor"]

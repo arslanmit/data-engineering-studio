@@ -134,9 +134,11 @@ class ContractTest(WorkerCase):
         for name, content in {"too many rows": page(FEED, "after-4", False), "no cursor": page(FEED[:2], "", True),
                               "a word instead of a flag": page(FEED[:2], "after-2", "yes"), "a list": answer(body=b"[]"),
                               "no JSON": answer(body=b"<html>"), "a byte order mark": answer(body=b"\xef\xbb\xbf" + good),
-                              "another encoding": answer(body=good.decode().encode("utf-16"))}.items():
-            with self.subTest(name=name), serving([content]) as (port, _), self.assertRaises(ValueError):
-                self.sync(port)
+                              "another encoding": answer(body=good.decode().encode("utf-16")),
+                              "lists in lists": answer(body=b"[" * 200_000)}.items():
+            with self.subTest(name=name), serving([content]) as (port, _):
+                with self.assertRaisesRegex(ValueError, "broke the contract with the page at the start"):
+                    self.sync(port)
         self.assertEqual({name: rows for name, rows in self.published().items() if rows}, {})
 
     def test_an_unknown_design_never_starts(self):
