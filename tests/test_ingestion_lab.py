@@ -188,8 +188,8 @@ class EvidenceTest(unittest.TestCase):
                 manifest=e["maps"][0]["attempt"]["manifest"])),
             "storm without kills": ("larger_feed", lambda e: e["storms"][2].update(kills=0)),
             "kills in one place": ("larger_feed", lambda e: e["storms"][2].update(places=1)),
-            "early end of a wait": ("larger_feed", lambda e: e["storms"][0].update(early_retries=1)),
-            "no pause after a failure": ("larger_feed", lambda e: e["storms"][0].update(pause_ms=9)),
+            "early end of a wait": ("larger_feed", lambda e: e["storms"][0].update(early_requests=1)),
+            "no pause after a failure": ("larger_feed", lambda e: e["storms"][0].update(pause_ms=30)),
             "trouble that never came": ("larger_feed", lambda e: e["storms"][0]["trouble"].pop("older page")),
             "wrong result of a storm": ("larger_feed", lambda e: e["storms"][3].update(digest=other)),
             "nothing new": ("next_sync", lambda e: [entry for entry in e["later"][0]["datasets"]["timeline"]

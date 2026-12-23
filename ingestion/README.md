@@ -72,7 +72,7 @@ The worker's own log only tells the story on the page. The checks use other witn
 - SQLite announces every statement before it runs, and counts the rows of every commit.
 - The host computes the expected result from the feed and repeats the increments from the kept pages.
 
-A wait that the service asks for must last that long by the service's own clock. The other pauses are random, so only their sum counts.
+A wait that the service asks for must last that long by the service's own clock. The other pauses are random. On average, they must be much longer than the usual gap between two requests.
 
 All of them except the host share the worker's container, so they catch mistakes and not a malicious program. `tests/test_ingestion_checks.py` breaks the program in 63 ways and requires the matching check to notice. It also replaces the worker's log, once by silence and once by inventions, and changes the program in harmless ways. Every check must still pass then.
 
