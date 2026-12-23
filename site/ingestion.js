@@ -1,4 +1,4 @@
-import {story,decisions,crashMap,lesson,outcome,original,compare,statements,cause,list,times,ORDERS,OUTCOMES} from './ingestion-story.js';
+import {story,decisions,crashMap,lesson,outcome,original,compare,payload,statements,cause,list,times,ORDERS,OUTCOMES} from './ingestion-story.js';
 
 const el=id=>document.getElementById(id);
 const make=(tag,text='',name='')=>Object.assign(document.createElement(tag),{textContent:text,className:name});
@@ -99,8 +99,7 @@ el('merge').onclick=async()=>{
   const script=statements(page.sources['project/schema.sql']);
   for(const {load,body} of raw_pages){
     JSON.parse(body).deliveries.forEach((row,index)=>{
-      // Any text that ignores the arrival time identifies the payload.
-      const values={load,position:index+1,...row,payload_digest:JSON.stringify({...row,ingested_at:''})};
+      const values={load,position:index+1,...row,payload_digest:payload(row)};
       script.push(`INSERT INTO delivery (${Object.keys(values)}) VALUES (${Object.values(values).map(literal)})`);
     });
     script.push(...statements(el('sql').value.replaceAll('$load',load).replaceAll('$dedupe_key',literal(key))));

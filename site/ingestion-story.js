@@ -111,10 +111,12 @@ export function original({attempt:{manifest:run}},{attempt:{manifest:recorded}})
   return run.code.digest===recorded.code.digest&&run.input.digest===recorded.input.digest&&settings(run.parameters)===settings(recorded.parameters);
 }
 
+/* What a delivery says without its arrival time. The worker ignores the order of the names as well. */
+export const payload=({ingested_at,...row})=>JSON.stringify(Object.entries(row).sort());
 /* Which events did a merge keep? Compare names, because wrong awards can add up to the right total. */
 export function compare(ids,feed){
   const versions={};
-  for(const row of feed)(versions[row.event_id]??=new Set()).add(JSON.stringify({...row,ingested_at:''}));
+  for(const row of feed)(versions[row.event_id]??=new Set()).add(payload(row));
   const wanted=Object.keys(versions).filter(id=>versions[id].size===1).sort(), got=[...ids].sort();
   return {right:got.join()===wanted.join(),wanted:list(wanted),got:list(Object.entries(times(got)).map(([id,count])=>count>1?`${id} ×${count}`:id))||'nothing'};
 }

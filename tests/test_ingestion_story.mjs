@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import {story,decisions,crashMap,lesson,outcome,original,compare,statements,cause,times} from '../site/ingestion-story.js';
+import {story,decisions,crashMap,lesson,outcome,original,compare,payload,statements,cause,times} from '../site/ingestion-story.js';
 
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const evidence=JSON.parse(read('docs/evidence/ingestion.json'));
@@ -74,6 +74,13 @@ test('a merge is compared by its events and not by its totals',()=>{
   assert.deepEqual(compare(['A','A','C'],feed),{right:false,wanted:'A, B and C',got:'A ×2 and C'});
   assert.deepEqual(compare(['B','C'],[...feed,{...feed[0],points:9}]),{right:true,wanted:'B and C',got:'B and C'});
   assert.equal(compare([],feed).got,'nothing');
+});
+
+test('the order of the names in a delivery means nothing',()=>{
+  const turned=Object.fromEntries(Object.entries(feed[2]).reverse());
+  assert.equal(compare(['A','B','C'],[feed[0],feed[1],turned,feed[3]]).right,true);
+  assert.equal(payload(turned),payload(feed[0]));
+  for(const [name,value] of Object.entries(feed[0]))if(name!=='ingested_at')assert.notEqual(payload({...feed[0],[name]:value+1}),payload(feed[0]),name);
 });
 
 test('a script is split only where a statement ends',()=>{

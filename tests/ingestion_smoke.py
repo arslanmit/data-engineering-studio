@@ -127,6 +127,20 @@ class IngestionPage(LocalCase):
         page.reload()
         expect(page.locator("[name=dedupe_key]")).to_have_value("mine")
 
+    def test_the_order_of_the_names_in_a_delivery_means_nothing(self):
+        page, project = self.page, self.lab.workspace.project("rewards-ingestion")
+        rows = [json.loads(line) for line in project.read("input/deliveries.jsonl").splitlines()]
+        rows[2] = dict(reversed(rows[2].items()))  # The retry of A says the same in another order.
+        project.write("input/deliveries.jsonl", "".join(json.dumps(row) + "\n" for row in rows).encode())
+        self.open()
+        page.uncheck("[name=rate_limit]")
+        page.click("#run")
+        expect(page.locator("#told")).to_contain_text("Worker 1 starts")
+        page.click("#merge")
+        expect(page.locator("#merged")).to_have_text("✓ 4 pages gave A, B and C, each once.", timeout=30_000)
+        page.click("#end")
+        expect(page.locator("#verdict")).to_have_text("✓ Every award exactly once.")
+
     def test_a_runner_that_stops_answering(self):
         self.open()
         self.server.shutdown()
