@@ -123,7 +123,7 @@ export function original({attempt:{manifest:run}},{attempt:{manifest:recorded}})
 /* What a delivery says without its arrival time. The worker ignores the order of the names as well. */
 export const payload=({ingested_at,...row})=>JSON.stringify(Object.entries(row).sort());
 /* Judge a merge by its rows, because two mistakes can still add up to the right total. */
-export function compare({awards,totals,conflicts},feed){
+export function compare({awards,totals,quarantine},feed){
   const versions=new Map(), players=new Map(), text=row=>JSON.stringify(Object.entries(row).sort());
   for(const row of feed)versions.set(row.event_id,(versions.get(row.event_id)||new Map()).set(payload(row),row));
   const wanted=[...versions.keys()].filter(id=>versions.get(id).size===1).sort(), got=awards.map(row=>row.event_id).sort();
@@ -136,8 +136,8 @@ export function compare({awards,totals,conflicts},feed){
     players.set(player,{player,awards:count+1,points:sum+points});
   }
   if([...players.values()].map(text).sort().join()!==totals.map(text).sort().join())return {right:false,told:`${names}, each once, but the player totals do not fit.`};
-  if(JSON.stringify([...conflicts].sort())!==JSON.stringify([...versions.keys()].filter(id=>versions.get(id).size>1).sort()))
-    return {right:false,told:`${names}, each once, but the list of contradictions does not fit.`};
+  const contradicted=[...versions.values()].filter(found=>found.size>1).flatMap(found=>[...found.keys()]).sort();
+  if(quarantine.map(payload).sort().join()!==contradicted.join())return {right:false,told:`${names}, each once, but the quarantine does not fit.`};
   return {right:true,told:got.length?`${names}, each once.`:'no award, and the feed holds none.'};
 }
 /* Split a script at each semicolon outside of comments and quotes. Drop parts that hold only comments. */

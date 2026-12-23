@@ -190,6 +190,20 @@ BROKEN = {
         [(WORKER, '    return {"received"', "    db.execute(\"UPDATE award SET points = points + 1 WHERE instr(award_key, ':')\")\n"
           '    return {"received"')],
         story({**CRASH, "dedupe_key": "none"}), CHOICE),
+    "stops early and asks for other pages in the meantime": (
+        [(WORKER, "            if attempt == MAX_TRIES:\n", "            if attempt == 2 and cursor:\n                for _ in range(4):\n"
+          "                    self.close()\n                    self._get('')\n"
+          "            if attempt == 2 and cursor or attempt == MAX_TRIES:\n")], OUTAGE, checks.failed_sync_publishes_nothing),
+    "marks a contradiction before it withdraws the award": (
+        [(WORKER, "    for statement in INCREMENT:\n", "    for statement in INCREMENT:\n        if statement == INCREMENT[1]:\n"
+          "            db.execute('COMMIT')\n            db.execute('BEGIN IMMEDIATE')\n")],
+        withdrawal("with_data"), checks.every_statement_can_be_the_last),
+    "does not keep a page that contradicts another one": (
+        [(WORKER, 'cursor, body.decode("utf-8")', "cursor, body.decode('utf-8') if len(page['deliveries']) > 1 else "
+          "json.dumps({**page, 'deliveries': []})")], withdrawal("with_data"), checks.every_statement_can_be_the_last),
+    "publishes a repeated page only once": (
+        [(WORKER, '"SELECT load, cursor, body FROM raw_page ORDER BY load"', '"SELECT min(load) AS load, cursor, body FROM raw_page '
+          'GROUP BY body ORDER BY 1"')], STORM, checks.larger_feed_survives_random_kills),
     "throws the journal of a dead worker away": (
         [(WORKER, "    db = sqlite3.connect(path,", "    Path(f'{path}-journal').unlink(missing_ok=True)\n    db = sqlite3.connect(path,")],
         crash_map("with_data"), checks.every_statement_can_be_the_last),
@@ -218,6 +232,10 @@ BROKEN = {
     "crash map does not see any commit": (
         [(MAIN, "                if stop(next(numbers), statement):\n", "                if statement != 'COMMIT' and "
           "stop(next(numbers), statement):\n")], crash_map("after_data"), checks.every_statement_can_be_the_last),
+    "crash map does not see how the cursor moves": (
+        [(MAIN, "                if stop(next(numbers), statement):\n", "                if not statement.startswith("
+          "'INSERT INTO saved_cursor') and stop(next(numbers), statement):\n")],
+        crash_map("with_data"), checks.every_statement_can_be_the_last),
     "crash map does not see how a page is merged": (
         [(MAIN, "                if stop(next(numbers), statement):\n", "                if not statement.startswith("
           "'INSERT INTO award') and stop(next(numbers), statement):\n")],
@@ -231,6 +249,9 @@ BROKEN = {
     "service sends all of an answer that it claims to cut off": (
         [(SERVICE, 'return 200, {}, body, fault == "cut_off"', "return 200, {}, body, False")],
         STORM, checks.larger_feed_survives_random_kills),
+    "service says 503 where it logs a 429": (
+        [(SERVICE, "        self.send_response(status)\n", "        self.send_response(503 if status == 429 else status)\n")],
+        SLOWER, checks.rate_limit_is_waited_out),
     "service never refuses": (
         [(SERVICE, "        if self.rate_limit:\n", "        if False:\n")], story(ALL), CHOICE),
     "service sends no page twice": (
@@ -247,14 +268,18 @@ class BrokenProgramTest(LocalCase):
         self.assertEqual({name: found for name, found in checks.assess(self.record(plan)).items() if found}, {})
 
     def test_the_checks_ignore_the_log_of_the_worker(self):
-        silent = project_files()
-        head = b"    if save_cursor not in CURSOR_ORDERS"
-        self.assertEqual(silent[WORKER].count(head), 1)
-        silent[WORKER] = silent[WORKER].replace(head, b"    report = lambda *_, **__: None\n" + head)
-        found = self.record({**STORM, **OUTAGE, **LATER, **withdrawal("with_data"), **story(ALL)}, silent)
-        self.assertEqual({entry["event"] for entry in found["matrix"][0]["datasets"]["timeline"]
-                          if entry["actor"] == "worker"}, set())
-        self.assertEqual({name: problems for name, problems in checks.assess(found).items() if problems}, {})
+        logs = {"silent": "    report = lambda *_, **__: None\n",
+                "invented": "    say = report\n    def report(*_, **__):\n        for event in ('started', 'found', 'ended', 'answer', 'wait'):\n"
+                            "            say(event, worker=9, status=-9, cursor='after-9', pages=0, seconds=60, awards=[])\n"}
+        head = "    if save_cursor not in CURSOR_ORDERS"
+        for name, log in logs.items():
+            files = project_files()
+            self.assertEqual(files[WORKER].count(head.encode()), 1)
+            files[WORKER] = files[WORKER].replace(head.encode(), (log + head).encode())
+            files[WORKER] = files[WORKER].replace(b'f"No complete answer', b'f"Something is wrong')
+            with self.subTest(log=name):
+                found = self.record({**STORM, **OUTAGE, **LATER, **withdrawal("with_data"), **story(ALL)}, files)
+                self.assertEqual({name: problems for name, problems in checks.assess(found).items() if problems}, {})
 
     def test_another_safe_way_to_write_passes_as_well(self):
         files = project_files()

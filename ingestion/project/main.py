@@ -96,8 +96,9 @@ class Experiment:
     def finish(self, **options):
         """Run a worker that nobody kills. If the system does, for example for lack of memory, the run has failed."""
         if status := self.work(**options):
-            answers = sum(entry["event"] == "answer" for entry in self.timeline.entries())
-            raise RuntimeError(f"Worker {self.workers} ended with status {status} after {answers} answers of the service.")
+            answers = [entry["status"] for entry in self.timeline.entries() if entry["actor"] == "service"]
+            failures = len(list(itertools.takewhile(lambda status: status != 200, reversed(answers))))
+            raise RuntimeError(f"Worker {self.workers} ended with status {status} after {failures} failed answers in a row.")
 
     def _settle(self):
         """Wait until the service has logged its last answer to the dead worker. It serves one client at a time."""
@@ -106,9 +107,14 @@ class Experiment:
             connection.getresponse().read()
 
     def _work(self, stop):
-        """Let SQLite announce every statement and commit of the worker, which has no part in it."""
-        connect, numbers, written = sqlite3.connect, itertools.count(1), 0
+        """Let SQLite announce every statement and commit, and Python's HTTP client every answer. The worker has no part in it."""
+        connect, receive, numbers, written = sqlite3.connect, http.client.HTTPConnection.getresponse, itertools.count(1), 0
         report = functools.partial(self.timeline.report, "database")
+
+        def received(connection):
+            response = receive(connection)
+            self.timeline.report("client", "received", status=response.status, retry_after=response.headers["Retry-After"])
+            return response
 
         def observed(*arguments, **settings):
             db = connect(*arguments, **settings)
@@ -127,7 +133,7 @@ class Experiment:
             db.set_trace_callback(announce)
             return db
 
-        sqlite3.connect = observed
+        sqlite3.connect, http.client.HTTPConnection.getresponse = observed, received
         worker.sync(self.path, self.server.server_port, jitter=random.Random(f"{seed}-{self.workers}"),
                     report=functools.partial(self.timeline.report, "worker"), **self.options)
 
@@ -147,6 +153,7 @@ class Experiment:
 
                 return {"awards": rows("SELECT event_id, player, points FROM award ORDER BY event_id, award_key"),
                         "totals": rows("SELECT player, awards, points FROM player_total ORDER BY player"),
+                        "conflicts": [event_id for event_id, in rows("SELECT event_id FROM conflict ORDER BY event_id")],
                         "cursor": "".join(cursor for cursor, in rows("SELECT cursor FROM saved_cursor")),
                         "pages": len(rows("SELECT load FROM raw_page")), "repaired": copy.read_bytes() != before}
 
@@ -191,12 +198,8 @@ def crash_map(start, count):
             if run.work(lambda now, statement: now == number) != -signal.SIGKILL:
                 raise RuntimeError(f"No worker died before statement {number}.")
             run.finish()
-            entries = run.timeline.entries()
-            found = next(index for index, entry in enumerate(entries) if entry["event"] == "found")
-            yield {"number": number, "statement": next(entry["statement"] for entry in entries if entry["event"] == "next"),
-                   "left": {name: entries[found][name] for name in ("awards", "totals", "cursor", "pages", "repaired")},
-                   "asked": [entry["cursor"] for entry in entries[found:] if entry["event"] == "answer"],
-                   "end": run.look(), "result": {name: run.dataset(name) for name in worker.DATASETS if name != "raw_pages"}}
+            yield {"number": number, "end": run.look(), "timeline": run.timeline.entries(),
+                   **{name: run.dataset(name) for name in worker.DATASETS}}
 
 
 def main():

@@ -75,7 +75,10 @@ class Service(HTTPServer):
             super().handle_error(request, client_address)
 
     def answer(self, cursor, limit):
-        """Return (status, extra headers, body, whether to cut the body off) and log exactly what was sent."""
+        """Return (status, extra headers, body, whether to cut the body off) and log this answer.
+
+        The digest is that of the whole page, also if only its first half is sent.
+        """
         self.requests += 1
         entry = {"request": self.requests, "cursor": cursor}
         found = CURSOR.fullmatch(cursor)

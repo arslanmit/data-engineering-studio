@@ -50,7 +50,7 @@ class LabTest(LabCase):
         self.assertEqual(set(safe["current"]["summary"]["files"]), project_files().keys() - {"input/deliveries.jsonl"})
         self.assertEqual((lost["current"]["summary"]["missing"], lost["parameters"]["save_cursor"]), (["C"], "before_data"))
         self.assertEqual({entry["event"] for entry in lost["current"]["datasets"]["timeline"]},
-                         {"ready", "started", "start", "answer", "saved", "commit", "next", "ended", "found", "finish"})
+                         {"ready", "started", "start", "answer", "received", "saved", "commit", "next", "ended", "found", "finish"})
 
     def test_an_empty_feed_is_a_feed(self):
         self.lab.workspace.project("rewards-ingestion").write("input/deliveries.jsonl", b"")
@@ -163,6 +163,10 @@ class EvidenceTest(unittest.TestCase):
             "lost award": ("all_faults_together", lambda e: rows(e)["awards"].pop()),
             "award counted twice": ("every_choice", lambda e: rows(e)["awards"].append(rows(e)["awards"][0])),
             "changed points": ("all_faults_together", lambda e: rows(e)["awards"][0].update(points=9)),
+            "refusal that no client received": ("rate_limit", lambda e: self.entry(e, "received", status=429).update(status=503)),
+            "page lost after a kill": ("every_statement", lambda e: e["maps"][0].update(pages_fit=False)),
+            "contradiction beside its award": ("every_statement", lambda e: e["withdrawals"][1]["points"][2]["left"].update(
+                conflicts=["B"])),
             "impatient worker": ("rate_limit", lambda e: self.entry(e, "answer", status=200).update(at_ms=900)),
             "no refusal": ("rate_limit", lambda e: self.entry(e, "answer", status=429).update(status=503)),
             "page never kept": ("repeated_page", lambda e: rows(e)["raw_pages"].pop(1)),
@@ -191,7 +195,7 @@ class EvidenceTest(unittest.TestCase):
                                                     if entry["event"] == "answer"][-1].update(deliveries=[])),
             "wrong place at the end": ("next_sync", lambda e: e["later"][0]["datasets"]["saved_cursor"][0].update(
                 cursor="after-3")),
-            "another error": ("failed_sync", lambda e: e["outage"][0]["errors"].pop(0)),
+            "another error": ("failed_sync", lambda e: e["outage"][0]["errors"].pop()),
             "published failure": ("failed_sync", lambda e: e["outage"][0]["current"].update(after="run-other")),
         }
         self.assertEqual({name.split("_")[0] for name, _ in changes.values()},

@@ -89,7 +89,7 @@ test('contradictory deliveries are shown in quarantine and not as missing or rep
 });
 
 const award=({ingested_at,...rest})=>rest;
-const right={awards:[feed[1],feed[0],feed[3]].map(award),totals:[{player:7,awards:2,points:16},{player:5,awards:1,points:9}],conflicts:[]};
+const right={awards:[feed[1],feed[0],feed[3]].map(award),totals:[{player:7,awards:2,points:16},{player:5,awards:1,points:9}],quarantine:[]};
 
 test('a merge is judged by its rows and not by its totals',()=>{
   assert.deepEqual(compare(right,feed),{right:true,told:'A, B and C, each once.'});
@@ -101,11 +101,14 @@ test('a merge is judged by its rows and not by its totals',()=>{
   assert.equal(told({awards:[{...a,points:7},{...b,points:9},c]}),'A, B and C, but with other values for A and B than the feed.');
   assert.equal(told({totals:[right.totals[0],{player:5,awards:1,points:8}]}),'A, B and C, each once, but the player totals do not fit.');
   assert.equal(told({totals:right.totals.slice(1)}),'A, B and C, each once, but the player totals do not fit.');
-  assert.equal(told({conflicts:['A']}),'A, B and C, each once, but the list of contradictions does not fit.');
-  const contradicted=[...feed,{...feed[0],points:9}], rest={awards:[b,c],totals:[{player:7,awards:1,points:8},right.totals[1]],conflicts:['A']};
+  assert.equal(told({quarantine:[a]}),'A, B and C, each once, but the quarantine does not fit.');
+  const contradicted=[...feed,{...feed[0],points:9}], quarantine=[{...a,points:9},a];
+  const rest={awards:[b,c],totals:[{player:7,awards:1,points:8},right.totals[1]],quarantine};
   assert.deepEqual(compare(rest,contradicted),{right:true,told:'B and C, each once.'});
+  for(const wrong of [[],[a],[...quarantine,{...a,points:10}]])
+    assert.equal(told({...rest,quarantine:wrong},contradicted),'B and C, each once, but the quarantine does not fit.');
   assert.equal(told(right,contradicted),'A, B and C. The feed holds B and C.');
-  assert.deepEqual(compare({awards:[],totals:[],conflicts:[]},[]),{right:true,told:'no award, and the feed holds none.'});
+  assert.deepEqual(compare({awards:[],totals:[],quarantine:[]},[]),{right:true,told:'no award, and the feed holds none.'});
 });
 
 test('unusual event IDs are names like any other',()=>{

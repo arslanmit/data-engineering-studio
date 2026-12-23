@@ -167,6 +167,8 @@ class IngestionPage(LocalCase):
         expect(page.locator("#feed .quarantined")).to_have_count(2)
         expect(page.locator("#feed .missing")).to_have_count(0)
         self.merge("✓ 4 pages gave B and C, each once.")
+        page.fill("#sql", page.input_value("#sql") + "\nDELETE FROM delivery WHERE event_id IN (SELECT event_id FROM conflict);")
+        self.merge("✗ 4 pages gave B and C, each once, but the quarantine does not fit.")
 
     def test_feeds_of_other_sizes(self):
         page = self.page

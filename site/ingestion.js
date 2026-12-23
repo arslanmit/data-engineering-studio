@@ -98,7 +98,8 @@ function open(record){
 /* The merge in the browser */
 const RESULT=`SELECT 'award' AS from_table, event_id, player, points, event_time, schema_version, source_partition, NULL AS awards FROM award
 UNION ALL BY NAME SELECT 'player_total' AS from_table, player, awards, points FROM player_total
-UNION ALL BY NAME SELECT 'conflict' AS from_table, event_id FROM conflict`;
+UNION ALL BY NAME SELECT DISTINCT 'quarantine' AS from_table, event_id, player, points, event_time, schema_version, source_partition
+  FROM delivery JOIN conflict USING (event_id)`;
 function reset(){el('sql').value=loaded=file('project/increment.sql');}
 el('reset').onclick=reset;
 el('merge').onclick=async()=>{
@@ -119,7 +120,7 @@ el('merge').onclick=async()=>{
     const {execute}=await import('./duck-engine.js');
     const {columns,rows}=await execute(script,RESULT,false,20000), part=name=>rows.filter(([table])=>table===name).map(row=>
       Object.fromEntries(columns.map((column,index)=>[column,row[index]]).filter(([column,value])=>column!=='from_table'&&value!==null)));
-    const {right,told:found}=compare({awards:part('award'),totals:part('player_total'),conflicts:part('conflict').map(row=>row.event_id)},run.feed||page.feed);
+    const {right,told:found}=compare({awards:part('award'),totals:part('player_total'),quarantine:part('quarantine')},run.feed||page.feed);
     told=`${right?'✓':'✗'} ${raw_pages.length} pages gave ${found}`;
   }catch(error){told='DuckDB stopped: '+error.message;}
   if(turn===merging)text('merged',told);
