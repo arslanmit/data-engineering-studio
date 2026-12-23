@@ -10,7 +10,7 @@ Status: in review. The stage reviewer has passed `40b3793` and has not seen the 
 .venv/bin/python -m ingestion.acceptance
 ```
 
-[Install the requirements and pull the pinned image](../../ingestion/README.md#run-it) first. The command performs 96 runs in real containers with original synthetic data and a temporary directory. It took 42 seconds here. The runs used the pinned Python 3.12 image on a local arm64 Docker engine with 96 MB of memory and half a CPU per run. The crash maps used two CPUs.
+[Install the requirements and pull the pinned image](../../ingestion/README.md#run-it) first. The command performs 96 runs in real containers with original synthetic data and a temporary directory. It took 43 seconds here. The runs used the pinned Python 3.12 image on a local arm64 Docker engine with 96 MB of memory and half a CPU per run. The crash maps used two CPUs.
 
 | Requirement | How it is tested | Observed |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ Status: in review. The stage reviewer has passed `40b3793` and has not seen the 
 | Unsafe designs | Run all 72 combinations of faults, cursor order and key. Compare each result with a prediction on paper | 20 were right and 52 were wrong, each in the predicted way |
 | Next sync | One delivery appears after the first sync | The second sync asked only for that delivery and saved the cursor behind it |
 | Kept input | DuckDB on the host runs the same `increment.sql` over the kept pages of each run | Each of the 72 replays gave the digest that its own run had published |
-| Larger feed | Six runs with up to 361 deliveries of 300 events. Some IDs differ only in case, one total needs more than 32 bits, and 12 events have contradictory versions. The service answers 429 and 503, cuts answers off, sends the previous or an older page and stays down for six requests. In four runs, 44 workers in all die at random moments | 288 awards and 24 quarantined versions, equal to a full pass over the feed. No worker came back earlier than asked, and no commit wrote more than 62 rows |
+| Larger feed | Six runs with up to 361 deliveries of 300 events. Some IDs differ only in case, one total needs more than 32 bits, and 12 events have contradictory versions. The service answers 429 and 503, cuts answers off, sends the previous or an older page and stays down for six requests. In four runs, 40 workers in all die at random moments | 288 awards and 24 quarantined versions, equal to a full pass over the feed. No worker came back earlier than asked, and no commit wrote more than 62 rows |
 | Failed sync | The service stays down behind the first page | The sync gave up after six failed answers in a row. The run failed, and readers still saw the last complete snapshot |
 
 The checks do not use the worker's own log. [How the check judges](../../ingestion/README.md#how-the-check-judges) lists the witnesses.
@@ -33,12 +33,12 @@ These times come from the recorded run with all three faults and the cursor afte
 
 | Moment | Seconds |
 | --- | --- |
-| First failure, the kill | 1.102 |
-| Detection, the supervisor reads the exit status | 1.102 |
-| Restart of the next worker | 1.104 |
-| Recovery, that worker has reached the end of the feed | 1.110 |
+| First failure, the kill | 1.108 |
+| Detection, the supervisor reads the exit status | 1.111 |
+| Restart of the next worker | 1.116 |
+| Recovery, that worker has reached the end of the feed | 1.131 |
 
-The host confirmed the published result 1.96 seconds after the run had started. In all 36 combinations with a crash, a successor had finished 6 to 61 milliseconds after the kill. The feed holds four deliveries, so these times say nothing about a larger one.
+The host confirmed the published result 2.03 seconds after the run had started. In all 36 combinations with a crash, a successor had finished 8 to 55 milliseconds after the kill. The feed holds four deliveries, so these times say nothing about a larger one.
 
 ## Review outcome
 
@@ -50,7 +50,7 @@ AI reviewers read the change and reproduced each defect before reporting it. The
 | 2 | Whole change, four reviewers | 20 more broken programs passed, for example one that commits without a journal and one that forgets an event after six pages |
 | 3 | The pull request, three reviewers and a fourth one who tried to refute them | 20 confirmed findings, four of them important. No crash map withdrew an award. On the page, a merge with wrong points got a check mark, an event in quarantine looked lost, and a changed `increment.sql` was not shown |
 | 4 | The changes after the second stage review, two reviewers | 12 findings, three of them important. A correct program with another backoff or another default page size failed the check, and the page drew points that a changed program had not stored |
-| GitHub | Automated reviews by Codex and Graphify | Two defects. The worker forgot how long to wait if a 429 broke off, and the page took a retry with reordered fields for a contradiction |
+| GitHub | Automated reviews by Codex and Graphify | Four defects. The worker forgot how long to wait if a 429 broke off, and it did not say which page nobody could read. The page took a retry with reordered fields for a contradiction, and called an engine that died during a query unavailable |
 
 All of them are fixed, and tests cover the fixes. The second pass stopped early at a usage limit, so only its finished experiments count.
 
