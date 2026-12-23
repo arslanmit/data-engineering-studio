@@ -17,6 +17,7 @@ PARTITIONS = (1, 2)
 SEEDS = (42, 7)
 CHOICES = {"seed": SEEDS, "dedupe_key": DEDUPE_KEYS, "partitions": PARTITIONS, "row_delay_ms": (0, 400, 1000)}
 HISTORY = 12
+SPARE_SECONDS = 2
 
 
 def fixture_files():
@@ -165,11 +166,17 @@ class Lab:
     def close(self):
         """Refuse new runs, cancel the active one and wait until it has settled.
 
-        An earlier exit would end the worker while Docker still creates or removes the container.
-        Every Docker call has its own time limit, so the wait ends even if the engine hangs.
+        An earlier exit would strand its container or leave its record open. Every Docker call has a time limit,
+        so that part ends. The rest gets a moment and can be left at any point: waiting for a file that another
+        process keeps locked, or settling an earlier run, which the next start or run repeats.
         """
         with self.guard:
             self.closing = True
         self.cancel()
-        while self.active:
+        patience = time.monotonic() + SPARE_SECONDS
+        while active := self.active:
+            if active["cancel"].unsettled:
+                patience = time.monotonic() + SPARE_SECONDS
+            elif time.monotonic() >= patience:
+                break
             time.sleep(0.05)

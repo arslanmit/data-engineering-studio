@@ -22,7 +22,7 @@ from tests.workspace_support import ROOT, RUNTIME, FakeDocker, complete, output,
 from workspace_runner import container, runs
 from workspace_runner.lab import fixture_files
 from workspace_runner.manifest import digest, files_digest
-from workspace_runner.store import DEFAULT_LIMITS, Workspace
+from workspace_runner.store import DEFAULT_LIMITS, Project, Workspace
 
 REQUEST = {"project": "rewards-a", "seed": 42, "dedupe_key": "event_id", "partitions": 2,
            "row_delay_ms": 0, "cancel_after_rows": 0}
@@ -153,6 +153,14 @@ class LifecycleTest(ProjectCase):
             runs.execute(self.project, observer=broken)
         self.assert_clean(docker, "interrupted")
 
+    def test_running_containers_exclude_stopped_and_paused_ones(self):
+        with patch.object(container, "_docker", return_value="") as client:
+            container.containers("store")
+            container.containers("store", running=True)
+        every, running = (call.args for call in client.call_args_list)
+        self.assertNotIn("status=running", every)
+        self.assertIn("status=running", running)
+
     def test_cancel_needs_no_lock_while_waiting_for_the_client(self):
         FakeDocker(self, linger_seconds=20)
 
@@ -177,12 +185,27 @@ class LifecycleTest(ProjectCase):
         self.assertEqual(runs.execute(self.project)["manifest"]["status"], "timed_out")
 
     def test_run_cancelled_before_its_container_creates_none(self):
-        docker, cancel = FakeDocker(self), runs.Cancellation()
-        cancel.set()
-        attempt = runs.execute(self.project, cancel=cancel)
-        self.assertEqual(attempt["cleanup"], {"container_removed": True, "staging_removed": True})
-        self.assertFalse(docker.started("create"))
-        self.assert_clean(docker, "cancelled")
+        write_tree, write_record = runs.write_tree, Project.record
+        for moment in ("before the run", "while it is prepared"):
+            docker, cancel, recorded = FakeDocker(self), runs.Cancellation(), []
+
+            def prepare(*arguments):
+                cancel.set()
+                write_tree(*arguments)
+
+            def record(project, manifest, **facts):
+                recorded.append(manifest["status"])
+                write_record(project, manifest, **facts)
+
+            if moment == "before the run":
+                cancel.set()
+            with (self.subTest(moment=moment), patch.object(runs, "write_tree", prepare),
+                  patch.object(Project, "record", record)):
+                attempt = runs.execute(self.project, cancel=cancel)
+                self.assertEqual("running" in recorded, moment == "while it is prepared", "No open record first.")
+                self.assertEqual(attempt["cleanup"], {"container_removed": True, "staging_removed": True})
+                self.assertFalse(docker.started("create"))
+                self.assert_clean(docker, "cancelled")
 
     def test_slow_creation_leaves_cleanup_pending(self):
         FakeDocker(self).hold("create")
@@ -317,16 +340,19 @@ class ServerProcessTest(unittest.TestCase):
         (self.root / "site").mkdir()
         (self.root / "site" / "notebook.html").write_text("notebook")
 
-    def start(self, docker):
+    def start(self, docker, terminal=None, output=None):
         process = subprocess.Popen(
             [sys.executable, "-m", "lakehouse.runner.server", "--site", str(self.root / "site"), "--port", "0",
              "--workspace", str(self.root / "workspace")],
-            cwd=ROOT, env=docker.environment, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
-            preexec_fn=default_signals)
-        self.addCleanup(process.stdout.close)
+            cwd=ROOT, env=docker.environment, stdout=terminal or subprocess.PIPE,
+            stderr=terminal or subprocess.DEVNULL, text=True, preexec_fn=default_signals)
+        if terminal:
+            os.close(terminal)  # Otherwise reading would never end if the server fails to start.
+        output = output or process.stdout
+        self.addCleanup(output.close)
         self.addCleanup(process.wait)
         self.addCleanup(process.kill)
-        address = next(line for line in process.stdout if line.startswith("Workspace: ")).split("/")[2]
+        address = next(line for line in output if line.startswith("Workspace: ")).split("/")[2]
         return process, address
 
     def request(self, address, method, path, payload=None):
@@ -377,7 +403,7 @@ class ServerProcessTest(unittest.TestCase):
         process, address = self.start(docker)
         self.run_in_background(docker, address, until="create")
         process.terminate()
-        self.assertIn("Waiting for Docker", process.stdout.readline())
+        self.assertIn("Waiting for the active workspace run", process.stdout.readline())
         with self.assertRaises(subprocess.TimeoutExpired):
             process.wait(0.5)
         docker.release("create")
@@ -385,6 +411,35 @@ class ServerProcessTest(unittest.TestCase):
         self.assertFalse(docker.container_exists)
         self.assertEqual(self.record()["manifest"]["status"], "cancelled")
         self.assertTrue(self.record()["cleanup"]["container_removed"])
+
+    def test_stop_needs_nobody_to_read_the_output(self):
+        """Fill the terminal that shows the messages and the request log, as a paused one would be."""
+        docker, terminal = FakeDocker(self, linger_seconds=60), self.root / "terminal"
+        os.mkfifo(terminal)
+        reader = os.open(terminal, os.O_RDONLY | os.O_NONBLOCK)
+        os.set_blocking(reader, True)
+        process, address = self.start(docker, os.open(terminal, os.O_WRONLY), os.fdopen(reader))
+        self.run_in_background(docker, address)
+        filler = os.open(terminal, os.O_WRONLY | os.O_NONBLOCK)
+        self.addCleanup(os.close, filler)
+        for size in (4096, 1):
+            with contextlib.suppress(BlockingIOError):
+                while True:
+                    os.write(filler, b"x" * size)
+
+        def poll():
+            with contextlib.suppress(OSError):
+                self.request(address, "GET", "/api/workspace/progress")
+
+        client = threading.Thread(target=poll)
+        client.start()
+        self.addCleanup(client.join, 10)
+        client.join(0.5)
+        self.assertTrue(client.is_alive(), "The request log must be waiting for a reader.")
+        process.terminate()
+        self.assertEqual(process.wait(20), 128 + signal.SIGTERM)
+        self.assertEqual(self.record()["manifest"]["status"], "cancelled")
+        self.assertFalse(docker.container_exists)
 
     def test_cleanup_after_a_crash_does_not_delay_the_notebook(self):
         docker = FakeDocker(self, linger_seconds=60)

@@ -39,8 +39,7 @@ def perform(arguments):
     if arguments.command == "restore":
         return {"restored": arguments.run_id, "replaced_files": project.restore(arguments.run_id)}
     settled = project.recover(container.remove)
-    unconfirmed = [entry["manifest"]["run_id"] for entry in project.runs() if not entry["cleanup"]["container_removed"]]
-    return {"settled": settled, "removal_not_confirmed": unconfirmed}
+    return {"settled": settled, "removal_not_confirmed": project.unconfirmed()}
 
 
 def main():

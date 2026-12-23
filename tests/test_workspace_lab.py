@@ -1,6 +1,7 @@
 """Check the rewards exercise, its loopback API, recorded evidence and the isolation probe."""
 
 import contextlib
+import fcntl
 import functools
 import io
 import itertools
@@ -14,6 +15,7 @@ import threading
 import time
 import types
 import unittest
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
@@ -24,7 +26,7 @@ from lakehouse.runner.server import SLOT, NotebookHandler, open_lab
 from tests.workspace_support import (
     ROOT, RUNTIME, FakeDocker, StoreCase, complete, guest, output, removed, wait_for,
 )
-from workspace_runner import acceptance, container, runs
+from workspace_runner import acceptance, container, runs, store
 from workspace_runner.lab import EXPECTED, FIXTURE, HISTORY, Lab, fixture_files, parameters_file, summarize
 from workspace_runner.manifest import files_digest, new_run_id, rows_digest
 from workspace_runner.store import Busy, Workspace
@@ -273,6 +275,56 @@ class LabTest(LabCase):
         self.assertTrue(waited)
         self.assertEqual([entry["manifest"]["status"] for entry in self.project.runs()], ["cancelled"])
 
+    def test_closing_leaves_a_run_that_only_waits_for_a_file(self):
+        """Another process can keep the working files locked before a run begins and after it has settled."""
+        for moment in ("before", "after"):
+            lab, started = Lab(self.root), []
+            with (self.subTest(moment=moment), patch("workspace_runner.lab.SPARE_SECONDS", 0.3),
+                  (self.project.path / ".source.lock").open("w") as holder):
+                def engine(store_id, run_id, payload, limits, cancel, on_line):
+                    started.append(run_id)
+                    fcntl.flock(holder, fcntl.LOCK_EX)
+                    wait_for(cancel.is_set)
+                    return container.Outcome("cancelled")
+
+                if moment == "before":
+                    fcntl.flock(holder, fcntl.LOCK_EX)
+                with self.scripted(engine):
+                    worker = threading.Thread(target=lab.run, args=(REQUEST,))
+                    worker.start()
+                    wait_for(lambda: lab.active and (moment == "before" or started))
+                    closer = threading.Thread(target=lab.close, daemon=True)
+                    closer.start()
+                    closer.join(10)
+                    closed = not closer.is_alive()
+                    fcntl.flock(holder, fcntl.LOCK_UN)
+                    worker.join(10)
+                self.assertTrue(closed)
+                self.assertEqual(len(started), moment == "after", "A run that was cancelled early needs no container.")
+                self.assertEqual(self.project.runs()[0]["manifest"]["status"], "cancelled")
+
+
+class RecoveryTest(StoreCase):
+    def test_recovery_waits_for_files_that_stay_locked(self):
+        """The server recovers once. If it gave up, a container could stay and nothing would say so."""
+        lab = Lab(self.root)
+        project = lab.workspace.project("rewards-a")
+        self.crash_before_commit(project="rewards-a")
+        self.assertEqual(project.runs()[0]["manifest"]["status"], "running")
+        # An hour passes between two looks at the clock, so any deadline would end the wait at once.
+        clock = types.SimpleNamespace(sleep=time.sleep, monotonic=itertools.count(0, 3600).__next__)
+        with ((project.path / ".source.lock").open("w") as holder,
+              patch("workspace_runner.store.time", clock, create=True)):
+            fcntl.flock(holder, fcntl.LOCK_EX)
+            worker = threading.Thread(target=lab.recover)
+            worker.start()
+            worker.join(0.3)
+            waited = worker.is_alive()
+            fcntl.flock(holder, fcntl.LOCK_UN)
+            worker.join(10)
+        self.assertTrue(waited)
+        self.assertEqual(project.runs()[0]["manifest"]["status"], "interrupted")
+
 
 class QuietNotebook(NotebookHandler):
     def log_message(self, format_string, *args):
@@ -409,6 +461,8 @@ class EvidenceTest(unittest.TestCase):
             "failed check": lambda e: e["checks"].update(project_isolation=False),
             "missing check": lambda e: e["checks"].pop("project_isolation"),
             "missing choice": lambda e: e["matrix"].pop(),
+            "missing cleanup": lambda e: e["matrix"][0]["attempt"]["cleanup"].clear(),
+            "partial cleanup": lambda e: e["matrix"][0]["attempt"]["cleanup"].pop("staging_removed"),
             "wrong total": lambda e: e["matrix"][0]["current"]["summary"].update(points=33),
             "wrong digest": lambda e: e["matrix"][0]["current"]["manifest"]["output"].update(
                 digest="sha256:" + "0" * 64),
@@ -460,6 +514,49 @@ class EvidenceTest(unittest.TestCase):
             with (self.subTest(error=error.__name__), patch("workspace_runner.runs.execute", execute),
                   self.assertRaisesRegex(error, "status 3")):
                 acceptance.verify(root / error.__name__)
+
+
+@unittest.skipUnless(os.environ.get("STUDIO_TEST_DOCKER") == "1", "Enable local Docker tests explicitly")
+class AcceptanceFaultTest(unittest.TestCase):
+    """Break the cleanup and the recovery with real containers. A check that still passes would prove nothing."""
+
+    def test_hidden_faults_fail_their_own_checks(self):
+        record, kill, successes, leftovers = store.Project.record, acceptance.killed_run, Counter(), {}
+        # Each workspace has the name of its fault. A number is the successful run that leaves a file behind:
+        # the first one of project A, or the isolation probe beside the running project B.
+        expected = {"1": {"cleanup_after_success", "recovery_after_host_kill"},
+                    "6": {"cleanup_after_success", "recovery_after_host_kill"},
+                    "stopped": {"recovery_after_host_kill"}}
+
+        def faulty_record(project, manifest, **facts):
+            fault = project.workspace.root.name
+            if manifest["status"] == "interrupted" and fault != "stopped":
+                return  # Recovery reports a state that it never stored.
+            record(project, manifest, **facts)
+            if manifest["status"] == "succeeded":
+                successes[fault] += 1
+                if str(successes[fault]) == fault:
+                    leftovers[fault] = project.path / "staging" / "left-behind"
+                    leftovers[fault].write_text("synthetic leftover")
+
+        def faulty_kill(project):
+            run_id = kill(project)
+            if project.workspace.root.name == "stopped":
+                # The orphan has ended by itself, so nothing shows that recovery can stop a running one.
+                containers = container.containers(project.workspace.id)
+                subprocess.run(["docker", "kill", *containers], check=True, capture_output=True, timeout=30)
+            return run_id
+
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        with (patch.object(store.Project, "record", faulty_record), patch.object(acceptance, "killed_run", faulty_kill),
+              ThreadPoolExecutor(3) as pool):
+            results = [checks for checks, _ in pool.map(acceptance.verify, (root / fault for fault in expected))]
+        for (fault, names), checks in zip(expected.items(), results):
+            with self.subTest(fault=fault):
+                self.assertEqual({name for name, passed in checks.items() if not passed}, names)
+        for path in leftovers.values():
+            self.assertFalse(path.exists(), "A later run removes the file, so only an early look can find it.")
+        self.assertEqual(set(leftovers), {"1", "6"})
 
 
 @unittest.skipUnless(os.environ.get("STUDIO_TEST_DOCKER") == "1", "Enable local Docker tests explicitly")

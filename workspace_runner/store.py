@@ -24,7 +24,7 @@ from pathlib import Path
 
 from workspace_runner.manifest import (
     PROJECT_ID, RUN_ID, canonical, check_limits, check_names, check_parameters, digest, files_digest, rows_digest,
-    safe_path, seconds_since, time_id, utc_now, validate,
+    run_age, safe_path, time_id, utc_now, validate,
 )
 
 STORE_VERSION = 1
@@ -506,6 +506,18 @@ class Project:
         delete(self.staging(run_id))
         delete(self.path / "snapshots" / run_id)
 
+    def unconfirmed(self):
+        """Name the runs whose container may still exist, including those with an unreadable record."""
+        names = []
+        for path in self._records():
+            try:
+                cleanup = self._entry(path)["cleanup"]
+            except Damaged:
+                cleanup = None
+            if cleanup is None or not cleanup["container_removed"]:
+                names.append(path.stem)
+        return names
+
     def recover(self, remove_containers):
         """Settle runs left behind by a stopped host process and return their new states."""
         with self.lock():
@@ -520,32 +532,38 @@ class Project:
         self._recover_source()
         for path in (self.path / "staging").iterdir():
             delete(path)
-        pending, settled = [], []
+        pending, damaged = [], []
         for path in self._records():
             try:
                 entry = self._entry(path)
             except Damaged:
-                # Keep the bytes for inspection under a name that no longer blocks the project.
-                path.rename(path.with_suffix(".damaged"))
-                settled.append((path.stem, "damaged"))
+                damaged.append(path)
                 continue
             if entry["cleanup"] is None or not all(entry["cleanup"].values()):
                 pending.append(entry)
-        run_ids = [entry["manifest"]["run_id"] for entry in pending] + [run_id for run_id, _ in settled]
+        run_ids = [entry["manifest"]["run_id"] for entry in pending] + [path.stem for path in damaged]
         removed = remove_containers(self.workspace.id, run_ids) if run_ids else set()
+
+        def gone(run_id):
+            # Finding no container proves nothing while a surviving client may still be creating it.
+            return removed is not None and (run_id in removed or run_age(run_id) > LATE_SECONDS)
+
+        settled = []
+        for path in damaged:
+            # Until its container is gone, an unreadable record is the only trace of it.
+            if gone(path.stem):
+                # Keep the bytes for inspection under a name that no longer blocks the project.
+                path.rename(path.with_suffix(".damaged"))
+                settled.append((path.stem, "damaged"))
         for entry in pending:
             manifest, reason, cleanup = entry["manifest"], entry["reason"], entry["cleanup"]
             run_id = manifest["run_id"]
-            # Finding no container proves nothing while a surviving client may still be creating it.
-            gone = removed is not None and (
-                run_id in removed or seconds_since(manifest["timestamps"]["created"]) > LATE_SECONDS)
+            confirmed = gone(run_id) or cleanup is not None and cleanup["container_removed"]
             if cleanup is None:
                 manifest, reason = self._settle_crash(manifest)
                 settled.append((run_id, manifest["status"]))
-            else:
-                gone = gone or cleanup["container_removed"]
             self.record(manifest, reason=reason, cleanup={
-                "container_removed": gone, "staging_removed": not self.staging(run_id).exists()})
+                "container_removed": confirmed, "staging_removed": not self.staging(run_id).exists()})
         return settled
 
     def _settle_crash(self, manifest):

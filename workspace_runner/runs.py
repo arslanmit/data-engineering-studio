@@ -28,10 +28,13 @@ RUNNER_DIGEST = files_digest({
 
 
 class Cancellation:
-    """A flag that a signal handler can set. An Event takes a lock, which could deadlock there."""
+    """A flag that a signal handler can set. An Event takes a lock, which could deadlock there.
+
+    The run answers with a flag of its own. While it is unsettled, it may own a container or an open record.
+    """
 
     def __init__(self):
-        self.requested = False
+        self.requested = self.unsettled = False
 
     def set(self):
         self.requested = True
@@ -56,7 +59,7 @@ def on_stop(action):
 
 
 def announce(text, stream):
-    """Print optional text. A closed terminal must not fail a run or prevent its cleanup."""
+    """Print optional text. A closed terminal must not fail a run."""
     try:
         print(text, file=stream, flush=True)
     except OSError:
@@ -207,34 +210,47 @@ def execute(project, *, cancel=None, observer=lambda progress: None, runner=cont
             "dependencies": {"image": IMAGE, "python": None, "machine": None, "packages": {}},
             "timestamps": {"created": utc_now(), "started": None, "finished": None}, "output": None,
         }
-        project.record(manifest)
-        log, collector, removed = "", None, None
+        # Set this before looking at the request. Whoever cancels does the opposite, so one of the two always notices.
+        cancel.unsettled = True
         try:
-            staging = project.staging(run_id)
-            staging.mkdir()
-            write_tree(staging / "source", files)
-            collector = Collector(staging / "output", observer)
-            manifest["timestamps"]["started"] = utc_now()
-            project.record(manifest)
-            payload = json.dumps({
-                "files": {name: base64.b64encode(body).decode("ascii") for name, body in files.items()},
-                "parameters": parameters, "seed": seed, "seconds": limits["timeout_seconds"] + 10,
-            }).encode("ascii")
-            outcome = runner(project.workspace.id, run_id, payload, limits, cancel, collector)
-            log, removed = outcome.log, outcome.removed
-            manifest["dependencies"].update(collector.runtime or {})
-            status, reason = _judge(outcome, collector, cancel)
-            if status == "succeeded":
-                finished = {**manifest, "status": status,
-                            "timestamps": {**manifest["timestamps"], "finished": utc_now()},
-                            "output": {"digest": rows_digest(collector.datasets), "files": collector.files}}
-                project.publish(finished)
-        except (ValueError, OSError) as error:
-            status, reason = "failed", _failure(error)
-        except BaseException:
-            _settle(project, manifest, collector, "interrupted", "The host stopped the run.", removed)
-            raise
-        return {**_settle(project, manifest, collector, status, reason, removed), "log": log}
+            return _attempt(project, manifest, files, cancel, observer, runner)
+        finally:
+            cancel.unsettled = False
+
+
+def _attempt(project, manifest, files, cancel, observer, runner):
+    """Run a prepared manifest in a container and settle it, whatever happens."""
+    if cancel.is_set():
+        return {**_settle(project, manifest, None, "cancelled", None, True), "log": ""}
+    run_id, limits = manifest["run_id"], manifest["limits"]
+    project.record(manifest)
+    log, collector, removed = "", None, None
+    try:
+        staging = project.staging(run_id)
+        staging.mkdir()
+        write_tree(staging / "source", files)
+        collector = Collector(staging / "output", observer)
+        manifest["timestamps"]["started"] = utc_now()
+        project.record(manifest)
+        payload = json.dumps({
+            "files": {name: base64.b64encode(body).decode("ascii") for name, body in files.items()},
+            "parameters": manifest["parameters"], "seed": manifest["seed"], "seconds": limits["timeout_seconds"] + 10,
+        }).encode("ascii")
+        outcome = runner(project.workspace.id, run_id, payload, limits, cancel, collector)
+        log, removed = outcome.log, outcome.removed
+        manifest["dependencies"].update(collector.runtime or {})
+        status, reason = _judge(outcome, collector, cancel)
+        if status == "succeeded":
+            finished = {**manifest, "status": status,
+                        "timestamps": {**manifest["timestamps"], "finished": utc_now()},
+                        "output": {"digest": rows_digest(collector.datasets), "files": collector.files}}
+            project.publish(finished)
+    except (ValueError, OSError) as error:
+        status, reason = "failed", _failure(error)
+    except BaseException:
+        _settle(project, manifest, collector, "interrupted", "The host stopped the run.", removed)
+        raise
+    return {**_settle(project, manifest, collector, status, reason, removed), "log": log}
 
 
 def _settle(project, manifest, collector, status, reason, removed):

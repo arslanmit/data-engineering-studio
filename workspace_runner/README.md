@@ -56,7 +56,7 @@ Replacing `CURRENT` is the only commit point. A reader follows it and checks eve
 
 Every run first recovers its own project. When the page's server starts, it also recovers the page's two projects in the background. Recovery removes containers that a killed host left behind. Such a container also ends itself ten seconds after its deadline. If Docker cannot confirm a removal, the attempt says so and the next recovery tries again.
 
-Stopping the page's server cancels the active run and waits until the run has settled. That usually takes a moment. If Docker hangs, it can take up to a minute.
+Stopping the page's server cancels the active run and waits until its container is removed and its record is closed. That usually takes a moment. If Docker hangs, it can take up to a minute. A run that has not begun, because it waits for a locked file or for the cleanup of an earlier run, leaves no record. The next start or run finishes that cleanup.
 
 The sorted digest hashes rows in a fixed order, so it ignores arrival order and partition count but keeps duplicates. File digests still change with layout.
 
@@ -97,7 +97,7 @@ Validation rejects unknown fields. Environment variables are never read into a m
 | --- | --- |
 | `tests/test_workspace_store.py` | Manifests, snapshots, concurrent readers and crash recovery |
 | `tests/test_workspace_runs.py` | Container lifecycle with a scripted Docker client, guest program, command line and server process |
-| `tests/test_workspace_lab.py` | Exercise, API and evidence. Set `STUDIO_TEST_DOCKER=1` to weaken nine restrictions one at a time and confirm that the isolation check then fails |
+| `tests/test_workspace_lab.py` | Exercise, API and evidence. Set `STUDIO_TEST_DOCKER=1` to weaken nine restrictions one at a time and to break the cleanup and the recovery. The matching check must then fail |
 | `tests/workspace_smoke.py` | Local page in Chromium. Build the browser bundle first |
 
 ## Scope

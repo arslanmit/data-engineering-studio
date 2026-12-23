@@ -43,9 +43,10 @@ def _docker(*arguments, timeout):
                           timeout=timeout, check=True, start_new_session=True).stdout
 
 
-def containers(store_id):
-    """Map each container of one workspace, running or not, to its run ID."""
+def containers(store_id, *, running=False):
+    """Map each container of one workspace to its run ID, whatever its state, or only those that run now."""
     listed = _docker("ps", "--all", "--no-trunc", "--filter", f"label={STORE_LABEL}={store_id}",
+                     *(["--filter", "status=running"] if running else []),
                      "--format", f'{{{{.ID}}}} {{{{.Label "{RUN_LABEL}"}}}}', timeout=20)
     return dict(line.split() for line in listed.splitlines())
 
@@ -75,7 +76,7 @@ def run(store_id, run_id, payload, limits, cancel, on_line, *, isolation=ISOLATI
     from lakehouse.runner.server import require_local_docker
 
     if cancel.is_set():
-        return Outcome("cancelled")  # Stopped while an earlier run was settled. Nothing was created.
+        return Outcome("cancelled")  # Stopped while the run was prepared. Nothing was created.
     name, memory = f"studio-workspace-{run_id}", f"{limits['memory_mb']}m"
     try:
         require_local_docker()
