@@ -66,7 +66,7 @@ Another automated review of the pull request found a rare race in the `recover` 
 
 ### Change in S2
 
-S2 runs its [ingestion exercise](INGESTION.md) as a project of this workspace. For this, `lab.py` now accepts more than one exercise. The requests and answers of `/api/workspace` are the same as before. The acceptance check now also says when a run exceeded its time limit. The evidence was recorded again at `205e7b3`, and all nine checks passed.
+S2 runs its [ingestion exercise](INGESTION.md) as a project of this workspace. For this, `lab.py` now accepts more than one exercise. The requests and answers of `/api/workspace` are the same as before. The acceptance check now also says when a run exceeded its time limit. The evidence was recorded again at `53140eb`, and all nine checks passed.
 
 ## Handoff
 
