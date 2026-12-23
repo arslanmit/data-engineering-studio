@@ -1,0 +1,13 @@
+{
+  "seed": 42,
+  "mode": "story",
+  "save_cursor": "after_data",
+  "dedupe_key": "event_id",
+  "page_size": 2,
+  "rate_limit": true,
+  "retry_after": 1,
+  "repeated_page": true,
+  "crash": true,
+  "outage": false,
+  "late_deliveries": 0
+}

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fault-Tolerant Ingestion · Ümit Arslan</title>
+<link rel="stylesheet" href="./lakehouse.css"><link rel="stylesheet" href="./execution.css"><link rel="stylesheet" href="./workspace.css"><link rel="stylesheet" href="./ingestion.css">
+<script type="module" src="./ingestion.js"></script>
+<main>
+<header><a href="./index.html">← Studio</a><a href="./workspace.html">Workspace</a><a href="./modeling.html">Star schema</a><a href="#checks">Acceptance</a><button id="present" aria-pressed="false">Presenter view</button></header>
+<small>INGESTION / FAULTS AND INCREMENTAL SQL</small>
+<h1>Kill the worker. Count every award once.</h1>
+<p id="mode" role="status">Loading…</p>
+<section aria-labelledby="run-title">
+<h2 id="run-title">01 / Choose, predict and run</h2>
+<p>A worker copies awards from a paged HTTP service into a database. Player 7 earns eight points twice, in events A and B. The producer sends A again. Player 5 earns nine points in event C. Three awards and 25 points are correct.</p>
+<form id="controls">
+<fieldset><legend>What goes wrong</legend>
+<label><input type="checkbox" name="rate_limit" checked> The service refuses the first request (HTTP 429)</label>
+<label><input type="checkbox" name="repeated_page" checked> The service sends one page twice</label>
+<label><input type="checkbox" name="crash" checked> The worker is killed between its two writes</label>
+</fieldset>
+<fieldset><legend>Your design</legend>
+<label>Save the cursor <select name="save_cursor"><option value="after_data">After the data</option><option value="with_data">In one transaction with the data</option><option value="before_data">Before the data</option></select></label>
+<label>Recognize a repeat by <select name="dedupe_key"><option value="event_id">Event ID</option><option value="player_points">Player and points</option><option value="none">Nothing</option></select></label>
+<label>Your prediction <select name="prediction"><option value="">Not sure yet</option><option value="exact">Every award exactly once</option><option value="missing">An award is missing</option><option value="duplicated">An award counts more than once</option><option value="both">Both mistakes</option></select></label>
+</fieldset>
+<button id="run" disabled>Run</button>
+</form>
+</section>
+<section id="story" aria-labelledby="story-title">
+<header><h2 id="story-title">02 / Follow the run</h2><span id="shown"></span></header>
+<ol id="feed" aria-label="Feed of the service"></ol>
+<ol id="flow" aria-label="Current state">
+<li data-lane="service"><strong>Service</strong><span></span></li>
+<li data-lane="worker"><strong>Worker</strong><span></span></li>
+<li data-lane="database"><strong>Database</strong><span></span><div id="saved"></div></li>
+</ol>
+<div id="stepper">
+<div class="rail"><button id="back" type="button" disabled>Back</button><input id="step" type="range" min="1" max="1" value="1" aria-label="Step" disabled><button id="next" type="button" disabled>Next</button><button id="end" type="button" disabled>Result</button><output id="position" for="step"></output></div>
+<p id="told" role="status">Predict the result, then run.</p>
+</div>
+</section>
+<section aria-labelledby="result-title">
+<header><h2 id="result-title">03 / Compare the database with the feed</h2><span id="verdict"></span></header>
+<p id="pending">The comparison appears at the last step.</p>
+<div id="result" hidden>
+<p>Expected comes from one full pass over the feed in DuckDB. It shares no statement with the worker.</p>
+<div class="wide"><table id="totals"></table></div>
+<p id="changed">This run used a changed program, feed or setting. The comparison above still holds, but the explanations of the exercise do not apply.</p>
+<div id="explained">
+<ul id="decision" aria-label="What this means for the design"></ul>
+<h3>Where can the worker die?</h3>
+<p id="lesson"></p>
+<div class="wide"><table id="map"></table></div>
+<p id="map-origin"></p>
+</div>
+</div>
+</section>
+<section aria-labelledby="merge-title">
+<header><h2 id="merge-title">04 / Change the merge</h2><span>DuckDB in this browser</span></header>
+<p>The worker runs these statements once for each page. Edit them and merge the pages that the run above kept. Nothing leaves your browser. Try a <code>WHEN</code> of your own, or delete <code>ON CONFLICT (award_key) DO NOTHING</code> and read what the database says.</p>
+<textarea id="sql" aria-label="Merge statements" spellcheck="false" rows="14"></textarea>
+<div class="rail"><button id="merge" type="button" disabled>Merge the kept pages</button><button id="reset" type="button">Reset</button></div>
+<p id="merged" role="status">Run once to get pages.</p>
+</section>
+<section id="checks" aria-labelledby="checks-title">
+<header><h2 id="checks-title">Acceptance record</h2><a href="./ingestion.json">Evidence ↗</a></header>
+<p id="recorded"></p>
+<ul id="checklist"></ul>
+<p>The checks ignore what the worker reports about itself. They cover killed processes inside one container. Power loss and two workers at the same time are outside this record.</p>
+</section>
+<section id="code" aria-labelledby="code-title">
+<header><h2 id="code-title">Source and rows</h2><label>Show <select id="file"></select></label></header>
+<pre id="source" tabindex="0"></pre>
+<p><a href="https://github.com/arslanmit/data-engineering-studio/tree/main/ingestion">Reproduce this run ↗</a></p>
+</section>
+</main></html>

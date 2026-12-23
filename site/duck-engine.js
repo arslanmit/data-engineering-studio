@@ -3,29 +3,33 @@ import {AsyncDuckDB, VoidLogger} from './vendor/duckdb.js';
 let stop;
 export function cancel() { stop?.(); }
 
-export async function execute(setup, sql, explain=false) {
+// Pass the setup as a list if one of its statements returns rows. In one text, DuckDB reports only errors before those rows.
+export async function execute(setup, sql, explain=false, most=1000) {
   const query = sql.trim().replace(/;$/, '');
   if (!/^(select|with)\b/i.test(query) || query.includes(';'))
     throw Error('Use one SELECT or WITH statement.');
   cancel();
-  const worker = new Worker(new URL('./vendor/duckdb-browser-mvp.worker.js', import.meta.url));
-  let timer;
+  const worker = new Worker(new URL('./vendor/duckdb-browser-eh.worker.js', import.meta.url));
+  let timer, ready = false;
+  const unavailable = reason => Object.assign(Error('DuckDB failed to load. '+reason), {unavailable: true});
   const abort = new Promise((_, reject) => {
     stop = () => reject(Error('Query cancelled.'));
-    worker.onerror = () => reject(Error('DuckDB worker failed to load.'));
-    timer = setTimeout(() => reject(Error('Query exceeded 30 seconds.')), 30000);
+    worker.onerror = () => reject(ready ? Error('DuckDB stopped unexpectedly.') : unavailable('Its worker did not start.'));
+    // The worker reports nothing if it cannot fetch its WebAssembly file.
+    timer = setTimeout(() => reject(ready ? Error('Query exceeded 30 seconds.') : unavailable('It needed more than 30 seconds.')), 30000);
   });
   const current = stop;
   async function run() {
     const db = new AsyncDuckDB(new VoidLogger(), worker);
-    await db.instantiate(new URL('./vendor/duckdb-mvp.wasm', import.meta.url).href);
+    await db.instantiate(new URL('./vendor/duckdb-eh.wasm', import.meta.url).href).catch(error => { throw unavailable(error.message); });
+    ready = true;
     const con = await db.connect();
     await con.query("SET memory_limit='192MB'; SET autoinstall_known_extensions=false; SET autoload_known_extensions=false; SET enable_external_access=false; SET lock_configuration=true");
-    await con.query(setup);
+    for (const statement of [setup].flat()) await con.query(statement);
     const start = performance.now();
-    const table = await con.query(explain ? 'EXPLAIN ANALYZE '+query : 'SELECT * FROM (\n'+query+'\n) AS answer LIMIT 1001');
+    const table = await con.query(explain ? 'EXPLAIN ANALYZE '+query : 'SELECT * FROM ('+query+'\n) AS answer LIMIT '+(most+1));
     const elapsedMs = performance.now()-start;
-    if (table.numRows > 1000) throw Error('Over 1000 rows. Aggregate or add LIMIT.');
+    if (table.numRows > most) throw Error(`Over ${most} rows. Aggregate or add LIMIT.`);
     const columns = table.schema.fields.map(f => f.name);
     const rows = table.toArray().map(row => columns.map((k,i) => {
       const v = row[k];

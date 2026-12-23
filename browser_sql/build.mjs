@@ -7,6 +7,6 @@ await build({
   stdin:{contents:"export {AsyncDuckDB,VoidLogger} from '@duckdb/duckdb-wasm'",resolveDir:process.cwd()},
   bundle:true,format:'esm',minify:true,outfile:target+'/duckdb.js'
 });
-for (const file of ['duckdb-browser-mvp.worker.js','duckdb-mvp.wasm']) {
+for (const file of ['duckdb-browser-eh.worker.js','duckdb-eh.wasm']) {
   await copyFile('node_modules/@duckdb/duckdb-wasm/dist/'+file,target+'/'+file);
 }

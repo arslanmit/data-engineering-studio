@@ -337,7 +337,7 @@ class ApiTest(LabCase):
         self.server = ThreadingHTTPServer(
             ("127.0.0.1", 0), functools.partial(QuietNotebook, directory=str(self.root)))
         self.addCleanup(self.server.server_close)
-        self.server.lab = self.lab
+        self.server.labs = {"workspace": (self.lab, None)}
         worker = threading.Thread(target=self.server.serve_forever, daemon=True)
         worker.start()
         self.addCleanup(worker.join, 5)
@@ -396,10 +396,10 @@ class ApiTest(LabCase):
                 self.assertEqual(open_lab(self.root), (None, problem))
         self.assertIsNone(lab)
         self.assertNotIn(str(self.root), problem)
-        self.server.lab, self.server.lab_error = lab, problem
+        self.server.labs = {"workspace": (lab, problem)}
         self.assertEqual(self.call("GET", "/api/workspace"), (503, {"error": problem}))
         self.assertEqual(self.call("POST", "/api/workspace/run", REQUEST)[0], 503)
-        self.server.lab_error = None
+        self.server.labs = {}
         self.assertEqual(self.call("GET", "/api/workspace")[0], 404)
         self.assertEqual(open_lab(self.root)[1], None)
 

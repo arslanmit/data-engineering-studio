@@ -59,8 +59,9 @@ def configure(project, *, seed=42, dedupe_key="event_id", partitions=2, row_dela
 
 def require(attempt):
     """Stop with the recorded reason if a run that later steps depend on did not succeed."""
-    if attempt["manifest"]["status"] != "succeeded":
-        raise RuntimeError(f"{attempt['reason']}\n{attempt['log']}")
+    status = attempt["manifest"]["status"]
+    if status != "succeeded":
+        raise RuntimeError(f"{attempt['reason'] or 'The run ' + status.replace('_', ' ') + '.'}\n{attempt['log']}")
     return attempt
 
 

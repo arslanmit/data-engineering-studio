@@ -8,8 +8,8 @@ ASSETS = {
     'charts.js': 'text/javascript',
     'analytics.html': 'text/html', 'analytics.css': 'text/css', 'analytics.js': 'text/javascript',
     'modeling.html': 'text/html', 'duck-engine.js': 'text/javascript',
-    'vendor/duckdb.js': 'text/javascript', 'vendor/duckdb-browser-mvp.worker.js': 'text/javascript',
-    'vendor/duckdb-mvp.wasm': 'application/wasm',
+    'vendor/duckdb.js': 'text/javascript', 'vendor/duckdb-browser-eh.worker.js': 'text/javascript',
+    'vendor/duckdb-eh.wasm': 'application/wasm',
 }
 
 

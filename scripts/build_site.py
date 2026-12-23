@@ -12,6 +12,7 @@ FILES = (
     "interview-code.js", "interview-voice.js", "interview-review.js",
     "delivery.html", "delivery.js", "delivery.css", "release-flow.js", "release-flow.css",
     "workspace.html", "workspace.js", "workspace.css",
+    "ingestion.html", "ingestion.js", "ingestion-story.js", "ingestion.css",
     "session.js", "execution.html", "execution.js", "execution.css",
     "notebook.html", "notebook.js", "notebook.css", "spark-dag.js", "spark-dag.css",
     "lakehouse.html", "lakehouse.css", "lakehouse.js",
@@ -69,6 +70,15 @@ def build(output):
         "evidence": recorded, "checks": CHECKS,
         "sources": {name: (ROOT / "workspace_runner" / name).read_text(encoding="utf-8")
                     for name in ("fixtures/rewards/main.py", "runs.py", "store.py", "container.py", "probe.py")},
+    }), encoding="utf-8")
+    from ingestion import acceptance as ingestion
+    recorded = ingestion.validate_evidence(json.loads((ROOT / "docs/evidence/ingestion.json").read_text(encoding="utf-8")))
+    (output / "ingestion.json").write_text(json.dumps({
+        "evidence": recorded, "checks": {check.__name__: label for check, label in ingestion.CHECKS.items()},
+        "feed": ingestion.read_feed(ingestion.project_files()),
+        "sources": {name: (ROOT / "ingestion" / name).read_text(encoding="utf-8") for name in (
+            "project/increment.sql", "project/worker.py", "project/schema.sql", "project/service.py", "project/main.py",
+            "reconcile.py", "acceptance.py")},
     }), encoding="utf-8")
     from scripts.analytics_assets import ASSETS, payload
     (output / "vendor").mkdir()
