@@ -11,6 +11,8 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 from scripts.build_site import build
+from tests.workspace_support import WIDE_TEXT
+from workspace_runner.acceptance import CHECKS
 
 SLUG = "data-engineering-studio"
 
@@ -149,6 +151,51 @@ class SiteSmoke(unittest.TestCase):
         expect(page.locator('#remaining')).to_contain_text(' s')
         expect(page.locator('#check')).to_be_disabled()
         expect(page.locator('#correct')).to_contain_text('def awards')
+
+    def test_workspace_replay(self):
+        page = self.browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+        self.addCleanup(page.close)
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(self.url + "workspace.html")
+        expect(page.locator("#mode")).to_contain_text("starts no container")
+        expect(page.locator("#checklist li")).to_have_count(len(CHECKS))
+        for control in page.locator(".local").all():
+            expect(control).to_be_hidden()
+        page.click("#present")
+        expect(page.locator("#mode")).to_be_visible()
+        page.click("#present")
+        reader = page.locator("[data-step=reader]")
+        page.check("#interrupt")
+        page.click("#run")
+        expect(page.locator("#status")).to_contain_text("No snapshot exists yet")
+        expect(reader).to_contain_text("No snapshot yet")
+        page.uncheck("#interrupt")
+        for key, points in (("none", 33), ("player_points", 17), ("event_id", 25)):
+            page.select_option("#dedupe_key", key)
+            page.press("#run", "Enter")
+            expect(page.locator("#totals tr").last).to_contain_text(str(points))
+            expect(page.locator("#verdict")).to_contain_text("✓" if points == 25 else "✗")
+        page.select_option("#seed", "7")
+        page.select_option("#partitions", "1")
+        page.click("#run")
+        expect(page.locator("#compare")).to_contain_text("The sorted digest matches")
+        # Cancelling a run with another policy must leave the published result alone.
+        page.select_option("#dedupe_key", "none")
+        page.check("#interrupt")
+        page.click("#run")
+        expect(page.locator("#status")).to_contain_text("Readers still see the previous snapshot")
+        expect(page.locator("[data-step=commit]")).to_have_attribute("data-state", "stopped")
+        expect(reader).to_contain_text("25 points")
+        expect(page.locator("#verdict")).to_contain_text("✓")
+        expect(page.locator("#source")).to_contain_text('"cancelled"')
+        page.select_option("#file", "fixtures/rewards/main.py")
+        expect(page.locator("#source")).to_contain_text("def compact")
+        page.add_style_tag(content=WIDE_TEXT)
+        for width in (320, 768, 1366):
+            page.set_viewport_size({"width": width, "height": 900})
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width)
+        self.assertEqual(errors, [])
 
     def test_spark_explorer(self):
         page = self.browser.new_page(viewport={"width":390,"height":844})

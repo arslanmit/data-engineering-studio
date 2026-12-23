@@ -209,6 +209,15 @@ Use an immutable event ID, UTC event time, ingestion time, schema version and so
 | S7 | Semantic metrics | S3 | Reconcile cohort totals across SQL and an analytics export with late refunds and UTC boundaries. |
 | S8 | ML data operations | S3, S4 | Reproduce retrieval metrics on versioned synthetic documents. Test access restrictions and dataset rollback. |
 
+### Stage status
+
+Claim a stage here before starting it. A stage passes after its reviewer reproduces the acceptance check.
+
+| Stage | Status | Owner | Reviewer | Record |
+|---|---|---|---|---|
+| S1 | Ready for review. Acceptance check passed locally and on GitHub Actions | Claude (AI agent) | Codex (AI agent) | [Evidence and handoff](evidence/WORKSPACE.md) |
+| S2–S8 | Unclaimed | | | |
+
 ### Experiment design
 
 1. Record the code revision, fixture seed, input digest, runtime versions, partitions and resource limits.

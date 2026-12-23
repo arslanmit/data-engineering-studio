@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reproducible Workspace · Ümit Arslan</title>
+<link rel="stylesheet" href="./lakehouse.css"><link rel="stylesheet" href="./execution.css"><link rel="stylesheet" href="./workspace.css">
+<script type="module" src="./workspace.js"></script>
+<main>
+<header><a href="./index.html">← Studio</a><a href="./notebook.html">Notebook</a><a href="./execution.html">Spark Explorer</a><a href="#checks">Acceptance</a><button id="present" aria-pressed="false">Presenter view</button></header>
+<small>WORKSPACE / RUN LIFECYCLE</small>
+<h1>Interrupt a write. Keep the result.</h1>
+<p id="mode" role="status">Loading…</p>
+<section aria-labelledby="run-title">
+<header><h2 id="run-title">01 / Change one input and run</h2><div id="projects" class="rail" role="group" aria-label="Project"></div></header>
+<p>Player 7 earns eight points twice, in events A and B. A retry delivers A again. Player 5 earns nine points in event C.</p>
+<form id="controls" class="rail">
+<label>Deduplicate by <select id="dedupe_key" name="dedupe_key"><option value="event_id">Event ID</option><option value="player_points">Player and points</option><option value="none">Nothing</option></select></label>
+<label>Partitions <select id="partitions" name="partitions"><option>1</option><option selected>2</option></select></label>
+<label>Arrival seed <select id="seed" name="seed"><option>42</option><option>7</option></select></label>
+<label class="local">Row delay <select id="row_delay_ms" name="row_delay_ms"><option value="0">None</option><option value="400">0.4 s</option><option value="1000">1 s</option></select></label>
+<label><input type="checkbox" id="interrupt" name="interrupt"> Cancel after the first row</label>
+<button id="run" disabled>Run</button>
+<button id="cancel" type="button" class="local" disabled>Cancel now</button>
+</form>
+<ol id="flow" aria-label="Run lifecycle">
+<li data-step="source"><strong>Working files</strong><span id="f-source"></span></li>
+<li data-step="container"><strong>Container</strong><span id="f-container"></span></li>
+<li data-step="staging"><strong>Staging</strong><span id="f-staging"></span><div id="rows" aria-hidden="true"></div></li>
+<li data-step="commit"><strong>Commit</strong><span id="f-commit"></span></li>
+<li data-step="reader"><strong>Readers see</strong><span id="f-reader"></span></li>
+</ol>
+<p id="status" role="status" aria-live="polite"></p>
+</section>
+<section aria-labelledby="result-title">
+<header><h2 id="result-title">02 / Reconcile the current snapshot</h2><span id="verdict"></span></header>
+<div class="scroll"><table id="totals"></table></div>
+<p id="decision"></p>
+<h3>Compare two snapshots</h3>
+<div class="scroll"><table id="digests"></table></div>
+<p id="compare"></p>
+</section>
+<section class="local" aria-labelledby="history-title">
+<header><h2 id="history-title">03 / Attempts and snapshots</h2></header>
+<p>Restore replaces the working files and keeps the replaced version in a <code>source.replaced</code> folder. Run again to publish a new snapshot. The table lists the latest 12 attempts and the current snapshot.</p>
+<div class="scroll"><table id="history"></table></div>
+</section>
+<section id="checks" aria-labelledby="checks-title">
+<header><h2 id="checks-title">Acceptance record</h2><a href="./workspace.json">Evidence ↗</a></header>
+<p id="recorded"></p>
+<ul id="checklist"></ul>
+<details><summary>What project A could reach while project B was writing</summary><div class="scroll"><table id="probe"></table></div></details>
+<p>These checks cover one trusted user on one machine. They do not test hostile code, power loss or a second machine.</p>
+</section>
+<section aria-labelledby="code-title">
+<header><h2 id="code-title">Manifest and source</h2><label>Show <select id="file"></select></label></header>
+<pre id="source" tabindex="0"></pre>
+<p><a href="https://github.com/arslanmit/data-engineering-studio/tree/main/workspace_runner">Reproduce this run ↗</a></p>
+</section>
+</main></html>

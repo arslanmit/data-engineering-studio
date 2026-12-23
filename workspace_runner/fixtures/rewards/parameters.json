@@ -1,0 +1,6 @@
+{
+  "seed": 42,
+  "dedupe_key": "event_id",
+  "partitions": 2,
+  "row_delay_ms": 0
+}
