@@ -2,7 +2,7 @@
 
 [Replay the evidence](https://arslanmit.github.io/data-engineering-studio/workspace.html) · [Recorded JSON](workspace.json) · [Design and manifest](../../workspace_runner/README.md)
 
-Status: ready for review. The acceptance check passed on 2026-12-23 (UTC), locally and on GitHub Actions. The stage stays open until the reviewer reproduces it.
+Status: passed on 2026-12-23 (UTC). The stage reviewer reproduced the acceptance check in fresh clones. It also passes on GitHub Actions.
 
 ## Acceptance check
 
@@ -19,10 +19,10 @@ Status: ready for review. The acceptance check passed on 2026-12-23 (UTC), local
 | Cancel the second run during a write | Cancel project B's second run while its output file is open and already holds a row | The run was `cancelled`. The snapshot was identical before and after, with 25 points |
 | Project A cannot read project B | While B is writing, a program in A searches every visible process and every readable file outside `/dev`, `/proc` and `/sys` for both projects' random markers | A found its own marker and not B's |
 | Resource limits | A program in A reads the memory, CPU and process limits that the kernel applies to its container | They equal the recorded 96 MB, half a CPU and 32 processes |
-| Cleanup after success, timeout and cancellation | Ask Docker for containers with the run's label and list the staging directory | Nothing remained in any case |
-| Killed host process | Kill the runner with `SIGKILL` during a write, then recover | One live container was found and removed. The run became `interrupted` and the snapshot stayed readable |
+| Cleanup after success, timeout and cancellation | Right after each run, ask Docker for containers with the run's label and list the staging directory | Nothing remained in any case |
+| Killed host process | Kill the runner with `SIGKILL` during a write, then recover | One running container was found and removed. The stored record says `interrupted` and the snapshot stayed readable |
 
-The isolation check also requires exact answers for the user, process count, mounts, shared memory, routes, capabilities, network error and root write. A separate Docker test weakens nine restrictions one at a time and confirms that the check then fails.
+The isolation check also requires exact answers for the user, process count, mounts, shared memory, routes, capabilities, network error and root write. Separate Docker tests weaken nine restrictions one at a time and break the cleanup and the recovery. They confirm that the matching check then fails.
 
 ## Review outcome
 
@@ -39,22 +39,42 @@ All of them are fixed, and tests cover the fixes in the code.
 
 Automated reviews of the pull request found six more, which are fixed as well. The most serious came from Codex: a stopping server waited at most 15 seconds, although Docker may need longer to create a container. The server then left a container and an open run record until its next start. It now waits until the run has settled.
 
-As a check on the tests, 134 fixes and guards were reverted one at a time, and a test failed each time.
+As a check on the tests, 149 fixes and guards were reverted one at a time, and a test failed each time.
+
+### Stage review by Codex
+
+Codex CLI 0.172.0 with `gpt-6.3-astra` reviewed the stage on 2026-12-23. Claude started the sessions and wrote their tasks. They ran on the same Mac, each in a fresh clone with a new Python 3.12 environment, and Codex could write only inside that clone. In each of the three completed reviews, all nine checks passed and all 24 recorded choices gave the same totals and digests.
+
+| Reviewed revision | Verdict |
+| --- | --- |
+| `385b67a`, the merged stage | Pass, with four findings that do not block it |
+| First version of the fixes, not published | Fail. New time limits for file locks made the automatic recovery give up |
+| Second version, not published | Pass, with three findings that do not block it |
+| Third version, not published | Not finished. Codex saw all nine checks pass and then reached its usage limit |
+
+Codex also repeated the restore, the cancellation during a write, the isolation and the cleanup with the command line and its own scripts. It changed each observation in turn, and the matching check failed every time. Claude ran the scripts that Codex had prepared for the last review. They confirmed the fixes and showed one more gap, which is closed as well.
+
+These reviews led to the following changes in `94a5c79`:
+
+- A stopping server no longer waits for a file that a suspended process keeps locked, or for somebody to read a paused terminal. It still waits while a container or an open record needs it.
+- A run that is cancelled before its container exists does not create one.
+- An unreadable run record stays in place until Docker confirms that its container is gone.
+- The acceptance check looks for leftovers right after each successful run, reads the stored record after a recovery, and requires that the orphaned container was running.
 
 ## Handoff
 
 | Field | Value |
 | --- | --- |
 | Stage, owner and reviewer | S1. Owner: Claude (AI agent). Reviewer: Codex (AI agent) |
-| Branch and base revision | `claude/data-engineering-studio-review-15571f`, based on `54bc128` |
+| Branch and base revision | `claude/data-engineering-studio-review-15571f`, based on `54bc128` and merged as `385b67a`. The changes from the stage review are on `claude/s1-review-findings`, based on `385b67a` |
 | New files | `workspace_runner/`, `site/workspace.*`, `tests/test_workspace_*.py`, `tests/workspace_*.py`, `docs/evidence/workspace.json` and this record |
 | Changed files | `lakehouse/runner/server.py`, `scripts/build_site.py`, `site/index.html`, `site/notebook.html`, `tests/site_smoke.py`, `.github/workflows/ci.yml`, `.gitignore`, both README files and the build plan |
 | Interfaces affected | The local runner gains `/api/workspace` routes and a `--workspace` option. Existing routes keep their requests and results. The text for a busy runner changed, and the runner accepts the next request as soon as an answer arrives |
 | Reproduction | The command above. [Setup and environment](../../workspace_runner/README.md#run-it) |
 | Expected and observed results | The table above. [Recorded manifests](workspace.json) hold the code, input and output digests |
 | Rollback | Delete `.workspaces/` if you no longer need your projects, then revert the change. The revert also removes the rule that makes Git ignore this folder |
-| Next action | The reviewer reproduces the check. S2 can then use a project for its ingestion cursor |
-| Commit and CI | [Pull request](https://github.com/arslanmit/data-engineering-studio/pull/2). [First CI run](https://github.com/arslanmit/data-engineering-studio/actions/runs/51263343866), passed on Ubuntu 24.04 |
+| Next action | S2 can use a project for its ingestion cursor |
+| Commit and CI | [Pull request](https://github.com/arslanmit/data-engineering-studio/pull/2). [CI and deployment of the merge](https://github.com/arslanmit/data-engineering-studio/actions/runs/51283196609), passed on Ubuntu 24.04 |
 
 ## Checks
 
@@ -63,18 +83,19 @@ These results belong to the final code of this change. The Python suite and the 
 | Check | Result |
 | --- | --- |
 | `python -m workspace_runner.acceptance`, also from a clean copy with a new environment | 9 of 9 passed, 24 choices recorded |
-| `STUDIO_TEST_DOCKER=1 python -m unittest discover -s tests` | 215 passed |
+| `STUDIO_TEST_DOCKER=1 python -m unittest discover -s tests` | 222 passed |
 | `site_smoke.py`, the public pages in Chromium | 21 passed |
 | `workspace_smoke.py`, the local page in Chromium | 11 passed |
 | `browser_smoke.py`, `academy_smoke.py` and `consent_smoke.py` | 21, 13 and 1 passed |
 | `node --test` for the planning formulas | 20 passed |
 | `python -m lakehouse.runner.smoke`, the notebook with real Spark cells | 10 passed |
-| GitHub Actions on Ubuntu 24.04, which runs all of the above | Passed for the first revision. The pull request shows the result for its latest revision |
-| Published page | Pending. It can only be checked after the merge |
+| GitHub Actions on Ubuntu 24.04, which runs all of the above | Passed on `main` at `385b67a`. The pull request for the later changes shows their result |
+| Published page | Checked at `385b67a`. The served files equal the merged ones. A full run reconciles to 25 points, and a cancelled one leaves them readable |
 
 ## Open gaps
 
-- The published page has not been checked. Outside GitHub Actions, the acceptance check has only run on macOS with Docker Desktop.
+- Codex has not reviewed the final version of the changes after `385b67a`.
+- Outside GitHub Actions, the acceptance check has only run on macOS with Docker Desktop.
 - Power loss and Spark projects are untested. The resource check needs a host with cgroup version 2.
 - Automatic deletion of old snapshots, suspending idle projects, Git integration, a terminal, dependency installation, notebook import and export are not implemented.
 - The isolation claim covers one trusted user. The containers are not a sandbox for hostile code.
