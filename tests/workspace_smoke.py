@@ -45,7 +45,7 @@ class WorkspacePage(unittest.TestCase):
         self.server = ThreadingHTTPServer(
             ("127.0.0.1", 0), functools.partial(QuietNotebook, directory=str(self.site.resolve())))
         self.addCleanup(self.server.server_close)
-        self.server.lab = self.lab
+        self.server.labs = {"workspace": (self.lab, None)}
         worker = threading.Thread(target=self.server.serve_forever, daemon=True)
         worker.start()
         self.addCleanup(worker.join, 5)
@@ -264,13 +264,13 @@ class WorkspacePage(unittest.TestCase):
         expect(page.locator("#decision")).not_to_contain_text("failed verification")
 
     def test_unavailable_workspace_is_not_shown_as_a_recording(self):
-        self.server.lab, self.server.lab_error = None, "The local workspace could not be opened."
+        self.server.labs = {"workspace": (None, "The local workspace could not be opened.")}
         self.open()
         expect(self.page.locator("#mode")).to_contain_text("The local workspace is unavailable")
         expect(self.page.locator("#mode")).to_contain_text("could not be opened")
         expect(self.page.locator("#run")).to_be_disabled()
         expect(self.page.locator("#checklist li")).to_have_count(len(CHECKS))
-        self.server.lab_error = None
+        self.server.labs = {}
         self.page.reload()
         expect(self.page.locator("#mode")).to_contain_text("starts no container")
 

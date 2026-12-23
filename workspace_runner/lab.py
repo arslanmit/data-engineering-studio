@@ -20,9 +20,9 @@ HISTORY = 12
 SPARE_SECONDS = 2
 
 
-def fixture_files():
-    return {p.relative_to(FIXTURE).as_posix(): p.read_bytes() for p in sorted(FIXTURE.rglob("*"))
-            if p.is_file() and p.suffix in {".py", ".json", ".jsonl"} and not ignored(p.name)}
+def fixture_files(folder=FIXTURE):
+    return {p.relative_to(folder).as_posix(): p.read_bytes() for p in sorted(folder.rglob("*"))
+            if p.is_file() and p.suffix in {".py", ".sql", ".json", ".jsonl"} and not ignored(p.name)}
 
 
 def parameters_file(seed, **parameters):
@@ -41,7 +41,17 @@ def summarize(datasets):
 
 
 class Lab:
-    """Run one exercise at a time while the page can still read state and cancel."""
+    """Run one exercise at a time while the page can still read state and cancel.
+
+    A subclass describes another exercise with the names and methods up to __init__.
+    """
+
+    names, choices, expected = PROJECTS, CHOICES, EXPECTED
+    files = staticmethod(fixture_files)
+
+    def summary(self, source, datasets):
+        """Reconcile a verified snapshot. The source holds the files that produced it."""
+        return summarize(datasets)
 
     def __init__(self, root):
         runs.identity()  # Read the Git revision now, before a later commit can change it.
@@ -53,17 +63,17 @@ class Lab:
         self.projects()
 
     def projects(self):
-        return [self._project(name) for name in PROJECTS]
+        return [self._project(name) for name in self.names]
 
     def _project(self, name):
         """Open an exercise project. Create it on first use or after the user deleted its folder."""
-        if not isinstance(name, str) or name not in PROJECTS:
+        if not isinstance(name, str) or name not in self.names:
             raise ValueError("Choose a listed project.")
-        return self.workspace.create(name, fixture_files(), exist_ok=True)
+        return self.workspace.create(name, self.files(), exist_ok=True)
 
     def recover(self):
         """Settle runs of a stopped process. This can wait for Docker, so the server calls it in the background."""
-        for name in PROJECTS:
+        for name in self.names:
             # A busy project has a live owner. The page reports other problems when it reads the project.
             with contextlib.suppress(Busy, ValueError, OSError):
                 self._project(name).recover(container.remove)
@@ -73,7 +83,7 @@ class Lab:
             return {"active": {key: self.active[key] for key in ("project", "progress")} if self.active else None}
 
     def view(self):
-        return {**self.progress(), "expected": EXPECTED, "projects": [self.describe(p) for p in self.projects()]}
+        return {**self.progress(), "expected": self.expected, "projects": [self.describe(p) for p in self.projects()]}
 
     def describe(self, project):
         """Read each part separately, so one damaged file cannot hide the rest."""
@@ -91,8 +101,8 @@ class Lab:
         def snapshot():
             if project.current() is None:
                 return None
-            manifest, _, datasets = project.snapshot()
-            return {"manifest": manifest, "summary": summarize(datasets), "datasets": datasets}
+            manifest, source, datasets = project.snapshot()
+            return {"manifest": manifest, "summary": self.summary(source, datasets), "datasets": datasets}
 
         parameters, seed = part("files", lambda: settings(project.files()), (None, None))
         limits = part("limits", lambda: project.limits)
@@ -108,7 +118,7 @@ class Lab:
                 "runs": history, "last": last, "errors": errors}
 
     def run(self, request):
-        if not isinstance(request, dict) or set(request) != {"project", "cancel_after_rows", *CHOICES}:
+        if not isinstance(request, dict) or set(request) != {"project", "cancel_after_rows", *self.choices}:
             raise ValueError("Send the project, exercise parameters and interruption point.")
         project, stop_after = self._project(request["project"]), request["cancel_after_rows"]
         if type(stop_after) is not int or stop_after not in (0, 1, 2):
@@ -137,14 +147,13 @@ class Lab:
             with self.guard:
                 self.active = None
 
-    @staticmethod
-    def _configure(project, request):
+    def _configure(self, project, request):
         """Save the chosen parameters. Accept a listed value or the one that the user stored by hand."""
         parameters, seed = settings(project.files())
         stored = {"seed": seed, **parameters}
-        chosen = {name: request[name] for name in CHOICES}
+        chosen = {name: request[name] for name in self.choices}
         for name, value in chosen.items():
-            allowed = [*CHOICES[name], *([stored[name]] if name in stored else [])]
+            allowed = [*self.choices[name], *([stored[name]] if name in stored else [])]
             if not any(type(value) is type(option) and value == option for option in allowed):
                 raise ValueError(f"Choose a listed value for {name}.")
         if {**stored, **chosen} != stored:

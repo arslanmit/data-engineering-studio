@@ -10,6 +10,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+from ingestion.acceptance import CHECKS as INGESTION_CHECKS
 from scripts.build_site import build
 from tests.workspace_support import WIDE_TEXT
 from workspace_runner.acceptance import CHECKS
@@ -196,6 +197,82 @@ class SiteSmoke(unittest.TestCase):
             page.set_viewport_size({"width": width, "height": 900})
             self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width)
         self.assertEqual(errors, [])
+
+    def test_ingestion_replay(self):
+        page = self.browser.new_page(viewport={"width": 390, "height": 844})
+        self.addCleanup(page.close)
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(self.url + "ingestion.html")
+        expect(page.locator("#mode")).to_contain_text("starts no container")
+        expect(page.locator("#checklist li")).to_have_count(len(INGESTION_CHECKS))
+        expect(page.locator("#merge")).to_be_disabled()
+        page.select_option("[name=prediction]", "exact")
+        page.press("#run", "Enter")
+        told, step = page.locator("#told"), page.locator("#step")
+        expect(told).to_contain_text("Worker 1 starts")
+        expect(step).to_be_focused()
+        for key in ("ArrowRight", "ArrowRight", "ArrowLeft"):
+            page.keyboard.press(key)
+        expect(told).to_contain_text("HTTP 429 and asks the worker to wait 1 s")
+        page.evaluate("document.activeElement.blur()")
+        while "What if the worker dies now?" not in told.inner_text():
+            page.keyboard.press("ArrowRight")
+        expect(page.locator("#result")).to_be_hidden()
+        page.click("#next")
+        expect(told).to_contain_text("The worker is killed. The page stays saved")
+        expect(page.locator("#feed .stored")).to_have_count(4)
+        page.click("#end")
+        expect(step).to_be_focused()
+        expect(page.locator("#verdict")).to_have_text("✓ Every award exactly once. You predicted this.")
+        expect(page.locator("#map .now")).to_contain_text("killed here")
+        expect(page.locator("#changed")).to_be_hidden()
+        for order, key, verdict in (("before_data", "event_id", "An award is missing"),
+                                    ("after_data", "player_points", "An award is missing"),
+                                    ("after_data", "none", "An award counts more than once"),
+                                    ("before_data", "none", "One award is missing and another counts")):
+            page.select_option("[name=save_cursor]", order)
+            page.select_option("[name=dedupe_key]", key)
+            page.click("#run")
+            page.click("#end")
+            expect(page.locator("#verdict")).to_contain_text("✗ " + verdict)
+        expect(page.locator("#feed .missing")).to_have_count(1)
+        page.add_style_tag(content=WIDE_TEXT)
+        for width in (320, 390, 768, 1366):
+            page.set_viewport_size({"width": width, "height": 900})
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width)
+        self.assertEqual(errors, [])
+
+    def test_ingestion_merge_runs_in_the_browser(self):
+        page = self.browser.new_page()
+        self.addCleanup(page.close)
+        page.goto(self.url + "ingestion.html")
+        page.click("#run")
+        merge, merged = page.locator("#merge"), page.locator("#merged")
+        merge.focus()
+        page.keyboard.press("Enter")
+        expect(merged).to_have_text("✓ 4 pages gave A, B and C, each once.", timeout=30_000)
+        expect(merge).to_be_focused()
+        sql = page.input_value("#sql")
+        for old, new, answer in (
+                ("WHEN 'event_id' THEN event_id", "WHEN 'event_id' THEN load || ':' || position",
+                 "✗ 4 pages gave A ×4, B ×2 and C ×2. The feed holds A, B and C."),
+                ("ON CONFLICT (award_key) DO NOTHING\n", "", "violates primary key constraint"),
+                ("INSERT INTO award", "INSERT INTO awards", "awards does not exist")):
+            self.assertEqual(sql.count(old), 1)
+            edited = sql.replace(old, new)
+            for text in (edited, re.sub(r"--.*|\s+", " ", edited)):  # The second one is a single line.
+                page.fill("#sql", text)
+                merge.click()
+                expect(merged).to_contain_text(answer, timeout=30_000)
+        page.click("#reset")
+        self.assertEqual(page.input_value("#sql"), sql)
+        merge.click()
+        page.uncheck("[name=repeated_page]")
+        page.click("#run")
+        expect(merged).to_have_text("The run above kept 3 pages.")
+        page.wait_for_timeout(1500)  # The answer for the earlier pages must not appear here.
+        expect(merged).to_have_text("The run above kept 3 pages.")
 
     def test_spark_explorer(self):
         page = self.browser.new_page(viewport={"width":390,"height":844})

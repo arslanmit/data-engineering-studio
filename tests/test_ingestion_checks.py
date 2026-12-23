@@ -1,0 +1,230 @@
+"""Break the ingestion program in many ways, and require the acceptance check that is meant to notice."""
+
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+
+from ingestion import acceptance as checks
+from ingestion.lab import project_files
+from tests.ingestion_support import LocalCase
+
+WORKER, SERVICE, MAIN, INCREMENT = "worker.py", "service.py", "main.py", "increment.sql"
+CRASH = {**checks.CALM, "crash": True, "save_cursor": "after_data", "dedupe_key": "event_id"}
+REPEAT = {**CRASH, "crash": False, "repeated_page": True}
+ALL = {**CRASH, "rate_limit": True, "repeated_page": True}
+CHOICE = checks.every_choice_ends_as_predicted
+STORM, KILLS = {"storms": checks.PLAN["storms"][:1]}, {"storms": checks.PLAN["storms"][2:3]}
+SLOWER, LATER, OUTAGE = ({name: checks.PLAN[name]} for name in ("slower", "later", "outage"))
+
+
+def story(*requests):
+    return {"matrix": [*requests]}
+
+
+def crash_map(order):
+    return {"maps": [request for request in checks.PLAN["maps"] if request["save_cursor"] == order]}
+
+
+# Each entry: what the program does wrong, the edits, the part of the plan that shows it and the check that must notice.
+BROKEN = {
+    "sleeps one second whatever the service asks": (
+        [(WORKER, "wait = (asked or 0) +", "wait = min(asked or 0, 1) +")],
+        SLOWER, checks.rate_limit_is_waited_out),
+    "ignores the refusal": (
+        [(WORKER, "wait = (asked or 0) +", "wait = 0.3 +")], story({**CRASH, "crash": False, "rate_limit": True}),
+        checks.rate_limit_is_waited_out),
+    "goes back one page after a refusal": (
+        [(WORKER, "            time.sleep(wait)\n", "            time.sleep(wait)\n"
+          "            cursor = f'after-{max(0, int(cursor[6:]) - 20)}'\n")],
+        STORM, checks.larger_feed_survives_random_kills),
+    "drops a page that it already knows": (
+        [(WORKER, "            if news:\n", "            if news and not (page['deliveries'] and all(db.execute("
+                  "'SELECT 1 FROM delivery WHERE event_id = ?', (row['event_id'],)).fetchone() "
+                  "for row in page['deliveries'])):\n")],
+        story(REPEAT), checks.repeated_page_is_counted_once),
+    "never reads the saved cursor": (
+        [(WORKER, "        cursor = saved_cursor(db)\n", "        cursor = ''\n")],
+        story(CRASH), checks.crash_before_cursor_update_is_recovered),
+    "takes a kept last page for a finished sync": (
+        [(WORKER, '        report("start", cursor=cursor)\n', '        report("start", cursor=cursor)\n'
+          "        if db.execute(\"SELECT 1 FROM raw_page WHERE body LIKE '%has_more\\\":false%'\").fetchone():\n"
+          "            return\n")],
+        story(CRASH), checks.crash_before_cursor_update_is_recovered),
+    "does not save the cursor behind the last page": (
+        [(WORKER, '        report("saved", **changed)\n        with transaction(db):\n            move_cursor(db, following)\n',
+          '        report("saved", **changed)\n        with transaction(db):\n'
+          '            move_cursor(db, following if page["has_more"] else cursor)\n')],
+        story(CRASH), checks.crash_before_cursor_update_is_recovered),
+    "never asks again after it once reached the end": (
+        [(WORKER, '        report("start", cursor=cursor)\n', '        report("start", cursor=cursor)\n'
+          '        kept = db.execute("SELECT body FROM raw_page ORDER BY load DESC LIMIT 1").fetchone()\n'
+          '        if kept and not json.loads(kept[0])["has_more"] and json.loads(kept[0])["next_cursor"] == cursor:\n'
+          "            return\n")],
+        LATER, checks.next_sync_reads_only_what_is_new),
+    "commits every statement by itself": (
+        [(WORKER, '        db.execute("BEGIN IMMEDIATE")\n', "")],
+        crash_map("with_data"), checks.every_statement_can_be_the_last),
+    "updates the totals in a transaction of their own": (
+        [(WORKER, "    for statement in INCREMENT:\n", "    for number, statement in enumerate(INCREMENT):\n"
+          "        if number == 3:\n            db.execute('COMMIT')\n            db.execute('BEGIN IMMEDIATE')\n")],
+        crash_map("after_data"), checks.every_statement_can_be_the_last),
+    "calls two transactions one": (
+        [(WORKER, "            changed = merge(db, cursor, body, page, dedupe_key)\n            move_cursor(db, following)\n",
+          "            move_cursor(db, following)\n        with transaction(db):\n"
+          "            changed = merge(db, cursor, body, page, dedupe_key)\n")],
+        crash_map("with_data"), checks.every_statement_can_be_the_last),
+    "keeps only new deliveries of a page": (
+        [(WORKER, '(load, cursor, body.decode("utf-8"))', '(load, cursor, json.dumps({**page, "deliveries": [row for row '
+          'in page["deliveries"] if not db.execute("SELECT 1 FROM delivery WHERE payload_digest = ?", '
+          "(payload_digest(row),)).fetchone()]}))")],
+        story(CRASH), checks.kept_pages_rebuild_the_result),
+    "keeps pages with another arrival time": (
+        [(WORKER, 'body.decode("utf-8")', 'body.decode("utf-8").replace("10:03:00Z", "10:03:01Z")')],
+        story(CRASH), checks.kept_pages_rebuild_the_result),
+    "rebuilds everything on every page": (
+        [(INCREMENT, "WHERE event_id IN (SELECT event_id FROM delivery WHERE load = $load)\nGROUP", "WHERE $load > 0\nGROUP"),
+         (INCREMENT, "WHERE event_id IN (SELECT event_id FROM delivery WHERE load = $load)\n  AND event_id IN "
+                     "(SELECT event_id FROM conflict)\nRETURNING 'withdrawn', event_id", "WHERE $load > 0"),
+         (INCREMENT, "WHERE load = $load AND event_id NOT IN", "WHERE $load > 0 AND event_id NOT IN")],
+        STORM, checks.larger_feed_survives_random_kills),
+    "swaps two columns": (
+        [(INCREMENT, "  event_id, player, points, event_time, schema_version, source_partition\nFROM delivery",
+          "  event_id, points, player, event_time, schema_version, source_partition\nFROM delivery")],
+        story(ALL), checks.all_faults_together_lose_nothing),
+    "sees contradictions only in the points": (
+        [(WORKER, 'if name != "ingested_at"}', 'if name == "points"}')],
+        STORM, checks.larger_feed_survives_random_kills),
+    "keeps an award whose event is contradicted": (
+        [(INCREMENT, "DELETE FROM award\nWHERE", "DELETE FROM award\nWHERE $load < 0 AND")],
+        STORM, checks.larger_feed_survives_random_kills),
+    "takes a source that stays down for the end of the feed": (
+        [(WORKER, '                raise RuntimeError(f"No complete answer after {MAX_TRIES} tries. The last one: {reason}.")\n',
+          '                return json.dumps({"deliveries": [], "next_cursor": cursor, "has_more": False}).encode()\n')],
+        OUTAGE, checks.failed_sync_publishes_nothing),
+    "stops after the first page": (
+        [(WORKER, '            if not page["has_more"] and not (known and news):\n', "            if news:\n")],
+        story(CRASH), CHOICE),
+    "saves the cursor last although it claims to save it first": (
+        [(WORKER, '    if save_cursor == "after_data":\n', '    if save_cursor != "with_data":\n')],
+        story({**CRASH, "save_cursor": "before_data"}), CHOICE),
+    "counts by event although no key was chosen": (
+        [(INCREMENT, "ELSE load || ':' || position", "ELSE event_id")],
+        story({**CRASH, "dedupe_key": "none"}), CHOICE),
+    "supervisor deletes the database of a dead worker": (
+        [(MAIN, '            self.report("found", **self.look())\n',
+          '            self.report("found", **self.look())\n            self.path.unlink()\n')],
+        story(CRASH), checks.crash_before_cursor_update_is_recovered),
+    "dies on its second page without a plan": (
+        [(WORKER, "    add_deliveries(db, load, page", "    if load == 2:\n        import os\n"
+          "        os.kill(os.getpid(), 9)\n    add_deliveries(db, load, page")],
+        story({**CRASH, "crash": False}), CHOICE),
+    "supervisor lets the worker live": (
+        [(MAIN, "os.kill(os.getpid(), signal.SIGKILL)", "pass")],
+        story(CRASH), checks.crash_before_cursor_update_is_recovered),
+    "supervisor kills one statement too late": (
+        [(MAIN, "{\"after_data\": \"INSERT INTO saved_cursor\"", "{\"after_data\": \"SELECT cursor FROM saved_cursor\"")],
+        story(CRASH), CHOICE),
+    "commits without a journal": (
+        [(WORKER, "isolation_level=None)", "isolation_level=None)\n    db.execute('PRAGMA journal_mode = OFF')")],
+        crash_map("after_data"), checks.every_statement_can_be_the_last),
+    "keeps the journal in its own memory": (
+        [(WORKER, "isolation_level=None)", "isolation_level=None)\n    db.execute('PRAGMA journal_mode = MEMORY')")],
+        crash_map("with_data"), checks.every_statement_can_be_the_last),
+    "rounds the time of an event": (
+        [(INCREMENT, "  event_id, player, points, event_time, schema_version", "  event_id, player, points, "
+          "substr(event_time, 1, 17) || '00Z', schema_version")], STORM, checks.larger_feed_survives_random_kills),
+    "moves the cursor behind a page that it could not read": (
+        [(WORKER, "            body = client.fetch(cursor)\n", "            try:\n"
+          "                body = client.fetch(cursor)\n            except RuntimeError:\n"
+          "                move_cursor(db, f'after-{int(cursor[6:] or 0) + limit}')\n                raise\n")],
+        STORM, checks.larger_feed_survives_random_kills),
+    "keeps a page in its own words": (
+        [(WORKER, 'body.decode("utf-8")', 'json.dumps(page, separators=(",", ":"))')],
+        story(CRASH), checks.kept_pages_rebuild_the_result),
+    "keeps the total of a player without awards": (
+        [(INCREMENT, "DELETE FROM player_total\nWHERE", "DELETE FROM player_total\nWHERE $load < 0 AND")],
+        STORM, checks.larger_feed_survives_random_kills),
+    "forgets an event after six pages": (
+        [(INCREMENT, "    WHEN 'event_id' THEN event_id\n", "    WHEN 'event_id' THEN event_id || coalesce(("
+          "SELECT '' FROM delivery AS near WHERE near.event_id = delivery.event_id AND near.load BETWEEN $load - 6 AND "
+          "$load - 1), CASE WHEN EXISTS (SELECT 1 FROM delivery AS far WHERE far.event_id = delivery.event_id AND "
+          "far.load < $load) THEN ' again' ELSE '' END)\n")], STORM, checks.larger_feed_survives_random_kills),
+    "recomputes every total on every page": (
+        [(INCREMENT, "FROM award\nWHERE player IN (\n  SELECT player FROM delivery\n"
+          "  WHERE event_id IN (SELECT event_id FROM delivery WHERE load = $load)\n)\n", "FROM award\nWHERE $load > 0\n")],
+        STORM, checks.larger_feed_survives_random_kills),
+    "waits only in its log": (
+        [(WORKER, "            time.sleep(wait)\n", "            time.sleep(asked or 0)\n")],
+        STORM, checks.larger_feed_survives_random_kills),
+    "fails in an outage before it asks": (
+        [(MAIN, "    with Experiment(feed, faults, **options) as run:\n        if mode",
+          "    with Experiment(feed, faults, **options) as run:\n        if parameters['outage']:\n"
+          "            raise RuntimeError('Worker 1 ended with status 1.')\n        if mode")],
+        OUTAGE, checks.failed_sync_publishes_nothing),
+    "supervisor repairs the database of a dead worker": (
+        [(MAIN, "            copy = Path(folder, self.path.name)\n", "            copy = self.path\n")],
+        crash_map("after_data"), checks.every_statement_can_be_the_last),
+    "supervisor kills only workers that have done nothing": (
+        [(MAIN, "lifetime=chance.uniform(0, 0.006 * number) if crash else None", "lifetime=0 if number < 9 else None")],
+        KILLS, checks.larger_feed_survives_random_kills),
+    "crash map leaves three parts out": (
+        [(MAIN, "[*((False, key) for key in worker.DEDUPE_KEYS), (True, \"event_id\")]", "[(False, 'event_id')]")],
+        crash_map("after_data"), checks.every_statement_can_be_the_last),
+    "crash map ends before the last commit": (
+        [(MAIN, "for number in itertools.count(1):", "for number in range(1, 39):")],
+        crash_map("after_data"), checks.every_statement_can_be_the_last),
+    "service calls a refusal a cut-off answer": (
+        [(SERVICE, 'if fault == "unavailable":', 'if fault in ("unavailable", "cut_off"):')],
+        STORM, checks.larger_feed_survives_random_kills),
+    "service sends all of an answer that it claims to cut off": (
+        [(SERVICE, 'return 200, {}, body, fault == "cut_off"', "return 200, {}, body, False")],
+        STORM, checks.larger_feed_survives_random_kills),
+    "service never refuses": (
+        [(SERVICE, "        if self.rate_limit:\n", "        if False:\n")], story(ALL), CHOICE),
+    "service sends no page twice": (
+        [(SERVICE, "        if self.repeated_page and start:\n", "        if False:\n")], story(ALL), CHOICE),
+}
+
+
+class BrokenProgramTest(LocalCase):
+    def test_the_real_program_passes_the_same_checks(self):
+        plan = {name: [] for name in checks.PLAN}
+        for _, part, _ in BROKEN.values():
+            for name, requests in part.items():
+                plan[name].extend(request for request in requests if request not in plan[name])
+        self.assertEqual({name: found for name, found in checks.assess(self.record(plan)).items() if found}, {})
+
+    def notice(self, part):
+        """Require a problem for every broken program whose fault shows in this part of the plan."""
+        def judge(name):
+            edits, plan, check = BROKEN[name]
+            files = project_files()
+            for file, old, new in edits:
+                self.assertEqual(files[file].count(old.encode()), 1, f"{name}: {old!r}")
+                files[file] = files[file].replace(old.encode(), new.encode())
+            try:
+                return list(check(self.record(plan, files)))
+            except RuntimeError as error:
+                return [f"The check could not finish. {error}"]  # It ends with an error, too.
+
+        names = [name for name, (_, plan, _) in BROKEN.items() if part in plan]
+        with ThreadPoolExecutor(3) as pool:
+            for name, problems in zip(names, pool.map(judge, names)):
+                with self.subTest(program=name):
+                    self.assertTrue(problems, "The check did not notice.")
+
+    def test_stories_show_their_faults(self):
+        self.notice("matrix")
+
+    def test_crash_maps_show_their_faults(self):
+        self.notice("maps")
+
+    def test_storms_show_their_faults(self):
+        self.notice("storms")
+
+    def test_other_runs_show_their_faults(self):
+        for part in ("slower", "later", "outage"):
+            self.notice(part)
+
+
+if __name__ == "__main__":
+    unittest.main()
