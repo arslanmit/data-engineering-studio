@@ -32,6 +32,8 @@ def rows(db, query):
 
 def refresh(deliveries):
     """Compute the whole result in one pass over any list of deliveries."""
+    if not deliveries:
+        return {name: [] for name in RESULT}  # DuckDB would not know the columns.
     with duckdb.connect() as db:
         db.execute("CREATE TABLE feed AS SELECT unnest($feed, recursive := true)", {"feed": deliveries})
         db.execute(REFRESH)
@@ -66,6 +68,7 @@ def result_digest(datasets):
 def judge(datasets, expected):
     """Compare a published result with that of a full pass. Name every event that is missing, duplicated or wrong."""
     awards = datasets.get("awards", [])
+    different = [name for name in RESULT if rows_digest({name: datasets.get(name, [])}) != rows_digest({name: expected[name]})]
     wanted = {row["event_id"]: row for row in expected["awards"]}
     seen = Counter(row["event_id"] for row in awards)
     return {
@@ -73,5 +76,5 @@ def judge(datasets, expected):
         "missing": sorted(wanted.keys() - seen.keys()),
         "duplicated": sorted(name for name, count in seen.items() if count > 1),
         "wrong": sorted({row["event_id"] for row in awards if row != wanted.get(row["event_id"])}),
-        "exactly_once": result_digest(datasets) == result_digest(expected),
+        "different": different, "exactly_once": not different,
     }

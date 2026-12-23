@@ -15,7 +15,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from ingestion import acceptance
-from ingestion.lab import CHOICES, IngestionLab
+from ingestion.lab import CHOICES, IngestionLab, project_files
+from ingestion.reconcile import judge, refresh
 from lakehouse.runner.server import LABS, NotebookHandler, open_lab
 from tests.ingestion_support import FEED, LocalCase, local
 from tests.workspace_support import ROOT, FakeDocker, complete, guest
@@ -46,9 +47,33 @@ class LabTest(LabCase):
             lost = self.lab.run({**REQUEST, "save_cursor": "before_data"})["project"]
         self.assertEqual((safe["current"]["summary"]["exactly_once"], safe["errors"]), (True, {}))
         self.assertEqual(safe["current"]["summary"]["feed"], FEED)
+        self.assertEqual(set(safe["current"]["summary"]["files"]), project_files().keys() - {"input/deliveries.jsonl"})
         self.assertEqual((lost["current"]["summary"]["missing"], lost["parameters"]["save_cursor"]), (["C"], "before_data"))
         self.assertEqual({entry["event"] for entry in lost["current"]["datasets"]["timeline"]},
                          {"ready", "started", "start", "answer", "saved", "commit", "next", "ended", "found", "finish"})
+
+    def test_an_empty_feed_is_a_feed(self):
+        self.lab.workspace.project("rewards-ingestion").write("input/deliveries.jsonl", b"")
+        with self.running():
+            summary = self.lab.run(REQUEST)["project"]["current"]["summary"]
+        self.assertEqual((summary["exactly_once"], summary["different"], summary["observed"]["awards"]), (True, [], 0))
+
+    def test_the_verdict_names_what_differs(self):
+        changes = {
+            "nothing": (lambda rows: None, {}),
+            "a lost award": (lambda rows: rows["awards"].remove(rows["awards"][0]), {"missing": 1, "different": ["awards"]}),
+            "a wrong value": (lambda rows: rows["awards"][0].update(points=99), {"wrong": 1, "different": ["awards"]}),
+            "a wrong total": (lambda rows: rows["player_totals"][0].update(points=1), {"different": ["player_totals"]}),
+            "a needless quarantine": (lambda rows: rows["quarantine"].append(rows["awards"][0]), {"different": ["quarantine"]}),
+        }
+        for name, (change, noticed) in changes.items():
+            with self.subTest(change=name):
+                rows = refresh(FEED)
+                change(rows)
+                verdict = judge(rows, refresh(FEED))
+                self.assertEqual((verdict["different"], verdict["exactly_once"]), (noticed.get("different", []), not noticed))
+                self.assertEqual({part: len(verdict[part]) for part in ("missing", "duplicated", "wrong")},
+                                 {"missing": noticed.get("missing", 0), "duplicated": 0, "wrong": noticed.get("wrong", 0)})
 
     def test_only_listed_choices_are_accepted(self):
         for change in ({"save_cursor": "with-data"}, {"dedupe_key": None}, {"crash": 1}, {"project": "rewards-a"},
@@ -126,9 +151,10 @@ class EvidenceTest(unittest.TestCase):
                     if entry["event"] == event and facts.items() <= entry.items())
 
     def changed(self, change):
+        """Change a copy and seal it again, so that the digest of the whole file cannot be what notices."""
         evidence = json.loads(json.dumps(self.evidence))
         change(evidence)
-        return evidence
+        return acceptance.sealed(evidence)
 
     def test_each_observation_matters_to_a_check(self):
         rows = lambda e: self.chosen(e)["datasets"]
@@ -146,16 +172,25 @@ class EvidenceTest(unittest.TestCase):
             "cursor already moved": ("crash_before", lambda e: self.entry(e, "found").update(cursor="after-4")),
             "request for another page": ("every_choice", lambda e: self.entry(e, "answer", request=5).update(cursor="")),
             "skipped statement": ("every_statement", lambda e: e["maps"][1]["points"][0]["numbers"].pop()),
-            "missing part of the map": ("every_statement", lambda e: e["maps"][0].update(points=e["maps"][0]["points"][:4])),
-            "commit without a journal": ("every_statement", lambda e: e["maps"][2]["commits"].update(unprotected=1)),
+            "missing end of the map": ("every_statement", lambda e: e["maps"][0]["points"].pop()),
+            "statement that nobody announced": ("every_statement", lambda e: e["maps"][0]["statements"].remove("COMMIT")),
             "lost after a kill": ("every_statement", lambda e: e["maps"][0]["points"][1]["end"]["awards"].pop()),
+            "changed after a kill": ("every_statement", lambda e: e["maps"][0]["points"][1].update(digest=other)),
+            "points that no event has": ("every_statement", lambda e: e["maps"][0]["points"][1]["left"].update(
+                awards=[["A", 7, 9], ["B", 7, 8]], totals=[[7, 2, 17]])),
             "totals of another state": ("every_statement", lambda e: e["maps"][0]["points"][2]["left"]["totals"].pop()),
+            "contradiction that stays": ("every_statement", lambda e: e["withdrawals"][1]["points"][0].update(digest=other)),
+            "feed without a contradiction": ("every_statement", lambda e: e["withdrawals"][0]["attempt"].update(
+                manifest=e["maps"][0]["attempt"]["manifest"])),
             "storm without kills": ("larger_feed", lambda e: e["storms"][2].update(kills=0)),
             "kills in one place": ("larger_feed", lambda e: e["storms"][2].update(places=1)),
-            "early end of a wait": ("larger_feed", lambda e: e["storms"][0].update(short_waits=1)),
+            "early end of a wait": ("larger_feed", lambda e: e["storms"][0].update(early_retries=1)),
+            "trouble that never came": ("larger_feed", lambda e: e["storms"][0]["trouble"].pop("older page")),
             "wrong result of a storm": ("larger_feed", lambda e: e["storms"][3].update(digest=other)),
             "nothing new": ("next_sync", lambda e: [entry for entry in e["later"][0]["datasets"]["timeline"]
                                                     if entry["event"] == "answer"][-1].update(deliveries=[])),
+            "wrong place at the end": ("next_sync", lambda e: e["later"][0]["datasets"]["saved_cursor"][0].update(
+                cursor="after-3")),
             "another error": ("failed_sync", lambda e: e["outage"][0]["errors"].pop(0)),
             "published failure": ("failed_sync", lambda e: e["outage"][0]["current"].update(after="run-other")),
         }
@@ -200,6 +235,9 @@ class EvidenceTest(unittest.TestCase):
         for name, change in changes.items():
             with self.subTest(change=name), self.assertRaises(ValueError):
                 acceptance.validate_evidence(self.changed(change))
+        self.evidence["storms"][0]["kills"] = 9999
+        with self.assertRaisesRegex(ValueError, "edited"):
+            acceptance.validate_evidence(self.evidence)
 
     def test_unusable_engine_is_named_by_the_check(self):
         docker = FakeDocker(self, create_error="No such image")

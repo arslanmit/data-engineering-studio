@@ -4,8 +4,8 @@ Run from the repository root:
     python -m ingestion.acceptance --output ingestion-evidence.json
 
 The checks read recorded runs, so the site build and the tests repeat them on the published evidence. They ignore what
-the worker says about itself. Other witnesses are the service with its own clock and the digests of the bytes it sent,
-the supervisor that sees how a worker ended and what it left in the database, SQLite with its commits, and the host.
+the worker says about itself. Other witnesses are the service with its own clock and the digests of its pages, the
+supervisor that sees how a worker ended and what it left in the database, SQLite with its commits, and the host.
 """
 
 import argparse
@@ -25,6 +25,7 @@ from pathlib import Path
 import duckdb
 
 from ingestion.lab import CHOICES, FEED, project_files, read_feed
+from ingestion.project.worker import BACKOFF, INCREMENT
 from ingestion.reconcile import deliveries, judge, refresh, replay, result_digest
 from workspace_runner import container, runs
 from workspace_runner.acceptance import TIDY, brief, require
@@ -37,13 +38,17 @@ EXPECTED = {"awards": 3, "players": 2, "points": 25}  # From the build plan, not
 AWARDS = {"A": (7, 8), "B": (7, 8), "C": (5, 9)}
 SAFE = ("after_data", "with_data")
 CALM = {"rate_limit": False, "repeated_page": False, "crash": False}
-STORM = {"mode": "storm", "page_size": 20, "retry_after": 0}
-STORM_FAULTS = {"unavailable 503", "cut_off 200", "repeated_page 200", "rate_limit 429", "older_page 200"}
-VARIANTS = [(False, key) for key in CHOICES["dedupe_key"]] + [(True, "event_id")]  # of each crash map
-# Every run of the check. A storm without kills makes workers finish every wait. Workers that die early never do.
+STORM = {"mode": "storm", "page_size": 20}
+TROUBLE = {"429", "503", "cut off", "page before", "older page"}
+MAP = {**CALM, "mode": "crash_map"}
+# Every run of the check. Withdrawals are crash maps over a feed that contradicts itself on its last page.
+# A storm without kills makes workers finish every wait. Workers that die early never do.
 PLAN = {
-    "maps": [{"mode": "crash_map", "save_cursor": order} for order in CHOICES["save_cursor"]],
-    "storms": [{**STORM, "seed": seed, "crash": crash, "save_cursor": order}
+    "maps": [{**MAP, "save_cursor": order, "dedupe_key": key, "repeated_page": repeated}
+             for order in CHOICES["save_cursor"]
+             for key, repeated in (*((key, False) for key in CHOICES["dedupe_key"]), ("event_id", True))],
+    "withdrawals": [{**MAP, "save_cursor": order, "dedupe_key": "event_id"} for order in SAFE],
+    "storms": [{**STORM, "seed": seed, "crash": crash, "retry_after": 0 if crash else 3, "save_cursor": order}
                for seed, crash in ((1, False), (2, True), (3, True)) for order in SAFE],
     "outage": [{**CALM, "outage": True}],
     "slower": [{**CALM, "rate_limit": True, "retry_after": 2}],
@@ -78,20 +83,31 @@ def record_map(project, request, runner):
     """Shorten the crash map. Neighbouring statements share an entry if a kill had the same effect at each of them."""
     project.set_limits({**DEFAULT_LIMITS, "cpu_percent": 200, "timeout_seconds": 60})
     record = record_story(project, request, runner)
-    points = record.pop("datasets")["crash_map"]
-    # Without a journal on disk, a kill during the commit itself could not be undone. A repeated page is left out,
-    # because it moves the cursor to where it already is. That commit writes nothing.
-    journals = [point["left"].pop("journal") for point in points]
-    record["commits"] = Counter("journaled" if journal else "unprotected" for point, journal in zip(points, journals)
-                                if point["statement"] == "COMMIT" and not point["repeated_page"])
+    datasets = record.pop("datasets")
+    points = datasets["crash_map"]
+    for point in points:
+        point["digest"] = result_digest(point.pop("result"))
+    record["statements"] = [row["statement"] for row in datasets["statements"]]
+    record["repaired"] = sum(point["left"].pop("repaired") for point in points)
     record["points"] = []
-    effects = ("repeated_page", "dedupe_key", "left", "asked", "end")
+    effects = ("left", "asked", "end", "digest")
     for _, group in itertools.groupby(points, key=lambda point: canonical([point[name] for name in effects])):
         group = list(group)
         record["points"].append({**{name: group[0][name] for name in effects},
                                  "numbers": [point["number"] for point in group],
-                                 "statements": dict(Counter(point["statement"] for point in group))})
+                                 "statements": [point["statement"] for point in group]})
     return record
+
+
+def contradicted_feed():
+    """Contradict event B on a third page, after its award was saved. A full pass keeps only A and C."""
+    feed = read_feed(project_files())
+    return [*feed, {**feed[1], "points": 9, "ingested_at": "2026-01-05T10:05:00Z"}]
+
+
+def record_withdrawal(project, request, runner):
+    project.write(FEED, feed_file(contradicted_feed()))
+    return record_map(project, request, runner)
 
 
 def larger_feed(seed, awards=300):
@@ -106,10 +122,14 @@ def larger_feed(seed, awards=300):
                       lambda row: {"source_partition": row["source_partition"] + 1})
     for number in range(awards):
         contradicted = number % 25 == 7
-        # A player with a single award disappears from the totals when that award is withdrawn.
-        row = {"event_id": f"E{number:04}", "player": 1000 + number if contradicted else chance.randint(1, 200),
-               "points": chance.randint(1, 20), "event_time": moment(max(0, number - chance.choice((0, 0, 0, 90)))),
+        # Two neighbours differ only in the case of their letter. A player with a single award disappears from the
+        # totals when that award is withdrawn. The sum of the large awards needs more than 32 bits.
+        row = {"event_id": f"{'Ee'[number % 2]}{number // 2:04}",
+               "player": 1000 + number if contradicted else chance.randint(1, 200), "points": chance.randint(1, 20),
+               "event_time": moment(max(0, number - chance.choice((0, 0, 0, 90)))),
                "ingested_at": moment(number), "schema_version": 1, "source_partition": chance.randint(0, 3)}
+        if number % 50 == 3:
+            row.update(player=7, points=2_000_000_000)
         rows.append((number, row))
         later = number + chance.choice((chance.randint(1, 60), 200))
         if contradicted:
@@ -132,14 +152,13 @@ def record_storm(project, request, runner):
     timeline, pages = datasets["timeline"], datasets["raw_pages"]
     statuses = [ended["status"] for ended in witness(timeline, "supervisor", "ended")]
     ends = witness(timeline, "supervisor", "found")
+    retries, early = waits(timeline, request["seed"])
     return {
         **{name: record[name] for name in ("request", "attempt", "verified_utc")},
-        "faults": dict(Counter(f"{answer['fault']} {answer['status']}" for answer in witness(timeline, "service")
-                               if "fault" in answer)),
+        "trouble": dict(Counter(filter(None, map(trouble, witness(timeline, "service"))))),
         "kills": statuses.count(-9), "gave_up": statuses.count(1), "places": len({found["pages"] for found in ends} - {0}),
-        "repaired": sum(found["repaired"] for found in ends), "waits": len(witness(timeline, "worker", "wait")),
-        "short_waits": short_waits(timeline), "kept_pages": len(pages),
-        "unsent_pages": unsent(timeline, pages), "strayed_requests": strayed(timeline),
+        "repaired": sum(found["repaired"] for found in ends), "retries": retries, "early_retries": early,
+        "kept_pages": len(pages), "unsent_pages": unsent(timeline, pages), "strayed_requests": strayed(timeline),
         "most_rows_in_a_commit": max(commit["rows"] for commit in witness(timeline, "database", "commit")),
         "conflicts": len({row["event_id"] for row in datasets["quarantine"]}),
         "saved_cursor": datasets["saved_cursor"], "digest": result_digest(datasets),
@@ -157,7 +176,7 @@ def record_outage(project, request, runner):
         "before": before["attempt"]["manifest"]["run_id"], "after": manifest["run_id"], "digest": result_digest(datasets)}}
 
 
-RECORDERS = {"maps": record_map, "storms": record_storm, "outage": record_outage}
+RECORDERS = {"maps": record_map, "withdrawals": record_withdrawal, "storms": record_storm, "outage": record_outage}
 
 
 def record(root, runner=container.run, plan=PLAN, files=None):
@@ -177,8 +196,14 @@ def record(root, runner=container.run, plan=PLAN, files=None):
     with ThreadPoolExecutor(PARALLEL) as pool:
         started = {name: [pool.submit(task, name, request) for request in plan.get(name, [])] for name in PLAN}
         parts = {name: [future.result() for future in futures] for name, futures in started.items()}
-    return {"kind": "recorded_local_execution", "generated_utc": utc_now(),
-            "host": {"code": HOST_DIGEST, "duckdb": duckdb.__version__}, **parts}
+    return sealed({"kind": "recorded_local_execution", "generated_utc": utc_now(),
+                   "host": {"code": HOST_DIGEST, "duckdb": duckdb.__version__}, **parts})
+
+
+def sealed(evidence):
+    """Add a digest, because the shortened records no longer fit the output digest of their manifest."""
+    content = {name: value for name, value in evidence.items() if name != "digest"}
+    return {**content, "digest": digest(canonical(content).encode("ascii"))}
 
 
 # Reading the witnesses
@@ -191,60 +216,95 @@ def answers(story):
     return witness(story["datasets"]["timeline"], "service")
 
 
-def after_kill(story):
-    """Return the supervisor's look at the database and the cursors that the service was asked for afterwards."""
-    timeline = story["datasets"]["timeline"]
-    for index, entry in enumerate(timeline):
-        if entry["event"] == "found":
-            return entry, [answer["cursor"] for answer in witness(timeline[index:], "service")]
-    return {"awards": [], "totals": [], "cursor": "nobody was killed"}, []
+def answers_by_worker(story):
+    workers = []
+    for entry in story["datasets"]["timeline"]:
+        if entry["event"] == "started":
+            workers.append([])
+        elif entry["event"] == "answer":
+            workers[-1].append(entry)
+    return workers
 
 
-def body_digest(page):
-    return hashlib.sha256(page["body"].encode()).hexdigest()
+def place(cursor):
+    return int(cursor.partition("-")[2] or 0)
+
+
+def trouble(answer):
+    """Name what the service did wrong by the facts in its log. Only for a cut-off answer it needs its own word."""
+    if answer["status"] != 200:
+        return str(answer["status"])
+    if answer.get("fault") == "cut_off":
+        return "cut off"
+    ahead = place(answer["next_cursor"]) - place(answer["cursor"])
+    return "older page" if ahead < 0 else "page before" if answer["deliveries"] and not ahead else None
+
+
+def kept(pages):
+    return [(page["cursor"], hashlib.sha256(page["body"].encode()).hexdigest()) for page in pages]
+
+
+def received(story):
+    """List the pages that the workers received, without the one that died with its worker."""
+    pages = []
+    for entry in story["datasets"]["timeline"]:
+        if entry["event"] == "answer" and entry.get("deliveries"):
+            pages.append((entry["cursor"], entry["sha256"]))
+        elif entry["event"] == "found" and story["request"]["save_cursor"] != "after_data":
+            pages.pop()
+    return pages
 
 
 def unsent(timeline, pages):
-    """Count kept pages that differ from every answer to the same cursor."""
-    sent = {(answer["cursor"], answer["sha256"]) for answer in witness(timeline, "service") if "sha256" in answer}
-    return sum((page["cursor"], body_digest(page)) not in sent for page in pages)
+    """Count kept pages that the service did not send, or not as often, for the same cursor."""
+    sent = Counter((answer["cursor"], answer["sha256"]) for answer in witness(timeline, "service") if "sha256" in answer)
+    return (Counter(kept(pages)) - sent).total()
 
 
 def strayed(timeline):
     """Count requests that do not continue where the last complete answer points, or the saved cursor after a start."""
-    saved = place = ""
+    saved = current = ""
     count = 0
     for entry in timeline:
         if entry["event"] == "started":
-            place = saved
+            current = saved
         elif entry["event"] == "found":
             saved = entry["cursor"]
         elif entry["event"] == "ended" and entry["status"] == 0:
-            saved = place
+            saved = current
         elif entry["event"] == "answer":
-            count += entry["cursor"] != place
+            count += entry["cursor"] != current
             if "next_cursor" in entry and entry.get("fault") != "cut_off":
-                place = entry["next_cursor"]
+                current = entry["next_cursor"]
     return count
 
 
-def short_waits(timeline):
-    """Count waits of the worker that ended early by the clock of the service, or that no request followed."""
-    count = 0
-    for index, entry in enumerate(timeline):
-        if entry["event"] == "wait":
-            after = next((later for later in timeline[index:] if later["event"] in ("answer", "ended")), entry)
-            count += after["event"] == "answer" and after["at_ms"] - entry["at_ms"] < 1000 * entry["seconds"] - 1
-    return count
+def waits(timeline, seed):
+    """Count the requests after a failed answer, and those that came too early by the clock of the service.
+
+    A worker waits as long as the service asks and adds a random part, which the seed of the run repeats.
+    """
+    retries = early = 0
+    for entry in timeline:
+        if entry["event"] == "started":
+            chance, failures, before = random.Random(f"{seed}-{entry['worker']}"), 0, None
+        elif entry["event"] == "answer":
+            if failures:
+                wait = before.get("retry_after", 0) + chance.uniform(0, BACKOFF * 2**failures)
+                retries += 1
+                early += entry["at_ms"] - before["at_ms"] < 1000 * wait - 1  # Both times are rounded.
+            failures, before = 0 if entry["status"] == 200 and entry.get("fault") != "cut_off" else failures + 1, entry
+    return retries, early
 
 
-def rows_fit(state):
-    """Totals must fit the awards in every committed state, also in the one that a killed worker leaves."""
+def fits(state):
+    """In every committed state, also in the one that a killed worker leaves, awards say what their events say."""
     totals = {}
     for _, player, points in state["awards"]:
         count, total = totals.get(player, (0, 0))
         totals[player] = (count + 1, total + points)
-    return state["totals"] == [[player, *totals[player]] for player in sorted(totals)]
+    return (all(AWARDS.get(event_id) == (player, points) for event_id, player, points in state["awards"])
+            and state["totals"] == [[player, *totals[player]] for player in sorted(totals)])
 
 
 def ids(state):
@@ -280,10 +340,10 @@ def predicted(request):
 
 def rate_limit_is_waited_out(evidence):
     for story in [*stories(evidence, rate_limit=True), *evidence["slower"]]:
-        asked = answers(story)
-        if [index for index, answer in enumerate(asked) if answer["status"] == 429] != [0]:
-            yield f"{story['request']}: the service must refuse the first request and no other."
-        elif asked[1]["at_ms"] - asked[0]["at_ms"] < 1000 * asked[0]["retry_after"] - 1:  # Both times are rounded.
+        asked, seconds = answers(story), story["attempt"]["manifest"]["parameters"]["retry_after"]
+        if [(index, answer["retry_after"]) for index, answer in enumerate(asked) if answer["status"] == 429] != [(0, seconds)]:
+            yield f"{story['request']}: the service must refuse the first request for {seconds} s and no other."
+        elif asked[1]["at_ms"] - asked[0]["at_ms"] < 1000 * seconds - 1:  # Both times are rounded.
             yield f"{story['request']}: the worker came back too early."
 
 
@@ -293,27 +353,29 @@ def repeated_page_is_counted_once(evidence):
         for answer in answers(story):
             if answer["status"] == 200:
                 places.setdefault(answer["sha256"], set()).add(answer["cursor"])
-        twice = [sha256 for sha256, cursors in places.items() if len(cursors) > 1]
-        kept = Counter(map(body_digest, story["datasets"]["raw_pages"]))
-        if len(twice) != 1 or kept[twice[0]] != 2:
-            yield f"{story['request']}: one page must be sent for two places and be kept twice."
+        twice = [(sha256, cursors) for sha256, cursors in places.items() if len(cursors) > 1]
+        if len(twice) != 1 or {cursor for cursor, sha256 in kept(story["datasets"]["raw_pages"])
+                               if sha256 == twice[0][0]} != twice[0][1]:
+            yield f"{story['request']}: one page must be sent for two places and be kept for both."
         elif not story["verdict"]["exactly_once"]:
             yield f"{story['request']}: the repeated page changed the result."
 
 
 def crash_before_cursor_update_is_recovered(evidence):
-    promised = {"after_data": ("ABC", "after-2", 2), "with_data": ("AB", "after-2", 1)}
+    promised = {"after_data": ("ABC", 2), "with_data": ("AB", 1)}
     for story in stories(evidence, crash=True, save_cursor=SAFE, dedupe_key="event_id"):
-        timeline, (left, asked) = story["datasets"]["timeline"], after_kill(story)
+        timeline = story["datasets"]["timeline"]
+        left = next(iter(witness(timeline, "supervisor", "found")), {"awards": [], "totals": [], "cursor": "nobody died"})
         statuses = [ended["status"] for ended in witness(timeline, "supervisor", "ended")]
         stopped = [entry["statement"] for entry in witness(timeline, "database", "next")]
+        asked = [[answer["cursor"] for answer in worker] for worker in answers_by_worker(story)[1:]]
         last = [page["cursor"] for page in story["datasets"]["raw_pages"] if '"has_more":false' in page["body"]]
-        awards, cursor, copies = promised[story["request"]["save_cursor"]]
+        awards, copies = promised[story["request"]["save_cursor"]]
         for right, problem in (
             (statuses == [-9, 0, 0] and stopped == ["INSERT INTO saved_cursor"],
              "the worker did not die before its cursor update"),
-            ((ids(left), left["cursor"]) == (awards, cursor) and rows_fit(left), "the kill left another state"),
-            (asked == ["after-2", "after-4"], "the successor did not read the last page again"),
+            ((ids(left), left["cursor"]) == (awards, "after-2") and fits(left), "the kill left another state"),
+            (asked == [["after-2"], ["after-4"]], "the successor did not read the last page again"),
             (last == ["after-2"] * copies, "the last page was not kept as often as it was saved"),
             (story["datasets"]["saved_cursor"] == [{"source": "rewards", "cursor": "after-4"}],
              "the cursor did not reach the end"),
@@ -337,79 +399,88 @@ def every_choice_ends_as_predicted(evidence):
     """Unsafe designs must fail in exactly the way that theory says. Otherwise the check could not detect them."""
     for story in stories(evidence):
         request, timeline = story["request"], story["datasets"]["timeline"]
-        happened = {"rate_limit": any(answer["status"] == 429 for answer in answers(story)),
-                    "repeated_page": any(answer.get("fault") == "repeated_page" for answer in answers(story)),
+        seen = set(map(trouble, answers(story)))
+        happened = {"rate_limit": "429" in seen, "repeated_page": "page before" in seen,
                     "crash": any(witness(timeline, "supervisor", "found"))}
         if any(request[name] != value for name, value in happened.items()):
             yield f"{request}: the chosen faults did not happen, or others did."
         awards = sorted(row["event_id"] for row in story["datasets"]["awards"])
-        if awards != predicted(request):
-            yield f"{request}: ended with {awards} instead of {predicted(request)}."
+        if awards != predicted(request) or story["verdict"]["wrong"]:
+            yield f"{request}: ended with {awards} instead of {predicted(request)}, or with other content."
         if story["verdict"]["exactly_once"] != (awards == sorted(AWARDS)):
             yield f"{request}: the reconciliation missed the difference."
         if strayed(timeline):
             yield f"{request}: a request did not continue where the last answer or the saved cursor points."
 
 
+def committed(order, results, cursors):
+    """List the states that a kill can leave behind: the stored awards and the cursor, after each write of a design."""
+    states = [(results[0], cursors[0])]
+    for before, after in itertools.pairwise(range(len(results))):
+        if order != "with_data":
+            data, cursor = (after, before) if order == "after_data" else (before, after)
+            states.append((results[data], cursors[cursor]))
+        states.append((results[after], cursors[after]))
+    return states[:-1]  # Nobody dies after the last write.
+
+
 def every_statement_can_be_the_last(evidence):
-    """Compare the states between which each design moves. One transaction may never show data without its cursor."""
-    states = {"after_data": [("", ""), ("AB", ""), ("AB", "after-2"), ("ABC", "after-2")],
-              "with_data": [("", ""), ("AB", "after-2")],
-              "before_data": [("", ""), ("", "after-2"), ("AB", "after-2"), ("AB", "after-4")]}
-    ahead = {"": ["", "after-2"], "after-2": ["after-2"], "after-4": ["after-4"]}  # Every sync asks at least once.
-    for found in evidence["maps"]:
-        order, lost = found["request"]["save_cursor"], 0
-        if found["commits"] != {"journaled": 9 if order == "with_data" else 15}:
-            yield f"{order}: a commit had no journal: {found['commits']}."
-        parts = {variant: list(points) for variant, points in itertools.groupby(
-            found["points"], key=lambda point: (point["repeated_page"], point["dedupe_key"]))}
-        if list(parts) != VARIANTS:
-            yield f"{order}: the crash map holds {list(parts)}."
-        for (repeated_page, dedupe_key), points in parts.items():
-            name = f"{order}, {dedupe_key}"
-            numbers = [number for point in points for number in point["numbers"]]
-            if numbers != list(range(1, len(numbers) + 1)) or len(numbers) < 30:
-                yield f"{name}: some statements were skipped."
-            left = [state for state, _ in itertools.groupby(
-                (ids(point["left"]), point["left"]["cursor"]) for point in points)]
-            if dedupe_key == "event_id" and left != states[order]:
-                yield f"{name}: the kills left {left}."
+    """Compare every kill with the states between which its design moves, and its end with a full pass over the feed."""
+    lost = {}
+    for name, feed, results in (("maps", read_feed(project_files()), ["", "AB", "ABC"]),
+                                ("withdrawals", contradicted_feed(), ["", "AB", "ABC", "AC"])):
+        right, cursors = result_digest(refresh(feed)), ["", *(f"after-{min(2 * page, len(feed))}" for page in (1, 2, 3))]
+        cursors = cursors[:len(results)]
+        for found in evidence[name]:
+            request, points = found["request"], found["points"]
+            order, dedupe_key = request["save_cursor"], request["dedupe_key"]
+            label = ", ".join([order, dedupe_key, *(["repeated page"] if request["repeated_page"] else []), name])
+            if name == "withdrawals" and found["attempt"]["manifest"]["input"]["files"] != {FEED: digest(feed_file(feed))}:
+                yield f"{label}: the run read another feed."
+            pages = len(results) - 1 + request["repeated_page"]
+            titles = [" ".join(statement.split()[:3]) for statement in INCREMENT]
+            least = Counter(titles * pages + ["COMMIT"] * pages * (1 if order == "with_data" else 2))
+            killed = [kill for point in points for kill in zip(point["numbers"], point["statements"])]
+            if killed != list(enumerate(found["statements"], 1)) or least - Counter(found["statements"]):
+                yield f"{label}: some statements were skipped."
+            left = [state for state, _ in itertools.groupby((ids(point["left"]), point["left"]["cursor"]) for point in points)]
+            if dedupe_key == "event_id" and left != committed(order, results, cursors):
+                yield f"{label}: the kills left {left}."
             for point in points:
-                left, asked, end = point["left"], point["asked"], point["end"]
-                if not rows_fit(left) or not rows_fit(end):
-                    yield f"{name}: the totals did not fit the awards."
-                if [cursor for cursor, _ in itertools.groupby(asked)] != ahead[left["cursor"]]:
-                    yield f"{name}: the successor asked for {asked} after {left['cursor'] or 'no cursor'}."
-                if end["cursor"] != "after-4":
-                    yield f"{name}: the cursor ended at {end['cursor']}."
-                if dedupe_key == "event_id" and order in SAFE and ids(end) != "ABC":
-                    yield f"{name}: a kill before one of the statements {point['numbers']} ended with {ids(end)}."
+                left, asked, end = point["left"], [cursor for cursor, _ in itertools.groupby(point["asked"])], point["end"]
+                kill = f"{label}: a kill before one of the statements {point['numbers']}"
+                if not fits(left) or not fits(end):
+                    yield f"{kill} showed awards or totals that no event explains."
+                if asked != (cursors[cursors.index(left["cursor"]):-1] or cursors[-1:]):  # Every sync asks at least once.
+                    yield f"{kill} made the successor ask for {asked} after {left['cursor'] or 'no cursor'}."
+                if end["cursor"] != cursors[-1]:
+                    yield f"{kill} ended at the cursor {end['cursor']}."
+                complete = (ids(end), point["digest"]) == (results[-1], right)
+                if dedupe_key == "event_id" and order in SAFE and not complete:
+                    yield f"{kill} ended with {ids(end)} or with other content."
                 if dedupe_key == "none" and order == "with_data" and ids(end) != "AABC":
-                    yield f"{name}: one transaction saved a page twice."
-                lost += dedupe_key == "event_id" and ids(end) != "ABC"
-        if (order == "before_data") != bool(lost):
-            yield f"{order}: {lost} groups of kills lost an event."
+                    yield f"{kill} saved a page twice in one transaction."
+                if dedupe_key == "event_id":
+                    lost[order] = lost.get(order, 0) + (not complete)
+    if lost.get("before_data") == 0:
+        yield "Saving the cursor first lost nothing, so these kills could not show a gap."
 
 
 def next_sync_reads_only_what_is_new(evidence):
     for story in evidence["later"]:
-        timeline = story["datasets"]["timeline"]
-        second = [index for index, entry in enumerate(timeline) if entry["event"] == "started"][1]
-        asked = [(answer["cursor"], answer["deliveries"]) for answer in witness(timeline[second:], "service")]
-        if asked != [("after-3", ["C"])] or not story["verdict"]["exactly_once"]:
-            yield f"The second sync asked for {asked}."
+        asked = [[(answer["cursor"], answer.get("deliveries")) for answer in worker] for worker in answers_by_worker(story)]
+        if asked[1:] != [[("after-3", ["C"])]] or not story["verdict"]["exactly_once"]:
+            yield f"The second sync asked for {asked[1:]}."
+        if story["datasets"]["saved_cursor"] != [{"source": "rewards", "cursor": "after-4"}]:
+            yield f"The second sync left the cursor at {story['datasets']['saved_cursor']}."
 
 
 def kept_pages_rebuild_the_result(evidence):
-    feed = Counter(map(canonical, read_feed(project_files())))
     for story in stories(evidence):
         request, datasets = story["request"], story["datasets"]
         pages = datasets["raw_pages"]
-        if unsent(datasets["timeline"], pages):
-            yield f"{request}: a kept page differs from what the service sent."
-        if (request["save_cursor"] in SAFE or not request["crash"]) and (
-                feed - Counter(map(canonical, deliveries(pages)))):
-            yield f"{request}: the kept pages miss a delivery."
+        if kept(pages) != received(story) or [page["load"] for page in pages] != list(range(1, len(pages) + 1)):
+            yield f"{request}: the database did not keep every page in order and as it came."
         if replayed(tuple(page["body"] for page in pages), request["dedupe_key"]) != result_digest(datasets):
             yield f"{request}: DuckDB rebuilt another result from the kept pages."
 
@@ -424,10 +495,12 @@ def larger_feed_survives_random_kills(evidence):
             (storm["replay_digest"] == storm["refresh_digest"] == right, "cannot be rebuilt from its kept pages"),
             (storm["unsent_pages"] == 0, "kept a page that the service never sent"),
             (storm["strayed_requests"] == 0, "lost its place in the feed"),
-            (storm["faults"].keys() == STORM_FAULTS, "did not meet every kind of fault"),
+            # Close to the start, where kills can hold a storm for a while, an older page is the page before.
+            (storm["trouble"].keys() | ({"older page"} if request["crash"] else set()) == TROUBLE,
+             "did not meet every kind of trouble"),
             (storm["kills"] >= 3 <= storm["places"] if request["crash"] else (storm["kills"], storm["gave_up"]) == (0, 1),
              "did not have the right deaths"),
-            (storm["waits"] > 0 == storm["short_waits"], "did not wait as it claims"),
+            (storm["retries"] > 0 == storm["early_retries"], "came back before its wait was over"),
             (storm["conflicts"] == 12, "missed a contradiction"),
             (storm["saved_cursor"] == [{"source": "rewards", "cursor": f"after-{len(feed)}"}], "stopped early"),
             (storm["most_rows_in_a_commit"] <= 5 * STORM["page_size"] + 1, "wrote more than one page touches"),
@@ -442,7 +515,7 @@ def failed_sync_publishes_nothing(evidence):
         attempt, current = outage["attempt"], outage["current"]
         if attempt["reason"] != "The program exited with status 1." or outage["errors"] != [
                 "RuntimeError: No complete answer after 6 tries. The last one: 503.",
-                "RuntimeError: Worker 1 ended with status 1."]:
+                "RuntimeError: Worker 1 ended with status 1 after 7 answers of the service."]:
             yield f"The sync did not give up as it should: {attempt['reason']} {outage['errors']}"
         if current != {"before": current["before"], "after": current["before"], "digest": right} or (
                 current["before"] == attempt["manifest"]["run_id"]):
@@ -473,6 +546,8 @@ def validate_evidence(evidence):
     asked = {name: [entry["request"] for entry in evidence[name]] for name in PLAN}
     if evidence["kind"] != "recorded_local_execution" or asked != json.loads(json.dumps(PLAN)):
         raise ValueError("Incomplete ingestion evidence")
+    if evidence != sealed(evidence):
+        raise ValueError("Somebody edited the recorded ingestion evidence")
     if evidence["host"]["code"] != HOST_DIGEST:
         raise ValueError(f"Older checks judged the ingestion evidence. Record it again: {RECORD}")
     files = project_files()
@@ -483,7 +558,7 @@ def validate_evidence(evidence):
             manifest = validate(entry["attempt"]["manifest"])
             if ((manifest["code"]["runner_digest"], manifest["dependencies"]["image"], manifest["code"]["digest"])
                     != (runs.RUNNER_DIGEST, container.IMAGE, code)
-                    or name != "storms" and manifest["input"]["files"] != data):
+                    or name not in ("withdrawals", "storms") and manifest["input"]["files"] != data):
                 raise ValueError(f"Ingestion evidence describes older code, input or runtime. Record it again: {RECORD}")
             if entry["attempt"]["cleanup"] != TIDY:
                 raise ValueError("A recorded ingestion run was not cleaned up")

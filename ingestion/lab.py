@@ -26,7 +26,10 @@ class IngestionLab(Lab):
     files = staticmethod(project_files)
 
     def summary(self, source, datasets):
-        """Judge the result against the feed that produced it. Return None if the program publishes something else."""
+        """Judge the result against the feed that produced it, and add the program that did, because both can be edited.
+
+        Return None if the program publishes something else.
+        """
         try:
             import duckdb
             from ingestion.reconcile import judge, refresh
@@ -34,6 +37,7 @@ class IngestionLab(Lab):
             raise ValueError("Install requirements.txt to compare a result with its feed.") from None
         try:
             feed = read_feed(source)
-            return {**judge(datasets, refresh(feed)), "feed": feed}
+            files = {name: body.decode("utf-8", "replace") for name, body in source.items() if name != FEED}
+            return {**judge(datasets, refresh(feed)), "feed": feed, "files": files}
         except (KeyError, TypeError, ValueError, RecursionError, duckdb.Error):
             return None

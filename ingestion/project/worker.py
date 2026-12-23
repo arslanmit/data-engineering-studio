@@ -23,6 +23,7 @@ SCHEMA_VERSION = 1
 FIELDS = {"event_id": str, "player": int, "points": int, "event_time": str, "ingested_at": str,
           "schema_version": int, "source_partition": int}
 UTC_TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
+TEMPORARY = (408, 425, 429)  # Every status from 500 on is worth another try as well.
 MAX_BODY = 1_000_000
 MAX_TRIES = 6  # for one page
 MAX_WAIT = 30  # seconds
@@ -31,10 +32,14 @@ MAX_VISITS = 6  # to one place in the feed during one sync
 
 
 def statements(name):
-    """Read a SQL file. Every statement ends with a semicolon at the end of a line."""
+    """Split a SQL file at each semicolon that ends a statement. Others stand in quotes or comments."""
     lines = Path(__file__).with_name(name).read_text(encoding="utf-8").splitlines()
-    text = "\n".join(line for line in lines if not line.startswith("--"))
-    return [statement.strip() for statement in text.split(";\n") if statement.strip()]
+    found = [""]
+    for part in re.split("(?<=;)", "\n".join(line for line in lines if not line.startswith("--"))):
+        found[-1] += part
+        if sqlite3.complete_statement(found[-1]):
+            found.append("")
+    return [statement.strip() for statement in found if statement.strip()]
 
 
 SCHEMA, INCREMENT = statements("schema.sql"), statements("increment.sql")
@@ -122,7 +127,7 @@ class Client:
             else:
                 if status == 200:
                     return body
-                if status != 429 and status < 500:
+                if status not in TEMPORARY and status < 500:
                     raise RuntimeError(f"The service answered {status}. Asking again cannot help.")
                 reason = status
             if asked is not None and asked > MAX_WAIT:
@@ -139,7 +144,7 @@ class Client:
 def check(body, cursor, limit):
     """Accept only a page that keeps the contract, so that nothing half understood is ever saved."""
     place = f"the page at {cursor or 'the start'}"
-    page = json.loads(body)
+    page = json.loads(body.decode("utf-8"))  # Only this text is kept, so nothing else may be readable.
     if (not isinstance(page, dict) or set(page) != {"deliveries", "next_cursor", "has_more"}
             or not isinstance(page["deliveries"], list) or len(page["deliveries"]) > limit
             or not isinstance(page["next_cursor"], str) or not page["next_cursor"]

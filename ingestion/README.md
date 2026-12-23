@@ -13,7 +13,7 @@ python3.12 -m venv .venv
 .venv/bin/python -m ingestion.acceptance
 ```
 
-The last command starts 85 containers, prints ten checks and exits with status 1 if one of them fails. It takes about a minute. Add `--output <file>` to keep the evidence.
+The last command starts 96 containers, prints ten checks and exits with status 1 if one of them fails. It takes about a minute. Add `--output <file>` to keep the evidence.
 
 To choose faults and designs yourself, build the site, start the [local runner](../lakehouse/runner/README.md) and open `/ingestion.html`. The [public page](https://arslanmit.github.io/data-engineering-studio/ingestion.html) replays the same choices from recorded runs.
 
@@ -66,12 +66,12 @@ An event ID that arrives with two different payloads is a conflict. All its vers
 
 The worker's own log only tells the story on the page. The checks use other witnesses:
 
-- The service logs each request with its own clock and the SHA-256 of each body that it sent.
-- The supervisor sees how a worker ended, and reads what it left in the database with queries of its own.
+- The service logs each request with its own clock, and each page with its SHA-256. It marks a page that it cut off.
+- The supervisor sees how a worker ended, and reads what it left in the database with queries of its own. It gives SQLite almost no memory, so SQLite writes into its file before the commit. A kill then often leaves a half-written file, which the next worker must repair.
 - SQLite announces every statement before it runs, and counts the rows of every commit.
-- The host computes the expected result from the feed, and repeats the increments from the kept pages.
+- The host computes the expected result from the feed and repeats the increments from the kept pages. It also knows the random part of every wait, because the seed of the run repeats it.
 
-All of them except the host share the worker's container, so they catch mistakes and not a malicious program. `tests/test_ingestion_checks.py` breaks the program in 43 ways and requires the matching check to notice.
+All of them except the host share the worker's container, so they catch mistakes and not a malicious program. `tests/test_ingestion_checks.py` breaks the program in 57 ways and requires the matching check to notice. It also removes the worker's log and requires the checks to pass without it.
 
 ## Change it
 

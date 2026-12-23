@@ -30,6 +30,10 @@ SECOND_WRITE = {"after_data": "INSERT INTO saved_cursor", "with_data": "INSERT I
                 "before_data": "INSERT INTO raw_page"}
 
 
+def title(statement):
+    return " ".join(statement.split()[:3])
+
+
 class Timeline:
     """Order the events of several processes, which append to the same file."""
 
@@ -89,10 +93,11 @@ class Experiment:
             self.report("found", **self.look())
         return child.exitcode
 
-    def finish(self):
+    def finish(self, **options):
         """Run a worker that nobody kills. If the system does, for example for lack of memory, the run has failed."""
-        if status := self.work():
-            raise RuntimeError(f"Worker {self.workers} ended with status {status}.")
+        if status := self.work(**options):
+            answers = sum(entry["event"] == "answer" for entry in self.timeline.entries())
+            raise RuntimeError(f"Worker {self.workers} ended with status {status} after {answers} answers of the service.")
 
     def _settle(self):
         """Wait until the service has logged its last answer to the dead worker. It serves one client at a time."""
@@ -107,11 +112,13 @@ class Experiment:
 
         def observed(*arguments, **settings):
             db = connect(*arguments, **settings)
+            # With almost no memory, SQLite writes into its file before the commit, so a kill can leave half of a change.
+            db.execute("PRAGMA cache_size = 1")
 
             def announce(statement):
                 nonlocal written
                 if stop(next(numbers), statement):
-                    report("next", statement=" ".join(statement.split()[:3]))
+                    report("next", statement=title(statement))
                     os.kill(os.getpid(), signal.SIGKILL)  # Nothing is flushed, closed or rolled back.
                 if statement == "COMMIT" and db.total_changes > written:
                     report("commit", rows=db.total_changes - written)
@@ -141,8 +148,7 @@ class Experiment:
                 return {"awards": rows("SELECT event_id, player, points FROM award ORDER BY event_id, award_key"),
                         "totals": rows("SELECT player, awards, points FROM player_total ORDER BY player"),
                         "cursor": "".join(cursor for cursor, in rows("SELECT cursor FROM saved_cursor")),
-                        "pages": len(rows("SELECT load FROM raw_page")), "repaired": copy.read_bytes() != before,
-                        "journal": self.path.with_name(self.path.name + "-journal").exists()}
+                        "pages": len(rows("SELECT load FROM raw_page")), "repaired": copy.read_bytes() != before}
 
     def dataset(self, name):
         with closing(sqlite3.connect(self.path)) as db:
@@ -171,38 +177,45 @@ def storm(run, crash):
     raise RuntimeError(f"{MAX_WORKERS} workers did not reach the end of the feed.")
 
 
-def crash_map(feed, **options):
-    """Kill a worker before its first SQL statement, then before its second, and so on. Then let a successor finish."""
-    for repeated_page, dedupe_key in [*((False, key) for key in worker.DEDUPE_KEYS), (True, "event_id")]:
-        for number in itertools.count(1):
-            with Experiment(feed, Faults(repeated_page=repeated_page), dedupe_key=dedupe_key, **options) as run:
-                if run.work(lambda now, statement: now == number) == 0:
-                    break  # The worker runs fewer statements than this.
-                run.finish()
-                entries = run.timeline.entries()
-                found = next(index for index, entry in enumerate(entries) if entry["event"] == "found")
-                yield {"repeated_page": repeated_page, "dedupe_key": dedupe_key, "number": number,
-                       "statement": next(entry["statement"] for entry in entries if entry["event"] == "next"),
-                       "left": {name: entries[found][name] for name in ("awards", "totals", "cursor", "pages", "journal")},
-                       "asked": [entry["cursor"] for entry in entries[found:] if entry["event"] == "answer"],
-                       "end": run.look()}
+def calm_statements(start):
+    """List every SQL statement of a worker that nobody kills."""
+    with start() as run:
+        run.finish(stop=lambda number, statement: run.timeline.report("database", "ran", statement=title(statement)))
+        return [entry["statement"] for entry in run.timeline.entries() if entry["event"] == "ran"]
+
+
+def crash_map(start, count):
+    """Kill a worker before its first statement, another one before its second, and so on. Then let a successor finish."""
+    for number in range(1, count + 1):
+        with start() as run:
+            if run.work(lambda now, statement: now == number) != -signal.SIGKILL:
+                raise RuntimeError(f"No worker died before statement {number}.")
+            run.finish()
+            entries = run.timeline.entries()
+            found = next(index for index, entry in enumerate(entries) if entry["event"] == "found")
+            yield {"number": number, "statement": next(entry["statement"] for entry in entries if entry["event"] == "next"),
+                   "left": {name: entries[found][name] for name in ("awards", "totals", "cursor", "pages", "repaired")},
+                   "asked": [entry["cursor"] for entry in entries[found:] if entry["event"] == "answer"],
+                   "end": run.look(), "result": {name: run.dataset(name) for name in worker.DATASETS if name != "raw_pages"}}
 
 
 def main():
-    feed, mode = read_rows("input/deliveries.jsonl"), parameters["mode"]
-    options = {"limit": parameters["page_size"], "save_cursor": parameters["save_cursor"]}
+    mode, faults = parameters["mode"], [parameters[name] for name in ("rate_limit", "repeated_page", "outage")]
+
+    def start():
+        return Experiment(
+            read_rows("input/deliveries.jsonl"), ManyFaults() if mode == "storm" else Faults(*faults),
+            limit=parameters["page_size"], save_cursor=parameters["save_cursor"], dedupe_key=parameters["dedupe_key"],
+            retry_after=parameters["retry_after"], late=parameters["late_deliveries"])
+
     if mode == "crash_map":
-        write_rows("crash_map/part-00000.jsonl", crash_map(feed, **options))
+        statements = calm_statements(start)
+        write_rows("statements/part-00000.jsonl", ({"statement": statement} for statement in statements))
+        write_rows("crash_map/part-00000.jsonl", crash_map(start, len(statements)))
         return
-    options.update(dedupe_key=parameters["dedupe_key"], retry_after=parameters["retry_after"],
-                   late=parameters["late_deliveries"])
-    faults = {"story": lambda: Faults(*(parameters[name] for name in ("rate_limit", "repeated_page", "outage"))),
-              "storm": ManyFaults}[mode]()
-    with Experiment(feed, faults, **options) as run:
-        if mode == "story":
-            story(run, parameters["crash"])
-        else:
-            storm(run, parameters["crash"])
+    play = {"story": story, "storm": storm}[mode]
+    with start() as run:
+        play(run, parameters["crash"])
         write_rows("timeline/part-00000.jsonl", run.timeline.entries())
         for name in worker.DATASETS:
             if rows := run.dataset(name):

@@ -12,7 +12,8 @@ CRASH = {**checks.CALM, "crash": True, "save_cursor": "after_data", "dedupe_key"
 REPEAT = {**CRASH, "crash": False, "repeated_page": True}
 ALL = {**CRASH, "rate_limit": True, "repeated_page": True}
 CHOICE = checks.every_choice_ends_as_predicted
-STORM, KILLS = {"storms": checks.PLAN["storms"][:1]}, {"storms": checks.PLAN["storms"][2:3]}
+PATIENT, KILLS = {"storms": checks.PLAN["storms"][:1]}, {"storms": checks.PLAN["storms"][2:3]}
+STORM = {"storms": [{**checks.PLAN["storms"][0], "retry_after": 0}]}  # The same trouble without the long wait.
 SLOWER, LATER, OUTAGE = ({name: checks.PLAN[name]} for name in ("slower", "later", "outage"))
 
 
@@ -20,8 +21,13 @@ def story(*requests):
     return {"matrix": [*requests]}
 
 
-def crash_map(order):
-    return {"maps": [request for request in checks.PLAN["maps"] if request["save_cursor"] == order]}
+def crash_map(order, repeated_page=False):
+    return {"maps": [request for request in checks.PLAN["maps"] if (order, repeated_page, "event_id") == tuple(
+        request[name] for name in ("save_cursor", "repeated_page", "dedupe_key"))]}
+
+
+def withdrawal(order):
+    return {"withdrawals": [request for request in checks.PLAN["withdrawals"] if request["save_cursor"] == order]}
 
 
 # Each entry: what the program does wrong, the edits, the part of the plan that shows it and the check that must notice.
@@ -156,22 +162,69 @@ BROKEN = {
         [(WORKER, "            time.sleep(wait)\n", "            time.sleep(asked or 0)\n")],
         STORM, checks.larger_feed_survives_random_kills),
     "fails in an outage before it asks": (
-        [(MAIN, "    with Experiment(feed, faults, **options) as run:\n        if mode",
-          "    with Experiment(feed, faults, **options) as run:\n        if parameters['outage']:\n"
-          "            raise RuntimeError('Worker 1 ended with status 1.')\n        if mode")],
+        [(MAIN, "        play(run, parameters[\"crash\"])\n", "        if parameters['outage']:\n"
+          "            raise RuntimeError('Worker 1 ended with status 1.')\n        play(run, parameters[\"crash\"])\n")],
         OUTAGE, checks.failed_sync_publishes_nothing),
-    "supervisor repairs the database of a dead worker": (
-        [(MAIN, "            copy = Path(folder, self.path.name)\n", "            copy = self.path\n")],
+    "gives up long before it says so": (
+        [(WORKER, "            if attempt == MAX_TRIES:\n", "            if attempt == 2:\n")],
+        OUTAGE, checks.failed_sync_publishes_nothing),
+    "never waits after an error of the service": (
+        [(WORKER, "            self.close()  # The service", "            self.close()\n            if reason == 503:\n"
+          "                continue\n            # The service")], STORM, checks.larger_feed_survives_random_kills),
+    "leaves the cursor in front of the new delivery": (
+        [(WORKER, "            move_cursor(db, following)\n        report(\"saved\", cursor=following)\n    elif",
+          "            move_cursor(db, cursor if b'\"C\"' in body else following)\n        report(\"saved\", cursor=following)\n"
+          "    elif")], LATER, checks.next_sync_reads_only_what_is_new),
+    "keeps a page under the cursor of its first copy": (
+        [(WORKER, '(load, cursor, body.decode("utf-8"))', '(load, (db.execute("SELECT cursor FROM raw_page WHERE body = ?", '
+          '(body.decode("utf-8"),)).fetchone() or [cursor])[0], body.decode("utf-8"))')],
+        story(REPEAT), checks.kept_pages_rebuild_the_result),
+    "doubles the points of a page that it saves again": (
+        [(WORKER, '    return {"received"', "    if not cursor and load > 1:\n        db.execute('UPDATE award SET points = 2 * points')\n"
+          "        db.execute('UPDATE player_total SET points = 2 * points')\n    return {\"received\"")],
         crash_map("after_data"), checks.every_statement_can_be_the_last),
+    "ignores the case of an event ID": (
+        [(INCREMENT, "    WHEN 'event_id' THEN event_id\n", "    WHEN 'event_id' THEN lower(event_id)\n")],
+        STORM, checks.larger_feed_survives_random_kills),
+    "changes awards only in a design that is wrong anyway": (
+        [(WORKER, '    return {"received"', "    db.execute(\"UPDATE award SET points = points + 1 WHERE instr(award_key, ':')\")\n"
+          '    return {"received"')],
+        story({**CRASH, "dedupe_key": "none"}), CHOICE),
+    "throws the journal of a dead worker away": (
+        [(WORKER, "    db = sqlite3.connect(path,", "    Path(f'{path}-journal').unlink(missing_ok=True)\n    db = sqlite3.connect(path,")],
+        crash_map("with_data"), checks.every_statement_can_be_the_last),
+    "withdraws an award in a transaction behind the cursor": (
+        [(WORKER, "    for statement in INCREMENT:\n", "    for statement in INCREMENT[:1] + INCREMENT[2:]:\n"),
+         (WORKER, '        report("saved", **changed, cursor=following)\n', '        report("saved", **changed, cursor=following)\n'
+          "        with transaction(db):\n            load, = db.execute('SELECT max(load) FROM raw_page').fetchone()\n"
+          "            for statement in INCREMENT[1:2] + INCREMENT[3:]:\n"
+          "                db.execute(statement, {'load': load, 'dedupe_key': dedupe_key}).fetchall()\n")],
+        withdrawal("with_data"), checks.every_statement_can_be_the_last),
+    "ignores the wish to wait behind the first page": (
+        [(WORKER, "wait = (asked or 0) +", "wait = (asked if asked and not cursor else 0) +")],
+        PATIENT, checks.larger_feed_survives_random_kills),
+    "never waits longer than two seconds": (
+        [(WORKER, "wait = (asked or 0) +", "wait = min(asked or 0, 2) +")], PATIENT, checks.larger_feed_survives_random_kills),
+    "does not wait longer after each failure": (
+        [(WORKER, "BACKOFF * 2**attempt", "BACKOFF")], STORM, checks.larger_feed_survives_random_kills),
+    "service calls the right page an older one": (
+        [(SERVICE, '"older_page": 3', '"older_page": 0')], STORM, checks.larger_feed_survives_random_kills),
     "supervisor kills only workers that have done nothing": (
         [(MAIN, "lifetime=chance.uniform(0, 0.006 * number) if crash else None", "lifetime=0 if number < 9 else None")],
         KILLS, checks.larger_feed_survives_random_kills),
-    "crash map leaves three parts out": (
-        [(MAIN, "[*((False, key) for key in worker.DEDUPE_KEYS), (True, \"event_id\")]", "[(False, 'event_id')]")],
-        crash_map("after_data"), checks.every_statement_can_be_the_last),
     "crash map ends before the last commit": (
-        [(MAIN, "for number in itertools.count(1):", "for number in range(1, 39):")],
-        crash_map("after_data"), checks.every_statement_can_be_the_last),
+        [(MAIN, "for number in range(1, count + 1):", "for number in range(1, count):")],
+        crash_map("with_data", repeated_page=True), checks.every_statement_can_be_the_last),
+    "crash map does not see any commit": (
+        [(MAIN, "                if stop(next(numbers), statement):\n", "                if statement != 'COMMIT' and "
+          "stop(next(numbers), statement):\n")], crash_map("after_data"), checks.every_statement_can_be_the_last),
+    "crash map does not see how a page is merged": (
+        [(MAIN, "                if stop(next(numbers), statement):\n", "                if not statement.startswith("
+          "'INSERT INTO award') and stop(next(numbers), statement):\n")],
+        crash_map("with_data"), checks.every_statement_can_be_the_last),
+    "service asks for no wait at all": (
+        [(SERVICE, "self.report, self.retry_after = feed, faults, report, retry_after",
+          "self.report, self.retry_after = feed, faults, report, 0")], SLOWER, checks.rate_limit_is_waited_out),
     "service calls a refusal a cut-off answer": (
         [(SERVICE, 'if fault == "unavailable":', 'if fault in ("unavailable", "cut_off"):')],
         STORM, checks.larger_feed_survives_random_kills),
@@ -192,6 +245,24 @@ class BrokenProgramTest(LocalCase):
             for name, requests in part.items():
                 plan[name].extend(request for request in requests if request not in plan[name])
         self.assertEqual({name: found for name, found in checks.assess(self.record(plan)).items() if found}, {})
+
+    def test_the_checks_ignore_the_log_of_the_worker(self):
+        silent = project_files()
+        head = b"    if save_cursor not in CURSOR_ORDERS"
+        self.assertEqual(silent[WORKER].count(head), 1)
+        silent[WORKER] = silent[WORKER].replace(head, b"    report = lambda *_, **__: None\n" + head)
+        found = self.record({**STORM, **OUTAGE, **LATER, **withdrawal("with_data"), **story(ALL)}, silent)
+        self.assertEqual({entry["event"] for entry in found["matrix"][0]["datasets"]["timeline"]
+                          if entry["actor"] == "worker"}, set())
+        self.assertEqual({name: problems for name, problems in checks.assess(found).items() if problems}, {})
+
+    def test_another_safe_way_to_write_passes_as_well(self):
+        files = project_files()
+        files[WORKER] = files[WORKER].replace(
+            b"isolation_level=None)", b"isolation_level=None)\n    db.execute('PRAGMA journal_mode = WAL')")
+        self.assertNotEqual(files, project_files())
+        found = self.record({**KILLS, **crash_map("after_data"), **withdrawal("with_data"), **story(ALL)}, files)
+        self.assertEqual({name: problems for name, problems in checks.assess(found).items() if problems}, {})
 
     def notice(self, part):
         """Require a problem for every broken program whose fault shows in this part of the plan."""
@@ -217,6 +288,7 @@ class BrokenProgramTest(LocalCase):
 
     def test_crash_maps_show_their_faults(self):
         self.notice("maps")
+        self.notice("withdrawals")
 
     def test_storms_show_their_faults(self):
         self.notice("storms")

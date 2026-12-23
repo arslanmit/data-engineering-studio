@@ -5,6 +5,7 @@ import itertools
 import json
 import random
 import shutil
+import socket
 import sqlite3
 import tempfile
 import threading
@@ -59,7 +60,7 @@ class ClientTest(WorkerCase):
 
     def test_every_incomplete_answer_is_asked_for_again(self):
         good = page(FEED[2:], "after-4", False)
-        failures = {"503": answer(503), "a huge error page": b"HTTP/1.1 503 Busy\r\nContent-Length: 5000000000\r\n\r\n",
+        failures = {"503": answer(503), "408": answer(408), "425": answer(425), "a huge error page": b"HTTP/1.1 503 Busy\r\nContent-Length: 5000000000\r\n\r\n",
                     "a body that ends early": good[:-10], "headers that end early": good[:40],
                     "a status line that ends early": good[:5], "a connection without an answer": b""}
         for name, failure in failures.items():
@@ -81,6 +82,14 @@ class ClientTest(WorkerCase):
         error, asked = self.fetch(*[answer(503)] * worker.MAX_TRIES)
         self.assertIn("No complete answer after 6 tries. The last one: 503.", str(error))
         self.assertEqual((len(asked), self.sleep.call_count), (worker.MAX_TRIES, worker.MAX_TRIES - 1))
+
+    def test_a_service_that_nobody_reaches_is_asked_again(self):
+        with contextlib.closing(socket.create_server(("127.0.0.1", 0))) as taken:
+            port = taken.getsockname()[1]  # Nobody listens here any more.
+        with contextlib.closing(worker.Client(port, 2, self.report, random.Random(1))) as client:
+            with self.assertRaisesRegex(RuntimeError, "after 6 tries. The last one: ConnectionRefusedError."):
+                client.fetch("")
+        self.assertEqual(len(self.log), worker.MAX_TRIES - 1)
 
     def test_waits_at_least_as_long_as_asked(self):
         soon = datetime.now(UTC) + timedelta(seconds=20)
@@ -121,9 +130,11 @@ class ContractTest(WorkerCase):
             with self.subTest(name=name), serving([page([FEED[0], delivery], "after-2", True)]) as (port, _):
                 with self.assertRaisesRegex(ValueError, "broke the contract with delivery 2 of the page at the start"):
                     self.sync(port)
+        good = page(FEED[:2], "after-2", True).partition(b"\r\n\r\n")[2]
         for name, content in {"too many rows": page(FEED, "after-4", False), "no cursor": page(FEED[:2], "", True),
                               "a word instead of a flag": page(FEED[:2], "after-2", "yes"), "a list": answer(body=b"[]"),
-                              "no JSON": answer(body=b"<html>")}.items():
+                              "no JSON": answer(body=b"<html>"), "a byte order mark": answer(body=b"\xef\xbb\xbf" + good),
+                              "another encoding": answer(body=good.decode().encode("utf-16"))}.items():
             with self.subTest(name=name), serving([content]) as (port, _), self.assertRaises(ValueError):
                 self.sync(port)
         self.assertEqual({name: rows for name, rows in self.published().items() if rows}, {})
@@ -268,6 +279,21 @@ class IncrementTest(unittest.TestCase):
             if seed < 40:
                 self.assertEqual(result_digest(replay(published["raw_pages"])), expected, seed)
         self.assertGreater(withdrawn, 20)
+
+    def test_a_total_may_need_more_than_32_bits(self):
+        rows = [{**FEED[0], "event_id": name, "points": 2**31 - 1} for name in "AB"]
+        published = self.in_sqlite([rows])
+        self.assertEqual(published["player_totals"], [{"player": 7, "awards": 2, "points": 2**32 - 2}])
+        self.assertEqual(result_digest(published), result_digest(refresh(rows)))
+        self.assertEqual(result_digest(published), result_digest(replay(published["raw_pages"])))
+
+    def test_sql_files_are_split_where_a_statement_ends(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(worker, "__file__", f"{folder}/worker.py"):
+            Path(folder, "some.sql").write_text(
+                "-- first; line\nSELECT ';' ; SELECT 2; -- keep; this\nSELECT 3 -- and; this\n  AS \"a;b\";\n\nSELECT 4\n")
+            found = worker.statements("some.sql")
+        with contextlib.closing(sqlite3.connect(":memory:")) as db:
+            self.assertEqual([db.execute(statement).fetchone()[0] for statement in found], [";", 2, 3, 4])
 
     def test_no_statement_reads_a_whole_table(self):
         page, ran = {"deliveries": FEED[:2]}, []

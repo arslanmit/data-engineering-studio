@@ -41,10 +41,11 @@ CREATE TABLE IF NOT EXISTS award (
 CREATE INDEX IF NOT EXISTS award_event ON award (event_id);
 CREATE INDEX IF NOT EXISTS award_player ON award (player);
 
+-- A sum can need more than the 32 bits that DuckDB gives an INTEGER.
 CREATE TABLE IF NOT EXISTS player_total (
   player INTEGER NOT NULL PRIMARY KEY,
-  awards INTEGER NOT NULL,
-  points INTEGER NOT NULL
+  awards BIGINT NOT NULL,
+  points BIGINT NOT NULL
 );
 
 -- Where the next request continues.
