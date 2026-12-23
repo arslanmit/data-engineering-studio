@@ -47,6 +47,7 @@ class Lab:
         self.workspace = Workspace(root)
         self.guard = threading.Lock()
         self.active = None
+        self.closing = False
         self.last = {}  # Each project's latest run in this process, with its log and final progress.
         self.projects()
 
@@ -113,6 +114,8 @@ class Lab:
             raise ValueError("Choose a listed value for cancel_after_rows.")
         cancel = runs.Cancellation()
         with self.guard:
+            if self.closing:
+                raise Busy("The server is stopping.")
             if self.active:
                 raise Busy("Wait for the active run to finish.")
             active = self.active = {"project": project.id, "progress": None, "cancel": cancel}
@@ -159,9 +162,14 @@ class Lab:
                 self.active["cancel"].set()
             return {"cancelled": bool(self.active)}
 
-    def close(self, timeout=15):
-        """Cancel the active run and wait for its cleanup before the server exits."""
+    def close(self):
+        """Refuse new runs, cancel the active one and wait until it has settled.
+
+        An earlier exit would end the worker while Docker still creates or removes the container.
+        Every Docker call has its own time limit, so the wait ends even if the engine hangs.
+        """
+        with self.guard:
+            self.closing = True
         self.cancel()
-        deadline = time.monotonic() + timeout
-        while self.active and time.monotonic() < deadline:
+        while self.active:
             time.sleep(0.05)

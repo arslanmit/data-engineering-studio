@@ -2,7 +2,6 @@
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -21,15 +20,6 @@ COMMANDS = {
 }
 
 
-def report(progress):
-    """Print progress, which is optional. A closed stream must not fail the run."""
-    try:
-        print(json.dumps(progress), file=sys.stderr, flush=True)
-    except OSError:
-        # Discard the rest, including text that Python would otherwise flush again on exit.
-        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stderr.fileno())
-
-
 def perform(arguments):
     workspace = Workspace(arguments.root)
     if arguments.command == "create":
@@ -39,7 +29,8 @@ def perform(arguments):
     if arguments.command == "run":
         cancel = runs.Cancellation()
         runs.on_stop(lambda _: cancel.set())
-        return runs.execute(project, cancel=cancel, observer=report)
+        return runs.execute(project, cancel=cancel,
+                            observer=lambda progress: runs.announce(json.dumps(progress), sys.stderr))
     if arguments.command == "show":
         manifest, _, datasets = project.snapshot()
         return {"manifest": manifest, "summary": summarize(datasets), "datasets": datasets}

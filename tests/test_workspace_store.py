@@ -13,7 +13,7 @@ from unittest.mock import patch
 from tests.workspace_support import DONE, ROWS, RUNTIME, StoreCase, complete, guest, message, output
 from workspace_runner import container, runs, store
 from workspace_runner.lab import fixture_files, parameters_file
-from workspace_runner.manifest import check_names, new_run_id, rows_digest, safe_path, validate
+from workspace_runner.manifest import check_names, check_parameters, new_run_id, rows_digest, safe_path, validate
 from workspace_runner.store import DEFAULT_LIMITS, Busy, Damaged, Workspace
 
 
@@ -33,6 +33,14 @@ class ManifestTest(StoreCase):
                        {"parameters": {"api_token": "value"}}, {"parameters": {"note": "a b"}}):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 validate({**manifest, **change})
+
+    def test_refuses_credentials_but_not_similar_words(self):
+        for name in ("author", "co_authors", "authority_id"):
+            self.assertEqual(check_parameters({name: "ada"}), {name: "ada"})
+        for name in ("auth", "basic_auth", "oauth_client", "authorization", "authorisation", "authentication",
+                     "api_token", "password", "client_secret", "private_key", "apikey"):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "credentials"):
+                check_parameters({name: "ada"})
 
     def test_sorted_digest_ignores_layout_but_keeps_duplicates(self):
         first, second = ROWS

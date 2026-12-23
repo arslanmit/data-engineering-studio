@@ -55,6 +55,16 @@ def on_stop(action):
             signal.signal(number, lambda received, _: action(received))
 
 
+def announce(text, stream):
+    """Print optional text. A closed terminal must not fail a run or prevent its cleanup."""
+    try:
+        print(text, file=stream, flush=True)
+    except OSError:
+        # Discard the rest, including text that Python would otherwise flush again on exit.
+        with open(os.devnull, "wb") as nowhere:
+            os.dup2(nowhere.fileno(), stream.fileno())
+
+
 @functools.cache
 def identity():
     """Describe the loaded runner once. The digest identifies it even in a changed checkout."""

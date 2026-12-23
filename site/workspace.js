@@ -214,7 +214,8 @@ el('cancel').onclick=async()=>{
 async function follow(running){
   // A run started here may not have reached the server yet, so only a resumed run ends when nothing is active.
   while(!running||running()){
-    const {active}=await api('/progress');
+    // One lost answer must not freeze the view of a run whose own request still reports how it ends.
+    const {active}=await api('/progress').catch(error=>{if(running)return {};throw error;});
     if(!active&&!running)break;
     if(active&&(!running||running()))moving(active.progress);
     await wait(150);

@@ -205,6 +205,18 @@ class WorkspacePage(unittest.TestCase):
         page.click("#cancel")
         expect(page.locator("#status")).to_contain_text("Cancelled")
 
+    def test_lost_progress_answer_does_not_freeze_the_view(self):
+        page, lost = self.page, [True]
+        page.route("**/api/workspace/progress",
+                   lambda route: route.abort() if lost and lost.pop() else route.continue_())
+        self.open()
+        self.hold_at = 3
+        page.click("#run")
+        expect(self.step("staging")).to_contain_text("1 row · awards/part-00000.jsonl is open")
+        self.assertEqual(lost, [])
+        self.release.set()
+        expect(page.locator("#status")).to_contain_text("Published")
+
     def test_reload_follows_the_active_run(self):
         page = self.page
         self.open()

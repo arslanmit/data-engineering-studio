@@ -74,6 +74,8 @@ def run(store_id, run_id, payload, limits, cancel, on_line, *, isolation=ISOLATI
     """
     from lakehouse.runner.server import require_local_docker
 
+    if cancel.is_set():
+        return Outcome("cancelled")  # Stopped while an earlier run was settled. Nothing was created.
     name, memory = f"studio-workspace-{run_id}", f"{limits['memory_mb']}m"
     try:
         require_local_docker()

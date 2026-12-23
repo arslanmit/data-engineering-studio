@@ -472,6 +472,7 @@ class Project:
         try:
             entry = json.loads(path.read_text())
             manifest, cleanup = validate(entry["manifest"]), entry["cleanup"]
+            # Every later status is written together with its cleanup, so only a running attempt has none.
             facts = None if manifest["status"] == "running" else {"container_removed", "staging_removed"}
             if ((manifest["run_id"], manifest["project_id"]) != (path.stem, self.id)
                     or (None if cleanup is None else set(cleanup)) != facts):

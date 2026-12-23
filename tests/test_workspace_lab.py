@@ -2,6 +2,8 @@
 
 import contextlib
 import functools
+import io
+import itertools
 import json
 import os
 import shutil
@@ -9,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import types
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -24,7 +27,7 @@ from tests.workspace_support import (
 from workspace_runner import acceptance, container, runs
 from workspace_runner.lab import EXPECTED, FIXTURE, HISTORY, Lab, fixture_files, parameters_file, summarize
 from workspace_runner.manifest import files_digest, new_run_id, rows_digest
-from workspace_runner.store import Workspace
+from workspace_runner.store import Busy, Workspace
 
 REQUEST = {"project": "rewards-a", "seed": 42, "dedupe_key": "none", "partitions": 1,
            "row_delay_ms": 0, "cancel_after_rows": 0}
@@ -244,6 +247,32 @@ class LabTest(LabCase):
             worker.join(10)
         self.assertEqual(results[0]["project"]["last"]["attempt"]["manifest"]["status"], "cancelled")
 
+    def test_closing_waits_for_a_slow_engine_and_refuses_new_runs(self):
+        creating, answered = threading.Event(), threading.Event()
+
+        def slow(store_id, run_id, payload, limits, cancel, on_line):
+            creating.set()
+            answered.wait(20)
+            return container.Outcome("cancelled")
+
+        # An hour passes between two looks at the clock, so any deadline would end the wait at once.
+        clock = types.SimpleNamespace(sleep=time.sleep, monotonic=itertools.count(0, 3600).__next__)
+        with self.scripted(slow), patch("workspace_runner.lab.time", clock):
+            worker = threading.Thread(target=self.lab.run, args=(REQUEST,))
+            worker.start()
+            self.assertTrue(creating.wait(10))
+            closer = threading.Thread(target=self.lab.close)
+            closer.start()
+            closer.join(0.3)
+            waited = closer.is_alive()
+            answered.set()
+            closer.join(10)
+            worker.join(10)
+            with self.assertRaisesRegex(Busy, "stopping"):
+                self.lab.run(REQUEST)
+        self.assertTrue(waited)
+        self.assertEqual([entry["manifest"]["status"] for entry in self.project.runs()], ["cancelled"])
+
 
 class QuietNotebook(NotebookHandler):
     def log_message(self, format_string, *args):
@@ -402,6 +431,33 @@ class EvidenceTest(unittest.TestCase):
         self.assertIn(runs.ENGINE_FAILED, result.stderr)
         self.assertIn("No such image", result.stderr)
         self.assertNotIn("Traceback", result.stderr)
+
+
+    def test_evidence_can_go_to_a_new_folder(self):
+        target = Path(self.enterContext(tempfile.TemporaryDirectory())) / "new" / "folder" / "workspace.json"
+        choices = lambda root, seed: [r for r in self.evidence["matrix"] if r["request"]["seed"] == seed]
+        with (patch.object(acceptance, "verify", return_value=(self.evidence["checks"], self.evidence["facts"])),
+              patch.object(acceptance, "record_choices", choices), contextlib.redirect_stdout(io.StringIO()),
+              patch.object(sys, "argv", ["acceptance", "--output", str(target)])):
+            acceptance.main()
+        self.assertEqual(json.loads(target.read_text())["matrix"], self.evidence["matrix"])
+
+    def test_early_end_of_the_interrupted_run_is_explained(self):
+        root, real = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve(), runs.execute
+        self.enterContext(patch("workspace_runner.container.remove", removed))
+        self.enterContext(patch("workspace_runner.container.containers", lambda store_id: {}))
+        failed = {"manifest": {"status": "failed"}, "reason": "The program exited with status 3.", "log": ""}
+        for ending, error in ((TypeError("status 3"), TypeError), (failed, RuntimeError)):
+            def execute(project, **options):
+                if "observer" not in options:
+                    return real(project, runner=guest(), **options)
+                if ending is failed:
+                    return failed
+                raise ending
+
+            with (self.subTest(error=error.__name__), patch("workspace_runner.runs.execute", execute),
+                  self.assertRaisesRegex(error, "status 3")):
+                acceptance.verify(root / error.__name__)
 
 
 @unittest.skipUnless(os.environ.get("STUDIO_TEST_DOCKER") == "1", "Enable local Docker tests explicitly")

@@ -15,7 +15,8 @@ REVISION = re.compile(r"[0-9a-f]{40,64}")
 TIMESTAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z")
 SEGMENT = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
 PARAMETER = re.compile(r"[a-z][a-z0-9_]{0,39}")
-CREDENTIAL = re.compile(r"secret|token|passw|credential|api_?key|private_?key|auth", re.IGNORECASE)
+# Refuse auth, oauth and authorization, but not author or authority.
+CREDENTIAL = re.compile(r"secret|token|passw|credential|api_?key|private_?key|auth(?!or(?!i[sz]))", re.IGNORECASE)
 LIMITS = {
     "memory_mb": (64, 512),
     "cpu_percent": (10, 200),

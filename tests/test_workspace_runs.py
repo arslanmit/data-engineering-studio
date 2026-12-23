@@ -176,6 +176,14 @@ class LifecycleTest(ProjectCase):
         self.project.set_limits({**DEFAULT_LIMITS, "timeout_seconds": 1})
         self.assertEqual(runs.execute(self.project)["manifest"]["status"], "timed_out")
 
+    def test_run_cancelled_before_its_container_creates_none(self):
+        docker, cancel = FakeDocker(self), runs.Cancellation()
+        cancel.set()
+        attempt = runs.execute(self.project, cancel=cancel)
+        self.assertEqual(attempt["cleanup"], {"container_removed": True, "staging_removed": True})
+        self.assertFalse(docker.started("create"))
+        self.assert_clean(docker, "cancelled")
+
     def test_slow_creation_leaves_cleanup_pending(self):
         FakeDocker(self).hold("create")
         with patch.object(container, "CREATE_SECONDS", 0.5):
@@ -315,7 +323,8 @@ class ServerProcessTest(unittest.TestCase):
              "--workspace", str(self.root / "workspace")],
             cwd=ROOT, env=docker.environment, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
             preexec_fn=default_signals)
-        self.addCleanup(process.communicate)
+        self.addCleanup(process.stdout.close)
+        self.addCleanup(process.wait)
         self.addCleanup(process.kill)
         address = next(line for line in process.stdout if line.startswith("Workspace: ")).split("/")[2]
         return process, address
@@ -333,7 +342,7 @@ class ServerProcessTest(unittest.TestCase):
     def record(self):
         return Workspace(self.root / "workspace").project("rewards-a").runs()[0]
 
-    def run_in_background(self, docker, address):
+    def run_in_background(self, docker, address, until="start"):
         def run():
             # The recovery after a start holds the project for a moment. The server may exit before it answers.
             with contextlib.suppress(OSError):
@@ -343,7 +352,7 @@ class ServerProcessTest(unittest.TestCase):
         client = threading.Thread(target=run)
         client.start()
         self.addCleanup(client.join, 10)
-        wait_for(lambda: docker.started("start"))
+        wait_for(lambda: docker.started(until))
 
     def test_stop_signals_cancel_the_active_run(self):
         for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
@@ -351,6 +360,8 @@ class ServerProcessTest(unittest.TestCase):
                 docker = FakeDocker(self, linger_seconds=60).hold("rm")
                 process, address = self.start(docker)
                 self.run_in_background(docker, address)
+                if number == signal.SIGHUP:
+                    process.stdout.close()  # The terminal is gone, so the server cannot print its message.
                 process.send_signal(number)
                 wait_for(lambda: docker.started("rm"))
                 # A closing terminal sends SIGHUP twice, and people press Ctrl+C again.
@@ -360,6 +371,20 @@ class ServerProcessTest(unittest.TestCase):
                 self.assertEqual(process.wait(20), 128 + number)
                 self.assertFalse(docker.container_exists)
                 self.assertEqual(self.record()["manifest"]["status"], "cancelled")
+
+    def test_stop_waits_for_a_container_that_is_being_created(self):
+        docker = FakeDocker(self).hold("create")
+        process, address = self.start(docker)
+        self.run_in_background(docker, address, until="create")
+        process.terminate()
+        self.assertIn("Waiting for Docker", process.stdout.readline())
+        with self.assertRaises(subprocess.TimeoutExpired):
+            process.wait(0.5)
+        docker.release("create")
+        self.assertEqual(process.wait(20), 128 + signal.SIGTERM)
+        self.assertFalse(docker.container_exists)
+        self.assertEqual(self.record()["manifest"]["status"], "cancelled")
+        self.assertTrue(self.record()["cleanup"]["container_removed"])
 
     def test_cleanup_after_a_crash_does_not_delay_the_notebook(self):
         docker = FakeDocker(self, linger_seconds=60)

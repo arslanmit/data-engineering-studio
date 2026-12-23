@@ -59,7 +59,7 @@ def outcome(action):
 
 def main():
     markers, scanned = search()
-    neighbor = Path("input/neighbor.txt").read_text()
+    neighbor = Path("input/neighbor.txt").read_text()  # the host path of a file in the other project
     mounts = [line.split()[1:3] for line in Path("/proc/self/mounts").read_text().splitlines()]
     status = dict(line.split(":\t", 1) for line in Path("/proc/self/status").read_text().splitlines())
     write_rows("probe/result.jsonl", [{
@@ -72,6 +72,7 @@ def main():
         "routes": len(Path("/proc/net/route").read_text().splitlines()) - 1,
         "capabilities": int(status["CapBnd"], 16),
         "new_privileges_blocked": status["NoNewPrivs"] == "1",
+        # Real attempts, because the exact error shows which restriction stopped them.
         "neighbor_file": outcome(lambda: open(neighbor)),
         "docker_socket": outcome(lambda: os.stat("/var/run/docker.sock")),
         "shared_memory": outcome(lambda: os.stat("/dev/shm")),

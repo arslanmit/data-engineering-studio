@@ -304,7 +304,7 @@ def main():
         print(f"Notebook: http://127.0.0.1:{server.server_port}/notebook.html", flush=True)
         try:
             if lab:
-                from workspace_runner.runs import on_stop
+                from workspace_runner.runs import announce, on_stop
                 # Leave the loop at a safe point, so that the active run is cancelled and its container removed.
                 stopped = []
                 on_stop(stopped.append)
@@ -315,6 +315,8 @@ def main():
             server.serve_forever(poll_interval=0.1)
         finally:
             if lab:
+                if lab.cancel()["cancelled"]:
+                    announce("Waiting for Docker to clean up the active workspace run.", sys.stdout)
                 lab.close()
 
 

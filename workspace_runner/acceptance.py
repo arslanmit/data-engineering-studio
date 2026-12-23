@@ -13,7 +13,6 @@ import signal
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -155,20 +154,21 @@ def verify(root):
     # Each row outlasts a typical probe, so a slow engine cannot finish B before A has looked.
     b.set_limits({**DEFAULT_LIMITS, "timeout_seconds": 90})
     configure(b, dedupe_key="none", partitions=1, row_delay_ms=20_000)
-    cancel, progress, stopped = runs.Cancellation(), [], {}
-    writer = threading.Thread(target=lambda: stopped.update(
-        runs.execute(b, cancel=cancel, observer=progress.append)))
-    writer.start()
-    try:
-        wait_for(lambda: progress and progress[-1]["staged_rows"], "Project B never started writing.")
-        probe = require(runs.execute(prepare_probe(a, b.path / "source" / "input" / "canary.txt")))
-        partial = [path.read_bytes().count(b"\n") for path in b.path.glob("staging/*/output/awards/*.jsonl")]
-        during = b.snapshot()
-        overlapped = writer.is_alive() and progress[-1]["open_file"] is not None
-    finally:
-        cancel.set()
-        writer.join(WAIT_SECONDS)
-    after = b.snapshot()
+    cancel, progress = runs.Cancellation(), []
+    with ThreadPoolExecutor(1) as background:
+        writer = background.submit(runs.execute, b, cancel=cancel, observer=progress.append)
+        try:
+            wait_for(lambda: writer.done() or progress and progress[-1]["staged_rows"],
+                     "Project B never started writing.")
+            if writer.done():
+                require(writer.result())  # It ended too early. Report the reason.
+            probe = require(runs.execute(prepare_probe(a, b.path / "source" / "input" / "canary.txt")))
+            partial = [path.read_bytes().count(b"\n") for path in b.path.glob("staging/*/output/awards/*.jsonl")]
+            during = b.snapshot()
+            overlapped = not writer.done() and progress[-1]["open_file"] is not None
+        finally:
+            cancel.set()
+    stopped, after = writer.result(), b.snapshot()
     checks["cancel_during_write_keeps_snapshot"] = (
         overlapped and len(partial) == 1 and partial[0] >= 1 and stopped["manifest"]["status"] == "cancelled"
         and stopped["manifest"]["output"] is None and during == after
@@ -300,6 +300,7 @@ def main():
         })
     print(f"Verified {len(evidence['matrix'])} recorded choices in {time.monotonic() - started:.1f} s.")
     if arguments.output:
+        arguments.output.parent.mkdir(parents=True, exist_ok=True)
         arguments.output.write_text(json.dumps(evidence, separators=(",", ":"), sort_keys=True) + "\n")
 
 
