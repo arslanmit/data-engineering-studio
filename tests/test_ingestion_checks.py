@@ -84,7 +84,7 @@ BROKEN = {
           "(payload_digest(row),)).fetchone()]}))")],
         story(CRASH), checks.kept_pages_rebuild_the_result),
     "keeps pages with another arrival time": (
-        [(WORKER, 'body.decode("utf-8")', 'body.decode("utf-8").replace("10:03:00Z", "10:03:01Z")')],
+        [(WORKER, 'cursor, body.decode("utf-8")', 'cursor, body.decode("utf-8").replace("10:03:00Z", "10:03:01Z")')],
         story(CRASH), checks.kept_pages_rebuild_the_result),
     "rebuilds everything on every page": (
         [(INCREMENT, "WHERE event_id IN (SELECT event_id FROM delivery WHERE load = $load)\nGROUP", "WHERE $load > 0\nGROUP"),
@@ -144,7 +144,7 @@ BROKEN = {
           "                move_cursor(db, f'after-{int(cursor[6:] or 0) + limit}')\n                raise\n")],
         STORM, checks.larger_feed_survives_random_kills),
     "keeps a page in its own words": (
-        [(WORKER, 'body.decode("utf-8")', 'json.dumps(page, separators=(",", ":"))')],
+        [(WORKER, 'cursor, body.decode("utf-8")', 'cursor, json.dumps(page, separators=(",", ":"))')],
         story(CRASH), checks.kept_pages_rebuild_the_result),
     "keeps the total of a player without awards": (
         [(INCREMENT, "DELETE FROM player_total\nWHERE", "DELETE FROM player_total\nWHERE $load < 0 AND")],
