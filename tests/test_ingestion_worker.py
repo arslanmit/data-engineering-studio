@@ -257,10 +257,15 @@ class IncrementTest(unittest.TestCase):
         self.assertGreater(withdrawn, 20)
 
     def test_no_statement_reads_a_whole_table(self):
+        page, ran = {"deliveries": FEED[:2]}, []
         with contextlib.closing(worker.connect(":memory:")) as db:
-            for statement in worker.INCREMENT:
-                steps = [row[3] for row in db.execute(f"EXPLAIN QUERY PLAN {statement}", {"load": 1, "dedupe_key": "none"})]
-                self.assertTrue(steps)
+            db.set_trace_callback(ran.append)
+            worker.merge(db, "", json.dumps(page).encode(), page, "none")
+            worker.move_cursor(db, "after-2")
+            db.set_trace_callback(None)
+            self.assertGreater(len(ran), len(worker.INCREMENT))
+            for statement in ran:
+                steps = [row[3] for row in db.execute(f"EXPLAIN QUERY PLAN {statement}")]
                 self.assertEqual([step for step in steps if step.startswith("SCAN")], [], statement)
 
 

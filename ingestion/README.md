@@ -83,7 +83,7 @@ The page shows its evidence beside this source, so a test and the site build rej
 
 | Tests | Cover |
 | --- | --- |
-| `tests/test_ingestion_worker.py` | HTTP answers, page contract, old pages, two workers at once, and the merge in both engines |
+| `tests/test_ingestion_worker.py` | HTTP answers, page contract, old pages, two workers at once, table scans, and the merge in both engines |
 | `tests/test_ingestion_checks.py` | The acceptance checks against broken programs, without Docker |
 | `tests/test_ingestion_lab.py` | The exercise, its API and the recorded evidence |
 | `tests/test_ingestion_story.mjs` | Every sentence that the page can say |

@@ -64,6 +64,10 @@ These reviews led to the following changes in `94a5c79`:
 
 Another automated review of the pull request found a rare race in the `recover` command. `5c96363` fixes it with one more case.
 
+### Change in S2
+
+S2 runs its [ingestion exercise](INGESTION.md) as a project of this workspace. For this, `lab.py` now accepts more than one exercise. The requests and answers of `/api/workspace` are the same as before. The evidence was recorded again at `f9c338a`, and all nine checks passed.
+
 ## Handoff
 
 | Field | Value |
@@ -75,8 +79,8 @@ Another automated review of the pull request found a rare race in the `recover` 
 | Interfaces affected | The local runner gains `/api/workspace` routes and a `--workspace` option. Existing routes keep their requests and results. The text for a busy runner changed, and the runner accepts the next request as soon as an answer arrives |
 | Reproduction | The command above. [Setup and environment](../../workspace_runner/README.md#run-it) |
 | Expected and observed results | The table above. [Recorded manifests](workspace.json) hold the code, input and output digests |
-| Rollback | Delete `.workspaces/` if you no longer need your projects, then revert the change. The revert also removes the rule that makes Git ignore this folder |
-| Next action | S2 can use a project for its ingestion cursor |
+| Rollback | Revert S2 first, because it builds on this stage. Delete `.workspaces/` if you no longer need your projects, then revert the change. The revert also removes the rule that makes Git ignore this folder |
+| Next action | Done. S2 runs its ingestion in a project |
 | Commit and CI | [Pull request](https://github.com/arslanmit/data-engineering-studio/pull/2). [CI and deployment of the merge](https://github.com/arslanmit/data-engineering-studio/actions/runs/51283196609), passed on Ubuntu 24.04 |
 
 ## Checks
