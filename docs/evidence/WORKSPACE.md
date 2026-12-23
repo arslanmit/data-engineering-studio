@@ -43,7 +43,7 @@ As a check on the tests, 149 fixes and guards were reverted one at a time, and a
 
 ### Stage review by Codex
 
-Codex CLI 0.172.0 with `gpt-6.3-astra` reviewed the stage on 2026-12-23. Claude started the sessions and wrote their tasks. They ran on the same Mac, each in a fresh clone with a new Python 3.12 environment, and Codex could write only inside that clone. In each of the three completed reviews, all nine checks passed and all 24 recorded choices gave the same totals and digests.
+Codex CLI 0.172.0 with `gpt-6.3-astra` reviewed the stage on 2026-12-23. Claude started these local sessions and wrote their tasks. They ran on the same Mac, each in a fresh clone with a new Python 3.12 environment, and Codex could write only inside that clone. In each of the three completed reviews, all nine checks passed and all 24 recorded choices gave the same totals and digests.
 
 | Reviewed revision | Verdict |
 | --- | --- |
@@ -51,6 +51,7 @@ Codex CLI 0.172.0 with `gpt-6.3-astra` reviewed the stage on 2026-12-23. Claude 
 | First version of the fixes, not published | Fail. New time limits for file locks made the automatic recovery give up |
 | Second version, not published | Pass, with three findings that do not block it |
 | Third version, not published | Not finished. Codex saw all nine checks pass and then reached its usage limit |
+| `6d125f8`, the pull request with the changes | No findings. This was a code review on GitHub, without a run of the acceptance check |
 
 Codex also repeated the restore, the cancellation during a write, the isolation and the cleanup with the command line and its own scripts. It changed each observation in turn, and the matching check failed every time. Claude ran the scripts that Codex had prepared for the last review. They confirmed the fixes and showed one more gap, which is closed as well.
 
@@ -60,6 +61,8 @@ These reviews led to the following changes in `94a5c79`:
 - A run that is cancelled before its container exists does not create one.
 - An unreadable run record stays in place until Docker confirms that its container is gone.
 - The acceptance check looks for leftovers right after each successful run, reads the stored record after a recovery, and requires that the orphaned container was running.
+
+Another automated review of the pull request found a rare race in the `recover` command. `5c96363` fixes it with one more case.
 
 ## Handoff
 
@@ -94,7 +97,7 @@ These results belong to the final code of this change. The Python suite and the 
 
 ## Open gaps
 
-- Codex has not reviewed the final version of the changes after `385b67a`.
+- Codex has not repeated the acceptance check for the final code, and it has not seen `5c96363`. GitHub Actions and Claude ran the check.
 - Outside GitHub Actions, the acceptance check has only run on macOS with Docker Desktop.
 - Power loss and Spark projects are untested. The resource check needs a host with cgroup version 2.
 - Automatic deletion of old snapshots, suspending idle projects, Git integration, a terminal, dependency installation, notebook import and export are not implemented.
