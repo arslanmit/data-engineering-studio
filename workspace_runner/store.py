@@ -514,6 +514,8 @@ class Project:
                 cleanup = self._entry(path)["cleanup"]
             except Damaged:
                 cleanup = None
+            except FileNotFoundError:
+                continue  # Another recovery has just confirmed the removal and set this record aside.
             if cleanup is None or not cleanup["container_removed"]:
                 names.append(path.stem)
         return names

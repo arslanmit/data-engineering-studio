@@ -104,6 +104,9 @@ class SnapshotTest(StoreCase):
         self.assertEqual(self.project.recover(remove), [(path.stem, "damaged")])
         self.assertEqual((asked, self.project.unconfirmed()), ([path.stem], []))
         self.assertTrue(path.with_suffix(".damaged").exists())
+        # Another process can set the record aside between the listing and the reading.
+        with patch.object(store.Project, "_records", lambda project: [path]):
+            self.assertEqual(self.project.unconfirmed(), [])
 
     def test_old_unreadable_records_do_not_need_a_container(self):
         names = ["run-20260101T000000000000Z-0123abcd", "run-99999999T999999999999Z-0123abcd"]
