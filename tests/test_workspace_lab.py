@@ -437,8 +437,10 @@ class EvidenceTest(unittest.TestCase):
         target = Path(self.enterContext(tempfile.TemporaryDirectory())) / "new" / "folder" / "workspace.json"
         choices = lambda root, seed: [r for r in self.evidence["matrix"] if r["request"]["seed"] == seed]
         with (patch.object(acceptance, "verify", return_value=(self.evidence["checks"], self.evidence["facts"])),
-              patch.object(acceptance, "record_choices", choices), contextlib.redirect_stdout(io.StringIO()),
-              patch.object(sys, "argv", ["acceptance", "--output", str(target)])):
+              patch.object(acceptance, "record_choices", choices),
+              patch.object(acceptance, "validate_evidence", lambda evidence: evidence),
+              patch.object(sys, "argv", ["acceptance", "--output", str(target)]),
+              contextlib.redirect_stdout(io.StringIO())):
             acceptance.main()
         self.assertEqual(json.loads(target.read_text())["matrix"], self.evidence["matrix"])
 

@@ -7,7 +7,7 @@ Save a project, interrupt a run while it is writing, and show that readers still
 You need Docker and Python 3.12. From the repository root:
 
 ```sh
-python3 -m venv .venv
+python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python -c 'from web.script_runner import IMAGE; print(IMAGE)' | xargs docker pull
 .venv/bin/python -m workspace_runner.acceptance
@@ -54,7 +54,9 @@ Each run gets 96 MB of memory, half a CPU, 32 processes and 20 seconds. One of t
 
 Replacing `CURRENT` is the only commit point. A reader follows it and checks every digest before returning rows. A crash before the replacement keeps the old snapshot. A crash after it keeps the new one, and recovery finishes the record.
 
-Recovery runs in the background when the page's server starts, and before each run. It removes containers that a killed host left behind. Such a container also ends itself ten seconds after its deadline. If Docker cannot confirm a removal, the attempt says so and the next recovery tries again.
+Every run first recovers its own project. When the page's server starts, it also recovers the page's two projects in the background. Recovery removes containers that a killed host left behind. Such a container also ends itself ten seconds after its deadline. If Docker cannot confirm a removal, the attempt says so and the next recovery tries again.
+
+Stopping the page's server cancels the active run and waits until the run has settled. That usually takes a moment. If Docker hangs, it can take up to a minute.
 
 The sorted digest hashes rows in a fixed order, so it ignores arrival order and partition count but keeps duplicates. File digests still change with layout.
 
@@ -102,5 +104,5 @@ Validation rejects unknown fields. Environment variables are never read into a m
 
 - Containers have no network, host mount or Linux capabilities, and a read-only root. They receive one project's files.
 - This protects a trusted user's projects from each other. It is not a sandbox for hostile code, and any process running as the same host user can read the workspace directory.
-- Tests cover killed host processes. Power loss, a second machine and Spark projects are untested.
-- Snapshots and replaced files are kept until you delete them. If you delete the current snapshot, readers get an error until a later run succeeds. To start an exercise of the page again, delete its folder in `.workspaces/projects/`. If you only empty the folder, files that are left move to `<project>.cleared-<time>`. Retention, sleep, Git integration, dependency installation and export are not implemented.
+- Tests cover killed host processes. Power loss, a second machine outside GitHub Actions and Spark projects are untested.
+- Snapshots and replaced files are kept until you delete them. If you delete the current snapshot, readers get an error until a later run succeeds. To start an exercise of the page again, delete its folder in `.workspaces/projects/`. If you only empty the folder, files that are left move to `<project>.cleared-<time>`. Automatic deletion of old snapshots, suspending idle projects, Git integration, a terminal, dependency installation, notebook import and export are not implemented.

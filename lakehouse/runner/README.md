@@ -25,7 +25,7 @@ Open [the local notebook](http://127.0.0.1:8765/notebook.html). Run an individua
 
 The local PySpark and Scala challenge grades an `awards(events)` function against three randomized fixtures. Keep only positive points, preserve duplicates, group by player, and return `player` and `total` in ascending player order. The server computes expected results and returns feedback without printing fixture data. These checks support practice on a trusted local machine.
 
-Open [the local workspace](http://127.0.0.1:8765/workspace.html) to run, cancel and restore two persistent projects. They live in `.workspaces/` unless you pass `--workspace`. See [how a run commits](../../workspace_runner/README.md).
+The workspace uses a second image. [Pull it once](../../workspace_runner/README.md#run-it), then open [the local workspace](http://127.0.0.1:8765/workspace.html) to run, cancel and restore two persistent projects. They live in `.workspaces/` unless you pass `--workspace`. See [how a run commits](../../workspace_runner/README.md).
 
 The cell engine accepts requests only from the site's loopback origin. Docker runs the cell as an unprivileged user with no network, a read-only root, disposable temporary storage, and bounded CPU, memory, process count, output and execution time. It uses no host mounts. Build-time dependency downloads run separately. CI can verify individual cells, shared sessions, private grading, origin validation and timeout cleanup with:
 

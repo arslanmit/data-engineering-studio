@@ -302,7 +302,7 @@ Open [Whiteboard](site/whiteboard.html) on an empty canvas and choose **Databric
 
 ### [Reproducible Workspace](https://arslanmit.github.io/data-engineering-studio/workspace.html)
 
-Change a deduplication key, cancel a run while its output file is open, and confirm that readers still see the last complete snapshot. Restore the project and compare sorted digests across different file layouts. The public page replays recorded runs. The [local runner](lakehouse/runner/README.md) starts real containers. [Design, manifest and acceptance check](workspace_runner/README.md).
+Change a deduplication key, cancel a run while its output file is open, and confirm that readers still see the last complete snapshot. Compare sorted digests across different file layouts. The public page replays recorded runs. The [local runner](lakehouse/runner/README.md) starts real containers and can also restore a project. [Design, manifest and acceptance check](workspace_runner/README.md).
 
 ### [Spark Execution Studio](https://arslanmit.github.io/data-engineering-studio/execution.html)
 

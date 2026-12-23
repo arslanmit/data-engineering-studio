@@ -215,7 +215,7 @@ Claim a stage here before starting it. A stage passes after its reviewer reprodu
 
 | Stage | Status | Owner | Reviewer | Record |
 |---|---|---|---|---|
-| S1 | Ready for review. Acceptance check passed locally | Claude | Codex | [Evidence and handoff](evidence/WORKSPACE.md) |
+| S1 | Ready for review. Acceptance check passed locally and on GitHub Actions | Claude (AI agent) | Codex (AI agent) | [Evidence and handoff](evidence/WORKSPACE.md) |
 | S2–S8 | Unclaimed | | | |
 
 ### Experiment design
