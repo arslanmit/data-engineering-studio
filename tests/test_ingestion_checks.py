@@ -110,6 +110,9 @@ BROKEN = {
     "stops after the first page": (
         [(WORKER, '            if not page["has_more"] and not (known and news):\n', "            if news:\n")],
         story(CRASH), CHOICE),
+    "takes every page for the last one": (
+        [(WORKER, '            if not page["has_more"] and not (known and news):\n', "            if True:\n")],
+        STORM, checks.larger_feed_survives_random_kills),
     "saves the cursor last although it claims to save it first": (
         [(WORKER, '    if save_cursor == "after_data":\n', '    if save_cursor != "with_data":\n')],
         story({**CRASH, "save_cursor": "before_data"}), CHOICE),

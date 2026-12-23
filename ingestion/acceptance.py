@@ -175,7 +175,7 @@ def record_storm(project, request, runner):
         "repaired": sum(found["repaired"] for found in ends), **waits(timeline),
         "kept_pages": len(pages), "pages_fit": pages_fit(datasets), "strayed_requests": strayed(timeline),
         "misheard_workers": misheard(timeline),
-        "most_rows_in_a_commit": max(commit["rows"] for commit in witness(timeline, "database", "commit")),
+        "most_rows_in_a_commit": max((commit["rows"] for commit in witness(timeline, "database", "commit")), default=0),
         "conflicts": len({row["event_id"] for row in datasets["quarantine"]}),
         "saved_cursor": datasets["saved_cursor"], "digest": result_digest(datasets),
         "replay_digest": replayed(tuple(page["body"] for page in pages), "event_id"),
@@ -328,7 +328,7 @@ def waits(timeline):
                 good = answer["status"] == 200 and answer.get("fault") != "cut_off"
                 (usual if good else pauses).append(gap)
     return {"asked_waits": asked, "early_requests": early, "pauses": len(pauses), "pause_ms": sum(pauses),
-            "usual_gap_ms": statistics.median(usual)}
+            "usual_gap_ms": statistics.median(usual or [0])}
 
 
 def fits(state):
