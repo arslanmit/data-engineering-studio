@@ -85,6 +85,36 @@ class SnapshotTest(StoreCase):
         self.assertEqual(self.project.current(), second["run_id"])
         self.assertEqual(self.project.snapshot(first["run_id"])[0], first)
 
+    def test_stop_during_the_removal_keeps_a_damaged_record(self):
+        self.crash_before_commit()
+        path = next((self.project.path / "runs").glob("*.json"))
+        path.write_text("{")
+        self.crash("project.recover(stop)")  # The host stops while Docker removes the containers.
+        asked = []
+
+        def remove(store_id, run_ids):
+            asked.extend(run_ids)
+            return set(run_ids)
+
+        # The engine did not answer, or it found nothing while a surviving client may still create the container.
+        for answer in (None, set()):
+            with self.subTest(answer=answer):
+                self.assertEqual(self.project.recover(lambda *arguments: answer), [])
+                self.assertEqual(self.project.unconfirmed(), [path.stem])
+        self.assertEqual(self.project.recover(remove), [(path.stem, "damaged")])
+        self.assertEqual((asked, self.project.unconfirmed()), ([path.stem], []))
+        self.assertTrue(path.with_suffix(".damaged").exists())
+        # Another process can set the record aside between the listing and the reading.
+        with patch.object(store.Project, "_records", lambda project: [path]):
+            self.assertEqual(self.project.unconfirmed(), [])
+
+    def test_old_unreadable_records_do_not_need_a_container(self):
+        names = ["run-20260101T000000000000Z-0123abcd", "run-99999999T999999999999Z-0123abcd"]
+        for name in names:
+            (self.project.path / "runs" / f"{name}.json").write_text("{")
+        self.assertEqual(sorted(self.project.recover(lambda *arguments: set())), [(name, "damaged") for name in names])
+        self.assertEqual(self.project.runs(), [])
+
     def test_unsuccessful_runs_keep_the_previous_snapshot(self):
         before = self.run_guest()["manifest"]["run_id"]
         opened = [RUNTIME, *output()[:2]]
@@ -100,10 +130,14 @@ class SnapshotTest(StoreCase):
                 self.assertEqual(self.project.current(), before)
         self.assertEqual(self.run_guest(None, container.Outcome("exited", 3))["manifest"]["status"], "failed")
         self.assertEqual(self.run_guest([], container.Outcome("unavailable"))["manifest"]["status"], "failed")
-        cancelled = runs.Cancellation()
-        cancelled.set()
         for outcome in (container.Outcome("unavailable"), container.Outcome("exited", 130)):
-            attempt = self.run_guest([], outcome, cancel=cancelled)
+            cancel = runs.Cancellation()
+
+            def stopped_while_running(*arguments):
+                cancel.set()
+                return outcome
+
+            attempt = runs.execute(self.project, cancel=cancel, runner=stopped_while_running)
             self.assertEqual((attempt["manifest"]["status"], attempt["reason"]), ("cancelled", None))
         self.assertEqual(self.leftovers(), [])
         self.assertEqual(len(self.project.runs()), 7)

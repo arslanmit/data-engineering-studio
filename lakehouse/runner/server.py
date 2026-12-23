@@ -298,26 +298,35 @@ def main():
     if not (root / "notebook.html").is_file():
         parser.error("Build the notebook site before starting the server.")
     lab, lab_error = open_lab(args.workspace)
+    stopped = []
     handler = functools.partial(NotebookHandler, directory=str(root))
     with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
         server.lab, server.lab_error = lab, lab_error
+        # Print before handling stop signals, because a terminal that nobody reads can hold up these lines.
         print(f"Notebook: http://127.0.0.1:{server.server_port}/notebook.html", flush=True)
+        if lab:
+            print(f"Workspace: http://127.0.0.1:{server.server_port}/workspace.html", flush=True)
         try:
             if lab:
                 from workspace_runner.runs import announce, on_stop
                 # Leave the loop at a safe point, so that the active run is cancelled and its container removed.
-                stopped = []
                 on_stop(stopped.append)
                 server.service_actions = lambda: stopped and sys.exit(128 + stopped[0])
                 # Cleaning up after a crash can wait for Docker. The notebook must not.
                 threading.Thread(target=lab.recover, daemon=True).start()
-                print(f"Workspace: http://127.0.0.1:{server.server_port}/workspace.html", flush=True)
             server.serve_forever(poll_interval=0.1)
         finally:
             if lab:
-                if lab.cancel()["cancelled"]:
-                    announce("Waiting for Docker to clean up the active workspace run.", sys.stdout)
+                active = lab.cancel()["cancelled"]
+                if active:
+                    # Print from the side, because a paused or full terminal would hold up the cleanup.
+                    threading.Thread(target=announce, daemon=True, args=(
+                        "Waiting for the active workspace run to stop.", sys.stdout)).start()
                 lab.close()
+                time.sleep(0.2 if active else 0)  # The page usually still gets its answer.
+            if stopped:
+                # Python's own exit would wait for any thread that is writing to such a terminal.
+                os._exit(128 + stopped[0])
 
 
 if __name__ == "__main__":

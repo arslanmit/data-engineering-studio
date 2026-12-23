@@ -53,10 +53,6 @@ def utc_now():
     return datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
-def seconds_since(timestamp):
-    return (datetime.datetime.now(datetime.UTC) - datetime.datetime.fromisoformat(timestamp)).total_seconds()
-
-
 def time_id():
     """Name something after its creation time, so names sort in that order and never repeat."""
     now = datetime.datetime.now(datetime.UTC)
@@ -65,6 +61,15 @@ def time_id():
 
 def new_run_id():
     return "run-" + time_id()
+
+
+def run_age(run_id):
+    """Return how many seconds ago a run began. Its ID carries the time, so an unreadable record does not matter."""
+    try:
+        began = datetime.datetime.strptime(run_id[4:25], "%Y%m%dT%H%M%S%f").replace(tzinfo=datetime.UTC)
+    except ValueError:
+        return float("inf")  # Somebody made up this ID.
+    return (datetime.datetime.now(datetime.UTC) - began).total_seconds()
 
 
 def safe_path(path):

@@ -40,6 +40,7 @@ RESTRICTED = {
     "network": "Network is unreachable",
 }
 WAIT_SECONDS = 60
+TIDY = {"container_removed": True, "staging_removed": True}
 
 
 def wait_for(condition, message):
@@ -72,7 +73,21 @@ def clean(project, attempt):
     """Inspect the engine and disk independently of the recorded cleanup flags."""
     run_id = attempt["manifest"]["run_id"]
     return (run_id not in container.containers(project.workspace.id).values()
-            and not any((project.path / "staging").iterdir()) and all(attempt["cleanup"].values()))
+            and not any((project.path / "staging").iterdir()) and attempt["cleanup"] == TIDY)
+
+
+def succeed(project, tidy):
+    """Run to success and inspect the cleanup at once. The next run would remove whatever this one left."""
+    attempt = require(runs.execute(project))
+    tidy.append(clean(project, attempt))
+    return attempt
+
+
+def interrupted(project, run_id):
+    """Read the stored record again. The answer of recover() does not show that it was written."""
+    entry = project.runs(1)[0]
+    return ((entry["manifest"]["run_id"], entry["manifest"]["status"]) == (run_id, "interrupted")
+            and entry["cleanup"] == TIDY)
 
 
 def prepare_probe(project, neighbor):
@@ -118,22 +133,22 @@ def killed_run(project):
 
 
 def verify(root):
-    checks, facts = {}, {}
+    checks, facts, tidy = {}, {}, []
     workspace = Workspace(root)
     canaries = {name: f"canary-{secrets.token_hex(16)}" for name in ("rewards-a", "rewards-b")}
     a, b = [workspace.create(name, {**fixture_files(), "input/canary.txt": canaries[name].encode()})
             for name in canaries]
 
     # Save, damage and restore project A, then repeat the run.
-    first = require(runs.execute(a))
+    first = succeed(a, tidy)
     snapshot = first["manifest"]["run_id"]
     original = a.files()
     configure(a, dedupe_key="none")
-    changed = require(runs.execute(a))
+    changed = succeed(a, tidy)
     a.write("main.py", b"raise SystemExit('damaged working file')\n")
     damaged = runs.execute(a)
     a.restore(snapshot)
-    repeated = require(runs.execute(a))
+    repeated = succeed(a, tidy)
     totals = [summarize(a.snapshot(attempt["manifest"]["run_id"])[2]) for attempt in (first, changed, repeated)]
     checks["restore_repeats_result"] = (
         a.files() == original and totals == [EXPECTED, {"awards": 4, "players": 2, "points": 33}, EXPECTED]
@@ -141,16 +156,15 @@ def verify(root):
         and repeated["manifest"]["output"]["digest"] == first["manifest"]["output"]["digest"]
         and changed["manifest"]["output"]["digest"] != first["manifest"]["output"]["digest"])
     configure(a, seed=7, partitions=1)
-    layout = require(runs.execute(a))
+    layout = succeed(a, tidy)
     checks["layout_changes_result_does_not"] = (
         layout["manifest"]["output"]["digest"] == first["manifest"]["output"]["digest"]
         and layout["manifest"]["output"]["files"] != first["manifest"]["output"]["files"])
-    checks["cleanup_after_success"] = all(clean(a, x) for x in (first, changed, repeated, layout))
     facts["restore"] = {"first": brief(first), "changed": brief(changed), "damaged": brief(damaged),
                         "repeated": brief(repeated), "layout": brief(layout), "totals": totals}
 
     # Hold project B in an open file while project A searches for B's data.
-    complete = require(runs.execute(b))
+    complete = succeed(b, tidy)
     # Each row outlasts a typical probe, so a slow engine cannot finish B before A has looked.
     b.set_limits({**DEFAULT_LIMITS, "timeout_seconds": 90})
     configure(b, dedupe_key="none", partitions=1, row_delay_ms=20_000)
@@ -162,13 +176,14 @@ def verify(root):
                      "Project B never started writing.")
             if writer.done():
                 require(writer.result())  # It ended too early. Report the reason.
-            probe = require(runs.execute(prepare_probe(a, b.path / "source" / "input" / "canary.txt")))
+            probe = succeed(prepare_probe(a, b.path / "source" / "input" / "canary.txt"), tidy)
             partial = [path.read_bytes().count(b"\n") for path in b.path.glob("staging/*/output/awards/*.jsonl")]
             during = b.snapshot()
             overlapped = not writer.done() and progress[-1]["open_file"] is not None
         finally:
             cancel.set()
     stopped, after = writer.result(), b.snapshot()
+    checks["cleanup_after_success"] = tidy == [True] * 6
     checks["cancel_during_write_keeps_snapshot"] = (
         overlapped and len(partial) == 1 and partial[0] >= 1 and stopped["manifest"]["status"] == "cancelled"
         and stopped["manifest"]["output"] is None and during == after
@@ -204,13 +219,13 @@ def verify(root):
     # A killed host cannot clean up. The next recovery must find the live container.
     published = b.current()
     run_id = killed_run(b)
-    orphaned = list(container.containers(workspace.id).values()).count(run_id)
+    orphaned = list(container.containers(workspace.id, running=True).values()).count(run_id)
     readable = summarize(b.snapshot()[2])
     settled = b.recover(container.remove)
     checks["recovery_after_host_kill"] = (
-        orphaned == 1 and readable == EXPECTED and settled == [(run_id, "interrupted")]
-        and b.current() == published and not container.containers(workspace.id)
-        and not any((b.path / "staging").iterdir()))
+        orphaned == 1 and readable == EXPECTED and settled == [(run_id, "interrupted")] and interrupted(b, run_id)
+        and b.current() == published and summarize(b.snapshot()[2]) == EXPECTED
+        and not container.containers(workspace.id) and not any((b.path / "staging").iterdir()))
     facts["host_kill"] = {"orphaned_containers": orphaned, "attempt": b.runs(1)[0], "summary": readable}
     return {name: bool(checks[name]) for name in CHECKS}, facts
 
@@ -264,7 +279,7 @@ def validate_evidence(evidence):
             raise ValueError(f"Workspace evidence describes older code, input or runtime. Record it again: {RECORD}")
         expected.discard(tuple(request[k] for k in ("seed", "dedupe_key", "partitions", "cancel_after_rows")))
         status = "cancelled" if request["cancel_after_rows"] else "succeeded"
-        if manifest["status"] != status or not all(record["attempt"]["cleanup"].values()):
+        if manifest["status"] != status or record["attempt"]["cleanup"] != TIDY:
             raise ValueError("Unexpected recorded workspace outcome")
         if record["current"]["summary"]["points"] != points[request["dedupe_key"]]:
             raise ValueError("Recorded workspace totals do not reconcile")
