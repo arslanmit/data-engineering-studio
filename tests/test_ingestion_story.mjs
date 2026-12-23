@@ -31,7 +31,7 @@ test('the picture after a kill comes from the database and not from the worker',
   const run=structuredClone(find({...calm,crash:true})), {timeline}=run.datasets, killed=timeline.findIndex(row=>row.event==='found');
   timeline.splice(timeline.findLastIndex((row,index)=>index<killed&&row.event==='saved'),1); // It died before it could log this.
   const step=story(run,feed).find(({told})=>told.startsWith('The worker is killed.'));
-  assert.deepEqual(step.saved,['A','B','C']);
+  assert.deepEqual([step.saved,strip(step)],[['A','B','C'],'stored,stored,stored,stored']);
 });
 
 test('sentences claim only what the run observed',()=>{
@@ -60,11 +60,12 @@ test('a changed program, feed or setting gets no ready-made explanation',()=>{
 });
 
 const row=(event,facts)=>({at_ms:0,actor:'worker',event,...facts});
-const steps=(timeline,{quarantine=[],rows=feed}={})=>story({request:calm,datasets:{timeline,quarantine}},rows);
+const steps=(timeline,{quarantine=[],awards=[],rows=feed}={})=>story({request:calm,datasets:{timeline,quarantine,awards}},rows);
 
 test('sentences also fit pages of other sizes',()=>{
   const sent=row('answer',{request:1,status:200,deliveries:['C'],next_cursor:'after-1',has_more:false});
   assert.match(steps([sent,row('next')])[1].told,/^C is saved\. There is still no cursor\./);
+  assert.match(steps([{...sent,deliveries:[]},row('next')])[1].told,/^The empty page is saved\./);
   assert.equal(steps([{...sent,fault:'cut_off'}])[0].told,'The service breaks off its answer to request 1.');
   assert.match(steps([{...sent,fault:'older_page'}])[0].told,/but the service sends C again\.$/);
 });
@@ -77,15 +78,41 @@ test('a death is told as it happened',()=>{
   assert.equal(steps([ended(1),found])[0].worker,'Worker 0 gave up');
 });
 
+// One saved page: the answer that brought it and what the merge did with it.
+const saved=(next,received,added,withdrawn=[])=>[row('answer',{request:1,status:200,deliveries:received,next_cursor:'after-'+next,has_more:true}),
+  row('saved',{received,added,withdrawn}),row('saved',{cursor:'after-'+next})];
+const strip=step=>step.states.map(state=>state||'not read').join();
+
 test('contradictory deliveries are shown in quarantine and not as missing or repeated',()=>{
-  const rows=[feed[0],feed[1],{...feed[2],points:80},feed[3]], quarantine=[rows[0],rows[2]];
-  const [first,second,third]=steps([row('saved',{received:['A','B'],added:['A','B'],withdrawn:[]}),
-    row('saved',{received:['A','C'],added:['C'],withdrawn:['A']}),row('saved',{received:['A','C'],added:[],withdrawn:[]})],{quarantine,rows});
+  const rows=[feed[0],feed[1],{...feed[2],points:80},feed[3]], quarantine=[rows[0],rows[2]], awards=[rows[1],rows[3]];
+  const told=steps([...saved(2,['A','B'],['A','B']),...saved(4,['A','C'],['C'],['A']),row('saved',{received:['A','C'],added:[],withdrawn:[]})],{rows,quarantine,awards});
+  const [,first,,,second,,third]=told;
   assert.equal(first.told,'The page is saved. It adds A and B. There is still no cursor.');
   assert.equal(first.database,'16 points · no cursor'); // Nobody has seen the 80 points yet.
-  assert.deepEqual([first.quarantined,second.quarantined,second.saved],[[],['A'],['B','C']]);
-  assert.equal(second.told,'The page is saved. It adds C. It keeps A in quarantine, because the deliveries contradict each other. There is still no cursor.');
-  assert.equal(third.told,'The page is saved. It adds nothing and recognizes C as a repeat. It keeps A in quarantine, because the deliveries contradict each other. There is still no cursor.');
+  assert.deepEqual([strip(first),strip(second)],['stored,stored,not read,not read','quarantined,stored,quarantined,stored']);
+  assert.equal(second.told,'The page is saved. It adds C. It keeps A in quarantine, because the deliveries contradict each other. The cursor still says after-2.');
+  assert.equal(third.told,'The page is saved. It adds nothing and recognizes C as a repeat. It keeps A in quarantine, because the deliveries contradict each other. The cursor still says after-4.');
+});
+
+test('an event is in quarantine only once two versions have arrived',()=>{
+  // The wrong key takes B for a repeat of A. The contradiction comes one page later.
+  const rows=[feed[0],feed[1],{...feed[1],points:80},feed[3]], quarantine=[rows[1],rows[2]];
+  const told=steps([...saved(2,['A','B'],['A']),...saved(4,['B','C'],['C'])],{rows,quarantine,awards:[rows[0],rows[3]]});
+  assert.match(told[1].told,/It adds A and recognizes B as a repeat\. There/);
+  assert.deepEqual([strip(told[2]),strip(told[4])],['stored,missing,not read,not read','stored,quarantined,quarantined,stored']);
+});
+
+test('a contradiction on a lost page is not called stored',()=>{
+  const rows=[feed[0],feed[1],{...feed[2],points:80},feed[3]];
+  const timeline=[...saved(2,['A','B'],['A','B']),row('answer',{request:2,status:200,deliveries:['A','C'],next_cursor:'after-4',has_more:false}),
+    row('saved',{cursor:'after-4'}),row('next'),row('ended',{status:-9}),row('found',{awards:[['A',7,8],['B',7,8]],cursor:'after-4'})];
+  assert.equal(strip(steps(timeline,{rows,awards:rows.slice(0,2)}).at(-1)),'stored,stored,missing,missing');
+});
+
+test('the database lane shows the points that were published',()=>{
+  const doubled=[feed[0],feed[1],feed[3]].map(award=>({...award,points:2*award.points}));
+  const last=steps([...saved(2,['A','B'],['A','B']),...saved(4,['A','C'],['C'])],{awards:doubled}).at(-1);
+  assert.equal(last.database,'50 points · cursor after-4');
 });
 
 const award=({ingested_at,...rest})=>rest;

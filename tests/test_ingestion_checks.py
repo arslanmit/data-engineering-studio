@@ -2,6 +2,7 @@
 
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
 
 from ingestion import acceptance as checks
 from ingestion.lab import project_files
@@ -219,8 +220,9 @@ BROKEN = {
         PATIENT, checks.larger_feed_survives_random_kills),
     "never waits longer than two seconds": (
         [(WORKER, "wait = (asked or 0) +", "wait = min(asked or 0, 2) +")], PATIENT, checks.larger_feed_survives_random_kills),
-    "does not wait longer after each failure": (
-        [(WORKER, "BACKOFF * 2**attempt", "BACKOFF")], STORM, checks.larger_feed_survives_random_kills),
+    "sees a contradiction only inside one page": (
+        [(INCREMENT, "WHERE event_id IN (SELECT event_id FROM delivery WHERE load = $load)\nGROUP", "WHERE load = $load\nGROUP")],
+        STORM, checks.larger_feed_survives_random_kills),
     "service calls the right page an older one": (
         [(SERVICE, '"older_page": 3', '"older_page": 0')], STORM, checks.larger_feed_survives_random_kills),
     "supervisor kills only workers that have done nothing": (
@@ -281,13 +283,28 @@ class BrokenProgramTest(LocalCase):
                 found = self.record({**STORM, **OUTAGE, **LATER, **withdrawal("with_data"), **story(ALL)}, files)
                 self.assertEqual({name: problems for name, problems in checks.assess(found).items() if problems}, {})
 
-    def test_another_safe_way_to_write_passes_as_well(self):
+    def test_another_correct_program_passes_as_well(self):
+        changes = {
+            "write-ahead log": (WORKER, "isolation_level=None)", "isolation_level=None)\n    db.execute('PRAGMA journal_mode = WAL')"),
+            "shorter pauses": (WORKER, "BACKOFF * 2**attempt", "BACKOFF * 2**(attempt - 1)"),
+            "a connection that breaks once": (WORKER, '        self.connection.request("GET"', "        self.asked = getattr(self, "
+                                              "'asked', 0) + 1\n        if self.asked == 2:\n            raise ConnectionResetError\n"
+                                              '        self.connection.request("GET"'),
+            "a comment at the end": (INCREMENT, "award.player = player_total.player);", "award.player = player_total.player); -- none left"),
+        }
         files = project_files()
-        files[WORKER] = files[WORKER].replace(
-            b"isolation_level=None)", b"isolation_level=None)\n    db.execute('PRAGMA journal_mode = WAL')")
-        self.assertNotEqual(files, project_files())
-        found = self.record({**KILLS, **crash_map("after_data"), **withdrawal("with_data"), **story(ALL)}, files)
+        for name, (file, old, new) in changes.items():
+            self.assertEqual(files[file].count(old.encode()), 1, name)
+            files[file] = files[file].replace(old.encode(), new.encode())
+        found = self.record({**PATIENT, **SLOWER, **crash_map("after_data"), **withdrawal("with_data"), **story(ALL)}, files)
         self.assertEqual({name: problems for name, problems in checks.assess(found).items() if problems}, {})
+
+    def test_other_defaults_do_not_change_the_plan(self):
+        files = project_files()
+        files["parameters.json"] = files["parameters.json"].replace(b'"page_size": 2', b'"page_size": 10, "added": 1')
+        with patch.object(checks, "project_files", lambda: files):
+            settings = checks.settings_of(ALL)
+        self.assertEqual((settings["page_size"], settings["added"], settings["save_cursor"]), (2, 1, "after_data"))
 
     def notice(self, part):
         """Require a problem for every broken program whose fault shows in this part of the plan."""

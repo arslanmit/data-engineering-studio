@@ -35,9 +35,9 @@ function show(index){
   el('next').disabled=el('end').disabled=el('pending').hidden=last;
   el('result').hidden=el('verdict').hidden=!last;
 }
-function feed({saved,quarantined,place}){
+function feed({states,place}){
   const items=(run?.feed||page.feed).map(({event_id,player,points},index)=>{
-    const state=saved.includes(event_id)?'stored':quarantined.includes(event_id)?'quarantined':index<place?'missing':'', item=make('li','',state);
+    const state=states[index]||'', item=make('li','',state);
     item.append(make('b',event_id),...['player '+player,points+' points',state||'not read'].map(line=>make('span',line)));
     return item;
   });
@@ -100,11 +100,14 @@ const RESULT=`SELECT 'award' AS from_table, event_id, player, points, event_time
 UNION ALL BY NAME SELECT 'player_total' AS from_table, player, awards, points FROM player_total
 UNION ALL BY NAME SELECT DISTINCT 'quarantine' AS from_table, event_id, player, points, event_time, schema_version, source_partition
   FROM delivery JOIN conflict USING (event_id)`;
-function reset(){el('sql').value=loaded=file('project/increment.sql');}
+function reset(){
+  el('sql').value=file('project/increment.sql');
+  loaded=el('sql').value; // The box changes line ends.
+}
 el('reset').onclick=reset;
 el('merge').onclick=async()=>{
   const turn=++merging, {raw_pages}=run.datasets, key=run.request.dedupe_key;
-  const literal=value=>typeof value==='number'?value:"'"+String(value).replaceAll("'","''")+"'";
+  const literal=value=>typeof value==='number'?value:"'"+String(value).replaceAll("'","''").replaceAll('\0',"'||chr(0)||'")+"'";
   const script=statements(file('project/schema.sql'));
   for(const {load,body} of raw_pages){
     JSON.parse(body).deliveries.forEach((row,index)=>{
@@ -187,7 +190,7 @@ async function start(){
   text('mode',local?'Local runner · every run starts a real container and measures its own times':'Recorded runs · this page replays captured results and starts no container');
   el('file').replaceChildren(...Object.entries({rows:'Rows of this run',manifest:'Run manifest',...(local&&{log:'Program log'})}).map(([value,label])=>new Option(label,value)),
     ...Object.keys(sources).map(name=>new Option(name,name)));
-  feed({saved:[],quarantined:[],place:0});
+  feed({states:[],place:0});
   source();
   el('run').disabled=false;
   if(local)restore(state.projects[0]);

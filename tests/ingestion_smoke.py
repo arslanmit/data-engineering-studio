@@ -93,7 +93,7 @@ class IngestionPage(LocalCase):
         page.click("#run")
         expect(page.locator("#told")).to_have_text('There is no new result. The program exited with status 1. '
                                                    'sqlite3.OperationalError: near "INSRT": syntax error')
-        expect(page.locator("#source")).to_contain_text("Worker 1 ended with status 1 before")
+        expect(page.locator("#source")).to_contain_text("Worker 1 ended with status 1. It never ran")
         page.click("#end")
         expect(page.locator("#verdict")).to_have_text("✓ Every award exactly once.")
         page.reload()
@@ -196,6 +196,22 @@ class IngestionPage(LocalCase):
         expect(self.page.locator("#verdict")).to_have_text("✗ The result differs from the full pass.")
         expect(self.page.locator("#totals")).to_contain_text("stored with other valuesnoneA, B and C")
         expect(self.page.locator("#totals")).to_contain_text("tables that differnoneawards")
+
+    def test_the_picture_shows_the_stored_points(self):
+        page, project = self.page, self.lab.workspace.project("rewards-ingestion")
+        original = project.read("increment.sql").replace(b"\n", b"\r\n")  # Some editors end their lines like this.
+        for factor in (2, 3):
+            project.write("increment.sql", original.replace(
+                b"event_id, player, points,", f"event_id, player, points * {factor},".encode()))
+            if factor == 2:
+                self.play()
+            else:  # The page is still open, and its box must follow the changed file.
+                page.click("#run")
+                expect(page.locator("#told")).to_contain_text("Worker 1 starts")
+                page.click("#end")
+            expect(page.locator("#flow")).to_contain_text(f"{25 * factor} points")
+            expect(page.locator("#totals")).to_contain_text(f"points25{25 * factor}")
+            self.assertIn(f"points * {factor},", page.input_value("#sql"))
 
     def test_a_reload_during_a_run_waits_for_its_result(self):
         page, go = self.page, threading.Event()

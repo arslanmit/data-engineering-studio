@@ -189,10 +189,12 @@ class EvidenceTest(unittest.TestCase):
             "storm without kills": ("larger_feed", lambda e: e["storms"][2].update(kills=0)),
             "kills in one place": ("larger_feed", lambda e: e["storms"][2].update(places=1)),
             "early end of a wait": ("larger_feed", lambda e: e["storms"][0].update(early_retries=1)),
+            "no pause after a failure": ("larger_feed", lambda e: e["storms"][0].update(pause_ms=9)),
             "trouble that never came": ("larger_feed", lambda e: e["storms"][0]["trouble"].pop("older page")),
             "wrong result of a storm": ("larger_feed", lambda e: e["storms"][3].update(digest=other)),
             "nothing new": ("next_sync", lambda e: [entry for entry in e["later"][0]["datasets"]["timeline"]
                                                     if entry["event"] == "answer"][-1].update(deliveries=[])),
+            "wrong total at the end": ("next_sync", lambda e: e["later"][0]["verdict"].update(different=["player_totals"])),
             "wrong place at the end": ("next_sync", lambda e: e["later"][0]["datasets"]["saved_cursor"][0].update(
                 cursor="after-3")),
             "another error": ("failed_sync", lambda e: e["outage"][0]["errors"].pop()),
@@ -204,6 +206,10 @@ class EvidenceTest(unittest.TestCase):
             with self.subTest(change=name):
                 failed = [name for name, problems in acceptance.assess(self.changed(change)).items() if problems]
                 self.assertTrue(any(name.startswith(check) for name in failed), failed)
+
+    def test_a_replay_that_stops_is_a_result_as_well(self):
+        body = json.dumps({"deliveries": [{**FEED[0], "points": 2**40}]})
+        self.assertIn("DuckDB stopped: Conversion Error", acceptance.replayed((body,), "event_id"))
 
     def test_records_that_do_not_fit_together_block_the_build(self):
         # Trust the recorded code here, so that each change below must be found on its own.
@@ -253,7 +259,7 @@ class EvidenceTest(unittest.TestCase):
 
     def test_failed_checks_are_named_and_write_no_evidence(self):
         target = Path(self.enterContext(tempfile.TemporaryDirectory())) / "evidence.json"
-        self.evidence["later"][0]["verdict"]["exactly_once"] = False
+        self.evidence["later"][0]["verdict"]["different"] = ["awards"]
         out, err = io.StringIO(), io.StringIO()
         with (patch.object(acceptance, "record", return_value=self.evidence),
               patch.object(sys, "argv", ["acceptance", "--output", str(target)]),
@@ -261,7 +267,7 @@ class EvidenceTest(unittest.TestCase):
             acceptance.main()
         self.assertEqual(stop.exception.code, 1)
         self.assertIn("FAIL  next_sync_reads_only_what_is_new", out.getvalue())
-        self.assertIn("The second sync asked for", err.getvalue())
+        self.assertIn("The second sync left other rows than the full pass in awards.", err.getvalue())
         self.assertFalse(target.exists())
 
 

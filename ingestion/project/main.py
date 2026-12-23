@@ -98,7 +98,8 @@ class Experiment:
         if status := self.work(**options):
             answers = [entry["status"] for entry in self.timeline.entries() if entry["actor"] == "service"]
             failures = len(list(itertools.takewhile(lambda status: status != 200, reversed(answers))))
-            raise RuntimeError(f"Worker {self.workers} ended with status {status} after {failures} failed answers in a row.")
+            raise RuntimeError(
+                f"Worker {self.workers} ended with status {status} after {failures} failed answers in a row.")
 
     def _settle(self):
         """Wait until the service has logged its last answer to the dead worker. It serves one client at a time."""
@@ -107,18 +108,23 @@ class Experiment:
             connection.getresponse().read()
 
     def _work(self, stop):
-        """Let SQLite announce every statement and commit, and Python's HTTP client every answer. The worker has no part in it."""
-        connect, receive, numbers, written = sqlite3.connect, http.client.HTTPConnection.getresponse, itertools.count(1), 0
+        """Let SQLite announce each statement and commit, and Python's HTTP client each answer.
+
+        The worker has no part in this.
+        """
+        connect, receive = sqlite3.connect, http.client.HTTPConnection.getresponse
+        numbers, written = itertools.count(1), 0
         report = functools.partial(self.timeline.report, "database")
 
         def received(connection):
             response = receive(connection)
-            self.timeline.report("client", "received", status=response.status, retry_after=response.headers["Retry-After"])
+            self.timeline.report("client", "received", status=response.status,
+                                 retry_after=response.headers["Retry-After"])
             return response
 
         def observed(*arguments, **settings):
             db = connect(*arguments, **settings)
-            # With almost no memory, SQLite writes into its file before the commit, so a kill can leave half of a change.
+            # With almost no memory, SQLite writes into its file before the commit. A kill can then leave half a change.
             db.execute("PRAGMA cache_size = 1")
 
             def announce(statement):
@@ -153,7 +159,7 @@ class Experiment:
 
                 return {"awards": rows("SELECT event_id, player, points FROM award ORDER BY event_id, award_key"),
                         "totals": rows("SELECT player, awards, points FROM player_total ORDER BY player"),
-                        "conflicts": [event_id for event_id, in rows("SELECT event_id FROM conflict ORDER BY event_id")],
+                        "conflicts": [name for name, in rows("SELECT event_id FROM conflict ORDER BY event_id")],
                         "cursor": "".join(cursor for cursor, in rows("SELECT cursor FROM saved_cursor")),
                         "pages": len(rows("SELECT load FROM raw_page")), "repaired": copy.read_bytes() != before}
 
@@ -169,7 +175,8 @@ def story(run, crash):
         second, end = SECOND_WRITE[run.options["save_cursor"]], f"after-{run.server.published}"
         status = run.work(lambda number, statement: statement.startswith(second) and end in statement)
         if status != -signal.SIGKILL:
-            raise RuntimeError(f"Worker 1 ended with status {status} before the statement at which it should die.")
+            raise RuntimeError(f"Worker 1 ended with status {status}. It never ran a statement that starts with "
+                               f"{second!r} and holds {end!r}.")
     run.finish()
     run.finish()
 
@@ -192,7 +199,7 @@ def calm_statements(start):
 
 
 def crash_map(start, count):
-    """Kill a worker before its first statement, another one before its second, and so on. Then let a successor finish."""
+    """Kill a worker before its first statement, another one before its second, and so on. A successor then finishes."""
     for number in range(1, count + 1):
         with start() as run:
             if run.work(lambda now, statement: now == number) != -signal.SIGKILL:
@@ -221,8 +228,7 @@ def main():
         play(run, parameters["crash"])
         write_rows("timeline/part-00000.jsonl", run.timeline.entries())
         for name in worker.DATASETS:
-            if rows := run.dataset(name):
-                write_rows(f"{name}/part-00000.jsonl", rows)
+            write_rows(f"{name}/part-00000.jsonl", run.dataset(name))
 
 
 if __name__ == "__main__":

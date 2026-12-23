@@ -39,7 +39,7 @@ def statements(name):
         found[-1] += part
         if sqlite3.complete_statement(found[-1]):
             found.append("")
-    return [statement.strip() for statement in found if statement.strip()]
+    return [statement.strip() for statement in found if re.sub(r"--.*|(?s:/\*.*?\*/)", "", statement).strip()]
 
 
 SCHEMA, INCREMENT = statements("schema.sql"), statements("increment.sql")
@@ -131,7 +131,8 @@ class Client:
                     raise RuntimeError(f"The service answered {status}. Asking again cannot help.")
                 reason = status
             if asked is not None and asked > MAX_WAIT:
-                raise RuntimeError(f"The service asks for more than {MAX_WAIT} seconds. Leave the rest to the next sync.")
+                raise RuntimeError(
+                    f"The service asks for more than {MAX_WAIT} seconds. Leave the rest to the next sync.")
             if attempt == MAX_TRIES:
                 raise RuntimeError(f"No complete answer after {MAX_TRIES} tries. The last one: {reason}.")
             self.close()  # The service may drop an idle connection during the wait.

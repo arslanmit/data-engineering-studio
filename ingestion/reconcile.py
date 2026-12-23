@@ -68,7 +68,8 @@ def result_digest(datasets):
 def judge(datasets, expected):
     """Compare a published result with that of a full pass. Name every event that is missing, duplicated or wrong."""
     awards = datasets.get("awards", [])
-    different = [name for name in RESULT if rows_digest({name: datasets.get(name, [])}) != rows_digest({name: expected[name]})]
+    different = [name for name in RESULT
+                 if rows_digest({name: datasets.get(name, [])}) != rows_digest({name: expected[name]})]
     wanted = {row["event_id"]: row for row in expected["awards"]}
     seen = Counter(row["event_id"] for row in awards)
     return {

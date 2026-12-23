@@ -292,6 +292,8 @@ class IncrementTest(unittest.TestCase):
             Path(folder, "some.sql").write_text(
                 "-- first; line\nSELECT ';' ; SELECT 2; -- keep; this\nSELECT 3 -- and; this\n  AS \"a;b\";\n\nSELECT 4\n")
             found = worker.statements("some.sql")
+            Path(folder, "other.sql").write_text("SELECT 1; -- the end; really\n/* nor\nthis; */ -- or this")
+            self.assertEqual(worker.statements("other.sql"), ["SELECT 1;"])
         with contextlib.closing(sqlite3.connect(":memory:")) as db:
             self.assertEqual([db.execute(statement).fetchone()[0] for statement in found], [";", 2, 3, 4])
 

@@ -67,15 +67,18 @@ An event ID that arrives with two different payloads is a conflict. All its vers
 The worker's own log only tells the story on the page. The checks use other witnesses:
 
 - The service logs each request with its own clock, and each page with its SHA-256. It marks a page that it cut off.
+- Python's HTTP client announces every answer that a worker really receives, so a refusal cannot exist only in the log of the service.
 - The supervisor sees how a worker ended, and reads what it left in the database with queries of its own. It gives SQLite almost no memory, so SQLite writes into its file before the commit. A kill then often leaves a half-written file, which the next worker must repair.
 - SQLite announces every statement before it runs, and counts the rows of every commit.
-- The host computes the expected result from the feed and repeats the increments from the kept pages. It also knows the random part of every wait, because the seed of the run repeats it.
+- The host computes the expected result from the feed and repeats the increments from the kept pages.
 
-All of them except the host share the worker's container, so they catch mistakes and not a malicious program. `tests/test_ingestion_checks.py` breaks the program in 57 ways and requires the matching check to notice. It also removes the worker's log and requires the checks to pass without it.
+A wait that the service asks for must last that long by the service's own clock. The other pauses are random, so only their sum counts.
+
+All of them except the host share the worker's container, so they catch mistakes and not a malicious program. `tests/test_ingestion_checks.py` breaks the program in 63 ways and requires the matching check to notice. It also replaces the worker's log, once by silence and once by inventions, and changes the program in harmless ways. Every check must still pass then.
 
 ## Change it
 
-The page shows its evidence beside this source, so a test and the site build reject evidence of other code. After a change here or in `workspace_runner/`, record it again:
+The page shows its evidence beside this source, so a test and the site build reject evidence of other code. The checks compare whole rows, so a new column in a published table needs its place in `reconcile.py` as well. After a change here or in `workspace_runner/`, record the evidence again:
 
 ```sh
 .venv/bin/python -m ingestion.acceptance --output docs/evidence/ingestion.json

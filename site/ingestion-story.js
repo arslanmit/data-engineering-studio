@@ -9,9 +9,16 @@ const verb=names=>names.length>1?'are':'is';
 const place=cursor=>Number(cursor.split('-')[1]||0); // "after-2" names a place in the feed.
 
 export function story({request:{save_cursor:order},datasets},feed){
-  const points=Object.fromEntries([...feed].reverse().map(row=>[row.event_id,row.points])); // The first version is saved first.
-  const conflicts=new Set((datasets.quarantine||[]).map(row=>row.event_id)), quarantined=new Set();
-  let number=0, saved=[], cursor='', service='Waiting', worker='', held=[], killed=false, between=false, status=0, refused=null;
+  // Show the points that the database published. An award that it withdrew again came from the first version of its event.
+  const points=Object.fromEntries([...[...feed].reverse(),...(datasets.awards||[])].map(row=>[row.event_id,row.points]));
+  const conflicts=new Set((datasets.quarantine||[]).map(row=>row.event_id)), versions=new Map(); // of each event on saved pages
+  let number=0, saved=[], cursor='', service='Waiting', worker='', held=[], page=[], killed=false, between=false, status=0, refused=null;
+  const quarantined=id=>conflicts.has(id)&&!saved.includes(id)&&versions.get(id)?.size>1;
+  const stateOf=(row,index)=>{
+    const id=row.event_id, kept=versions.get(id);
+    // A killed worker may have saved a page that it could not report any more. Then only the database knows the event.
+    return saved.includes(id)&&(!kept||kept.has(payload(row)))?'stored':quarantined(id)&&kept.has(payload(row))?'quarantined':index<place(cursor)?'missing':'';
+  };
   const still=()=>cursor?`The cursor still says ${cursor}.`:'There is still no cursor.';
   const steps=[];
   for(const row of datasets.timeline){
@@ -27,6 +34,7 @@ export function story({request:{save_cursor:order},datasets},feed){
       const ids=list(row.deliveries), again=['repeated_page','older_page'].includes(row.fault), late=refused===null?'':` This request came ${seconds(row.at_ms-refused)} after the refusal.`;
       refused=null;
       held=row.deliveries;
+      page=feed.slice(place(row.next_cursor)-held.length,place(row.next_cursor));
       service=`Request ${row.request}: ${ids||'an empty page'}${again?' again':''}`;
       worker=ids?`Worker ${number} holds ${ids} in memory`:`Worker ${number} has nothing to save`;
       told=!ids?`Request ${row.request} continues at ${from} and gets an empty page.`:
@@ -46,9 +54,9 @@ export function story({request:{save_cursor:order},datasets},feed){
       lane='database';
       if(row.received){
         saved=saved.filter(id=>!row.withdrawn.includes(id)).concat(row.added);
-        const aside=[...new Set(row.received)].filter(id=>conflicts.has(id)&&!saved.includes(id));
+        for(const delivery of page)versions.set(delivery.event_id,(versions.get(delivery.event_id)||new Set()).add(payload(delivery)));
+        const aside=[...new Set(row.received)].filter(quarantined);
         const known=row.received.filter(id=>!row.added.includes(id)&&!aside.includes(id));
-        for(const id of aside)quarantined.add(id);
         change=` It adds ${list(row.added)||'nothing'}${known.length?` and recognizes ${list(known)} as ${known.length>1?'repeats':'a repeat'}`:''}.${aside.length?` It keeps ${list(aside)} in quarantine, because the deliveries contradict each other.`:''}`;
       }
       if(moved)cursor=row.cursor;
@@ -63,9 +71,10 @@ export function story({request:{save_cursor:order},datasets},feed){
       lane='worker';
       between=true;
       worker=`Worker ${number} is between its two writes`;
-      told={after_data:`${list(held)} ${verb(held)} saved. ${still()}`,
-        with_data:`${list(held)} ${verb(held)} written, but the transaction is still open. The cursor is its next write.`,
-        before_data:`The cursor already says ${cursor}. ${list(held)} ${verb(held)} only in memory.`}[order]+' What if the worker dies now?';
+      const content=`${list(held)||'The empty page'} ${verb(held)}`;
+      told={after_data:`${content} saved. ${still()}`,
+        with_data:`${content} written, but the transaction is still open. The cursor is its next write.`,
+        before_data:`The cursor already says ${cursor}. ${content} only in memory.`}[order]+' What if the worker dies now?';
     }else if(row.event==='found'){
       // The supervisor read this from the database after the worker had died.
       lane='worker';
@@ -84,7 +93,7 @@ export function story({request:{save_cursor:order},datasets},feed){
       worker=`Worker ${number} is finished`;
       told=`Worker ${number} has reached the end of the feed.`;
     }else continue; // The other rows are there for the checks.
-    steps.push({lane,state,told,service,worker,saved:[...saved].sort(),quarantined:[...quarantined],place:place(cursor),
+    steps.push({lane,state,told,service,worker,saved:[...saved].sort(),states:feed.map(stateOf),place:place(cursor),
       database:`${saved.reduce((sum,id)=>sum+points[id],0)} points · ${cursor?'cursor '+cursor:'no cursor'}`});
   }
   return steps;
