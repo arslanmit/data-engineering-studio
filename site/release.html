@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Release Gate</title>
+<link rel="stylesheet" href="./lakehouse.css"><link rel="stylesheet" href="./execution.css"><link rel="stylesheet" href="./workspace.css"><link rel="stylesheet" href="./ingestion.css"><link rel="stylesheet" href="./release.css">
+<script type="module" src="./release.js"></script>
+<main>
+<header><a href="./index.html">← Studio</a><a href="./workspace.html">Workspace</a><a href="./ingestion.html">Ingestion</a><a href="./warehouse.html">Warehouse</a><a href="#checks">Acceptance</a><button id="present" aria-pressed="false">Presenter view</button></header>
+<small>RELEASE / WINDOWS, DIGESTS AND ROLLBACK</small>
+<h1>Release whole windows. Go back byte for byte.</h1>
+<p id="mode" role="status">Loading…</p>
+<section aria-labelledby="run-title">
+<h2 id="run-title">01 / Choose, predict and run</h2>
+<p>The tables of the <a href="./warehouse.html">warehouse stage</a> reach their readers window by window: loads 1 to 4 first, then loads 5 to 8, and at the end the scheduler takes window 2 back. Loads come late, somebody changes an approved file and a process is killed, so which design still shows readers one whole, right release at every moment?</p>
+<p>An <strong>artifact</strong> is the folder with the tables of one window. Its <strong>manifest</strong> lists each file with its SHA-256. The <strong>ledger</strong> keeps the approved manifests in another place. The <strong>note</strong> of the source names every load of a window.</p>
+<form id="controls">
+<fieldset><legend>What goes wrong</legend>
+<label><input type="checkbox" name="missing_loads" checked> Loads 5 to 7 are missing when window 2 closes</label>
+<label><input type="checkbox" name="changed_artifact" checked> Somebody changes window 2 after its approval</label>
+<label><input type="checkbox" name="crash" checked> The process dies in the middle of the switch</label>
+</fieldset>
+<fieldset><legend>Your design</legend>
+<label>Is the window complete? <select name="window_check"></select></label>
+<label>Is the artifact unchanged? <select name="artifact_check"></select></label>
+<label>Switch the readers <select name="switch"></select></label>
+<label>Go back <select name="restore"></select></label>
+<label>Your prediction <select name="prediction"><option value="">Not sure yet</option><option value="right">Readers always see one whole, right release</option><option value="wrong">Readers will see something wrong</option></select></label>
+</fieldset>
+<button id="run" disabled>Run</button>
+</form>
+<div id="more" role="group" aria-labelledby="more-title">
+<p id="more-title">Two more recorded stories of the safe design show faults that the choices above do not have:</p>
+<div class="rail"><button type="button" data-fault="changed_load" disabled>Load 6 arrives damaged</button><button type="button" data-fault="changed_previous" disabled>Somebody changes window 1 before the way back</button></div>
+</div>
+</section>
+<section id="story" aria-labelledby="story-title">
+<header><h2 id="story-title">02 / Follow the release</h2><span id="shown"></span></header>
+<div id="stepper">
+<div class="rail"><button id="back" type="button" disabled>Back</button><input id="step" type="range" min="1" max="1" value="1" aria-label="Scene" disabled><button id="next" type="button" disabled>Next</button><button id="end" type="button" disabled>Result</button><output id="position" for="step"></output></div>
+<p id="running" hidden></p>
+<div id="told" role="status" aria-atomic="true">Predict the result, then run.</div>
+</div>
+<div id="scene" hidden>
+<h3>Tasks of both windows</h3>
+<div class="wide" tabindex="0" role="region" aria-label="Tasks of both windows"><table id="work"></table></div>
+<h3>Loads beside the note of the source</h3>
+<div id="loads"></div>
+<div id="shelf">
+<div><h3>Artifacts</h3><ul id="artifacts"></ul></div>
+<div><h3>Ledger of approvals</h3><ul id="ledger"></ul></div>
+<div><h3>Pointer</h3><div id="pointer"></div></div>
+<div><h3>What readers see</h3><div id="reader"></div></div>
+</div>
+</div>
+</section>
+<section aria-labelledby="result-title">
+<header><h2 id="result-title">03 / What readers saw</h2><span id="verdict"></span></header>
+<p id="pending">The verdict appears at the last scene.</p>
+<div id="result" hidden>
+<p id="changed"></p>
+<div id="explained">
+<h3>The same faults in every design</h3>
+<p id="lesson"></p>
+<div class="wide" tabindex="0" role="region" aria-label="All designs"><table id="map"></table></div>
+</div>
+</div>
+</section>
+<section id="crash" aria-labelledby="crash-title">
+<header><h2 id="crash-title">04 / Kill it at every point</h2><span>Recorded by the check</span></header>
+<p>One cell is one kill: before a change to the file system, in the middle of a file, or at the very end of a command. It shows what readers saw directly after the kill, and the release number of the pointer. Choose a cell, or move with the arrow keys.</p>
+<ul id="legend" aria-label="Legend"></ul>
+<div id="lanes"></div>
+<div id="kept" class="wide" tabindex="0" role="region" aria-label="Details of the chosen kill"><div id="kill" role="status" aria-atomic="true"></div></div>
+</section>
+<section id="try" aria-labelledby="try-title">
+<header><h2 id="try-title">05 / Change the artifact yourself</h2><span>SHA-256 in this browser</span></header>
+<p>This is <code>fct_award.jsonl</code> in the approved artifact of window 2. Edit its rows. A digest covers every byte, so one more space is a change as well. The first button repeats the change of the story, where somebody also writes a fitting manifest. Nothing leaves your browser.</p>
+<textarea id="edited" aria-label="Rows of fct_award in window 2" spellcheck="false" rows="9"></textarea>
+<div class="rail"><button id="tamper" type="button">Give award D 5 points</button><button id="undo" type="button">Original rows</button></div>
+<label class="tick"><input id="fitting" type="checkbox"> Write a fitting manifest beside the files</label>
+<p id="judged" role="status"></p>
+<div class="wide" tabindex="0" role="region" aria-label="Answers of both checks"><table id="judges"></table></div>
+<h3>The digests</h3>
+<div class="wide" tabindex="0" role="region" aria-label="Digests"><table id="digests"></table></div>
+</section>
+<section id="checks" aria-labelledby="checks-title">
+<header><h2 id="checks-title">Acceptance record</h2><a href="./release.json">Evidence ↗</a></header>
+<p id="recorded"></p>
+<ul id="checklist"></ul>
+<p>The checks do not ask the program whether a release is right. A reader in a process of its own does, and the host compares what it read with the raw pages. Two releases at once and a loss of power are outside this record.</p>
+</section>
+<section id="code" aria-labelledby="code-title">
+<header><h2 id="code-title">Source and events</h2><label>Show <select id="file"></select></label></header>
+<pre id="source" tabindex="0"></pre>
+<p><a href="https://github.com/arslanmit/data-engineering-studio/tree/main/release">Reproduce this run ↗</a></p>
+</section>
+</main></html>

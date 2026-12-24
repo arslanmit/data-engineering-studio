@@ -16,11 +16,15 @@ from playwright.sync_api import expect, sync_playwright
 from web.server import Handler
 
 
+class Server(HTTPServer):
+    request_queue_size = 64  # A page opens many connections at once. A short queue loses some, and the page then hangs.
+
+
 class ConsentSmoke(unittest.TestCase):
     def test_consent_replay_and_withdrawal(self):
         tmp = self.enterContext(tempfile.TemporaryDirectory())
         database = Path(tmp) / "visitor.sqlite3"
-        server = self.enterContext(HTTPServer(("127.0.0.1", 0), Handler))
+        server = self.enterContext(Server(("127.0.0.1", 0), Handler))
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         self.addCleanup(thread.join, 5)

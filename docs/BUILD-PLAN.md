@@ -28,7 +28,7 @@ The [Academy](https://arslanmit.github.io/data-engineering-studio/learn.html) co
 | --- | --- | --- |
 | P0 | Scala and data contracts | Compile and test on Java 17, match all seven Python decisions, recover a lost acknowledgment without duplicate revenue. |
 | P0 | Terraform and resource planning | Validate typed inputs, show a local create and update, feed outputs to Traffic Storm, reach a no-change plan and destroy the fixture. |
-| P0 | CI/CD and release safety | Gate Pages on six jobs, show a failed data check blocking release, then verify the public SHA and browser behavior. |
+| P0 | CI/CD and release safety | Gate Pages on seven jobs, show a failed data check blocking release, then verify the public SHA and browser behavior. |
 | P1 | Transformation and operations | Practice Python/SQL/dbt, streaming, Airflow, warehouse reconciliation and quality using existing synthetic missions. |
 | P1 | Design and decisions | Explain feature freshness, governed AI, game metrics and image provenance. Combine eight decisions in the revenue incident. |
 
@@ -218,7 +218,8 @@ Claim a stage here before starting it. A stage passes after its reviewer reprodu
 | S1 | Passed on 2026-12-23 | Claude (AI agent) | Codex (AI agent) | [Evidence and handoff](evidence/WORKSPACE.md) |
 | S2 | Passed on 2026-12-23 | Claude (AI agent) | Codex (AI agent) | [Evidence and handoff](evidence/INGESTION.md) |
 | S3 | Passed on 2026-12-24 | Claude (AI agent) | Codex (AI agent) | [Evidence and handoff](evidence/WAREHOUSE.md) |
-| S4–S8 | Unclaimed | | | |
+| S4 | In review | Claude (AI agent) | Codex (AI agent) | [Evidence and handoff](evidence/RELEASE.md) |
+| S5–S8 | Unclaimed | | | |
 
 ### Experiment design
 

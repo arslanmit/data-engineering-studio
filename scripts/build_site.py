@@ -14,6 +14,7 @@ FILES = (
     "workspace.html", "workspace.js", "workspace.css",
     "ingestion.html", "ingestion.js", "ingestion-story.js", "ingestion.css",
     "warehouse.html", "warehouse.js", "warehouse-story.js", "warehouse.css",
+    "release.html", "release.js", "release-story.js", "release-digest.js", "release.css",
     "session.js", "execution.html", "execution.js", "execution.css",
     "notebook.html", "notebook.js", "notebook.css", "spark-dag.js", "spark-dag.css",
     "lakehouse.html", "lakehouse.css", "lakehouse.js",
@@ -46,6 +47,45 @@ def warehouse_page():
         "pages": lab.read_lines(files[f"project/{lab.PAGES}"]), "moves": lab.read_lines(files[f"project/{lab.MOVES}"]),
         "sources": {**{name: files[name] for name in shown},
                     **{name: (ROOT / "warehouse" / name).read_text(encoding="utf-8") for name in ("reconcile.py", "acceptance.py")}},
+    }
+
+
+def release_page():
+    """Collect what the release page shows. The host names what the readers saw, so the page never has to judge."""
+    from release import acceptance, lab, reconcile
+
+    evidence = json.loads((ROOT / "docs/evidence/release.json").read_text(encoding="utf-8"))
+    recorded = acceptance.validate_evidence(evidence)
+    runs, names = acceptance.unpack(recorded), []
+
+    def numbers(views):
+        names.extend(view for view in dict.fromkeys(views) if view not in names)
+        return [names.index(view) for view in views]
+
+    def summary(datasets, case=None):
+        """Let the exercise judge a recorded run exactly as it judges a fresh one, and keep what the rows do not say."""
+        seen = [step for step in datasets["seen"] if step.get("case") == case]
+        found = lab.ReleaseLab.summary(None, {}, {**datasets, "seen": seen})
+        return {"views": numbers([step["view"] for step in found["steps"]]),
+                "wrong_steps": found["wrong_steps"], "restored": found["restored"],
+                "misfits": {step["step"]: step["misfit"] for step in found["steps"] if step["misfit"]}}
+
+    summaries = {
+        "designs": [[summary(run["datasets"], case) for case in range(1, len(acceptance.CASES) + 1)]
+                    for run in runs["designs"]],
+        "stories": [summary(run["datasets"]) for run in runs["stories"]],
+        "maps": [[numbers(point["views"]) for point in acceptance.crash_points(run)] for run in runs["maps"]],
+    }
+    files = lab.project_files()
+    return {
+        # The evidence stores equal rows once. A summary names a view by its place in "views".
+        "evidence": recorded, "checks": {check.__name__: label for check, label in acceptance.CHECKS.items()},
+        "cases": acceptance.CASES, "choices": lab.DESIGNS, "safe": acceptance.SAFE,
+        "views": names, "whole": [reconcile.NOTHING, reconcile.WINDOW_1, reconcile.WINDOW_2], "summaries": summaries,
+        "pages": acceptance.read_lines(files[acceptance.PAGES]),
+        "notes": acceptance.read_lines(files[acceptance.NOTES]),
+        "sources": {name: (ROOT / "release" / name).read_text(encoding="utf-8") for name in (
+            "project/release.py", "project/main.py", "project/parameters.json", "reconcile.py", "acceptance.py")},
     }
 
 
@@ -100,6 +140,7 @@ def build(output):
             "reconcile.py", "acceptance.py")},
     }), encoding="utf-8")
     (output / "warehouse.json").write_text(json.dumps(warehouse_page()), encoding="utf-8")
+    (output / "release.json").write_text(json.dumps(release_page(), separators=(",", ":")), encoding="utf-8")
     from scripts.analytics_assets import ASSETS, payload
     (output / "vendor").mkdir()
     (output / "analytics.json").write_bytes(payload())

@@ -1,0 +1,13 @@
+{
+  "seed": 42,
+  "mode": "story",
+  "missing_loads": true,
+  "changed_artifact": true,
+  "crash": true,
+  "window_check": "source_note",
+  "artifact_check": "approved_digest",
+  "switch": "pointer",
+  "restore": "kept_artifact",
+  "changed_load": false,
+  "changed_previous": false
+}

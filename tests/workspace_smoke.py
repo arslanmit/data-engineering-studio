@@ -6,13 +6,12 @@ import tempfile
 import threading
 import time
 import unittest
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
 from playwright.sync_api import expect, sync_playwright
 
-from lakehouse.runner.server import NotebookHandler
+from lakehouse.runner.server import LocalServer, NotebookHandler
 from scripts.build_site import build
 from tests.workspace_support import WIDE_TEXT, complete, removed
 from workspace_runner import container, runs
@@ -42,7 +41,7 @@ class WorkspacePage(unittest.TestCase):
         real = runs.execute
         self.enterContext(patch("workspace_runner.runs.execute",
                                 lambda project, **options: real(project, runner=self.guest, **options)))
-        self.server = ThreadingHTTPServer(
+        self.server = LocalServer(
             ("127.0.0.1", 0), functools.partial(QuietNotebook, directory=str(self.site.resolve())))
         self.addCleanup(self.server.server_close)
         self.server.labs = {"workspace": (self.lab, None)}

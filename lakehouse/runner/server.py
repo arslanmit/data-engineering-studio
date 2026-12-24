@@ -28,7 +28,7 @@ TIMEOUT_SECONDS = 150
 SLOT = threading.Lock()
 # Exercises that keep projects in the workspace. Each one has a page of its own and answers below /api/<name>.
 LABS = {"ingestion": ("ingestion.lab", "IngestionLab"), "warehouse": ("warehouse.lab", "WarehouseLab"),
-        "workspace": ("workspace_runner.lab", "Lab")}
+        "release": ("release.lab", "ReleaseLab"), "workspace": ("workspace_runner.lab", "Lab")}
 LAB_READS = {f"/api/{name}{path}": (name, action) for name in LABS
              for path, action in (("", "view"), ("/progress", "progress"))}
 LAB_ACTIONS = {f"/api/{name}/{action}": (name, action) for name in LABS for action in ("run", "restore", "cancel")}
@@ -294,6 +294,10 @@ def open_lab(path, name="workspace"):
         return None, "The local workspace could not be opened. Check the runner's terminal output."
 
 
+class LocalServer(ThreadingHTTPServer):
+    request_queue_size = 64  # A page opens many connections at once. A short queue resets some of them.
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--site", type=Path, required=True, help="Output directory from scripts/build_site.py")
@@ -308,7 +312,7 @@ def main():
     opened = {name: lab for name, (lab, _) in labs.items() if lab}
     stopped = []
     handler = functools.partial(NotebookHandler, directory=str(root))
-    with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
+    with LocalServer(("127.0.0.1", args.port), handler) as server:
         server.labs = labs
         # Print before handling stop signals, because a terminal that nobody reads can hold up these lines.
         print(f"Notebook: http://127.0.0.1:{server.server_port}/notebook.html", flush=True)

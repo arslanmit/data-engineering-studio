@@ -12,6 +12,10 @@ ROUTES = ("/", "/traffic", "/packets", "/recovery", "/revenue", "/incident")
 VIEWPORTS = (320, 390, 768, 1366)
 
 
+class Server(HTTPServer):
+    request_queue_size = 64  # A page opens many connections at once. A short queue loses some, and the page then hangs.
+
+
 class QuietHandler(Handler):
     def log_message(self, format_string, *args):
         pass
@@ -20,7 +24,7 @@ class QuietHandler(Handler):
 class BrowserSmoke(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        server = HTTPServer(("127.0.0.1", 0), QuietHandler)
+        server = Server(("127.0.0.1", 0), QuietHandler)
         cls.server = server
         cls.addClassCleanup(server.server_close)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -408,7 +412,7 @@ class BrowserSmoke(unittest.TestCase):
 
         self.server.presenter = True
         self.server.interview = Interview("local-browser-test")
-        guest_server = self.enterContext(HTTPServer(("127.0.0.1", 0), GuestHandler))
+        guest_server = self.enterContext(Server(("127.0.0.1", 0), GuestHandler))
         guest_server.interview = self.server.interview
         worker = threading.Thread(target=guest_server.serve_forever, daemon=True)
         worker.start()
