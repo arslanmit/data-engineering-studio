@@ -11,19 +11,24 @@ export async function execute(setup, sql, explain=false, most=1000) {
     throw Error('Use one SELECT or WITH statement.');
   cancel();
   const worker = new Worker(new URL('./vendor/duckdb-browser-eh.worker.js', import.meta.url));
-  let timer, ready = false;
+  let timer, wait, ready = false;
   const unavailable = reason => Object.assign(Error('DuckDB failed to load. '+reason), {unavailable: true});
   const abort = new Promise((_, reject) => {
     stop = () => reject(Error('Query cancelled.'));
     worker.onerror = () => reject(ready ? Error('DuckDB stopped unexpectedly.') : unavailable('Its worker did not start.'));
-    // The worker reports nothing if it cannot fetch its WebAssembly file.
-    timer = setTimeout(() => reject(ready ? Error('Query exceeded 30 seconds.') : unavailable('It needed more than 30 seconds.')), 30000);
+    // The worker reports nothing if it cannot fetch its WebAssembly file. Each part of a slow download starts the wait again.
+    wait = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => reject(ready ? Error('Query exceeded 30 seconds.') : unavailable('Nothing arrived for 30 seconds.')), 30000);
+    };
   });
+  wait();
   const current = stop;
   async function run() {
     const db = new AsyncDuckDB(new VoidLogger(), worker);
-    await db.instantiate(new URL('./vendor/duckdb-eh.wasm', import.meta.url).href).catch(error => { throw unavailable(error.message); });
+    await db.instantiate(new URL('./vendor/duckdb-eh.wasm', import.meta.url).href, null, wait).catch(error => { throw unavailable(error.message); });
     ready = true;
+    wait();
     const con = await db.connect();
     await con.query("SET memory_limit='192MB'; SET autoinstall_known_extensions=false; SET autoload_known_extensions=false; SET enable_external_access=false; SET lock_configuration=true");
     for (const statement of [setup].flat()) await con.query(statement);
