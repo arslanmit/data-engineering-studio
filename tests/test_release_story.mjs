@@ -169,7 +169,9 @@ test('crash maps show every kill, and only the copy ever shows a mixture',()=>{
     const groups=crashMap(page,name), cells=groups.flatMap(({cells})=>cells), run=page.evidence.maps.find(({request})=>request.switch===name);
     assert.equal(cells.length,run.datasets.crash_map.length);
     assert.deepEqual(groups.map(({phase,command})=>phase+' '+command),['window_1 prepare','window_1 publish','window_2 prepare','window_2 publish',
-      ...(name==='pointer'?['repair prepare','repair publish']:[]),'restore restore']);
+      ...(name==='pointer'?['repair prepare','repair publish']:[]),'restore restore',
+      'after_restore publish','withdraw_4 restore','withdraw_5 restore']);
+    assert.ok(groups.every(({title,phase})=>!title.startsWith(phase)));
     for(const cell of cells){
       assert.doesNotMatch(cell.told,ODD);
       assert.equal(cell.kind,cell.change==='end'?'end':cell.half===null?'before':'half');
@@ -177,10 +179,12 @@ test('crash maps show every kill, and only the copy ever shows a mixture',()=>{
       // Before the first release there is no second one to mix with.
       if(cell.killed.view==='a mixture of two releases')
         assert.equal(cell.killed.told,cell.killed.release===null?'only a part of the first release':cell.killed.view);
+      if(cell.killed.cut)assert.deepEqual([cell.kind,cell.killed.told],['half','a table that is cut off in the middle']);
     }
     for(const {cells} of groups)assert.deepEqual(cells.filter(({kind})=>kind==='end').map(cell=>cells.indexOf(cell)),[cells.length-1]);
     const wrong=groups.filter(({cells})=>cells.some(({killed})=>killed.wrong));
-    assert.deepEqual(wrong.map(({phase,command})=>phase+' '+command),name==='pointer'?['repair prepare']:['window_1 publish','window_2 publish','restore restore']);
+    assert.deepEqual(wrong.map(({phase,command})=>phase+' '+command),name==='pointer'?['repair prepare']:['window_1 publish','window_2 publish','restore restore','after_restore publish','withdraw_4 restore','withdraw_5 restore']);
+    assert.equal(cells.some(({killed})=>killed.cut),name==='copy');
     assert.ok(name==='copy'||wrong.every(({damaged})=>damaged)); // Somebody had changed that artifact, not the kill.
   }
 });

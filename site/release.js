@@ -127,7 +127,7 @@ function open(record,predicted=''){
 }
 
 /* Crash map */
-const LOOKS={none:['○','nothing is released yet'],whole:['●','one whole release'],late:['◐','whole tables, but the pointer does not name their release yet'],wrong:['✗','a part of a release, a mixture, or tables that fit no release']};
+const LOOKS={none:['○','nothing is released yet'],whole:['●','one whole release'],late:['◐','whole tables, but the pointer does not name their release yet'],wrong:['✗','a part of a release, a mixture, a table that is cut off, or tables that fit no release']};
 const LATE='The tables are whole, but the pointer does not name their release yet.';
 const NAMES={nothing:'none','window 1':'W1','window 2':'W2','a mixture of two releases':'mix','something else':'other','a changed artifact':'changed'};
 const release=({release:number})=>number===null?'no release number':'release '+number;
@@ -163,24 +163,24 @@ function lanes(){
   el('lanes').replaceChildren(...['pointer','copy'].map(name=>{
     const lane=make('div','','lane'), groups=crashMap(page,name), all=groups.flatMap(group=>group.cells.map(cell=>({group,cell,kind:look(cell,group)})));
     const count=(kind,damaged=false)=>all.filter(entry=>entry.kind===kind&&entry.group.damaged===damaged).length, healed=all.every(({cell})=>!cell.successor.wrong&&!cell.repeated.wrong);
-    const parts=all.filter(({cell,group})=>cell.killed.part&&!group.damaged).length, mixed=count('wrong')-parts;
+    const parts=all.filter(({cell,group})=>cell.killed.part&&!group.damaged).length, cuts=all.filter(({cell})=>cell.killed.cut).length, mixed=count('wrong')-parts-cuts;
     lane.dataset.name={pointer:'One pointer',copy:'Copied tables'}[name];
     lane.setAttribute('role','group');
     lane.setAttribute('aria-label','Kills with the switch '+name);
-    lane.append(make('h3',`${lane.dataset.name} (${name})`),make('p',`${all.length} kills. ${count('wrong')?`After ${parts} of them, readers saw only a part of the first release. After ${mixed}, they saw a mixture of two releases.`:'None of them left readers with a mixture.'}${count('late')?` After ${count('late')}, the tables were whole, but the pointer did not name their release yet.`:''}${healed?' The successor always finished the command, and readers then saw one whole release.':''}`));
+    lane.append(make('h3',`${lane.dataset.name} (${name})`),make('p',`${all.length} kills. ${count('wrong')?`After ${parts} of them, readers saw only a part of the first release. After ${mixed}, they saw a mixture of two releases. After ${cuts}, one table was cut off in the middle.`:'None of them left readers with a mixture.'}${count('late')?` After ${count('late')}, the tables were whole, but the pointer did not name their release yet.`:''}${healed?' The successor always finished the command, and readers then saw one whole release.':''}`));
     for(const group of groups){
       const cells=make('div','','cells');
       cells.append(...group.cells.map(cell=>{
         const kind=look(cell,group), {killed}=cell, button=make('button','',`cell ${kind} ${cell.kind}`);
         button.type='button';
-        button.append(make('span',LOOKS[kind][0]),make('span',killed.part?'part':NAMES[killed.view]??'other'),make('span',killed.release===null?'–':'r'+killed.release));
+        button.append(make('span',LOOKS[kind][0]),make('span',killed.part?'part':killed.cut?'cut':NAMES[killed.view]??'other'),make('span',killed.release===null?'–':'r'+killed.release));
         button.title=`Killed ${cell.place}. Readers see ${killed.told}, ${release(killed)}.${kind==='late'?' '+LATE:''}`;
         button.setAttribute('aria-label',`${group.title}. ${button.title}`);
         button.setAttribute('aria-pressed','false');
         button.tabIndex=-1;
         const chosen=()=>choose(button,group,cell,kind);
         button.onclick=()=>{chosen();uncover(button);};
-        if(kind==='wrong'&&!killed.part&&!group.damaged)first??=chosen;
+        if(kind==='wrong'&&!killed.part&&!killed.cut&&!group.damaged)first??=chosen;
         return button;
       }));
       lane.append(make('h4',group.title),cells);

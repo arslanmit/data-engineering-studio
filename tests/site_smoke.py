@@ -555,7 +555,7 @@ class SiteSmoke(unittest.TestCase):
             expect(lane).to_contain_text("The successor always finished the command")
         # Every cell says in words what its symbol and its color say.
         for cell in page.locator("button.cell").all():
-            self.assertRegex(cell.inner_text(), r"^[○●◐✗]\s+(none|W1|W2|mix|part|other)\s+(–|r\d)$")
+            self.assertRegex(cell.inner_text(), r"^[○●◐✗]\s+(none|W1|W2|mix|part|cut|other)\s+(–|r\d)$")
         # One stop for each map. The arrow keys move inside, and the story does not move.
         expect(page.locator("#lanes [tabindex='0']")).to_have_count(2)
         page.click("#run")
@@ -569,12 +569,12 @@ class SiteSmoke(unittest.TestCase):
         expect(kill).to_contain_text("One pointer, Release window 1: prepare")
         page.keyboard.press("End")
         expect(cells.last).to_be_focused()
-        expect(kill).to_contain_text("Go back to window 1: restore")
-        expect(kill).to_contain_text("release 3")
+        expect(kill).to_contain_text("Withdraw release 5: restore")
+        expect(kill).to_contain_text("release 6")
         expect(page.locator("#position")).to_have_text("1 / 16")
         # Whole tables under an old release number are no mixture, but the page does not hide them.
         copy.locator("button.late").last.click()
-        expect(kill.locator("tr").nth(1)).to_have_text("the kill◐ window 1release 2")
+        expect(kill.locator("tr").nth(1)).to_have_text("the kill◐ window 2release 5")
         late = "The tables are whole, but the pointer does not name their release yet."
         expect(kill).to_contain_text(late)
         expect(copy.locator("button.late").first).to_have_attribute("aria-label", re.compile(late))

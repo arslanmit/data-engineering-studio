@@ -21,10 +21,19 @@ SWITCHES = ("pointer", "copy")
 RESTORES = ("kept_artifact", "repeat_build")
 TABLES = ("dim_player", "dim_date", "fct_award", "quarantine", "team_points")
 MANIFEST, POINTER = "manifest.json", "current.json"
+FIELDS = {"release", "window", "digest", "previous", "withdrew"}  # what the pointer says, apart from its seal
 
 
 class Refused(Exception):
-    """The release must not go on. The text names what is missing or has changed."""
+    """The release must not go on. The text is for people, and the names are for programs.
+
+    The names are exactly the numbers of the loads that are missing or have changed, or the names of the changed files.
+    The ledger and the pointer are named "ledger" and "pointer".
+    """
+
+    def __init__(self, text, names=()):
+        super().__init__(text)
+        self.names = sorted(names)
 
 
 def canonical(value):
@@ -98,16 +107,30 @@ def read_json(path):
         return json.loads(path.read_bytes())
     except (FileNotFoundError, NotADirectoryError):
         return None
-    except (IsADirectoryError, ValueError):
-        raise Refused(f"The file {path.name} in {path.parent.name[:12]} cannot be read.") from None
+    except (IsADirectoryError, ValueError, RecursionError):
+        raise Refused(f"The file {path.name} in {path.parent.name[:12]} cannot be read.", [path.name]) from None
+
+
+def sealed(pointer):
+    """Add the digest of all other fields. It reveals damage and an edit by hand, but it is no signature."""
+    return {**pointer, "seal": digest(canonical(pointer))}
 
 
 def read_pointer(store):
-    """A damaged pointer must not look like an empty store, because the next release would then be the first."""
-    pointer = read_json(store / "served" / POINTER)
-    if pointer is not None and not (isinstance(pointer, dict) and pointer.keys() >= {
-            "release", "window", "digest", "previous", "withdrew"}):
-        raise Refused(f"The pointer {POINTER} has changed.")
+    """Return None for an empty store. A damaged pointer must not look like one, or the next release would be the first.
+
+    Only a pointer that is not there means an empty store. JSON null and a link that leads nowhere are damage.
+    """
+    path = store / "served" / POINTER
+    if not (path.exists() or path.is_symlink()):
+        return None
+    try:
+        pointer = read_json(path) if is_plain(path) else None
+    except Refused:
+        pointer = None
+    if (not isinstance(pointer, dict) or not pointer.keys() >= FIELDS
+            or pointer != sealed({name: value for name, value in pointer.items() if name != "seal"})):
+        raise Refused(f"The pointer {POINTER} has changed.", ["pointer"])
     return pointer
 
 
@@ -119,7 +142,7 @@ def read_ledger(store, name):
     except Refused:
         manifest = "damaged"
     if manifest is not None and digest(canonical(manifest)) != name:
-        raise Refused(f"The ledger of the artifact {name[:12]} has changed.")
+        raise Refused(f"The ledger of the artifact {name[:12]} has changed.", ["ledger"])
     return manifest
 
 
@@ -130,13 +153,13 @@ def close_window(note, arrived, check):
     window, pages = note["window"], {page["load"]: digest(page["body"].encode()) for page in arrived}
     if check == "last_load":
         if note["loads"][-1]["load"] not in pages:
-            raise Refused(f"Window {window} is still open.")
+            raise Refused(f"Window {window} is still open.", [note["loads"][-1]["load"]])
         return
-    missing = [str(load["load"]) for load in note["loads"] if load["load"] not in pages]
-    changed = [str(load["load"]) for load in note["loads"] if pages.get(load["load"], load["sha256"]) != load["sha256"]]
+    missing = [load["load"] for load in note["loads"] if load["load"] not in pages]
+    changed = [load["load"] for load in note["loads"] if pages.get(load["load"], load["sha256"]) != load["sha256"]]
     if missing or changed:
-        raise Refused(f"Window {window} is incomplete. Missing loads: {', '.join(missing) or 'none'}. "
-                      f"Changed loads: {', '.join(changed) or 'none'}.")
+        raise Refused(f"Window {window} is incomplete. Missing loads: {', '.join(map(str, missing)) or 'none'}. "
+                      f"Changed loads: {', '.join(map(str, changed)) or 'none'}.", missing + changed)
 
 
 # Artifact
@@ -164,7 +187,7 @@ def package(store, window, tables):
     files[MANIFEST] = canonical(manifest)
     name = digest(files[MANIFEST])
     folder = store / "artifacts" / name
-    if folder.is_dir():
+    if folder.is_dir() and not folder.is_symlink():
         # The artifact exists. Readers may be using it, so repair damaged files one by one and leave the others alone.
         for path in sorted(folder.iterdir()):
             if path.name not in files:
@@ -173,8 +196,8 @@ def package(store, window, tables):
             if not holds(folder / file, body):
                 replace(store, folder / file, body)
         return name, manifest
-    if folder.exists():
-        remove(folder)  # It is a file.
+    if folder.exists() or folder.is_symlink():
+        remove(folder)  # It is a file or a link.
     staged = store / "staging" / name
     staged.mkdir()
     for file, body in files.items():
@@ -197,21 +220,22 @@ def approve(store, name, manifest, tables):
 def check_artifact(store, name, check):
     """Read every byte again. Return the manifest and the files only if they are what the check accepts."""
     folder = store / "artifacts" / name
-    paths = sorted(folder.iterdir()) if folder.is_dir() else []
+    paths = sorted(folder.iterdir()) if folder.is_dir() and not folder.is_symlink() else []
     files = {path.name: path.read_bytes() for path in paths if is_plain(path)}
     strange = {path.name for path in paths} - files.keys()  # Folders and links do not belong into an artifact.
     own = files.pop(MANIFEST, b"")
     # The manifest beside the files is only as trustworthy as they are. Whoever changed a file could change both.
     accepted = read_json(folder / MANIFEST) if check == "own_manifest" else read_ledger(store, name)
-    if not accepted:
-        raise Refused(f"Nobody has approved the artifact {name[:12]}.")
+    if not isinstance(accepted, dict) or not accepted.keys() >= {"window", "files"}:
+        raise Refused(f"Nobody has approved the artifact {name[:12]}.",
+                      [MANIFEST if check == "own_manifest" else "ledger"])
     found, wanted = describe(accepted["window"], files)["files"], accepted["files"]
     changed = strange | {file for file in found.keys() | wanted.keys() if found.get(file) != wanted.get(file)}
     if check == "approved_digest" and digest(own) != name:
         changed.add(MANIFEST)
     if changed:
         raise Refused(f"The artifact {name[:12]} of window {accepted['window']} has changed: "
-                      f"{', '.join(sorted(changed))}.")
+                      f"{', '.join(sorted(changed))}.", changed)
     return accepted["window"], files
 
 
@@ -230,7 +254,7 @@ def switch_to(store, name, current, *, artifact_check, switch, withdrew=None):
         sync(store / "served")
     pointer = {"release": current["release"] + 1 if current else 1, "window": window, "digest": name,
                "previous": entry(current), "withdrew": withdrew}
-    replace(store, store / "served" / POINTER, canonical(pointer))
+    replace(store, store / "served" / POINTER, canonical(sealed(pointer)))
     return pointer
 
 

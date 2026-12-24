@@ -10,7 +10,7 @@ export const DESIGNS={
 export const TASKS=['close','build','package','approve','publish'];
 export const list=names=>names.length<2?names.join():names.slice(0,-1).join(', ')+' and '+names.at(-1);
 export const short=name=>String(name).slice(0,12);
-const REFUSED=3, KILLED=[-9,-25], NOTHING='nothing', MIXTURE='a mixture of two releases';
+const REFUSED=3, KILLED=[-9,-25], NOTHING='nothing', MIXTURE='a mixture of two releases', OTHER='something else';
 /* The names that release/reconcile.py gives to contents that no reader should see. */
 const WRONG={'incomplete window 2':'window 2 with gaps','a changed artifact':'changed points',
   'a mixture of two releases':'a mixture of two releases','something else':'something that fits no release'};
@@ -260,7 +260,8 @@ export function designMap(page,chosen){
 
 /* Crash map */
 
-const PHASES={window_1:'Release window 1',window_2:'Release window 2',repair:'Repair the served artifact',restore:'Go back to window 1'};
+const PHASES={window_1:'Release window 1',window_2:'Release window 2',repair:'Repair the served artifact',restore:'Go back to window 1',
+  after_restore:'Release window 2 again',withdraw_4:'Withdraw release 4',withdraw_5:'Withdraw release 5'};
 const VERBS={open:'write',rename:'rename to',mkdir:'create',remove:'delete',rmdir:'delete'};
 /* One group for each command, and in it one cell for each kill. */
 export function crashMap(page,name){
@@ -269,8 +270,10 @@ export function crashMap(page,name){
     const {phase,command,number,half,change,paths}=point, end=change==='end', target=String(paths.at(-1)??'');
     const [killed,successor,repeated]=['killed','successor','repeated'].map((moment,place)=>{
       const view=page.views[page.summaries.maps[index][at][place]];
-      const {release}=point[moment], part=view===MIXTURE&&release===null; // Before the first release there is nothing to mix with.
-      return {view,told:part?'only a part of the first release':noun(view),release,part,wrong:!page.whole.includes(view)};
+      const {release}=point[moment], cut=moment==='killed'&&view===OTHER&&half!==null&&phase!=='repair';
+      const part=(cut||view===MIXTURE)&&release===null; // Before the first release there is nothing to mix with.
+      return {view,told:part?'only a part of the first release':cut?'a table that is cut off in the middle':noun(view),release,part,
+        cut:cut&&!part,wrong:!page.whole.includes(view)};
     });
     let group=groups.find(entry=>entry.phase===phase&&entry.command===command);
     if(!group)groups.push(group={phase,command,title:`${PHASES[phase]??phase}: ${command}`,damaged:phase==='repair',cells:[]});
