@@ -2,7 +2,7 @@
 
 [Replay the evidence](https://arslanmit.github.io/data-engineering-studio/warehouse.html) · [Recorded JSON](warehouse.json) · [Models and guarantee](../../warehouse/README.md)
 
-Status: in review since 2026-12-24 (UTC). The stage passes after its reviewer, Codex, has reproduced the acceptance check for the final code.
+Status: passed on 2026-12-24 (UTC). The stage reviewer, Codex, reproduced the acceptance check for the final code at `0dc9962` and passed it. The check also passes on GitHub Actions.
 
 ## Acceptance check
 
@@ -120,7 +120,7 @@ These results belong to the final code of this change. The Python suite and the 
 | `node --test` for page logic and planning formulas | 51 passed |
 | `bash analytics_dbt/check.sh`, the older dbt project | Passed |
 | `python -m lakehouse.runner.smoke`, the notebook with real Spark cells | 10 passed |
-| GitHub Actions on Ubuntu 24.04, which runs all of the above except the local page with real containers | The pull request shows the result |
+| GitHub Actions on Ubuntu 24.04, which runs all of the above except the local page with real containers | Passed at `3452e7a` |
 
 ## Open gaps
 
