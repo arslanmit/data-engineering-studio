@@ -16,7 +16,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from lakehouse.runner.server import LABS, NotebookHandler, open_lab
-from release import acceptance, recorded
+from release import acceptance
 from release.lab import CHOICES, ReleaseLab, project_files
 from release.project import release as program
 from release.reconcile import CHANGED, INCOMPLETE, MIXTURE, NOTHING, OTHER, TABLES, WINDOW_1, WINDOW_2
