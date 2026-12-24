@@ -1,7 +1,8 @@
 """Judge a published warehouse without dbt and without any SQL of the project.
 
 expected() works out the right tables in plain Python from the raw rows. audit() asks the questions that a team can also
-ask when nobody has the right tables: do the versions follow each other, do the keys fit, do the totals match the source?
+ask when nobody has the right tables: do the versions follow each other and the moves, do the keys fit, do the totals
+match the source?
 """
 
 import functools
@@ -92,19 +93,22 @@ def state_digest(state):
     return digest("\n".join(f"{name}\t{line}" for name in TABLES for line in lines(state[name])).encode("ascii"))
 
 
-def audit(state, pages):
-    """Return the players whose versions do not follow each other or share a key, the awards with a wrong key, and the
-    totals that do not match. A row with an empty value is always wrong, and nothing can be compared with it.
-    """
-    def named(rows, key, nameless):
-        return {nameless if row[key] is None else row[key] for row in rows}
+def whole(rows):
+    """Leave out the rows with an empty value. They are always wrong, and nothing can be compared with them."""
+    return [row for row in rows if None not in row.values()]
 
-    whole = {name: [row for row in rows if None not in row.values()] for name, rows in state.items()}
-    empty = {name: [row for row in rows if None in row.values()] for name, rows in state.items()}
-    versions, keys, broken = defaultdict(list), Counter(), named(empty["dim_player"], "player", "a player without a number")
-    for version in whole["dim_player"]:
+
+def empty(rows, name, nameless):
+    """Name the rows with an empty value by one of their columns."""
+    return {nameless if row[name] is None else row[name] for row in rows if None in row.values()}
+
+
+def unchained(state):
+    """Name the players whose versions leave a gap, overlap, share a key or hold an empty value."""
+    versions, keys = defaultdict(list), Counter(version["player_key"] for version in state["dim_player"])
+    for version in whole(state["dim_player"]):
         versions[version["player"]].append(version)
-        keys[version["player_key"]] += 1
+    broken = empty(state["dim_player"], "player", "a player without a number")
     for player, found in versions.items():
         found.sort(key=lambda version: (version["valid_from"], version["valid_to"]))
         ends = [FIRST, *(version["valid_to"] for version in found)]
@@ -112,13 +116,33 @@ def audit(state, pages):
         if ends != starts or any(version["valid_from"] >= version["valid_to"] or keys[version["player_key"]] > 1
                                  for version in found):
             broken.add(player)
-    days = {row["date_key"] for row in whole["dim_date"]}
-    known = {version["player_key"]: version for version in whole["dim_player"] if keys[version["player_key"]] == 1}
-    misled = [row["event_id"] for row in whole["fct_award"] if not (
+    return broken
+
+
+def strayed(state, moves):
+    """Name the players whose versions do not show a move, or show a team that no move has brought."""
+    sure = sorted(variants(moves, "move_id", {"ingested_at", "load"})[0], key=lambda move: move["move_id"])
+    latest = {(move["player"], move["moved_at"]): move["team"] for move in sure}  # The higher ID replaces the lower one.
+    versions = whole(state["dim_player"])
+    lost = {player for (player, moment), team in latest.items() if {team} != {
+        version["team"] for version in versions
+        if version["player"] == player and version["valid_from"] <= moment < version["valid_to"]}}
+    return lost | {version["player"] for version in versions
+                   if latest.get((version["player"], version["valid_from"])) != version["team"]
+                   and (version["team"], version["valid_from"]) != ("Unknown", FIRST)}
+
+
+def audit(state, pages, moves):
+    """Return the players whose versions do not follow each other or the moves, the awards with a wrong key, and the
+    totals that do not match.
+    """
+    keys, days = Counter(version["player_key"] for version in state["dim_player"]), {row["date_key"] for row in state["dim_date"]}
+    known = {version["player_key"]: version for version in whole(state["dim_player"]) if keys[version["player_key"]] == 1}
+    misled = [row["event_id"] for row in whole(state["fct_award"]) if not (
         (version := known.get(row["player_key"])) and version["player"] == row["player"]
         and version["valid_from"] <= row["event_time"] < version["valid_to"]
         and row["date_key"] == row["event_time"][:10] and row["date_key"] in days)]
-    misled += named(empty["fct_award"], "event_id", "an award without an ID")
+    misled += empty(state["fct_award"], "event_id", "an award without an ID")
     source, stored = replayed(tuple(page["body"] for page in pages)), {}
     for row in state["fct_award"]:
         if None not in (row["player"], row["points"]):  # An award can have no key and still count for its player.
@@ -126,22 +150,25 @@ def audit(state, pages):
             stored[row["player"]] = (awards + 1, points + row["points"])
     totals = [f"player {player}" for player in sorted(source.keys() | stored.keys())
               if source.get(player) != stored.get(player)]
-    reported = [sum(row[name] for row in whole["team_points"]) for name in ("awards", "points")]
-    if empty["team_points"] or reported != [sum(found) for found in zip((0, 0), *source.values())]:
+    teams = whole(state["team_points"])
+    reported = [sum(row[name] for row in teams) for name in ("awards", "points")]
+    if len(teams) < len(state["team_points"]) or reported != [sum(found) for found in zip((0, 0), *source.values())]:
         totals.append("teams")
+    broken = unchained(state) | strayed(state, moves)
     return {"versions": sorted(broken, key=lambda player: (isinstance(player, str), player)), "keys": sorted(misled),
             "totals": totals}
 
 
-def failing_tests(state, pages):
+def failing_tests(state, pages, moves):
     """Name the tests of the dbt project that must find a problem in this state."""
     def content(rows):
         return {(row["event_id"], row["player"], row["points"], row["event_time"]) for row in rows}
 
-    found, accepted = audit(state, pages), variants(deliveries(pages), "event_id", {"ingested_at"})[0]
+    found, accepted = audit(state, pages, moves), variants(deliveries(pages), "event_id", {"ingested_at"})[0]
     return sorted(name for name, failed in {
         "awards_fit_their_keys": found["keys"], "awards_match_the_deliveries": content(state["fct_award"]) != content(accepted),
-        "team_points_add_up": "teams" in found["totals"], "versions_follow_each_other": found["versions"],
+        "team_points_add_up": "teams" in found["totals"], "versions_follow_each_other": unchained(state),
+        "versions_follow_the_moves": strayed(state, moves),
         "unique_fct_award_event_id": len({row["event_id"] for row in state["fct_award"]}) < len(state["fct_award"]),
     }.items() if failed)
 
@@ -157,6 +184,6 @@ def judge(backfill, refresh, pages, moves):
     """Compare a backfilled warehouse with a full refresh, and both with the right tables."""
     right = expected(pages, moves)
     return {"differ": differences(backfill, refresh, without=("build",)),
-            "backfill": {**audit(backfill, pages), "wrong": differences(resolve(backfill), right)},
-            "refresh": {**audit(refresh, pages), "wrong": differences(resolve(refresh), right)},
+            "backfill": {**audit(backfill, pages, moves), "wrong": differences(resolve(backfill), right)},
+            "refresh": {**audit(refresh, pages, moves), "wrong": differences(resolve(refresh), right)},
             "expected": right["team_points"]}

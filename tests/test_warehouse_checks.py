@@ -66,7 +66,7 @@ BROKEN = {
     "believes the last delivery of a contradictory move": (
         [(MOVE, "unique_key='load'", "unique_key='move_id'")], HISTORY, LARGER),
     "has no news about players who moved": (
-        [(NEWS, "where move_id in (", "where 1 = 0 and move_id in (")], DESIGN, AGREE),
+        [(NEWS, "where move_id in (", "where 1 = 0 and move_id in (")], DESIGN, VERSIONS),
     "forgets the player whom an earlier delivery has named": (
         [(NEWS, "where event_id in (select event_id from {{ ref('stg_delivery') }} where {{ in_range() }})",
           "where {{ in_range() }}")], HISTORY, LARGER),
@@ -93,8 +93,13 @@ BROKEN = {
     "has news about everybody in every build": (
         [(NEWS, "where event_id in (select event_id from {{ ref('stg_delivery') }} where {{ in_range() }})", "")], HISTORY, TOUCH),
     "starts the versions of a player at the first move": (
-        [(PLAYER, "{{ ref('award_variant') }} where variants = 1)", "{{ ref('award_variant') }} where variants = 1) where false")],
-        DESIGN, VERSIONS),
+        [(PLAYER, "    where player not in (select player from move where valid_from", "    where false and player not in (select player "
+          "from move where valid_from")], DESIGN, VERSIONS),
+    "starts with an unknown team although a move happened in the first moment": (
+        [(PLAYER, "    where player not in (select player from move where valid_from = timestamp '1900-01-01')\n", "")], HISTORY, LARGER),
+    "invents a version that no move has brought": (
+        [(PLAYER, "    select player, team, valid_from from move\n", "    select player, team, valid_from from move\n    union all\n    select "
+          "player, 'Yak', valid_from + interval 1 hour from move\n")], DESIGN, VERSIONS),
     "keeps a move into the same team": (
         [(PLAYER, "    qualify team is distinct from lag(team) over (partition by player order by valid_from)\n", "")], HISTORY, LARGER),
     "forgets the return to a former team": (
@@ -139,6 +144,8 @@ BROKEN = {
     "counts the points of the current team": (
         [(TEAMS, "as version using (player_key)", "as version on version.player = award.player "
           "and version.valid_to = timestamp '9999-12-31'")], DESIGN, AGREE),
+    "counts a point too many when it builds a single load": (
+        [(TEAMS, "sum(award.points)", "sum(award.points) + ({{ var('first_load') }} = {{ var('last_load') }})::int")], DESIGN, AGREE),
     "counts awards as players": (
         [(TEAMS, "count(distinct award.player)", "count(award.player)")], HISTORY, LARGER),
     "keeps a team that has lost its points": (
@@ -291,7 +298,7 @@ class BrokenProgramTest(LocalCase):
                     self.assertEqual({name: problems for name, problems in found.items() if problems}, {})
 
     def test_every_test_of_the_project_can_fail(self):
-        """A test that looks at the wrong place passes forever. The recorded designs fail five, and this project the others."""
+        """A test that looks at the wrong place passes forever. The recorded designs fail six, and this project the others."""
         broken = [(PLAYER, "md5(concat_ws('|', player, valid_from))", "nullif(md5(team), md5('Unknown'))"),
                   (DATES, "cast(day as date)", "nullif(cast(date_trunc('week', day) as date), date '2026-01-05')"),
                   (AWARD, "    award.event_id,", "    nullif(award.event_id, 'A') as event_id,"),
@@ -302,6 +309,13 @@ class BrokenProgramTest(LocalCase):
             (ROOT / "docs/evidence/warehouse.json").read_text())["designs"]]
         failed = {name for design in evidence for build in design["builds"] for name in build["failed_tests"]}
         self.assertEqual(len(failed), checks.TESTS, sorted(failed))
+
+    def test_runs_with_the_same_choices_publish_the_same_digest(self):
+        """This also holds for killed builds, although dbt puts the time into the names of temporary tables."""
+        plan = {"kills": [{"mode": "crash_map", "first_kill": 37, "last_kill": 38}]}
+        first, second = (self.record(plan)["kills"][0] for _ in range(2))
+        self.assertIn("create temporary table", first["kills"][0]["killed_before"])
+        self.assertEqual(*(run["attempt"]["manifest"]["output"]["digest"] for run in (first, second)))
 
     def test_stories_show_their_faults(self):
         self.notice(self.named(DESIGN, MERGE, WITHDRAWN))

@@ -56,6 +56,7 @@ test('explanations claim only what the run observed',()=>{
     assert.equal(/the stored row stays|so C stays|the first copy stays/.test(said),found.includes('C stays'),name);
     assert.equal(said.includes('C is stored twice'),found.includes('C ×2'),name);
     assert.equal(said.includes('D is from the day before'),found.includes('no D'),name);
+    if(said.includes('Only the tests notice'))assert.ok(run.builds[2].failed_tests.includes('awards_match_the_deliveries'),name);
     assert.equal(said.includes('it counts twice'),found.includes('B ×2'),name);
     assert.equal(said.includes('overlaps the version of Fox'),found.includes('broken versions'),name);
     if(/cannot show the gap|so nothing is missing/.test(said)&&request.versions==='rebuild')assert.equal(outcome(run.verdict),'right',name);

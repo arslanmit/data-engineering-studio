@@ -177,7 +177,7 @@ export function decisions({request:{late_award,contradiction,late_move,awards,ve
     replace_players:'A build deletes all awards of the players about whom its loads say anything, and inserts what is true now. This covers everything that a late award, a contradiction or a late move can change, and it can also remove. The price is that the history of each such player is computed again.',
     merge:'A merge updates and inserts. It never deletes, and it only looks at delivered awards.'+(contradiction?' C has lost its right to be there, so the model returns no row for it, and the stored row stays.':'')+
       (late_move?' A was not delivered again, so nobody asked again for the version that it belongs to.':'')+(contradiction||late_move?'':' Here nothing had to be removed or looked up again, so this run cannot show the gap.'),
-    newer:'The build asks only for awards that are newer than the newest stored one, E at 10:08.'+(late_award?' D is from the day before. No later build will ask for it, and nothing reports an error.':'')+
+    newer:'The build asks only for awards that are newer than the newest stored one, E at 10:08.'+(late_award?' D is from the day before. No later build will ask for it. The build itself reports no error. Only the tests notice.':'')+
       (contradiction?' The second delivery of C is as old as the first, so C stays.':'')+(late_move?' The late move concerns only old awards, so they keep their old team.':'')+
       (late_award||contradiction||late_move?'':' Every award of this run came in order, so nothing is missing. The next late one will be.'),
     append:'The backfill reads load 4 a second time, as every retry does. '+(contradiction?'C contradicts itself by now, so it is not appended again, but the first copy stays.':'So C is stored twice.')+(late_move?' Nobody asks again for the version of A, so it keeps its old team.':''),
@@ -212,7 +212,7 @@ export function answers({verdict:{differ,backfill,refresh},builds}){
   const ask=(question,name,good)=>[question,...[backfill,refresh].map(found=>found[name].length?{ok:false,text:list(found[name].map(value=>typeof value==='number'?'player '+value:value==='teams'?'the sum of all teams':value))}:{ok:true,text:good})];
   const tests=builds.slice(-2).map(({failed_tests})=>failed_tests.length?{ok:false,text:failed_tests.join(', ')}:{ok:true,text:'all passed'});
   return [['Does the backfill end like the full refresh?',differ.length?{ok:false,text:`other rows in ${list(differ)}`}:{ok:true,text:'the same rows'},null],
-    ask('Do the versions of each player follow each other?','versions','no gap, no overlap'),
+    ask('Do the versions of each player follow each other and the moves?','versions','no gap, no overlap, no lost move'),
     ask('Does every award fit its keys?','keys','all of them'),
     ask('Do the totals match the ingestion?','totals','all of them'),
     ['What do the tests of the dbt project say?',...tests]];

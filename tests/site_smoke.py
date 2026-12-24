@@ -379,12 +379,12 @@ class SiteSmoke(unittest.TestCase):
                 told.append(answered.inner_text())
             return told
 
-        self.assertEqual(answers(), ["No row."] * 4 + ["2 rows."])
+        self.assertEqual(answers(), ["No row."] * 5 + ["2 rows."])
         expect(found).to_contain_text("ElkOwl8")
         page.select_option("[name=awards]", "merge")
         page.click("#run")
         expect(answered).to_have_text("The tables of the run above are ready.")
-        self.assertEqual(answers(), ["3 rows.", "No row.", "1 row.", "1 row.", "2 rows."])
+        self.assertEqual(answers(), ["3 rows.", "No row.", "No row.", "1 row.", "1 row.", "2 rows."])
         page.select_option("[name=versions]", "close_current")
         page.click("#run")
         page.select_option("#question", names[1])
@@ -393,6 +393,10 @@ class SiteSmoke(unittest.TestCase):
         expect(answered).to_have_text("3 rows.", timeout=30_000)
         expect(ask).to_be_focused()
         expect(found).to_contain_text("2026-01-05 10:01:00")
+        page.select_option("#question", names[2])
+        ask.click()
+        expect(answered).to_have_text("2 rows.", timeout=30_000)  # Both moves of that day are lost.
+        page.select_option("#question", names[1])
         for query, answer in (("-- mine\nSELECT team FROM backfill.dim_player WHERE player = 5;", "2 rows."),
                               ("SELECT nothing FROM refresh.fct_award", 'Referenced column "nothing" not found'),
                               ("DROP TABLE refresh.fct_award", "Use one SELECT or WITH statement."),

@@ -44,7 +44,7 @@ SAFE = {"awards": "replace_players", "versions": "rebuild"}
 # The predictions below rest on these settings. A new default in parameters.json must not change them.
 SETTINGS = {"seed": 42, "mode": "story", **dict.fromkeys(SURPRISES, True), **SAFE, "decoys": False,
             "stop_on_failed_test": False, "first_kill": 1, "last_kill": 1}
-TESTS = 14  # of the dbt project, in schema.yml and tests/. No recorded design can show that a removed one is missing.
+TESTS = 15  # of the dbt project, in schema.yml and tests/. No recorded design can show that a removed one is missing.
 KILLS = 18  # in one run. The last of three runs must reach the end of the build.
 PLAN = {
     "designs": [{"mode": "every_surprise", "awards": awards, "versions": versions}
@@ -177,7 +177,7 @@ def record_history(create, request, runner, files):
             fact["mixed"] = [name for name in differences(tables[step], before, ("build", "player_key"))
                              if name in differences(tables[step], after, ("build", "player_key"))]
         else:
-            fact.update(digest=state_digest(resolve(tables[step])), audit=audit(tables[step], seen[0]))
+            fact.update(digest=state_digest(resolve(tables[step])), audit=audit(tables[step], *seen))
         facts.append(fact)
     published = {name: datasets.get(name, []) for name in TABLES}
     return {**record, "same_keys": differences(tables[-2], tables[-1], ("build",)), "builds": facts,
@@ -301,6 +301,12 @@ def full_refresh_and_backfill_agree(evidence):
             builds = design["builds"][:2] + design["builds"][steps]
             if performed(builds) != BUILDS or any(build["exit_status"] for build in builds):
                 yield f"{named(design['request'])}: the run performed other builds: {performed(builds)}."
+        if SAFE.items() <= design["request"].items():
+            # The two builds before the backfill have read less, so other tables are right for them.
+            for number, loads in enumerate(((1, 2, 3, 4), (1, 2, 3, 4, 8)), 1):
+                seen = ([row for row in rows if row["load"] in loads] for rows in raw_rows(files, dict.fromkeys(SURPRISES, True)))
+                if wrong := differences(resolve(design["tables"][number - 1]), expected(*seen)):
+                    yield f"{named(design['request'])}: build {number} is wrong in {wrong}."
     for settings, _, tables, verdict in cases(evidence, **SAFE):
         if verdict["differ"] or differences(*tables, without=("build",)):
             yield f"{named(settings)}: the backfill and the full refresh differ in {verdict['differ']}."
@@ -391,6 +397,7 @@ def predicted(settings):
 
 def every_design_ends_as_predicted(evidence):
     """Unsafe designs must fail in exactly the way that theory says. Otherwise nobody could trust the comparison."""
+    files = project_files()
     for settings, _, tables, _ in cases(evidence):
         for name, state, awards in zip(("backfill", "refresh"), tables, predicted(settings)):
             teams = {version["player_key"]: version["team"] for version in state["dim_player"]}
@@ -398,19 +405,19 @@ def every_design_ends_as_predicted(evidence):
             if found != awards:
                 yield f"{named(settings)}: the {name} ends with {found} instead of {awards}."
             broken = name == "backfill" and settings["versions"] == "close_current" and settings["late_move"]
-            if audit(state, [])["versions"] != ([7] if broken else []):
+            if audit(state, *raw_rows(files, settings))["versions"] != ([7] if broken else []):
                 yield f"{named(settings)}: the versions after the {name} are not as predicted."
 
 
 def every_wrong_warehouse_is_noticed(evidence):
     """The questions of this stage must notice each wrong result, and no right one. So must the tests of the project."""
     for settings, builds, tables, verdict in cases(evidence):
-        pages, _ = raw_rows(project_files(), settings)
+        raw = raw_rows(project_files(), settings)
         for name, build, state in zip(("backfill", "refresh"), builds, tables):
             wrong, found = verdict[name]["wrong"], verdict[name]
             if bool(wrong) != any(found[question] for question in ("versions", "keys", "totals")):
                 yield f"{named(settings)}: the {name} is wrong in {wrong}, but the questions find {found}."
-            if build["failed_tests"] != (must_fail := failing_tests(state, pages)) or bool(wrong) != bool(must_fail):
+            if build["failed_tests"] != (must_fail := failing_tests(state, *raw)) or bool(wrong) != bool(must_fail):
                 yield f"{named(settings)}: dbt fails {build['failed_tests']} after the {name} instead of {must_fail}."
             if build["tests"] < TESTS:
                 yield f"{named(settings)}: dbt ran only {build['tests']} of {TESTS} tests after the {name}."
@@ -534,7 +541,7 @@ def dbt_runs_in_isolation(evidence):
 
 CHECKS = {
     full_refresh_and_backfill_agree: "The backfill ends with the same rows as a full refresh",
-    versions_follow_each_other: "The versions of each player follow each other without a gap or an overlap",
+    versions_follow_each_other: "The versions of each player follow each other and the moves, without a gap or an overlap",
     awards_have_valid_keys: "Every award points to the version and the day of its own moment",
     totals_match_the_ingestion: "All points and awards match what the ingestion stage has counted",
     input_comes_from_the_ingestion: "The pages are byte for byte those that the ingestion stage publishes",

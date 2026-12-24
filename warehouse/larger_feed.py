@@ -31,7 +31,7 @@ def larger_input(seed, awards=78, size=5, players=40):
                "event_time": hour(max(0, number * 96 // awards - chance.choice((0, 0, 0, 30))), chance.choice((0, 0, 17))),
                "schema_version": 1, "source_partition": chance.randint(0, 3)}
         if number % 50 == 3:
-            # Together they need more than 32 bits. This player never moves.
+            # Together they need more than 32 bits.
             row.update(player=10, points=2_000_000_000, event_time=hour(30))
         elif number % 50 == 9:
             row["points"] = 0  # It is an award all the same.
@@ -66,6 +66,9 @@ def larger_input(seed, awards=78, size=5, players=40):
             elif chance.random() < 0.2:
                 moves.append({**move, **later})
             moment += chance.choice((0, chance.randint(1, 40))) if player % 4 else 20  # Some moves share a moment.
+    # One player was in a team from the first moment that a version can cover. The news arrives late.
+    moves.append({"load": 5, "move_id": "M900", "player": 10, "team": "Yak", "moved_at": "1900-01-01T00:00:00Z",
+                  "ingested_at": hour(5)})
     return pages, sorted(moves, key=lambda move: move["load"])
 
 

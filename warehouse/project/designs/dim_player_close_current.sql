@@ -49,6 +49,7 @@ start as (
     -- Nobody knows the team before the first move. An award from that time must not get lost.
     select player, 'Unknown', timestamp '1900-01-01'
     from (select player from move union select player from {{ ref('award_variant') }} where variants = 1)
+    where player not in (select player from move where valid_from = timestamp '1900-01-01')
 ),
 
 change as (

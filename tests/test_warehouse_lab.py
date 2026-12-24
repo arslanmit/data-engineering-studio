@@ -22,7 +22,7 @@ from tests.warehouse_support import LocalCase, file_of, recorded
 from tests.workspace_support import ROOT, FakeDocker, complete, guest
 from warehouse import acceptance
 from warehouse.lab import CHOICES, MOVES, SURPRISES, WarehouseLab, project_files, questions, raw_rows
-from warehouse.reconcile import audit
+from warehouse.reconcile import audit, strayed
 from workspace_runner import container, runs
 
 SAFE = {**dict.fromkeys(SURPRISES, True), "awards": "replace_players", "versions": "rebuild"}
@@ -140,11 +140,12 @@ class QuestionTest(unittest.TestCase):
     """The page offers these queries, so they must find what the check finds."""
 
     TYPES = {"player": "INTEGER", "points": "BIGINT", "load": "INTEGER", "build": "INTEGER", "valid_from": "TIMESTAMP",
-             "valid_to": "TIMESTAMP", "event_time": "TIMESTAMP"}
+             "valid_to": "TIMESTAMP", "event_time": "TIMESTAMP", "moved_at": "TIMESTAMP"}
 
-    def ask(self, backfill, refresh, pages):
+    def ask(self, backfill, refresh, pages, moves):
+        raw = {"delivery": deliveries(pages), "move": moves}
         with duckdb.connect() as db:
-            for schema, tables in {"backfill": backfill, "refresh": refresh, "ingestion": {"delivery": deliveries(pages)}}.items():
+            for schema, tables in {"backfill": backfill, "refresh": refresh, "ingestion": raw}.items():
                 db.execute(f"CREATE SCHEMA {schema}")
                 for name, rows in tables.items():
                     columns = list(rows[0]) if rows else ["player", "points"]
@@ -156,30 +157,31 @@ class QuestionTest(unittest.TestCase):
 
     def test_they_find_what_the_check_finds(self):
         evidence = acceptance.unpack(load_evidence())
-        noticed = [0] * 4
+        noticed = [0] * 5
         for settings, _, tables, verdict in acceptance.cases(evidence):
             if settings["late_award"] != settings["contradiction"]:
                 continue  # Half of the choices are enough here.
-            pages, _ = raw_rows(project_files(), settings)
-            holds, follow, fit, totals, teams = self.ask(*tables, pages)
-            found = audit(tables[0], pages)
+            pages, moves = raw_rows(project_files(), settings)
+            holds, follow, moved, fit, totals, teams = self.ask(*tables, pages, moves)
+            found = audit(tables[0], pages, moves)
             with self.subTest(settings=acceptance.named(settings)):
                 self.assertEqual(bool(holds), "fct_award" in verdict["differ"])
-                self.assertEqual({row[0] for row in follow}, set(found["versions"]))
+                self.assertEqual({row[0] for row in follow + moved}, set(found["versions"]))
+                self.assertEqual({row[0] for row in moved}, strayed(tables[0], moves))
                 self.assertEqual(sorted(row[0] for row in fit), found["keys"])
                 self.assertEqual([f"player {row[0]}" for row in totals], [name for name in found["totals"] if name != "teams"])
                 self.assertEqual(sum(row[2] for row in teams), sum(row["points"] for row in tables[1]["fct_award"]))
-            noticed = [count + bool(answer) for count, answer in zip(noticed, (holds, follow, fit, totals))]
+            noticed = [count + bool(answer) for count, answer in zip(noticed, (holds, follow, moved, fit, totals))]
         self.assertTrue(all(noticed), noticed)
 
     def test_a_difference_in_any_field_is_a_contradiction(self):
         _, _, tables, _ = next(acceptance.cases(acceptance.unpack(load_evidence()), **SAFE))
-        pages, _ = raw_rows(project_files(), SAFE)
+        pages, moves = raw_rows(project_files(), SAFE)
         page = json.loads(pages[0]["body"])
         page["deliveries"][0]["source_partition"] += 1
         pages.append({"load": 9, "cursor": "after-8", "body": json.dumps(page)})
-        self.assertEqual([row[0] for row in self.ask(*tables, pages)[3]], [7])
-        self.assertEqual(audit(tables[0], pages)["totals"], ["player 7", "teams"])
+        self.assertEqual([row[0] for row in self.ask(*tables, pages, moves)[4]], [7])
+        self.assertEqual(audit(tables[0], pages, moves)["totals"], ["player 7", "teams"])
 
 
 class EvidenceTest(unittest.TestCase):
@@ -219,7 +221,7 @@ class EvidenceTest(unittest.TestCase):
             "unsafe design that is right": ("every_design", lambda e: merge(e)["tables"].__setitem__(2, safe(e)["tables"][2])),
             "wrong warehouse that nobody notices": ("every_wrong", lambda e: merge(e)["verdicts"][0]["backfill"].update(keys=[], totals=[])),
             "right warehouse that is blamed": ("every_wrong", lambda e: safe(e)["verdicts"][0]["refresh"].update(keys=["A"])),
-            "test that did not run": ("every_wrong", lambda e: safe(e)["builds"][3].update(tests=13)),
+            "test that did not run": ("every_wrong", lambda e: safe(e)["builds"][3].update(tests=14)),
             "test that did not fail": ("every_wrong", lambda e: merge(e)["builds"][2]["failed_tests"].pop()),
             "other state in a larger feed": ("larger_feeds", lambda e: build(e).update(digest=other)),
             "test that failed for no reason": ("larger_feeds", lambda e: build(e).update(failed_tests=["unique"])),

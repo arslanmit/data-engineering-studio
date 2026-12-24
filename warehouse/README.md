@@ -14,7 +14,7 @@ docker build --tag studio-dbt:1.11.7 workspace_runner/images/dbt
 .venv/bin/python -m warehouse.acceptance
 ```
 
-The last command starts 23 containers, prints 13 checks and exits with status 1 if one of them fails. It takes two to three minutes, and up to three containers with 512 MB each run at the same time. Add `--output <file>` to keep the evidence.
+The last command starts 23 containers, prints 13 checks and exits with status 1 if one of them fails. It takes about two to three minutes, and up to three containers with 512 MB each run at the same time. Add `--output <file>` to keep the evidence.
 
 To choose surprises and designs yourself, build the site, start the [local runner](../lakehouse/runner/README.md) and open `/warehouse.html`. The [public page](https://arslanmit.github.io/data-engineering-studio/warehouse.html) replays the same choices from recorded runs.
 
@@ -65,7 +65,7 @@ An increment has to find every row that its loads can change, and it has to remo
 | --- | --- | --- | --- | --- |
 | All awards of the players with news | Right | Right | Right | Right |
 | Delivered awards, with a dbt merge | Right | The withdrawn award stays, because a merge never deletes | Awards that are not delivered again keep their old team | Right |
-| Awards newer than the newest one | Lost without an error | The withdrawn award stays | Old awards keep their old team | Right |
+| Awards newer than the newest one | Lost. The build reports no error, and only the tests notice | The withdrawn award stays | Old awards keep their old team | Right |
 | Delivered awards, appended | Right | The withdrawn award stays | Old awards keep their old team | Counted twice |
 
 | The versions of a player | What goes wrong |
@@ -83,11 +83,12 @@ Other tools of dbt solve other problems. A [snapshot](https://docs.getdbt.com/do
 - A load never changes. If a source corrects a page, the correction needs a new load.
 - A build that dies is repeated with the same loads before anybody trusts the tables. Every table is either old or new after a kill, but the tables do not fit each other.
 - One build runs at a time.
+- All tables are built together. After you add a model or drop a table, start with a full refresh. No test can notice a lost staging table, because the tests compare the other tables with it.
 - An event and a move keep their ID, and a repeated delivery changes only `ingested_at`. If an ID arrives with two contents, none of them counts. `quarantine` shows such awards, and `move_variant` such moves.
 - News about one player changes only the rows of this player. A rule that connects players, such as a rank, would need a larger set in `news`.
-- Every award lies inside the calendar in `dbt_project.yml`, and no move is older than 1900. Otherwise a test of the project fails.
+- Every award lies inside the calendar in `dbt_project.yml`. No move is older than `1900-01-01T00:00:00Z`, and every move is older than `9999-12-31T00:00:00Z`. Otherwise a test of the project fails.
 
-The cost of a build grows with the history of the players with news, not with the whole warehouse. The rows are found by scanning the staging tables, which is cheap here. A large warehouse would cluster them by player and event.
+What a build writes to `dim_player` and `fct_award` grows with the history of the players with news. What it reads still grows with the whole warehouse, because the views scan the staging tables and `team_points` is written again. This is cheap here. A large warehouse would cluster the staging tables by player and event, and replace only the days that changed.
 
 ## What a run publishes
 
@@ -109,7 +110,7 @@ The check never asks dbt whether a warehouse is right. It has other witnesses:
 - [Larger feeds](larger_feed.py) are built in a wild order. Every load that a build must not read is replaced by a decoy, and the rows of players without news must keep the number of the build that wrote them.
 - A design that is known to be wrong must fail exactly as predicted on paper. The tests of the dbt project must fail in these cases and in no other, and none of them may be missing.
 
-`tests/test_warehouse_checks.py` breaks the project in 73 ways and requires the matching check to notice. It also builds the same tables in other correct ways, and every check must still pass then.
+`tests/test_warehouse_checks.py` breaks the project in 76 ways and requires the matching check to notice. It also builds the same tables in other correct ways, and every check must still pass then.
 
 ## Change it
 

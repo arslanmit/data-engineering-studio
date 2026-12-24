@@ -10,6 +10,7 @@ import json
 import multiprocessing
 import os
 import random
+import re
 import shutil
 import signal
 import tempfile
@@ -97,7 +98,7 @@ def dbt(say, project, variables, stop_before=None):
         for statement in duckdb.extract_statements(sql):
             words = statement.query.split()
             if words[0].lower() not in ("select", "begin") and next(changes) == stop_before:
-                say({"next": " ".join(words[:4])})
+                say({"next": re.sub(r"\d{8,}", "", " ".join(words[:4]))})  # dbt puts the time into the names of temporary tables.
                 os.kill(os.getpid(), signal.SIGKILL)  # Nothing is flushed, closed or rolled back.
             result = EXECUTE(cursor, statement.query, bindings)
         return result

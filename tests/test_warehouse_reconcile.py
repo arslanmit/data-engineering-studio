@@ -8,7 +8,7 @@ from tests.workspace_support import ROOT
 from warehouse import acceptance
 from warehouse.lab import SURPRISES, project_files, raw_rows
 from warehouse.larger_feed import larger_history, larger_input
-from warehouse.reconcile import LAST, audit, differences, expected, failing_tests, history, judge, resolve
+from warehouse.reconcile import FIRST, LAST, audit, differences, expected, failing_tests, history, judge, resolve
 
 ALL = dict.fromkeys(SURPRISES, True)
 
@@ -62,7 +62,7 @@ class ExpectedTest(unittest.TestCase):
     def test_an_empty_source_gives_an_empty_warehouse(self):
         empty = expected([], [])
         self.assertEqual({name: len(rows) for name, rows in empty.items() if rows}, {"dim_date": 31})
-        self.assertEqual(audit(empty, []), {"versions": [], "keys": [], "totals": []})
+        self.assertEqual(audit(empty, [], []), {"versions": [], "keys": [], "totals": []})
 
 
 class AuditTest(unittest.TestCase):
@@ -80,19 +80,24 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(judge(self.right, keyed(expected(self.pages, self.moves), build=2), self.pages, self.moves), {
             "differ": [], "expected": resolve(self.right)["team_points"],
             **{name: {"versions": [], "keys": [], "totals": [], "wrong": []} for name in ("backfill", "refresh")}})
-        self.assertEqual(failing_tests(self.right, self.pages), [])
+        self.assertEqual(failing_tests(self.right, self.pages, self.moves), [])
 
     def test_every_question_notices_what_it_is_meant_to_notice(self):
         fit, match, unique = "awards_fit_their_keys", "awards_match_the_deliveries", "unique_fct_award_event_id"
-        follow, add_up = "versions_follow_each_other", "team_points_add_up"
+        follow, add_up, moves = "versions_follow_each_other", "team_points_add_up", "versions_follow_the_moves"
         changes = {
             "gap": (lambda s, awards, versions: versions[7, "Elk"].update(valid_to="2026-01-05T10:00:30Z"),
                     {"versions": [7]}, [follow]),
             "overlap": (lambda s, awards, versions: versions[7, "Fox"].update(valid_to="2026-01-05T09:30:00Z"),
-                        {"versions": [7]}, [follow]),
+                        {"versions": [7]}, [follow, moves]),
             "version without length": (lambda s, awards, versions: s["dim_player"].append({
-                **versions[2, "Owl"], "player_key": "other", "valid_from": LAST}), {"versions": [2]}, [follow]),
+                **versions[2, "Owl"], "player_key": "other", "valid_from": LAST}), {"versions": [2]}, [follow, moves]),
             "late start": (lambda s, awards, versions: s["dim_player"].remove(versions[5, "Unknown"]), {"versions": [5]}, [follow]),
+            "lost move": (lambda s, awards, versions: (s["dim_player"].remove(versions[5, "Unknown"]), versions[5, "Owl"].update(
+                valid_from="1900-01-01T00:00:00Z", team="Unknown")), {"versions": [5]}, [moves]),
+            "invented version": (lambda s, awards, versions: (versions[5, "Owl"].update(valid_to="2026-01-20T00:00:00Z"), s["dim_player"].append(
+                {**versions[5, "Owl"], "player_key": "other", "team": "Yak", "valid_from": "2026-01-20T00:00:00Z", "valid_to": LAST})),
+                                 {"versions": [5]}, [moves]),
             "shared key": (lambda s, awards, versions: versions[2, "Unknown"].update(player_key=versions[2, "Owl"]["player_key"]),
                            {"versions": [2], "keys": ["E"]}, [fit, follow]),
             "old version": (lambda s, awards, versions: awards["A"].update(player_key=versions[7, "Fox"]["player_key"]),
@@ -114,8 +119,8 @@ class AuditTest(unittest.TestCase):
         for name, (change, found, tests) in changes.items():
             with self.subTest(change=name):
                 state = self.changed(change)
-                self.assertEqual(audit(state, self.pages), {**calm, **found})
-                self.assertEqual(failing_tests(state, self.pages), sorted(tests))
+                self.assertEqual(audit(state, self.pages, self.moves), {**calm, **found})
+                self.assertEqual(failing_tests(state, self.pages, self.moves), sorted(tests))
                 self.assertTrue(differences(self.right, state))
 
     def test_an_empty_value_is_named_and_does_not_stop_the_check(self):
@@ -177,6 +182,8 @@ class LargerInputTest(unittest.TestCase):
                 **{f"contradictory {name} of a move": any(len({m[name] for m in found}) > 1 for found in said.values())
                    for name in ("player", "team", "moved_at")},
                 "two moves in one moment": len({(m["player"], m["moved_at"]) for m in kept}) < len(kept),
+                "award in a team that began in the first moment": any(
+                    row["team"] == "Yak" and row["valid_from"] == FIRST for row in right["fct_award"]),
                 "move into the same team": len(right["dim_player"]) - len(versions) < len({(m["player"], m["moved_at"]) for m in kept}),
                 "return to a former team": any(len(teams) > len(set(teams)) for teams in versions.values()),
                 "late move": any(a["moved_at"] > b["moved_at"] and a["player"] == b["player"] and a["load"] < b["load"]

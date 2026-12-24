@@ -21,6 +21,27 @@ FROM (
 WHERE valid_from <> expected_from OR valid_to <> expected_to OR valid_from >= valid_to
 ORDER BY ALL
 
+-- name: Where do the versions not follow the moves?
+WITH sure AS (
+    SELECT move_id, any_value(player) AS player, any_value(team) AS team, any_value(moved_at) AS moved_at
+    FROM ingestion.move
+    GROUP BY move_id
+    HAVING count(DISTINCT (player, team, moved_at)) = 1
+),
+latest AS (SELECT * FROM sure QUALIFY row_number() OVER (PARTITION BY player, moved_at ORDER BY move_id DESC) = 1)
+SELECT latest.player, latest.moved_at AS moment, latest.team AS team_by_the_moves, version.team AS team_in_the_versions
+FROM latest
+LEFT JOIN backfill.dim_player AS version
+    ON version.player = latest.player AND version.valid_from <= latest.moved_at AND latest.moved_at < version.valid_to
+WHERE version.team IS DISTINCT FROM latest.team
+UNION ALL
+SELECT version.player, version.valid_from, latest.team, version.team
+FROM backfill.dim_player AS version
+LEFT JOIN latest ON latest.player = version.player AND latest.moved_at = version.valid_from
+WHERE version.team IS DISTINCT FROM latest.team
+  AND (version.team, version.valid_from) IS DISTINCT FROM ('Unknown', TIMESTAMP '1900-01-01')
+ORDER BY ALL
+
 -- name: Which awards do not fit their version?
 SELECT award.event_id, award.event_time, version.team, version.valid_from, version.valid_to
 FROM backfill.fct_award AS award
