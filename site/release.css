@@ -64,4 +64,4 @@ button.cell.wrong:hover,button.cell.wrong[aria-pressed=true]{background:#8c2d14}
 #digests{min-width:560px;table-layout:fixed}
 @media(max-width:960px){#shelf{grid-template-columns:1fr 1fr}}
 @media(max-width:760px){#loads,#lanes{grid-template-columns:1fr}}
-@media(max-width:480px){#shelf{grid-template-columns:1fr}#loads ol{grid-template-columns:1fr 1fr}}
+@media(max-width:480px){#kill{font-size:.8em;padding:8px 10px}#kill td,#kill th{padding:3px 6px}#kill p{margin:3px 0}#shelf{grid-template-columns:1fr}#loads ol{grid-template-columns:1fr 1fr}}
