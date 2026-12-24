@@ -4,7 +4,9 @@ Original synthetic data only. This program plays the source, the scheduler, some
 readers. The tables come from input/tables.jsonl, which holds what the warehouse stage has built from the same loads.
 """
 
+import fcntl
 import functools
+import gc
 import itertools
 import json
 import multiprocessing
@@ -26,37 +28,58 @@ PROCESSES = multiprocessing.get_context("fork")  # A child continues with the ro
 TABLES = ("dim_player", "dim_date", "fct_award", "quarantine", "team_points")
 FAULTS = ("missing_loads", "changed_artifact", "crash")
 # What somebody changes in an artifact, one after another, and the name of what has changed: each table without its
-# manifest, the manifest alone, each file that gets lost, something additional, the ledger, and each table together with
-# a fitting manifest.
+# manifest, the manifest alone, each file that gets lost, something additional, the ledger, the ledger together with a
+# changed table that fits it, and each table together with a fitting manifest.
 FILES = [f"{name}.jsonl" for name in TABLES]
 DAMAGES = [*zip(TABLES, FILES), ("manifest", "manifest.json"), *(("lost", file) for file in (*FILES, "manifest.json")),
            ("folder", "notes"), ("additional", "notes.txt"), ("lost", "ledger"), ("ledger", "ledger"),
-           *(("fitting", file) for file in FILES)]
+           ("edited", "ledger"), *(("fitting", file) for file in FILES)]
 # What somebody does to the pointer. A changed field keeps the old seal. Without a field, the seal fits the others.
 FIELDS = ("release", "window", "digest", "previous", "withdrew")
 POINTER_DAMAGES = [("null", None), ("empty", None), ("cut", None),
                    *(("missing", name) for name in (*FIELDS, "seal")), *(("changed", name) for name in FIELDS)]
+
+
+def with_total(tables, awards, points):
+    """Add to the first total."""
+    first, *others = tables["team_points"]
+    return {"team_points": [{**first, "awards": first["awards"] + awards, "points": first["points"] + points}, *others]}
+
+
 # Tables that contradict each other, so the tests must not approve them.
 CONTRADICTIONS = {
     "an award twice": lambda tables: {"fct_award": [tables["fct_award"][0], *tables["fct_award"]]},
-    "no player": lambda tables: {"dim_player": []}, "no total": lambda tables: {"team_points": []},
-    "other points": lambda tables: {"team_points": [
-        {**row, "points": row["points"] + 1} for row in tables["team_points"]]}}
+    "an award twice, also in its total": lambda tables: {
+        "fct_award": [tables["fct_award"][0], *tables["fct_award"]],
+        **with_total(tables, 1, tables["fct_award"][0]["points"])},
+    "no player": lambda tables: {"dim_player": []},
+    "an award without its player": lambda tables: {"dim_player": [
+        row for row in tables["dim_player"] if row["player_key"] != tables["fct_award"][0]["player_key"]]},
+    "no total": lambda tables: {"team_points": []},
+    "other points": lambda tables: with_total(tables, 0, 1),
+    "another number of awards": lambda tables: with_total(tables, 1, 0)}
 REFUSED, TRIES = 3, 3
 WRITES = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
 # What Python announces before it changes the file system, and how many paths each event names.
 CHANGES = {"os.mkdir": 1, "os.rename": 2, "os.remove": 1, "os.rmdir": 1, "os.link": 2, "os.symlink": 2,
            "os.truncate": 1, "os.chmod": 1, "os.chown": 1, "os.utime": 1}
+KEEPS_OPEN = {"truncate", "chmod", "chown", "utime"}  # The program may go on with the file that it is writing.
 NOTES = {note["window"]: note for note in read_rows("input/windows.jsonl")}
 PAGES = {page["load"]: page for page in read_rows("input/raw_pages.jsonl")}
 FIRST, SECOND = ({load["load"] for load in NOTES[window]["loads"]} for window in (1, 2))
 LATE = SECOND - {max(SECOND)}
 # The build of the warehouse that belongs to the loads which have arrived.
 BUILDS = {frozenset(FIRST): 1, frozenset(FIRST | SECOND - LATE): 2, frozenset(FIRST | SECOND): 3}
+# How a load can arrive, for each load of a window: all combinations, and each load alone without its last byte.
+KINDS = ("whole", "missing", "edited")
+TRIALS = [*itertools.product(KINDS, repeat=4),
+          *(tuple("cut" if place == cut else "whole" for place in range(4)) for cut in range(4))][1:]
 REPEATED_BUILD = 4  # Window 1 again, in a warehouse that has long read window 2.
 
 
+@functools.cache
 def built(step):
+    """Return the tables after a build of the warehouse. Nobody may change them."""
     tables = {name: [] for name in TABLES}
     for row in read_rows("input/tables.jsonl"):
         if row["step"] == step:
@@ -66,6 +89,16 @@ def built(step):
 
 def canonical(value):
     return json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
+
+
+def page(load, kind="whole"):
+    """Return a page as it arrives. An edited page has as many bytes as before, but other points."""
+    body = PAGES[load]["body"]
+    if kind == "cut":
+        body = body[:-1]
+    elif kind == "edited":
+        body = re.sub(r'("points":\d*)(\d)', lambda found: f"{found[1]}{(int(found[2]) + 1) % 10}", body, count=1)
+    return {**PAGES[load], "body": body}
 
 
 def short(text):
@@ -89,6 +122,22 @@ def apart(task, *arguments):
     return child.exitcode, said
 
 
+def path_of(target):
+    """Return the path that Python announces. A program may also name an open file by its number."""
+    if not isinstance(target, int):
+        return os.fsdecode(target)
+    try:
+        return os.readlink(f"/proc/self/fd/{target}")
+    except OSError:  # macOS
+        return os.fsdecode(fcntl.fcntl(target, fcntl.F_GETPATH, bytes(1024)).rstrip(b"\0"))
+
+
+def put(path, body):
+    """Put a new file in the place of an old one. The old one may be read-only."""
+    path.unlink(missing_ok=True)
+    path.write_bytes(body)
+
+
 def watch(say, folder, stop, half):
     """Let Python announce each change of the file system before it happens, and kill the process before one of them.
 
@@ -105,7 +154,8 @@ def watch(say, folder, stop, half):
                 say(("file system", "wrote", {"number": number, "bytes": os.path.getsize(path)}))
 
     def change(event, *paths):
-        finished()
+        if event not in KEEPS_OPEN:
+            finished()
         number = next(numbers)
         names = [short(os.path.relpath(path, folder)) for path in paths]
         say(("file system", "change", {"number": number, "change": event, "paths": names}))
@@ -121,7 +171,7 @@ def watch(say, folder, stop, half):
         if event == "open" and isinstance(arguments[0], (str, bytes)) and (arguments[2] or 0) & WRITES:
             change("open", os.fsdecode(arguments[0]))
         elif event in CHANGES:
-            change(event.removeprefix("os."), *(os.fsdecode(path) for path in arguments[:CHANGES[event]]))
+            change(event.removeprefix("os."), *map(path_of, arguments[:CHANGES[event]]))
 
     sys.addaudithook(hook)
     return lambda: change("end") if stop else finished()
@@ -211,6 +261,11 @@ def readable(line):
         return {"unreadable": line.decode("ascii", "backslashreplace")}  # A write was cut off here, for example.
 
 
+def copy_folder(old, new):
+    """Copy the files with their modes. Their times do not matter here."""
+    shutil.copytree(old, new, copy_function=shutil.copy)
+
+
 class Store:
     """One folder with everything that the release program keeps, and the notes about what happened to it."""
 
@@ -251,24 +306,22 @@ class Store:
                 and (entry["actor"], entry["event"]) == ("file system", "change")]
 
     def tree(self):
-        return sorted(short(path.relative_to(self.folder).as_posix()) for path in Path(self.folder).rglob("*"))
+        return sorted(short(str(path)[len(self.folder) + 1:]) for path in Path(self.folder).rglob("*"))
 
     @contextmanager
     def copy(self):
         """Try something in a copy. What happens there is noted only there."""
         with tempfile.TemporaryDirectory() as folder:
             place = Path(folder).resolve() / "store"
-            shutil.copytree(self.folder, place)
+            copy_folder(self.folder, place)
             copied = Store(place)
             copied.phase = self.phase
             yield copied
 
     # The commands with their arguments
 
-    def prepare(self, window, loads, cut=None, tables=None, **kill):
-        arrived = [PAGES[load] for load in sorted(loads)]
-        if cut:
-            arrived = [{**page, "body": page["body"][:-1]} if page["load"] == cut else page for page in arrived]
+    def prepare(self, window, loads, kinds=None, tables=None, **kill):
+        arrived = [page(load, (kinds or {}).get(load, "whole")) for load in sorted(loads)]
         return self.run("prepare", note=NOTES[window], arrived=arrived, window_check=parameters["window_check"],
                         tables=tables or built(BUILDS[frozenset(loads)]), **kill)
 
@@ -280,8 +333,8 @@ class Store:
         return self.run("restore", withdraw=withdraw, tables=built(REPEATED_BUILD), restore=parameters["restore"],
                         artifact_check=parameters["artifact_check"], switch=parameters["switch"], **kill)
 
-    def release(self, window, loads, after, cut=None):
-        status, artifact = self.prepare(window, loads, cut)
+    def release(self, window, loads, after, kinds=None):
+        status, artifact = self.prepare(window, loads, kinds)
         if status == 0:
             self.publish(artifact, after)
         return artifact
@@ -294,8 +347,11 @@ class Store:
                       if any(path.split("/")[0] == "served" for path in entry["paths"])]
         return served[len(served) // 2] if served else None
 
-    def tamper(self, artifact, file="fct_award.jsonl"):
-        """Change one row of a table, and write a fitting manifest beside it. An award gets another point."""
+    def tamper(self, artifact, file="fct_award.jsonl", ledger=False):
+        """Change one row of a table, and write a fitting manifest beside it or into the ledger.
+
+        An award gets another point.
+        """
         folder, facts = Path(self.folder, "artifacts", artifact), {}
         rows = [json.loads(line) for line in (folder / file).read_bytes().splitlines()] or [{}]
         if file == "fct_award.jsonl":
@@ -306,14 +362,20 @@ class Store:
         body = b"".join(canonical(row) + b"\n" for row in rows)
         manifest = json.loads((folder / "manifest.json").read_bytes())
         manifest["files"][file] = {"sha256": sha256(body).hexdigest(), "rows": len(rows)}
-        (folder / file).write_bytes(body)
-        (folder / "manifest.json").write_bytes(canonical(manifest))
-        self.note("somebody", "changed", kind="fitting", artifact=artifact[:12], file=file, **facts)
+        put(folder / file, body)
+        if ledger:
+            put(Path(self.folder, "approved", f"{artifact}.json"), canonical(manifest))
+        else:
+            put(folder / "manifest.json", canonical(manifest))
+        self.note("somebody", "changed", kind="edited" if ledger else "fitting", artifact=artifact[:12],
+                  file="ledger" if ledger else file, **facts)
 
     def damage(self, artifact, kind, file):
         """Change one thing, and leave everything beside it alone."""
         if kind == "fitting":
             return self.tamper(artifact, file)
+        if kind == "edited":
+            return self.tamper(artifact, ledger=True)
         path = Path(self.folder, "artifacts", artifact, file)
         if file == "ledger":
             path = Path(self.folder, "approved", f"{artifact}.json")
@@ -324,10 +386,10 @@ class Store:
             path.mkdir(exist_ok=True)
         elif kind in TABLES:
             first, *others = body.splitlines() or [b"{}"]
-            path.write_bytes(b"".join(
+            put(path, b"".join(
                 line + b"\n" for line in (canonical({**json.loads(first), "changed": True}), *others)))
         else:
-            path.write_bytes(body[:50])  # An additional file is empty.
+            put(path, body[:50])  # An additional file is empty.
         self.note("somebody", "changed", kind=kind, artifact=artifact[:12], file=file)
 
     @contextmanager
@@ -346,10 +408,10 @@ class Store:
                 "previous": itself, "withdrew": None if pointer.get("withdrew") else pointer["release"]}[field]})
         else:
             new = {"null": b"null", "empty": b"", "cut": old[:len(old) // 2]}[kind]
-        path.write_bytes(new)
+        put(path, new)
         self.note("somebody", "changed", kind=kind, file="pointer", field=field)
         yield
-        path.write_bytes(old)
+        put(path, old)
         self.note("somebody", "put back", file="pointer")
 
 
@@ -365,7 +427,7 @@ def story(run, faults):
         here = SECOND - LATE if faults["missing_loads"] else SECOND
         run.note("source", "closed", window=2, loads=sorted(SECOND))
         run.note("source", "arrived", loads=sorted(here))
-        run.release(2, FIRST | here, after=1, cut=None if faults["missing_loads"] else sorted(LATE)[1])
+        run.release(2, FIRST | here, after=1, kinds=None if faults["missing_loads"] else {sorted(LATE)[1]: "cut"})
     run.phase = "window_2"
     run.note("source", "arrived", loads=sorted(LATE if faults["missing_loads"] else SECOND))
     if not faults["missing_loads"] and not parameters["changed_load"]:
@@ -404,81 +466,123 @@ def release_with_faults(run, faults, after):
     return None
 
 
-def every_damage(run):
-    """Damage artifacts and the pointer in many ways before, while and after they are served.
-
-    Then repeat old commands too late, and withdraw one restored release after another.
-    """
-    run.phase = "contradiction"
+def contradictions(run, phase, window, loads):
+    run.phase = phase
     for name, change in CONTRADICTIONS.items():
-        tables = built(BUILDS[frozenset(FIRST)])
+        tables = built(BUILDS[frozenset(loads)])
         run.note("somebody", "contradicted", kind=name)
-        run.prepare(1, FIRST, tables={**tables, **change(tables)})
+        run.prepare(window, loads, tables={**tables, **change(tables)})
+
+
+def damages(run, phase, artifact, command, prepare):
+    """After each change, try the command, and package the artifact again."""
+    run.phase = phase
+    for kind, file in DAMAGES:
+        run.damage(artifact, kind, file)
+        command()
+        run.prepare(*prepare)
+
+
+def pointers(run, phase, *commands):
+    """Try each command with each damaged pointer."""
+    run.phase = phase
+    for kind, field in POINTER_DAMAGES:
+        for command in commands:
+            with run.damaged_pointer(kind, field):
+                command()
+
+
+def wrong_numbers(run, phase, artifact, after, withdraw):
+    """Name releases that are not the current one, also some that have never been there."""
+    run.phase = phase
+    for command, numbers in ((functools.partial(run.publish, artifact), after), (run.restore, withdraw)):
+        for number in numbers:
+            run.note("scheduler", "named", release=number)
+            command(number)
+
+
+def once(run, phase, command, *arguments):
+    run.phase = phase
+    command(*arguments)
+
+
+OLD, NEW = (1, FIRST), (2, FIRST | SECOND)
+
+
+def every_damage(run):
+    """Damage artifacts and the pointer in many ways before and while they are served, and before a restore.
+
+    Also package tables that contradict each other, and name wrong releases.
+    """
+    contradictions(run, "contradiction", *OLD)
+    run.phase = "window_1_prepared"
+    _, first = run.prepare(*OLD)
+    if first:
+        wrong_numbers(run, "wrong_first", first, (0, 1, 9), (None, 0, 1))
     run.phase = "window_1"
-    first = run.release(1, FIRST, after=None)
+    first = run.release(*OLD, after=None)
+    contradictions(run, "contradiction_next", *NEW)
     run.phase = "window_2_prepared"
-    _, second = run.prepare(2, FIRST | SECOND)
+    _, second = run.prepare(*NEW)
     if not (first and second and run.seen[-1]["release"]):
         return
+    damages(run, "damaged_next", second, lambda: run.publish(second, after=1), NEW)
+    pointers(run, "pointer_next", lambda: run.publish(second, after=1), lambda: run.publish(second, after=None))
+    wrong_numbers(run, "wrong_next", second, (None, 0, 2, 9), (None, 0, 1, 2, 9))
+    once(run, "window_2", run.publish, second, 1)
+    damages(run, "damaged_current", second, lambda: run.publish(second, after=1), NEW)
+    pointers(run, "pointer_current", lambda: run.publish(second, after=1), lambda: run.restore(2))
+    wrong_numbers(run, "wrong_current", first, (None, 1, 3, 9), (None, 1, 3, 9))
+    once(run, "late_release", run.publish, first, None)
+    damages(run, "damaged_previous", first, lambda: run.restore(2), OLD)
 
-    def damages(phase, artifact, command, prepare):
-        """After each change, try the command, and package the artifact again."""
-        run.phase = phase
-        for kind, file in DAMAGES:
-            run.damage(artifact, kind, file)
-            command()
-            run.prepare(*prepare)
 
-    def pointers(phase, *commands):
-        """Try each command with each damaged pointer."""
-        run.phase = phase
-        for kind, field in POINTER_DAMAGES:
-            for command in commands:
-                with run.damaged_pointer(kind, field):
-                    command()
+def every_return(run):
+    """Restore window 1, release window 2 again, and withdraw one restored release after another.
 
-    def once(phase, command, *arguments):
-        run.phase = phase
-        command(*arguments)
-
-    old, new = (1, FIRST), (2, FIRST | SECOND)
-    damages("damaged_next", second, lambda: run.publish(second, after=1), new)
-    pointers("pointer_next", lambda: run.publish(second, after=1), lambda: run.publish(second, after=None))
-    once("window_2", run.publish, second, 1)
-    damages("damaged_current", second, lambda: run.publish(second, after=1), new)
-    pointers("pointer_current", lambda: run.publish(second, after=1), lambda: run.restore(2))
-    once("late_release", run.publish, first, None)
-    damages("damaged_previous", first, lambda: run.restore(2), old)
-    once("restore", run.restore, 2)
-    damages("damaged_restored", first, lambda: run.restore(2), old)
-    pointers("pointer_restored", lambda: run.publish(second, after=3), lambda: run.restore(2))
-    once("late_withdrawn", run.publish, second, 1)
-    once("late_first", run.publish, first, None)
-    once("after_restore", run.publish, second, 3)
-    once("late_restore", run.restore, 2)
+    Damage each artifact before it returns, name wrong releases, and repeat old commands too late.
+    """
+    run.phase = "window_1"
+    first = run.release(*OLD, after=None)
+    run.phase = "window_2"
+    second = run.release(*NEW, after=1)
+    if not (first and second and run.seen[-1]["release"]):
+        return
+    once(run, "restore", run.restore, 2)
+    damages(run, "damaged_restored", first, lambda: run.restore(2), OLD)
+    pointers(run, "pointer_restored", lambda: run.publish(second, after=3), lambda: run.restore(2))
+    once(run, "late_withdrawn", run.publish, second, 1)
+    once(run, "late_first", run.publish, first, None)
+    wrong_numbers(run, "wrong_restored", second, (None, 1, 2, 4, 9), (None, 1, 4, 9))
+    damages(run, "damaged_withdrawn", second, lambda: run.publish(second, after=3), NEW)
+    once(run, "after_restore", run.publish, second, 3)
+    once(run, "late_restore", run.restore, 2)
     # Release 5 shows window 1 again. Whoever withdraws a restored release gets the one that was withdrawn before it.
-    for release in (4, 5, 6):
-        once(f"withdraw_{release}", run.restore, release)
-        once(f"withdraw_{release}_again", run.restore, release)
-    once("late_withdraw", run.restore, 5)
+    for release, artifact, again in ((4, first, OLD), (5, second, NEW), (6, first, OLD)):
+        damages(run, f"damaged_withdraw_{release}", artifact, functools.partial(run.restore, release), again)
+        once(run, f"withdraw_{release}", run.restore, release)
+        once(run, f"withdraw_{release}_again", run.restore, release)
+    once(run, "late_withdraw", run.restore, 5)
 
 
 def every_load(run):
-    """Close each window with one load missing or cut off, for each of its loads. Then release the whole window."""
+    """Close each window with missing and changed loads in all combinations. Then release the whole window."""
     for window, loads in ((1, FIRST), (2, FIRST | SECOND)):
         # The tables are those of the whole window, so only the note of the source can tell that a load is wrong.
-        tables = built(BUILDS[frozenset(loads)])
+        tables, named = built(BUILDS[frozenset(loads)]), [load["load"] for load in NOTES[window]["loads"]]
         run.phase = f"window_{window}_load"
-        run.note("source", "closed", window=window, loads=[load["load"] for load in NOTES[window]["loads"]])
-        for load in NOTES[window]["loads"]:
-            for kind in ("missing", "cut"):
-                run.note("source", "failed", kind=kind, load=load["load"])
-                missing = kind == "missing"
-                run.prepare(window, loads - {load["load"]} if missing else loads,
-                            None if missing else load["load"], tables)
+        run.note("source", "closed", window=window, loads=named)
+        for trial in TRIALS:
+            kinds = {load: kind for load, kind in zip(named, trial) if kind != "whole"}
+            for load, kind in kinds.items():
+                run.note("source", "failed", kind=kind, load=load)
+            run.prepare(window, {load for load in loads if kinds.get(load) != "missing"}, kinds, tables)
         run.phase = f"window_{window}"
-        run.note("source", "arrived", loads=[load["load"] for load in NOTES[window]["loads"]])
+        run.note("source", "arrived", loads=named)
         run.release(window, loads, after=window - 1 or None)
+
+
+LONG_STORIES = {"every_damage": every_damage, "every_return": every_return, "every_load": every_load}
 
 
 def every_fault():
@@ -490,6 +594,10 @@ def every_fault():
             yield run
 
 
+# The number that the commands of a phase name: the release that they replace. All other phases replace release 1.
+REPLACED = {"window_1": None, "restore": 2, "after_restore": 3, "withdraw_4": 4, "withdraw_5": 5}
+
+
 def go_on(run, phase, command, artifact, **kill):
     """Run one command of a phase. Return its status and the artifact."""
     run.phase = phase
@@ -497,18 +605,20 @@ def go_on(run, phase, command, artifact, **kill):
         status, found = run.prepare(*(1, FIRST) if phase == "window_1" else (2, FIRST | SECOND), **kill)
         return status, found or artifact
     if command == "publish":
-        return run.publish(artifact, None if phase == "window_1" else 1, **kill)[0], artifact
-    return run.restore(2, **kill)[0], artifact
+        return run.publish(artifact, REPLACED.get(phase, 1), **kill)[0], artifact
+    return run.restore(REPLACED[phase], **kill)[0], artifact
 
 
 def crash_map(calm):
     """Kill each command before each of its changes, once in the middle of each file, and once at its very end.
 
     A successor then repeats the command and finishes the phase. After that, the phase is repeated once more.
-    In the phase "repair", the served artifact has changed, and packaging repairs it while readers use it.
+    In the phase "repair", the served artifact has changed, and packaging repairs it while readers use it. After the
+    first restore, window 2 is released again, and two releases are withdrawn.
     """
     both = ("prepare", "publish")
-    phases = {"window_1": both, "window_2": both, "repair": both, "restore": ("restore",)}
+    phases = {"window_1": both, "window_2": both, "repair": both, "restore": ("restore",),
+              "after_restore": ("publish",), "withdraw_4": ("restore",), "withdraw_5": ("restore",)}
     if parameters["switch"] == "copy":
         del phases["repair"]  # The readers use copies, so they notice neither the change nor the repair.
     artifact = None
@@ -521,7 +631,7 @@ def crash_map(calm):
             starts = []
             for number, command in enumerate(commands):
                 begin = Path(folder, str(number))
-                shutil.copytree(calm.folder, begin)
+                copy_folder(calm.folder, begin)
                 status, following = go_on(calm, phase, command, artifact)
                 if status:
                     return  # The map ends here. The recorded status tells the check why.
@@ -535,16 +645,17 @@ def crash_map(calm):
                 artifact = following
             finished = calm.tree()
             for begin, command, rest, known, points in starts:
+                before = Store(begin).tree()
                 for number, half, change, paths in points:
                     yield {"phase": phase, "command": command, "number": number, "half": half, "change": change,
-                           "paths": paths, **kill_once(begin, phase, rest, known, number, half, finished)}
+                           "paths": paths, **kill_once(begin, before, phase, rest, known, number, half, finished)}
 
 
-def kill_once(begin, phase, rest, artifact, number, half, finished):
-    before = Store(begin).tree()
+def kill_once(begin, before, phase, rest, artifact, number, half, finished):
     with Store(begin).copy() as run:
         status, _ = go_on(run, phase, rest[0], artifact, stop=number, half=half)
-        killed, last = run.seen[-1], run.changes()[-1]
+        changes = run.changes()  # In the middle of a write, the program may have changed the mode of its file too.
+        killed, last = run.seen[-1], ([entry for entry in changes if entry["number"] == number] or changes)[-1]
         left = [name for name in run.tree() if name not in before and name not in finished]
         written = [path.stat().st_size for path in Path(run.folder).rglob("*")
                    if half and short(path.relative_to(run.folder).as_posix()) in last["paths"]]
@@ -569,6 +680,7 @@ def main():
     mode, points = parameters["mode"], None
     reader()
     program()  # Compile it before the first process needs it.
+    gc.freeze()  # The collector would touch every object in every child, and the system would copy its memory.
     if mode == "every_fault":
         runs = list(every_fault())
     else:
@@ -576,10 +688,8 @@ def main():
             runs = [Store(folder)]
             if mode == "crash_map":
                 points = list(crash_map(runs[0]))
-            elif mode == "every_damage":
-                every_damage(runs[0])
-            elif mode == "every_load":
-                every_load(runs[0])
+            elif mode in LONG_STORIES:
+                LONG_STORIES[mode](runs[0])
             else:
                 story(runs[0], {name: parameters[name] for name in FAULTS})
     write_rows("timeline/part-00000.jsonl", (entry for run in runs for entry in run.timeline))

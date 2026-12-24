@@ -296,8 +296,10 @@ class EvidenceTest(LocalCase):
         built = lambda e: e["warehouse"][0]["datasets"]["builds"][3]
 
         trial = lambda e: e["damages"][0]["datasets"]
+        later = lambda e: e["returns"][0]["datasets"]
         loads = lambda e: e["loads"][0]["datasets"]
-        tried = lambda e, phase, place=0: [step for step in trial(e)["seen"] if step["phase"] == phase][place]
+        tried = lambda e, phase, place=0: [
+            step for step in [*trial(e)["seen"], *later(e)["seen"]] if step["phase"] == phase][place]
 
         def touch(evidence, step, path, datasets):
             datasets["timeline"].append({"step": step["step"], "phase": step["phase"], "actor": "file system",
@@ -329,6 +331,19 @@ class EvidenceTest(LocalCase):
             "harmless last load": ("incomplete", harmless),
             "approved incomplete window": ("incomplete", lambda e: touch(
                 e, self.step(e, "window_2_early"), "approved/x.json", rows(e))),
+            "combination of loads that nobody tried": ("incomplete", lambda e: loads(e)["timeline"].remove(next(
+                entry for entry in loads(e)["timeline"] if entry["event"] == "failed" and entry["kind"] == "edited"))),
+            "accepted wrong release": ("repeated", lambda e: tried(e, "wrong_next", 3).update(status=0)),
+            "wrong release that nobody named": ("repeated", lambda e: next(
+                entry for entry in trial(e)["timeline"] if entry["event"] == "named").update(release=5)),
+            "accepted damage of a withdrawn window": ("changed_artifact", lambda e: tried(
+                e, "damaged_withdrawn").update(status=0)),
+            "accepted damage before a later restore": ("changed_previous", lambda e: tried(
+                e, "damaged_withdraw_5").update(status=0)),
+            "approved contradiction in window 2": ("served", lambda e: tried(
+                e, "contradiction_next").update(status=0)),
+            "kill after a later restore": ("every_kill", lambda e: self.point(
+                e, phase="withdraw_5")["killed"].update(release=None)),
             "accepted damage": ("changed_artifact", lambda e: tried(e, "damaged_next", 4).update(status=0)),
             "accepted damage of the current release": ("changed_artifact", lambda e: tried(
                 e, "damaged_current").update(status=0)),
@@ -339,7 +354,7 @@ class EvidenceTest(LocalCase):
             "restore with a damaged pointer": ("changed_previous", lambda e: tried(
                 e, "pointer_current", 1).update(status=0)),
             "damaged pointer without a name": ("changed_previous", lambda e: next(
-                entry for entry in trial(e)["timeline"] if entry["event"] == "refused"
+                entry for entry in later(e)["timeline"] if entry["event"] == "refused"
                 and entry["phase"] == "pointer_restored").update(names=[])),
             "damaged pointer that nobody tried": ("changed_artifact", lambda e: next(
                 entry for entry in trial(e)["timeline"] if entry["event"] == "changed"
@@ -355,8 +370,8 @@ class EvidenceTest(LocalCase):
             "failed release after a restore": ("previous", lambda e: tried(e, "after_restore").update(status=3)),
             "approved contradiction": ("served", lambda e: tried(e, "contradiction").update(status=0)),
             "late command that released": ("repeated", lambda e: tried(e, "late_release").update(release=3)),
-            "missing late command": ("repeated", lambda e: trial(e).update(seen=[
-                step for step in trial(e)["seen"] if step["phase"] != "late_withdrawn"])),
+            "missing late command": ("repeated", lambda e: later(e).update(seen=[
+                step for step in later(e)["seen"] if step["phase"] != "late_withdrawn"])),
             "moment with a changed previous artifact": ("changed_previous", lambda e: touch(
                 e, tried(e, "damaged_previous"), "served/current.json", trial(e))),
             "half repaired artifact": ("every_kill", lambda e: repair(
@@ -412,6 +427,14 @@ class EvidenceTest(LocalCase):
                 e, "restore_again", story=2).update(content=first(e)["content"])),
             "other row in the warehouse": ("artifacts_come", lambda e: e["warehouse"][0]["datasets"]["states"].pop()),
             "failed test in the warehouse": ("artifacts_come", lambda e: built(e).update(failed_tests=["x"])),
+            "other points in the last tables of the warehouse": ("artifacts_come", lambda e: e["warehouse"][0][
+                "datasets"].update(fct_award=[{"points": 9999}])),
+            "lost totals of the warehouse": ("artifacts_come", lambda e: e["warehouse"][0]["datasets"].update(
+                team_points=[])),
+            "another number of a build": ("artifacts_come", lambda e: e["warehouse"][0]["datasets"]["states"][0][
+                "row"].update(build=77)),
+            **{f"other {name} in a build": ("artifacts_come", lambda e, name=name: built(e).update({name: ["x"]}))
+               for name in ("moves", "pages", "found", "views", "killed_before")},
             "other builds in the warehouse": ("artifacts_come", lambda e: built(e).update(last_load=8)),
         }
         meant = {name: next(check for check in acceptance.CHECKS if check.__name__.startswith(start))
@@ -445,6 +468,7 @@ class EvidenceTest(LocalCase):
         changes = {
             "missing design": lambda e: e["designs"].pop(), "missing map": lambda e: e["maps"].pop(),
             "missing damages": lambda e: e["damages"].pop(), "missing loads": lambda e: e["loads"].pop(),
+            "missing returns": lambda e: e["returns"].pop(),
             "another request": lambda e: e["stories"][1]["request"].update(changed_load=False),
             "older checks": lambda e: e["host"].update(code=other),
             "another runner": lambda e: record(e)["code"].update(runner_digest=other),
@@ -536,6 +560,38 @@ class EvidenceTest(LocalCase):
         ):
             with self.assertRaisesRegex(ValueError, "does not publish these rows"):
                 acceptance.validate_evidence(self.changed(lambda e: edit(e, name, change)))
+
+    def test_a_changed_type_an_unknown_field_and_an_unused_row_are_rejected(self):
+        """For Python, 1 equals true and 1.0, and a page would show the difference."""
+        def seen(change):
+            def edit(evidence):
+                run = evidence["stories"][0]
+                for step in run["datasets"]["seen"]:
+                    change(step)
+                run["attempt"]["manifest"]["output"].update(
+                    digest=rows_digest(run["datasets"]), files=acceptance.output_files(run["datasets"]))
+            return edit
+
+        for name, change in {
+            "true for release 1": seen(lambda step: step.update(release=step["release"] == 1 or step["release"])),
+            "false for status 0": seen(lambda step: step.update(status=step["status"] or False)),
+            "2.0 for window 2": seen(lambda step: step.update(window=step["window"] and float(step["window"]))),
+            "1 for a chosen fault": lambda e: e["stories"][0]["request"].update(crash=1),
+            "0 for a fault that nobody chose": lambda e: e["maps"][0]["attempt"]["manifest"][
+                "parameters"].update(crash=0),
+            "1 for a removed container": lambda e: e["maps"][0]["attempt"]["cleanup"].update(container_removed=1),
+            "a note at the top": lambda e: e.update(note="x"),
+            "a verdict in a run": lambda e: e["stories"][0].update(verdict="failed"),
+            "a verdict in the run of the warehouse": lambda e: e["warehouse"][0].update(verdict="failed"),
+            "a verdict in an attempt": lambda e: e["stories"][0]["attempt"].update(verdict="failed"),
+            "a name of the host": lambda e: e["host"].update(name="x"),
+            "words instead of a time": lambda e: e.update(generated_utc="yesterday"),
+        }.items():
+            with self.subTest(change=name), self.assertRaises(ValueError):
+                acceptance.validate_evidence(self.changed(change))
+        self.evidence["rows"].append({"note": "x"})
+        with self.assertRaisesRegex(ValueError, "no run refers to"):
+            acceptance.validate_evidence(acceptance.sealed(self.evidence))
 
     def test_recorded_digests_follow_from_the_recorded_rows(self):
         """Compute the digests without the replay, for each content that a pointer names and nobody has changed."""

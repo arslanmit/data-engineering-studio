@@ -148,7 +148,8 @@ def computer(disk, parameters, datasets):
         "signal": SimpleNamespace(SIGKILL=KILL, SIGXFSZ=TOO_LARGE, SIG_DFL=0, signal=lambda *_: None),
         "resource": SimpleNamespace(RLIMIT_FSIZE=0, getrlimit=lambda _: (None, None),
                                     setrlimit=lambda _, limits: setattr(disk, "limit", limits[0])),
-        "shutil": SimpleNamespace(copytree=lambda old, new: disk.move(str(old), str(new), keep=True)),
+        "shutil": SimpleNamespace(
+            copy=None, copytree=lambda old, new, copy_function: disk.move(str(old), str(new), keep=True)),
         "tempfile": SimpleNamespace(TemporaryDirectory=disk.folder),
         "pathlib": SimpleNamespace(Path=paths_on(disk)),
         "multiprocessing": SimpleNamespace(get_context=lambda _: None),

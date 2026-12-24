@@ -7,23 +7,19 @@ import unittest
 from unittest.mock import patch
 
 from release import acceptance
-from release.lab import project_files
+from release.rebuild import rebuilt
 from tests.ingestion_support import local as local_python
 from tests.warehouse_support import pinned
 from tests.workspace_support import DONE, message, output, removed
-from warehouse.lab import read_lines
 from workspace_runner import container
 
 
 def warehouse(on_line):
-    """Send the rows of input/tables.jsonl back as if dbt had just built them. The real run needs its image."""
-    states = read_lines(project_files()[acceptance.TABLE_ROWS])
-    builds = [{"step": step, "database": database, "first_load": first, "last_load": last, "full_refresh": full,
-               "exit_status": 0, "tests": acceptance.warehouse.TESTS, "failed_tests": []}
-              for step, (database, first, last, full) in enumerate(acceptance.WAREHOUSE_BUILDS, 1)]
+    """Send the rows back that dbt must build. The real run needs its image."""
     packages = acceptance.warehouse.locked_packages()
     for line in (message(op="runtime", python="3.12.0", machine="test", packages=packages),
-                 *output("builds/part-00000.jsonl", builds), *output("states/part-00000.jsonl", states), DONE):
+                 *(line for name, rows in rebuilt().items() for line in output(f"{name}/part-00000.jsonl", rows)),
+                 DONE):
         on_line(line)
     return container.Outcome("exited", 0)
 

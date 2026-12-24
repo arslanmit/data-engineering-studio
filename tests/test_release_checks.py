@@ -13,7 +13,7 @@ INCOMPLETE, CHANGED = checks.incomplete_window_is_blocked, checks.changed_artifa
 RESTORED, SERVED = checks.previous_artifact_is_restored, checks.served_output_reconciles
 KILLS, CHOICE = checks.every_kill_leaves_one_whole_release, checks.every_choice_ends_as_predicted
 REPEATED, PREVIOUS = checks.repeated_release_changes_nothing, checks.changed_previous_artifact_is_refused
-DAMAGED, LOADS = ({name: checks.PLAN[name]} for name in ("damages", "loads"))
+DAMAGED, RETURNS, LOADS = ({name: checks.PLAN[name]} for name in ("damages", "returns", "loads"))
 POINTER, COPY = ({"maps": [request]} for request in checks.PLAN["maps"])
 
 
@@ -61,6 +61,11 @@ NO_POINTER = "    if not (path.exists() or path.is_symlink()):\n        return N
 UNSEALED = '        raise Refused(f"The pointer {POINTER} has changed.", ["pointer"])\n'
 SEAL = '\n            or pointer != sealed({name: value for name, value in pointer.items() if name != "seal"})'
 DESCRIBED = "    manifest = describe(window, files)\n"
+OPENED = '    with open(path, "wb") as file:\n'
+PAGE_DIGEST = 'digest(page["body"].encode()) for page'
+TESTED = "    if problems := test(tables):\n"
+KILLED = ("        killed, last = run.seen[-1], ([entry for entry in changes if entry[\"number\"] == number] or "
+          "changes)[-1]\n")
 NULL = '    files["dim_date.jsonl"] += b"null\\n"\n'
 
 # Each entry: what the program does wrong, the edits, the part of the plan that shows it and the check that must notice.
@@ -189,7 +194,7 @@ BROKEN = {
     "does not look at a served artifact again": (
         [(RELEASE, "        check_artifact(store, artifact, artifact_check)\n", "")], DAMAGED, CHANGED),
     "does not look at a restored artifact again": (
-        [(RELEASE, '        check_artifact(store, current["digest"], artifact_check)\n', "")], DAMAGED, PREVIOUS),
+        [(RELEASE, '        check_artifact(store, current["digest"], artifact_check)\n', "")], RETURNS, PREVIOUS),
     "restores first and checks afterwards": ([(RELEASE, RESTORED_NOW, EARLY + RESTORED_NOW)], EARLIER, PREVIOUS),
     "restores each damaged artifact for a moment": (
         [(RELEASE, RESTORED_NOW, EARLY + RESTORED_NOW)], DAMAGED, PREVIOUS),
@@ -201,7 +206,7 @@ BROKEN = {
         [(RELEASE, "    if problems := test(tables):\n", "    if problems := []:\n")], DAMAGED, SERVED),
     "releases nothing after a restore": (
         [(RELEASE, PUBLISHED, '    if current and current["withdrew"]:\n        raise Refused("No.")\n' + PUBLISHED)],
-        DAMAGED, RESTORED),
+        RETURNS, RESTORED),
     "takes a repaired manifest for a repaired artifact": (
         [(RELEASE, FILES, "        intact = holds(folder / MANIFEST, files[MANIFEST])\n"
           "        for file, body in [] if intact else sorted(files.items(), key=lambda file: file[0] != MANIFEST):\n"
@@ -215,7 +220,7 @@ BROKEN = {
     "changes nothing in the artifact": (
         [(MAIN, '        rows[0]["points"] += 1\n', "")], TAMPERED, CHANGED),
     "tries only one kind of damage": (
-        [(MAIN, "        for kind, file in DAMAGES:\n", "        for kind, file in DAMAGES[-1:]:\n")],
+        [(MAIN, "    for kind, file in DAMAGES:\n", "    for kind, file in DAMAGES[-1:]:\n")],
         DAMAGED, CHANGED),
     "does not damage the artifact that it repairs": (
         [(MAIN, '            calm.damage(artifact, "team_points", "team_points.jsonl")\n', ""),
@@ -229,8 +234,8 @@ BROKEN = {
         [(MAIN, "for half in (None, sizes.get(entry[\"number\"], 0) // 2) if half != 0]", "for half in (None,)]")],
         POINTER, KILLS),
     "hides the kills that show a mixture": (
-        [(MAIN, "        killed, last = run.seen[-1], run.changes()[-1]\n",
-          "        killed, last = {**run.seen[-1], 'content': Store(begin).look()['content']}, run.changes()[-1]\n")],
+        [(MAIN, KILLED,
+          "        killed, last = {**run.seen[-1], 'content': Store(begin).look()['content']}, changes[-1]\n")],
         COPY, KILLS),
     "takes a damaged pointer for an empty store": (
         [(RELEASE, UNSEALED, "        return None\n")], DAMAGED, CHANGED),
@@ -259,7 +264,7 @@ BROKEN = {
         LOADS, INCOMPLETE),
     "restores the current artifact after a restore": (
         [(RELEASE, '    name = previous["digest"]\n',
-          '    name = (current if current["withdrew"] else previous)["digest"]\n')], DAMAGED, RESTORED),
+          '    name = (current if current["withdrew"] else previous)["digest"]\n')], RETURNS, RESTORED),
     "believes a fitting manifest for all tables but the awards": (
         [(RELEASE, "    if changed:\n",
           "    if MANIFEST in changed and len(changed) == 2 and 'fct_award.jsonl' not in changed:\n"
@@ -278,16 +283,67 @@ BROKEN = {
         PLAIN, RESTORED),
     "names the wrong window after a second restore": (
         [(RELEASE, '"window": window, "digest": name,',
-          '"window": 1 if withdrew and current["withdrew"] else window, "digest": name,')], DAMAGED, SERVED),
-    "leaves the pointer alone": ([(MAIN, "        path.write_bytes(new)\n", "")], DAMAGED, CHANGED),
+          '"window": 1 if withdrew and current["withdrew"] else window, "digest": name,')], RETURNS, SERVED),
+    "leaves the pointer alone": ([(MAIN, "        put(path, new)\n", "")], DAMAGED, CHANGED),
     "tries only one load of each window": (
-        [(MAIN, '        for load in NOTES[window]["loads"]:\n', '        for load in NOTES[window]["loads"][:1]:\n')],
+        [(MAIN, "        for trial in TRIALS:\n", "        for trial in TRIALS[-1:]:\n")],
         LOADS, INCOMPLETE),
+    "looks only for the last byte of a page": (
+        [(RELEASE, PAGE_DIGEST, 'page["body"] for page'),
+         (RELEASE, 'if pages.get(load["load"], load["sha256"]) != load["sha256"]]',
+          'if not pages.get(load["load"], "\\n").endswith("\\n")]')], LOADS, INCOMPLETE),
+    "accepts missing and changed loads together": (
+        [(RELEASE, "    if missing or changed:\n", "    if bool(missing) != bool(changed):\n")], LOADS, INCOMPLETE),
+    "names at most three missing loads": (
+        [(RELEASE, LOAD_NAMES, LOAD_NAMES.replace("missing", "missing[:3]"))], LOADS, INCOMPLETE),
+    "believes the manifest when it releases a window again": (
+        [(RELEASE, PUBLISHED, PUBLISHED.replace("artifact_check=artifact_check", 'artifact_check="own_manifest" '
+          'if current and current["previous"] and current["previous"]["digest"] == artifact else artifact_check'))],
+        RETURNS, CHANGED),
+    "believes the manifest when it withdraws a restored release": (
+        [(RELEASE, RESTORE, RESTORE.replace("artifact_check=artifact_check", 'artifact_check="own_manifest" '
+                                            'if current["withdrew"] else artifact_check'))], RETURNS, PREVIOUS),
+    "tests only the tables of window 1": (
+        [(RELEASE, TESTED, '    if problems := manifest["window"] == 1 and test(tables):\n')], DAMAGED, SERVED),
+    "tests only the tables of the first release": (
+        [(RELEASE, TESTED, '    if problems := not (store / "served" / POINTER).exists() and test(tables):\n')],
+        DAMAGED, SERVED),
+    "misses the players only if there are none": (
+        [(RELEASE, 'any(row["player_key"] not in', 'bool(awards) and all(row["player_key"] not in')], DAMAGED, SERVED),
+    "does not notice an event that counts twice": (
+        [(RELEASE, 'default=0) > 1', 'default=0) > 9')], DAMAGED, SERVED),
+    "adds up only the points": (
+        [(RELEASE, "totals != [len(awards), sum(row[\"points\"] for row in awards)]",
+          "totals[1] != sum(row[\"points\"] for row in awards)")], DAMAGED, SERVED),
+    "publishes for a release that has never been there": (
+        [(RELEASE, "    if number != after:\n", "    if (after or 0) < (number or 0):\n")], DAMAGED, REPEATED),
+    "withdraws for a release that has never been there": (
+        [(RELEASE, 'current["release"] != withdraw', 'current["release"] > (withdraw or 0)')], DAMAGED, REPEATED),
+    "writes the pointer in place after a restore": (
+        [(RELEASE, SWITCH, '    if current and current["withdrew"]:\n        write(store / "served" / POINTER, '
+          'canonical(sealed(pointer)))\n        return pointer\n' + SWITCH)], POINTER, KILLS),
+    "does not compare the ledger with the name of the artifact": (
+        [(RELEASE, *OWN_CHECKS[1])], DAMAGED, CHANGED),
+    "tries no missing load together with a changed one": (
+        [(MAIN, "        for trial in TRIALS:\n", "        for trial in TRIALS:\n"
+          "            if len({*trial} - {'whole'}) > 1:\n                continue\n")], LOADS, INCOMPLETE),
+    "names only a few wrong releases": (
+        [(MAIN, "        for number in numbers:\n", "        for number in numbers[:2]:\n")], DAMAGED, REPEATED),
+    "leaves out the kills after the first restore": (
+        [(MAIN, '"after_restore": ("publish",), "withdraw_4": ("restore",), "withdraw_5": ("restore",)}', "}")],
+        POINTER, KILLS),
+    "changes the mode of a file before it writes it in place": (
+        [(RELEASE, OPENED, OPENED + "        os.fchmod(file.fileno(), 0o644)\n"),
+         (RELEASE, SWITCH, '    write(store / "served" / POINTER, canonical(sealed(pointer)))\n')], POINTER, KILLS),
 }
 HARMLESS = {
     "a slow disk": [(RELEASE, "        file.write(body)\n",
                      "        import time\n        time.sleep(0.003)\n        file.write(body)\n"
                      "        time.sleep(0.003)\n")],
+    "read-only files": [(RELEASE, "        write(staged / file, body)\n",
+                         "        write(staged / file, body)\n        os.chmod(staged / file, 0o444)\n")],
+    "files that get their mode while they are open": [
+        (RELEASE, OPENED, OPENED + "        os.fchmod(file.fileno(), 0o644)\n")],
     "small writes": [(RELEASE, "        file.write(body)\n", "        for start in range(0, len(body), 100):\n"
                       "            file.write(body[start:start + 100])\n            file.flush()\n")],
     "no words of its own": [(RELEASE, PREPARE, "    report = lambda *_, **__: None\n" + PREPARE)],
@@ -352,7 +408,7 @@ class ChecksTest(LocalCase):
             self.assertEqual((errors, [*filter(None, problems.values())]), ([], []))
 
     def test_every_broken_program_is_noticed_by_its_check(self):
-        self.assertGreaterEqual(len(BROKEN), 75)
+        self.assertGreaterEqual(len(BROKEN), 95)
         programs = {name: (plan, edited(edits)) for name, (edits, plan, _) in BROKEN.items()}
         for name, errors, problems in assess(programs):
             with self.subTest(program=name):
@@ -360,7 +416,8 @@ class ChecksTest(LocalCase):
                 self.assertTrue(problems[BROKEN[name][2].__name__], "The check did not notice.")
 
     def test_another_correct_program_passes_as_well(self):
-        plan = {**POINTER, **DAMAGED, **LOADS, "stories": [*checks.PLAN["stories"], {"switch": "copy", "crash": True}]}
+        plan = {**POINTER, **DAMAGED, **RETURNS, **LOADS,
+                "stories": [*checks.PLAN["stories"], {"switch": "copy", "crash": True}]}
         for name, errors, problems in assess({name: (plan, edited(edits)) for name, edits in HARMLESS.items()}):
             with self.subTest(program=name):
                 self.assertEqual((errors, [*filter(None, problems.values())]), ([], []))

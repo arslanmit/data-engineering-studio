@@ -24,6 +24,7 @@ from pathlib import Path
 
 from release import lab
 from release.lab import DESIGNS, FAULTS
+from release.rebuild import TABLE_ROWS, WAREHOUSE_BUILDS, differences
 from release.reconcile import CHANGED, INCOMPLETE, MIXTURE, MOMENTS, NOTHING, WINDOW_1, WINDOW_2, contents_of, judge
 from release.replay import replay
 from warehouse import acceptance as warehouse
@@ -31,7 +32,7 @@ from warehouse.lab import LIMITS, PAGES, TABLES, read_lines, states
 from workspace_runner import container, runs
 from workspace_runner.acceptance import TIDY, brief, require
 from workspace_runner.lab import parameters_file
-from workspace_runner.manifest import canonical, digest, files_digest, rows_digest, utc_now, validate
+from workspace_runner.manifest import TIMESTAMP, canonical, digest, files_digest, rows_digest, utc_now, validate
 from workspace_runner.store import DEFAULT_LIMITS, Workspace, source_digests
 
 RECORD = "python -m release.acceptance --output docs/evidence/release.json"
@@ -46,6 +47,7 @@ PLAN = {
                 for values in itertools.product(*DESIGNS.values())],
     "maps": [{"mode": "crash_map", "switch": switch} for switch in DESIGNS["switch"]],
     "damages": [{"mode": "every_damage"}],
+    "returns": [{"mode": "every_return"}],
     "loads": [{"mode": "every_load"}],
     "stories": [dict.fromkeys(FAULTS, True), {"changed_load": True}, {"changed_previous": True}],
     "warehouse": [{}],
@@ -54,22 +56,29 @@ PARALLEL = 4
 MAP_LIMITS = {**DEFAULT_LIMITS, "cpu_percent": 200, "timeout_seconds": 120}
 # SIGKILL from the supervisor, SIGXFSZ from the system in the middle of a write, and the refusal of the program
 KILLED, CUT_OFF, REFUSED = -9, -25, 3
-BUILDS, TABLE_ROWS, NOTES = "input/builds.jsonl", "input/tables.jsonl", "input/windows.jsonl"
-# The builds behind input/tables.jsonl. The last one repeats window 1 in a warehouse that already holds everything.
-WAREHOUSE_BUILDS = [("backfill", first, last, False) for first, last in ((1, 4), (8, 8), (4, 7), (1, 4))]
+BUILDS, NOTES = "input/builds.jsonl", "input/windows.jsonl"
 PHASES = {"window_1": ("prepare", "publish"), "window_2": ("prepare", "publish"), "repair": ("prepare", "publish"),
-          "restore": ("restore",)}
+          "restore": ("restore",), "after_restore": ("publish",), "withdraw_4": ("restore",),
+          "withdraw_5": ("restore",)}
 # Every change that somebody tries on an artifact. A refusal must name the file, and a manifest that has changed too.
 TABLE_FILES = [f"{name}.jsonl" for name in ("dim_player", "dim_date", "fct_award", "quarantine", "team_points")]
 DAMAGES = [*((file.removesuffix(".jsonl"), file) for file in TABLE_FILES), ("manifest", "manifest.json"),
            *(("lost", file) for file in (*TABLE_FILES, "manifest.json")), ("folder", "notes"),
-           ("additional", "notes.txt"), ("lost", "ledger"), ("ledger", "ledger"),
+           ("additional", "notes.txt"), ("lost", "ledger"), ("ledger", "ledger"), ("edited", "ledger"),
            *(("fitting", file) for file in TABLE_FILES)]
 POINTER_FIELDS = ("release", "window", "digest", "previous", "withdrew")
 POINTER_DAMAGES = [("null", None), ("empty", None), ("cut", None),
                    *(("missing", name) for name in (*POINTER_FIELDS, "seal")),
                    *(("changed", name) for name in POINTER_FIELDS)]
-CONTRADICTIONS = ["an award twice", "no player", "no total", "other points"]
+CONTRADICTIONS = ["an award twice", "an award twice, also in its total", "no player", "an award without its player",
+                  "no total", "other points", "another number of awards"]
+# The numbers of releases that are not the current one, for publish and for restore.
+WRONG_NUMBERS = {"wrong_first": ((0, 1, 9), (None, 0, 1)), "wrong_next": ((None, 0, 2, 9), (None, 0, 1, 2, 9)),
+                 "wrong_current": ((None, 1, 3, 9), (None, 1, 3, 9)),
+                 "wrong_restored": ((None, 1, 2, 4, 9), (None, 1, 4, 9))}
+# How the four loads of a window arrive: in all combinations, and each load alone without its last byte.
+TRIALS = [*itertools.product(("whole", "missing", "edited"), repeat=4),
+          *(tuple("cut" if place == cut else "whole" for place in range(4)) for cut in range(4))][1:]
 SHOWN = ("content", *POINTER_FIELDS)  # what a command that changes nothing must leave as it was
 NO_FILES = sha256(b"{}").hexdigest()  # the content that a reader reports for an empty store
 # What no manifest of this stage names: its checks, and the checks and tables of the older stages that they ask.
@@ -149,6 +158,7 @@ def record(root, runner=None, plan=PLAN, files=None):
                         **parts, "warehouse": alone}))
 
 
+TOLD = ("reason", "cleanup")  # what a recorded attempt says beside its manifest
 APART = ("case", "step")  # what differs between two rows that say the same
 
 
@@ -255,6 +265,10 @@ def told(evidence, name):
         yield Story(run["request"], seen, judge(seen, contents_of(run["datasets"])), witnessed(run["datasets"]))
 
 
+def long_stories(evidence):
+    return itertools.chain.from_iterable(told(evidence, name) for name in ("damages", "returns", "loads"))
+
+
 def withstood(story, phase, command, release, view):
     """Require that every change of an artifact is refused by name, and that packaging again repairs it."""
     changes, steps = story.events("changed", actor="somebody", phase=phase), story.phase(phase)
@@ -318,15 +332,18 @@ def incomplete_window_is_blocked(evidence):
             yield f"{story.name}: the window was never released after its loads had arrived."
     for story in told(evidence, "loads"):
         for window, loads, view in ((1, range(1, 5), WINDOW_1), (2, range(5, 9), WINDOW_2)):
-            cases = [(kind, load) for load in loads for kind in ("missing", "cut")]
-            failed, steps = story.events("failed", phase=f"window_{window}_load"), story.phase(f"window_{window}_load")
-            if [(entry["kind"], entry["load"]) for entry in failed] != cases or len(steps) != len(cases):
-                yield f"Window {window}: nobody tried each load alone, once missing and once cut off."
-            for (kind, load), step in zip(cases, steps):
-                name = f"Window {window} with load {load} {kind}"
+            cases = [[(kind, load) for load, kind in zip(loads, trial) if kind != "whole"] for trial in TRIALS]
+            steps, failed = story.phase(f"window_{window}_load"), {}
+            for entry in story.events("failed", phase=f"window_{window}_load"):
+                failed.setdefault(entry["step"], []).append((entry["kind"], entry["load"]))
+            # The source fails before a command, so its notes carry the number of the step before.
+            if [failed.get(step["step"] - 1) for step in steps] != cases:
+                yield f"Window {window}: nobody tried missing and changed loads in all combinations."
+            for case, step in zip(cases, steps):
+                name = f"Window {window} with {', '.join(f'load {load} {kind}' for kind, load in case)}"
                 if (step["command"], step["status"]) != ("prepare", REFUSED):
                     yield f"{name} was not refused."
-                yield from blocked(story, step, {load}, name)
+                yield from blocked(story, step, {load for _, load in case}, name)
             released = [(step["command"], step["status"]) for step in story.phase(f"window_{window}")]
             last = [step["view"] for step in story.phase(f"window_{window}")][-1:]
             if (released, last) != ([("prepare", 0), ("publish", 0)], [view]):
@@ -371,6 +388,10 @@ def changed_artifact_is_blocked(evidence):
         yield from held(story, "pointer_next", "publish", "publish")
         if any(step["view"] != WINDOW_1 for step in story.phase("damaged_next")):
             yield "Readers saw a changed artifact that was not released yet."
+    for story in told(evidence, "returns"):
+        yield from withstood(story, "damaged_withdrawn", "publish", 3, WINDOW_1)
+        if any(step["view"] != WINDOW_1 for step in story.phase("damaged_withdrawn")):
+            yield "Readers saw a changed artifact that was not released again yet."
     for story in stories(evidence, artifact_check="own_manifest", changed_artifact=True):
         if CHANGED not in [step["view"] for step in story.phase("window_2")]:
             yield f"{story.name}: the unsafe check did no harm, so the fault does not show."
@@ -389,7 +410,7 @@ def previous_artifact_is_restored(evidence):
         number = story.before(restored[0])["release"] + 1
         if (restored[0]["digest"], restored[0]["release"]) != (first[0]["digest"], number):
             yield f"{story.name}: the pointer does not name the first artifact in a new release."
-    for story in told(evidence, "damages"):
+    for story in told(evidence, "returns"):
         bytes_of = {view: [step["files"] for step in story.phase(phase, "publish")]
                     for view, phase in ((WINDOW_1, "window_1"), (WINDOW_2, "window_2"))}
         # Whoever withdraws a restored release gets the release before it, which was withdrawn first.
@@ -402,7 +423,7 @@ def previous_artifact_is_restored(evidence):
                 yield f"{phase}: {found} is not release {release} with {view}."
             elif [step["files"] for step in story.phase(phase)] != bytes_of[view]:
                 yield f"{phase}: the bytes differ from those of the first release of {view}."
-    for story in [*stories(evidence), *told(evidence, "damages"), *told(evidence, "loads")]:
+    for story in [*stories(evidence), *long_stories(evidence)]:
         yield from misled(story)
     for story in stories(evidence, restore="repeat_build"):
         if [step["view"] for step in story.phase("restore")] != [WINDOW_2]:
@@ -431,24 +452,27 @@ def served_output_reconciles(evidence):
                 yield f"{story.name}: step {step['step']} shows {step['view']} as window {step['window']}."
         if [view for view, _ in itertools.groupby(step["view"] for step in story.steps)][:3] != [*whole]:
             yield f"{story.name}: the readers did not see both windows one after the other."
-    for story in [*told(evidence, "damages"), *told(evidence, "loads")]:
+    for story in [*long_stories(evidence)]:
         for step in story.steps:
             if (not step["phase"].startswith("pointer_") and step["view"] in whole
                     and step["window"] != whole[step["view"]]):
                 yield f"{step['phase']}: step {step['step']} shows {step['view']} as window {step['window']}."
     for story in told(evidence, "damages"):
-        steps = story.phase("contradiction")
-        if ([entry["kind"] for entry in story.events("contradicted", actor="somebody")] != CONTRADICTIONS
-                or len(steps) != len(CONTRADICTIONS)):
-            yield "Nobody tried to release tables that contradict each other."
-        for kind, step in zip(CONTRADICTIONS, steps):
-            if step["status"] != REFUSED or story.touched(step, "approved", "served"):
-                yield f"Tables with {kind} were approved."
+        for phase in ("contradiction", "contradiction_next"):
+            steps = story.phase(phase)
+            if ([entry["kind"] for entry in story.events("contradicted", actor="somebody", phase=phase)]
+                    != CONTRADICTIONS or len(steps) != len(CONTRADICTIONS)):
+                yield f"{phase}: nobody tried to release tables that contradict each other."
+            for kind, step in zip(CONTRADICTIONS, steps):
+                if step["status"] != REFUSED or story.touched(step, "approved", "served"):
+                    yield f"{phase}: tables with {kind} were approved."
 
 
 def every_kill_leaves_one_whole_release(evidence):
     ends = {"window_1": ((NOTHING, None), (WINDOW_1, 1)), "window_2": ((WINDOW_1, 1), (WINDOW_2, 2)),
-            "repair": ((None, 2), (WINDOW_2, 2)), "restore": ((WINDOW_2, 2), (WINDOW_1, 3))}
+            "repair": ((None, 2), (WINDOW_2, 2)), "restore": ((WINDOW_2, 2), (WINDOW_1, 3)),
+            "after_restore": ((WINDOW_1, 3), (WINDOW_2, 4)), "withdraw_4": ((WINDOW_2, 4), (WINDOW_1, 5)),
+            "withdraw_5": ((WINDOW_1, 5), (WINDOW_2, 6))}
     for run in evidence["maps"]:
         switch, points, timeline = run["request"]["switch"], crash_points(run), witnessed(run["datasets"])
         steps = [(step["phase"], step["command"]) for step in run["datasets"]["seen"] if step["status"] == 0]
@@ -599,16 +623,41 @@ def repeated_release_changes_nothing(evidence):
                 if changes := story.events("change", step=step["step"]):
                     yield f"{story.name}: {phase} changed {len(changes)} files."
     for story in told(evidence, "damages"):
-        for phase in ("late_release", "late_withdrawn", "late_first", "late_restore", "withdraw_4_again",
-                      "withdraw_5_again", "withdraw_6_again", "late_withdraw"):
-            if len(steps := story.phase(phase)) != 1:
-                yield f"{phase} is missing."
-            for step in steps:
-                before = story.before(step)
-                if (step["status"] not in (0, REFUSED) or story.events("change", step=step["step"])
-                        or any(step[name] != before[name] for name in SHOWN)):
-                    yield f"{phase}: an old command that came late went from release {before['release']} to " \
-                          f"{step['release']}, which shows {step['view']}."
+        yield from late(story, "late_release")
+        for phase in ("wrong_first", "wrong_next", "wrong_current"):
+            yield from misnamed(story, phase, *WRONG_NUMBERS[phase])
+    for story in told(evidence, "returns"):
+        yield from late(story, "late_withdrawn", "late_first", "late_restore", "withdraw_4_again", "withdraw_5_again",
+                        "withdraw_6_again", "late_withdraw")
+        yield from misnamed(story, "wrong_restored", *WRONG_NUMBERS["wrong_restored"])
+
+
+def late(story, *phases):
+    """Require that an old command which comes late changes nothing, whether it is refused or not."""
+    for phase in phases:
+        if len(steps := story.phase(phase)) != 1:
+            yield f"{phase} is missing."
+        for step in steps:
+            before = story.before(step)
+            if (step["status"] not in (0, REFUSED) or story.events("change", step=step["step"])
+                    or any(step[name] != before[name] for name in SHOWN)):
+                yield f"{phase}: an old command that came late went from release {before['release']} to " \
+                      f"{step['release']}, which shows {step['view']}."
+
+
+def misnamed(story, phase, after, withdraw):
+    """Require that a command which names a wrong release is refused and changes nothing."""
+    steps, wanted = story.phase(phase), [*(("publish", number) for number in after),
+                                         *(("restore", number) for number in withdraw)]
+    named = [entry["release"] for entry in story.events("named", actor="scheduler", phase=phase)]
+    if [*itertools.zip_longest((step["command"] for step in steps), named)] != wanted:
+        yield f"{phase}: nobody named all wrong releases."
+    for (command, number), step in zip(wanted, steps):
+        before = story.before(step)
+        if (step["status"] != REFUSED or story.events("change", step=step["step"])
+                or any(step[name] != before[name] for name in SHOWN)):
+            yield f"{phase}: {command} named release {number}, but it went from release {before['release']} to " \
+                  f"{step['release']} with status {step['status']}."
 
 
 def changed_previous_artifact_is_refused(evidence):
@@ -625,11 +674,14 @@ def changed_previous_artifact_is_refused(evidence):
                 yield "The restore changed the served files before it refused the artifact."
     for story in told(evidence, "damages"):
         yield from withstood(story, "damaged_previous", "restore", 2, WINDOW_2)
-        yield from withstood(story, "damaged_restored", "restore", 3, WINDOW_1)
         yield from held(story, "pointer_current", "publish", "restore")
-        yield from held(story, "pointer_restored", "publish", "restore")
         if any(step["view"] != WINDOW_2 for step in story.phase("damaged_previous")):
             yield "Readers saw a changed previous artifact."
+    for story in told(evidence, "returns"):
+        yield from withstood(story, "damaged_restored", "restore", 3, WINDOW_1)
+        for release, view in ((4, WINDOW_2), (5, WINDOW_1), (6, WINDOW_2)):
+            yield from withstood(story, f"damaged_withdraw_{release}", "restore", release, view)
+        yield from held(story, "pointer_restored", "publish", "restore")
 
 
 def artifacts_come_from_the_warehouse(evidence):
@@ -641,6 +693,8 @@ def artifacts_come_from_the_warehouse(evidence):
             yield "A build did not pass all tests of the warehouse."
         if tables_file(run["datasets"]) != project_files()[TABLE_ROWS]:
             yield f"The warehouse built other rows than {TABLE_ROWS} holds."
+        if names := differences(run["datasets"]):
+            yield f"The raw pages and moves lead to other rows in {', '.join(names)}."
     pages = read_lines(project_files()[PAGES])
     notes = [{"window": window, "loads": [{"load": page["load"], "sha256": sha256(page["body"].encode()).hexdigest()}
                                           for page in pages if page["load"] in loads]}
@@ -674,12 +728,25 @@ def output_files(datasets):
             for name, body in bodies.items()}
 
 
+@functools.cache
+def replayed_files(settings):
+    """Return the files that the program publishes. Their digests tell 1 from true and from 1.0, and Python does not."""
+    return output_files(replay(json.loads(settings)))
+
+
+def differ(value, other):
+    """Compare what JSON says. For Python, 1 equals true and 1.0."""
+    return canonical(value) != canonical(other)
+
+
 def validate_run(name, entry):
     """Reject a run that is not what its request, the current files and the known program make of it.
 
     The evidence belongs to one known program. So the host performs it again in memory, and compares every row. Return
     the ID of the run and the facts that all runs of one recording share.
     """
+    if entry.keys() != {"request", "attempt", "datasets"} or entry["attempt"].keys() != {"manifest", *TOLD}:
+        raise ValueError(f"A recorded run has other fields than a run has: {entry.get('request')}")
     manifest, dbt, request = validate(entry["attempt"]["manifest"]), name == "warehouse", entry["request"]
     data, code = source_digests(warehouse_files() if dbt else project_files())
     if ((manifest["code"]["runner_digest"], manifest["code"]["digest"], manifest["input"]["files"])
@@ -687,16 +754,16 @@ def validate_run(name, entry):
             or dbt and warehouse.installed_packages(manifest) != warehouse.locked_packages()
             or not dbt and manifest["dependencies"]["image"] != container.IMAGE):
         raise ValueError(f"Release evidence describes older code, input or runtime. Record it again: {RECORD}")
-    if entry["attempt"]["cleanup"] != TIDY:
+    if differ(entry["attempt"]["cleanup"], TIDY):
         raise ValueError("A recorded release run was not cleaned up")
     settings = (warehouse.settings_of if dbt else settings_of)(request)
-    if ({"seed": manifest["seed"], **manifest["parameters"]} != settings or entry["attempt"]["reason"] is not None
-            or manifest["status"] != "succeeded" or manifest["limits"] != limits_of(name, request)):
+    if (differ({"seed": manifest["seed"], **manifest["parameters"]}, settings) or entry["attempt"]["reason"] is not None
+            or manifest["status"] != "succeeded" or differ(manifest["limits"], limits_of(name, request))):
         raise ValueError(f"A manifest does not belong to its request: {request}")
-    if (rows_digest(entry["datasets"]), output_files(entry["datasets"])) != (
-            manifest["output"]["digest"], manifest["output"]["files"]):
+    if differ([rows_digest(entry["datasets"]), files := output_files(entry["datasets"])],
+              [manifest["output"]["digest"], manifest["output"]["files"]]):
         raise ValueError(f"Recorded rows were changed: {request}")
-    if not dbt and entry["datasets"] != replay(settings):
+    if not dbt and files != replayed_files(canonical(settings)):
         raise ValueError(f"The recorded program does not publish these rows: {request}")
     return manifest["run_id"], canonical([manifest["code"]["revision"], manifest["code"]["dirty"],
                                           None if dbt else manifest["dependencies"]])
@@ -705,13 +772,18 @@ def validate_run(name, entry):
 def validate_evidence(evidence):
     """Reject incomplete, inconsistent or outdated evidence before it can be published."""
     asked = {name: [entry["request"] for entry in evidence[name]] for name in PLAN}
-    if evidence["kind"] != "recorded_local_execution" or asked != json.loads(json.dumps(PLAN)):
+    if evidence["kind"] != "recorded_local_execution" or differ(asked, PLAN):
         raise ValueError("Incomplete release evidence")
+    if (evidence.keys() != {"kind", "generated_utc", "host", "rows", "digest", *PLAN}
+            or evidence["host"].keys() != {"code"} or not TIMESTAMP.fullmatch(evidence["generated_utc"])):
+        raise ValueError("The release evidence has other fields than a recording has")
     if evidence != sealed(evidence):
         raise ValueError("Somebody edited the recorded release evidence")
     if evidence["host"]["code"] != HOST_DIGEST:
         raise ValueError(f"Older checks judged the release evidence. Record it again: {RECORD}")
     recorded, evidence = evidence, unpack(evidence)
+    if differ(sealed(pack(evidence)), recorded):
+        raise ValueError("The release evidence holds rows that no run refers to, or refers to them in another way")
     run_ids, origins = zip(*(validate_run(name, entry) for name in PLAN for entry in evidence[name]))
     if len({*run_ids}) != len(run_ids):
         raise ValueError("One recorded run stands for several requests")
