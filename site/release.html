@@ -27,6 +27,10 @@
 </fieldset>
 <button id="run" disabled>Run</button>
 </form>
+<div id="more" role="group" aria-labelledby="more-title">
+<p id="more-title">Two more recorded stories of the safe design show faults that the choices above do not have:</p>
+<div class="rail"><button type="button" data-fault="changed_load" disabled>Load 6 arrives damaged</button><button type="button" data-fault="changed_previous" disabled>Somebody changes window 1 before the way back</button></div>
+</div>
 </section>
 <section id="story" aria-labelledby="story-title">
 <header><h2 id="story-title">02 / Follow the release</h2><span id="shown"></span></header>
@@ -52,7 +56,7 @@
 <header><h2 id="result-title">03 / What readers saw</h2><span id="verdict"></span></header>
 <p id="pending">The verdict appears at the last scene.</p>
 <div id="result" hidden>
-<p id="changed">This run used a changed project or other input. The verdict above still holds, but the comparison of the designs does not apply.</p>
+<p id="changed"></p>
 <div id="explained">
 <h3>The same faults in every design</h3>
 <p id="lesson"></p>

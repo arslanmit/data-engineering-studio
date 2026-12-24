@@ -2,7 +2,9 @@
 #told{min-height:7em;overflow-wrap:anywhere}
 #stepper{margin:0 0 18px}
 #running{margin:10px 0 0;padding:8px 12px;border-left:4px solid #a55008;background:#fff7df;font-weight:700}
-#run[aria-disabled=true]{opacity:.48;cursor:default}
+#more{margin-top:18px}
+#more .rail{flex-wrap:wrap}
+#run[aria-disabled=true],#more [aria-disabled=true]{opacity:.48;cursor:default}
 .bad{background:#ffeae0;font-weight:700}
 .good{background:#e8f5ef}
 #work{table-layout:fixed;min-width:620px}

@@ -2,6 +2,7 @@
 
 import functools
 import json
+import re
 import tempfile
 import threading
 import unittest
@@ -96,6 +97,19 @@ class ReleasePage(LocalCase):
         expect(page.locator("[name=missing_loads]")).not_to_be_checked()
         page.click("#end")
         expect(page.locator("#verdict")).to_have_text("✗ Readers saw a mixture of two releases.")
+
+    def test_a_fault_beyond_the_combinations_is_not_compared(self):
+        page, project = self.page, self.project
+        project.write("parameters.json", json.dumps(
+            {**json.loads(project.read("parameters.json")), "changed_previous": True}).encode())
+        self.open()
+        self.run_to_the_end()
+        expect(page.locator("#verdict")).to_contain_text("refused to go back to the changed artifact")
+        expect(page.locator("#shown")).to_have_text(re.compile("^Faults: .* and changed_previous · "))
+        expect(page.locator("#changed")).to_contain_text("no recorded combination has changed_previous")
+        expect(page.locator("#explained")).to_be_hidden()
+        page.click("[data-fault=changed_load]")
+        expect(page.locator("#shown")).to_contain_text("Recorded story · Faults: changed_load · ")
 
     def test_a_failed_run_keeps_the_last_story(self):
         page = self.page
