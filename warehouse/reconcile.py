@@ -93,7 +93,9 @@ def state_digest(state):
 
 
 def audit(state, pages):
-    """Return the players with broken versions, the awards with a wrong key, and the totals that do not match."""
+    """Return the players whose versions do not follow each other or share a key, the awards with a wrong key, and the
+    totals that do not match.
+    """
     versions, keys, broken = defaultdict(list), Counter(), []
     for version in state["dim_player"]:
         versions[version["player"]].append(version)
@@ -102,7 +104,8 @@ def audit(state, pages):
         found.sort(key=lambda version: (version["valid_from"], version["valid_to"]))
         ends = [FIRST, *(version["valid_to"] for version in found)]
         starts = [*(version["valid_from"] for version in found), LAST]
-        if ends != starts or any(version["valid_from"] >= version["valid_to"] for version in found):
+        if ends != starts or any(version["valid_from"] >= version["valid_to"] or keys[version["player_key"]] > 1
+                                 for version in found):
             broken.append(player)
     days = {row["date_key"] for row in state["dim_date"]}
     known = {version["player_key"]: version for version in state["dim_player"] if keys[version["player_key"]] == 1}
@@ -121,6 +124,19 @@ def audit(state, pages):
     if reported != [sum(awards for awards, _ in source.values()), sum(points for _, points in source.values())]:
         totals.append("teams")
     return {"versions": sorted(broken), "keys": sorted(misled), "totals": totals}
+
+
+def failing_tests(state, pages):
+    """Name the tests of the dbt project that must find a problem in this state."""
+    def content(rows):
+        return {(row["event_id"], row["player"], row["points"], row["event_time"]) for row in rows}
+
+    found, accepted = audit(state, pages), variants(deliveries(pages), "event_id", {"ingested_at"})[0]
+    return sorted(name for name, failed in {
+        "awards_fit_their_keys": found["keys"], "awards_match_the_deliveries": content(state["fct_award"]) != content(accepted),
+        "team_points_add_up": "teams" in found["totals"], "versions_follow_each_other": found["versions"],
+        "unique_fct_award_event_id": len({row["event_id"] for row in state["fct_award"]}) < len(state["fct_award"]),
+    }.items() if failed)
 
 
 @functools.cache

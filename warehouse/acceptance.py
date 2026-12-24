@@ -9,11 +9,9 @@ Python, the supervisor that offers the raw rows, kills builds and reads the tabl
 """
 
 import argparse
-import contextlib
 import itertools
 import json
 import queue
-import random
 import re
 import secrets
 import sys
@@ -21,7 +19,6 @@ import tempfile
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
 
@@ -30,7 +27,8 @@ import duckdb
 from ingestion import acceptance as ingestion
 from ingestion.reconcile import deliveries
 from warehouse.lab import CHOICES, LIMITS, MOVES, PAGES, SURPRISES, TABLES, project_files, raw_rows, read_lines, states
-from warehouse.reconcile import audit, differences, expected, judge, lines, resolve, state_digest
+from warehouse.larger_feed import larger_history, larger_input, with_news
+from warehouse.reconcile import audit, differences, expected, failing_tests, judge, lines, resolve, state_digest
 from workspace_runner import container, runs
 from workspace_runner.acceptance import RESTRICTED, TIDY, brief, finds, limited, prepare_probe, require
 from workspace_runner.lab import parameters_file
@@ -39,7 +37,9 @@ from workspace_runner.store import Workspace, source_digests
 
 RECORD = "python -m warehouse.acceptance --output docs/evidence/warehouse.json"
 # From the build plan and from paper, not from any program. Four awards count, and player 7 has moved twice.
-TEAM_POINTS = {("2026-01-04", "Blue"): 4, ("2026-01-05", "Blue"): 8, ("2026-01-05", "Green"): 8, ("2026-01-05", "Red"): 6}
+TEAM_POINTS = {("2026-01-04", "Owl"): 4, ("2026-01-05", "Elk"): 8, ("2026-01-05", "Owl"): 14}
+# The builds of the story: the database, the first and the last load, and whether dbt gets --full-refresh.
+BUILDS = [("backfill", 1, 4, False), ("backfill", 8, 8, False), ("backfill", 4, 7, False), ("refresh", 1, 8, False)]
 SAFE = {"awards": "replace_players", "versions": "rebuild"}
 # The predictions below rest on these settings. A new default in parameters.json must not change them.
 SETTINGS = {"seed": 42, "mode": "story", **dict.fromkeys(SURPRISES, True), **SAFE, "decoys": False,
@@ -57,6 +57,7 @@ PLAN = {
     "ingestion": [{}],
 }
 PARALLEL = 3
+EMPTY = {name: [] for name in TABLES}
 CASES = [dict(zip(SURPRISES, values)) for values in itertools.product((True, False), repeat=len(SURPRISES))]
 LOCK = Path(container.__file__).with_name("images") / "dbt" / "requirements.txt"
 # The checks and the reconciliation run on the host, outside every manifest.
@@ -75,26 +76,36 @@ def perform(project, request, runner):
     return attempt, {"request": request, "attempt": brief(attempt)}
 
 
-def record_run(create, request, runner, files=None):
+def record_run(create, request, runner, files):
     """Run one request that must succeed. Return its record, its builds and the tables after each of them."""
-    project = create({**project_files(), **(files or {})}, LIMITS)
+    project = create(files, LIMITS)
     attempt, record = perform(project, request, runner)
-    require(attempt)
+    if installed_packages(require(attempt)["manifest"]) != locked_packages():
+        raise RuntimeError(f"The image holds other packages than {LOCK.name}. "
+                           f"Build it again with: {container.RUNTIMES['dbt'].build}")
     datasets = project.snapshot()[2]
     return record, datasets["builds"], list(states(datasets).values())
 
 
-def record_design(create, request, runner):
-    record, builds, tables = record_run(create, request, runner)
-    raw = [raw_rows(project_files(), case) for case in CASES]
-    # Two builds come before the backfills. After them, each combination of surprises has a backfill and a refresh.
-    verdicts = [judge(*tables[2 + 2 * case:4 + 2 * case], *raw[case]) for case in range(len(CASES))]
+def told(request):
+    """List the combinations of surprises in a run, with the place of their last two builds.
+
+    The two builds before the backfill are the same for all of them.
+    """
+    settings = settings_of(request)
+    combinations = CASES if settings["mode"] == "every_surprise" else [{name: settings[name] for name in SURPRISES}]
+    return [(surprises, slice(2 + 2 * case, 4 + 2 * case)) for case, surprises in enumerate(combinations)]
+
+
+def record_design(create, request, runner, files):
+    record, builds, tables = record_run(create, request, runner, files)
+    verdicts = [judge(*tables[steps], *raw_rows(project_files(), surprises)) for surprises, steps in told(request)]
     return {**record, "builds": builds, "tables": tables, "verdicts": verdicts}
 
 
-def record_kills(create, request, runner):
+def record_kills(create, request, runner, files):
     """Say for each table whether a killed build left its old rows or the rows that the finished build ends with."""
-    record, builds, tables = record_run(create, request, runner)
+    record, builds, tables = record_run(create, request, runner, files)
     before, kills = tables[1], []
     for step in range(2, len(builds), 2):
         found, end = tables[step], tables[step + 1]
@@ -106,118 +117,55 @@ def record_kills(create, request, runner):
     return {**record, "kills": kills}
 
 
-def hour(number, minute=0):
-    return f"{datetime(2026, 1, 5, tzinfo=UTC) + timedelta(hours=number, minutes=minute):%Y-%m-%dT%H:%M:%SZ}"
+def performed(builds):
+    return [(build["database"], build["first_load"], build["last_load"], build["full_refresh"]) for build in builds]
 
 
-def larger_input(seed, awards=90, size=6):
-    """Generate four days of awards and moves. Many share a moment, because both happen at full hours."""
-    chance, sent, moves = random.Random(seed), [], []
-    contradictions = (lambda row: {"points": row["points"] + 1}, lambda row: {"player": row["player"] % 20 + 1},
-                      lambda row: {"event_time": hour(97)}, lambda row: {"source_partition": 9})
-    for number in range(awards):
-        contradicted = number % 15 == 7
-        # Neighbours differ only in the case of a letter. Some players lose their only award to a contradiction.
-        row = {"event_id": f"{'Ee'[number % 2]}{number // 2:03}", "points": chance.randint(1, 20),
-               "player": 1000 + number if contradicted and number % 2 else chance.randint(1, 20),
-               "event_time": hour(max(0, number * 96 // awards - chance.choice((0, 0, 0, 30))), chance.choice((0, 0, 17))),
-               "schema_version": 1, "source_partition": chance.randint(0, 3)}
-        if number % 50 == 3:
-            row.update(player=7, points=2_000_000_000)  # Their sum needs more than 32 bits.
-        sent.append((number, row))
-        if contradicted:
-            sent.append((number + chance.randint(1, 60), {**row, **contradictions[number // 15 % 4](row)}))
-        elif chance.random() < 0.2:
-            sent.append((number + chance.randint(1, 60), row))
-    feed = [{**row, "ingested_at": hour(place)} for place, row in sorted(sent, key=lambda entry: entry[0])]
-    pages = []
-    for load, start in enumerate(range(0, len(feed), size), 1):
-        end = min(start + size, len(feed))
-        pages.append({"load": load, "cursor": f"after-{start}" if start else "", "body": canonical({
-            "deliveries": feed[start:end], "next_cursor": f"after-{end}", "has_more": end < len(feed)}) + "\n"})
-    loads, contradictions = len(pages), (
-        lambda move: {"team": "Grey"}, lambda move: {"moved_at": hour(50)}, lambda move: {"player": move["player"] % 20 + 1})
-    hours = {row["player"]: number * 96 // awards for number, row in sent if row["event_time"] == hour(number * 96 // awards)}
-    for player in filter(lambda player: player % 10, range(1, 24)):  # Every tenth player never moves.
-        # Many players move in the very moment of an award.
-        moment = hours.get(player, 0) if player % 3 else chance.randint(-48, 40)
-        for _ in range(chance.randint(1, 4)):
-            number = len({move["move_id"] for move in moves})
-            load = min(loads, max(1, moment * loads // 96) + chance.choice((0, 0, 0, chance.randint(1, loads))))
-            move = {"load": load, "move_id": f"{'Mm'[number % 2]}{number // 2:03}", "player": player,
-                    "team": chance.choice(("Red", "Blue", "Green")), "moved_at": hour(moment), "ingested_at": hour(load)}
-            moves.append(move)
-            later = {"load": chance.randint(load, loads), "ingested_at": hour(100)}
-            if number % 8 == 5:
-                moves.append({**move, **later, **contradictions[number // 8 % 3](move)})
-            elif chance.random() < 0.2:
-                moves.append({**move, **later})
-            moment += chance.choice((0, chance.randint(1, 40)))  # Sometimes a player moves twice in one moment.
-    return pages, sorted(moves, key=lambda move: move["load"])
+def disturbed(before, after, busy):
+    """Name the tables in which a build has changed a row of somebody else, even if only its build number."""
+    def others(state, name):
+        return lines(row for row in state[name] if row["player"] not in busy)
+
+    return [name for name in ("dim_player", "fct_award") if others(before, name) != others(after, name)]
 
 
-def larger_history(seed, loads):
-    """Read the loads in a wild order: skip some, come back for them, repeat others, and die now and then."""
-    chance, builds, done = random.Random(seed), [], set()
+def unsigned(before, after, number):
+    """Name the tables with a new or changed row that does not carry the number of the build that wrote it."""
+    def content(row):
+        return canonical({name: value for name, value in row.items() if name != "build"})
 
-    def build(first, last, **options):
-        nonlocal done
-        if len(builds) in deaths:
-            builds.append({"database": "backfill", "first_load": first, "last_load": last, **options,
-                           # The first build has fewer statements, because it finds no table that it could change.
-                           "stop_before": chance.randint(25, 45) if builds else chance.randint(10, 30)})
-        builds.append({"database": "backfill", "first_load": first, "last_load": last, **options})
-        done = set(range(first, last + 1)) | (set() if options else done)
-
-    deaths = {chance.randint(0, 3), chance.randint(5, 8)}
-    build(1, chance.randint(2, 4))
-    while max(done) < loads:
-        first = max(done) + 1 + chance.randint(0, 2)  # Skip up to two loads.
-        build(min(first, loads), min(loads, first + chance.randint(0, 4)))
-        if chance.random() < 0.4:
-            first = chance.choice(sorted(done))
-            build(first, min(max(done), first + chance.randint(0, 3)))  # Repeat a range, whatever lies in it.
-    build(1, chance.randint(loads // 2, loads - 1), full_refresh=True)
-    while missing := sorted(set(range(1, loads + 1)) - done):
-        build(max(1, missing[0] - chance.randint(0, 2)), min(loads, missing[0] + chance.randint(0, 4)))
-    return [*builds, {"database": "refresh", "first_load": 1, "last_load": loads}]
+    return [name for name in ("dim_player", "fct_award") if any(
+        row["build"] != number and content(row) not in set(map(content, before[name])) for row in after[name])]
 
 
-def with_news(pages, moves, fresh):
-    """Name the players about whom the fresh loads say anything. Every variant of an event or move counts."""
-    found = set()
-    for key, rows in (("event_id", [(page["load"], row) for page in pages for row in deliveries([page])]),
-                      ("move_id", [(move["load"], move) for move in moves])):
-        touched = {row[key] for load, row in rows if load in fresh}
-        found |= {row["player"] for _, row in rows if row[key] in touched}
-    return found
+def page_mark(page):
+    """Shorten the digest of a page in the same way as the supervisor."""
+    return sha256(page["body"].encode()).hexdigest()[:12]
 
 
-def record_history(create, request, runner):
+def record_history(create, request, runner, files):
     """Compare every state of a wild history with the right tables for the loads that the database has read by then."""
     pages, moves = larger_input(request["seed"])
-    files = {name: ingestion.feed_file(rows) for name, rows in {
+    larger = {name: ingestion.feed_file(rows) for name, rows in {
         PAGES: pages, MOVES: moves, "input/builds.jsonl": larger_history(request["seed"], len(pages))}.items()}
-    record, builds, tables = record_run(create, request, runner, files)
-    real = {page["load"]: sha256(page["body"].encode()).hexdigest() for page in pages}
-    empty, facts, read = {name: [] for name in TABLES}, [], set()
+    record, builds, tables = record_run(create, request, runner, {**files, **larger})
+    real = {page["load"]: page_mark(page) for page in pages}
+    facts, read = [], set()
     for step, build in enumerate(builds):
-        before = tables[step - 1] if step and build["database"] == builds[step - 1]["database"] else empty
+        before = tables[step - 1] if step and build["database"] == builds[step - 1]["database"] else EMPTY
         fresh = set(range(build["first_load"], build["last_load"] + 1))
-        read = fresh if before is empty or build["full_refresh"] else read | fresh
+        read = fresh if before is EMPTY or build["full_refresh"] else read | fresh
         seen = [[row for row in rows if row["load"] in read] for rows in (pages, moves)]
         busy = with_news(*seen, fresh)
-
-        def quiet(state, name):
-            return [] if build["full_refresh"] else lines(row for row in state[name] if row["player"] not in busy)
-
-        fact = {name: build[name] for name in ("database", "first_load", "last_load", "full_refresh", "exit_status")}
-        fact.update(killed_before=build["killed_before"], rows={name: len(tables[step][name]) for name in TABLES},
-                    # Decoys lie in front of all other loads, and nobody without news may be touched.
-                    offered=[load for load, body in build["offered"] if body == real[load]] == sorted(fresh & real.keys()),
-                    disturbed=[name for name in ("dim_player", "fct_award")
-                               if quiet(tables[step], name) != quiet(before, name)],
-                    quiet_rows=sum(len(quiet(tables[step], name)) for name in ("dim_player", "fct_award")))
+        fact = {name: build[name] for name in ("database", "first_load", "last_load", "full_refresh", "exit_status",
+                                               "killed_before", "failed_tests")}
+        fact.update(
+            # In place of every other page lay a decoy.
+            offered={load: mark == real[load] for load, mark in build["pages"]} == {load: load in fresh for load in real},
+            disturbed=[] if build["full_refresh"] else disturbed(before, tables[step], busy),
+            unsigned=unsigned(before, tables[step], build["build"]),
+            quiet_rows=0 if build["full_refresh"] else sum(
+                row["player"] not in busy for name in ("dim_player", "fct_award") for row in tables[step][name]))
         if build["exit_status"]:
             # The next build repeats this one. Each table holds its old rows or already those of the repeated build.
             after = tables[step + 1]
@@ -229,25 +177,25 @@ def record_history(create, request, runner):
     return {**record, "same_keys": differences(tables[-2], tables[-1], ("build",)), "builds": facts}
 
 
-def record_repeat(create, request, runner):
-    record, _, tables = record_run(create, request, runner)
-    return {**record, "digests": list(map(state_digest, tables))}
+def record_repeat(create, request, runner, files):
+    record, builds, tables = record_run(create, request, runner, files)
+    return {**record, "builds": builds, "digests": list(map(state_digest, tables))}
 
 
-def record_blocked(create, request, runner):
+def record_blocked(create, request, runner, files):
     """Publish a complete warehouse. Then let the tests of a wrong one stop the next run."""
-    project = create(project_files(), LIMITS)
+    project = create(files, LIMITS)
     before = require(perform(project, SAFE, runner)[0])
     attempt, record = perform(project, request, runner)
     errors = [line for line in attempt["log"].splitlines() if line.startswith("RuntimeError: ")]
     return {**record, "errors": errors, "before": before["manifest"]["run_id"], "after": project.current()}
 
 
-def record_isolation(create, request, runner):
+def record_isolation(create, request, runner, files):
     """Put the probe of the first stage into a dbt project, where it searches for the data of a neighbour."""
     markers = [f"canary-{secrets.token_hex(16)}" for _ in range(2)]
     neighbour = create({"main.py": b"", "input/canary.txt": markers[1].encode()}, LIMITS)
-    project = create({name: project_files()[name] for name in ("dbt_project.yml", "main.py")}, LIMITS)
+    project = create({name: files[name] for name in ("dbt_project.yml", "main.py")}, LIMITS)
     project.write("input/canary.txt", markers[0].encode())
     attempt = require(runs.execute(
         prepare_probe(project, neighbour.path / "source" / "input" / "canary.txt"), runner=runner))
@@ -257,9 +205,9 @@ def record_isolation(create, request, runner):
             "seen": {name: seen[name] for name in RESTRICTED}}
 
 
-def record_ingestion(create, request, runner):
+def record_ingestion(create, request, runner, files):
     """Send the same deliveries through the ingestion stage. It must publish the pages that this stage reads."""
-    feed = deliveries(read_lines(project_files()[PAGES]))
+    feed = deliveries(read_lines(files[PAGES]))
     project = create({**ingestion.project_files(), ingestion.FEED: ingestion.feed_file(feed)}, None)
     project.write("parameters.json", parameters_file(**ingestion.settings_of({**ingestion.CALM, "page_size": 1})))
     attempt = require(runs.execute(project, runner=runner))
@@ -272,9 +220,9 @@ RECORDERS = {"designs": record_design, "kills": record_kills, "histories": recor
              "blocked": record_blocked, "isolation": record_isolation, "ingestion": record_ingestion}
 
 
-def record(root, runner=None, plan=PLAN):
+def record(root, runner=None, plan=PLAN, files=None):
     """Perform a plan. Requests that run at the same time never share a workspace."""
-    lanes, numbers = queue.SimpleQueue(), itertools.count()
+    lanes, numbers, files = queue.SimpleQueue(), itertools.count(), files or project_files()
     for lane in range(PARALLEL):
         lanes.put(Path(root) / f"lane-{lane}")
 
@@ -284,15 +232,33 @@ def record(root, runner=None, plan=PLAN):
             def create(files, limits):
                 return Workspace(lane).create(f"warehouse-{next(numbers)}", files, limits)
 
-            return RECORDERS[name](create, request, runner)
+            return RECORDERS[name](create, request, runner, files)
         finally:
             lanes.put(lane)
 
     with ThreadPoolExecutor(PARALLEL) as pool:
         started = {name: [pool.submit(task, name, request) for request in plan.get(name, [])] for name in PLAN}
         parts = {name: [future.result() for future in futures] for name, futures in started.items()}
-    return sealed({"kind": "recorded_local_execution", "generated_utc": utc_now(),
-                   "host": {"code": HOST_DIGEST, "duckdb": duckdb.__version__}, **parts})
+    return sealed(pack({"kind": "recorded_local_execution", "generated_utc": utc_now(),
+                        "host": {"code": HOST_DIGEST, "duckdb": duckdb.__version__}, **parts}))
+
+
+def pack(evidence):
+    """Store each table once and refer to it by its number, because most builds leave most tables as they are."""
+    pool = {}
+
+    def share(rows):
+        return pool.setdefault(canonical(rows), len(pool))
+
+    designs = [{**design, "tables": [{name: share(rows) for name, rows in state.items()} for state in design["tables"]]}
+               for design in evidence["designs"]]
+    return {**evidence, "designs": designs, "tables": list(map(json.loads, pool))}
+
+
+def unpack(evidence):
+    designs = [{**design, "tables": [{name: evidence["tables"][number] for name, number in state.items()}
+                                     for state in design["tables"]]} for design in evidence["designs"]]
+    return {name: value for name, value in {**evidence, "designs": designs}.items() if name != "tables"}
 
 
 def sealed(evidence):
@@ -314,15 +280,20 @@ def named(request):
 def cases(evidence, **wanted):
     """Yield every recorded choice: its settings, the two builds behind it, their tables and the verdict."""
     for design in evidence["designs"]:
-        for case, surprises in enumerate(CASES):
-            settings, steps = {**design["request"], **surprises}, slice(2 + 2 * case, 4 + 2 * case)
+        for (surprises, steps), verdict in zip(told(design["request"]), design["verdicts"]):
+            settings = {**design["request"], **surprises}
             if wanted.items() <= settings.items():
-                yield settings, design["builds"][steps], design["tables"][steps], design["verdicts"][case]
+                yield settings, design["builds"][steps], design["tables"][steps], verdict
 
 
 def full_refresh_and_backfill_agree(evidence):
     """The gate of this stage, for the safe design with every combination of surprises."""
     files = project_files()
+    for design in evidence["designs"]:
+        for _, steps in told(design["request"]):
+            builds = design["builds"][:2] + design["builds"][steps]
+            if performed(builds) != BUILDS or any(build["exit_status"] for build in builds):
+                yield f"{named(design['request'])}: the run performed other builds: {performed(builds)}."
     for settings, _, tables, verdict in cases(evidence, **SAFE):
         if verdict["differ"] or differences(*tables, without=("build",)):
             yield f"{named(settings)}: the backfill and the full refresh differ in {verdict['differ']}."
@@ -382,24 +353,22 @@ def input_comes_from_the_ingestion(evidence):
 def predicted(settings):
     """Work out on paper which award ends in which team, after the backfill and after the full refresh.
 
-    No program under test takes part. A question mark stands where a merge meets two versions of one award, because
-    then nobody can say which one wins.
+    No program under test takes part.
     """
     late_award, contradiction, late_move = (settings[name] for name in SURPRISES)
     design, versions = settings["awards"], settings["versions"]
     accepted = "AB" + "C" * (not contradiction) + "D" * late_award + "E"
 
     def teams(event, moved, broken=False):
-        """List the versions that an award finds. Player 7 is in Green from 9:00 and in Blue from 10:01."""
+        """List the versions that an award finds. Player 7 leaves Fox for Elk at 9:00, and Elk for Owl at 10:01."""
         if broken and event in "AB":
-            return {"A": ["Red", "Green"], "B": ["Green"]}[event]  # The new version stays open from 9:00 on.
-        first = "Green" if moved else "Red"
-        right = {"A": first, "B": "Blue", "C": "Blue", "D": "Blue", "E": "Red"}[event]
-        return [right, *([first] if event == "B" and versions == "end_included" else [])]
+            return {"A": ["Fox", "Elk"], "B": ["Elk"]}[event]  # The new version stays open from 9:00 on.
+        first = "Elk" if moved else "Fox"
+        return [first if event == "A" else "Owl", *([first] if event == "B" and versions == "end_included" else [])]
 
     refresh = [(event, team) for event in accepted for team in teams(event, late_move)]
     stored = [(event, team) for event in "ABCE" for team in teams(event, False)]  # what the first two builds have left
-    delivered = [event for event in "C" + "D" * late_award + "B" * late_move if event in accepted]
+    delivered = [event for event in "C" + "D" * late_award if event in accepted]
     broken = late_move and versions == "close_current"
     fresh = [(event, team) for event in delivered for team in teams(event, late_move, broken)]
     if design == "replace_players":
@@ -408,8 +377,6 @@ def predicted(settings):
             (event, team) for event in accepted if event in news for team in teams(event, late_move, broken)]
     elif design == "merge":
         stored = [(event, team) for event, team in stored if event not in delivered] + fresh
-        if late_move and versions == "end_included":
-            stored = [(event, "?" if event == "B" else team) for event, team in stored]
     elif design == "append":
         stored += fresh  # The awards of a page that is read twice are there twice.
     return sorted(stored), sorted(refresh)
@@ -417,13 +384,10 @@ def predicted(settings):
 
 def every_design_ends_as_predicted(evidence):
     """Unsafe designs must fail in exactly the way that theory says. Otherwise nobody could trust the comparison."""
-    for settings, builds, tables, _ in cases(evidence):
-        if any(build["exit_status"] for build in builds):
-            yield f"{named(settings)}: dbt did not finish."
+    for settings, _, tables, _ in cases(evidence):
         for name, state, awards in zip(("backfill", "refresh"), tables, predicted(settings)):
-            unknown = {event for event, team in awards if team == "?"}
-            found = sorted((row["event_id"], "?" if row["event_id"] in unknown else row["team"])
-                           for row in resolve_loosely(state))
+            teams = {version["player_key"]: version["team"] for version in state["dim_player"]}
+            found = sorted((row["event_id"], teams.get(row["player_key"])) for row in state["fct_award"])
             if found != awards:
                 yield f"{named(settings)}: the {name} ends with {found} instead of {awards}."
             broken = name == "backfill" and settings["versions"] == "close_current" and settings["late_move"]
@@ -431,22 +395,16 @@ def every_design_ends_as_predicted(evidence):
                 yield f"{named(settings)}: the versions after the {name} are not as predicted."
 
 
-def resolve_loosely(state):
-    """Name the team behind each key, also for versions that overlap."""
-    teams = {version["player_key"]: version["team"] for version in state["dim_player"]}
-    return [{"event_id": row["event_id"], "team": teams.get(row["player_key"])} for row in state["fct_award"]]
-
-
 def every_wrong_warehouse_is_noticed(evidence):
     """The questions of this stage must notice each wrong result, and no right one. So must the tests of the project."""
-    for settings, builds, _, verdict in cases(evidence):
-        for name, build in zip(("backfill", "refresh"), builds):
+    for settings, builds, tables, verdict in cases(evidence):
+        pages, _ = raw_rows(project_files(), settings)
+        for name, build, state in zip(("backfill", "refresh"), builds, tables):
             wrong, found = verdict[name]["wrong"], verdict[name]
-            noticed = any(found[question] for question in ("versions", "keys", "totals"))
-            if bool(wrong) != noticed:
+            if bool(wrong) != any(found[question] for question in ("versions", "keys", "totals")):
                 yield f"{named(settings)}: the {name} is wrong in {wrong}, but the questions find {found}."
-            if bool(wrong) != bool(build["failed_tests"]):
-                yield f"{named(settings)}: the {name} is wrong in {wrong}, but dbt fails {build['failed_tests']}."
+            if build["failed_tests"] != (must_fail := failing_tests(state, pages)) or bool(wrong) != bool(must_fail):
+                yield f"{named(settings)}: dbt fails {build['failed_tests']} after the {name} instead of {must_fail}."
         if verdict["differ"] and not verdict["backfill"]["wrong"]:
             yield f"{named(settings)}: the builds differ although the backfill is right."
     agreeing = [verdict for _, _, _, verdict in cases(evidence) if verdict["backfill"]["wrong"] and not verdict["differ"]]
@@ -463,8 +421,7 @@ def larger_feeds_agree_after_every_build(evidence):
                 name: digest(ingestion.feed_file(rows)) for name, rows in {
                     PAGES: pages, MOVES: moves, "input/builds.jsonl": planned}.items()}:
             yield f"Seed {seed}: the run read another input."
-        if [(build["database"], build["first_load"], build["last_load"]) for build in history["builds"]] != [
-                (build["database"], build["first_load"], build["last_load"]) for build in planned]:
+        if performed(history["builds"]) != performed([{"full_refresh": False, **build} for build in planned]):
             yield f"Seed {seed}: the run performed other builds."
             continue
         for number, (build, plan) in enumerate(zip(history["builds"], planned), 1):
@@ -479,18 +436,31 @@ def larger_feeds_agree_after_every_build(evidence):
             right = expected(*([row for row in rows if row["load"] in read] for rows in (pages, moves)))
             if build["exit_status"] or build["digest"] != state_digest(right):
                 yield f"Seed {seed}, build {number}: another warehouse than the {len(read)} loads give."
+            if build["failed_tests"]:
+                yield f"Seed {seed}, build {number}: dbt blames it for {build['failed_tests']}."
         if history["same_keys"]:
             yield f"Seed {seed}: the full refresh changed the keys of {history['same_keys']}."
 
 
 def builds_touch_only_what_is_new(evidence):
     """An increment may read only its loads, and may write only the rows of players about whom they say something."""
+    for design in evidence["designs"]:
+        if SAFE.items() <= design["request"].items():
+            for surprises, steps in told(design["request"]):
+                first, second, backfill, refresh = design["tables"][:2] + design["tables"][steps]
+                busy = with_news(*raw_rows(project_files(), surprises), {4, 5, 6, 7})
+                if found := disturbed(second, backfill, busy):
+                    yield f"{named(surprises)}: the backfill wrote to rows of {found} that it had no news about."
+                for number, (before, after) in enumerate(((EMPTY, first), (first, second), (second, backfill), (EMPTY, refresh)), 1):
+                    if found := unsigned(before, after, number):
+                        yield f"{named(surprises)}: build {number} did not sign what it wrote to {found}."
     for history in evidence["histories"]:
         for number, build in enumerate(history["builds"], 1):
             if not build["offered"]:
                 yield f"Seed {history['request']['seed']}, build {number}: no decoys lay beside its loads."
-            if build["disturbed"]:
-                yield f"Seed {history['request']['seed']}, build {number}: it wrote to other rows of {build['disturbed']}."
+            if build["disturbed"] or build["unsigned"]:
+                yield (f"Seed {history['request']['seed']}, build {number}: it wrote to other rows of {build['disturbed']}, "
+                       f"or did not sign rows of {build['unsigned']}.")
         if sum(build["quiet_rows"] for build in history["builds"]) < 100:
             yield f"Seed {history['request']['seed']}: hardly any row had a reason to stay untouched."
 
@@ -536,6 +506,8 @@ def order_of_the_rows_changes_nothing(evidence):
             for run in evidence["repeats"]:
                 if run["digests"] != told:
                     yield f"{named(run['request'])}: another order of the raw rows led to other rows."
+                if any(build["pages"] == other["pages"] for build, other in zip(run["builds"], design["builds"])):
+                    yield f"{named(run['request'])}: the raw rows lay there in the same order."
 
 
 def dbt_runs_in_isolation(evidence):
@@ -590,6 +562,7 @@ def validate_evidence(evidence):
         raise ValueError("Somebody edited the recorded warehouse evidence")
     if evidence["host"]["code"] != HOST_DIGEST:
         raise ValueError(f"Older checks judged the warehouse evidence. Record it again: {RECORD}")
+    recorded, evidence = evidence, unpack(evidence)
     data, code = source_digests(project_files())
     run_ids = set()
     for name in PLAN:
@@ -621,7 +594,7 @@ def validate_evidence(evidence):
     for name, problems in assess(evidence).items():
         if problems:
             raise ValueError(f"Warehouse evidence fails {name}: {problems[0]}")
-    return evidence
+    return recorded
 
 
 def main():
@@ -636,7 +609,7 @@ def main():
             evidence = record(root)
         except (RuntimeError, ValueError) as error:
             sys.exit(f"The check could not finish. {error}")
-    problems = assess(evidence)
+    problems = assess(unpack(evidence))
     for name, found in problems.items():
         print(f"{'FAIL' if found else 'PASS'}  {name}", flush=True)
         for problem in found[:3]:

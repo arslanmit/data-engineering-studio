@@ -24,6 +24,12 @@ SURPRISES = DECISIONS.pop("surprises")
 CHOICES = {**dict.fromkeys(SURPRISES, (True, False)), **{name: tuple(designs) for name, designs in DECISIONS.items()}}
 
 
+def questions():
+    """Read the queries that the page offers for its own tables."""
+    parts = (Path(__file__).parent / "questions.sql").read_text(encoding="utf-8").split("-- name: ")[1:]
+    return {name.strip(): query.strip() for name, _, query in (part.partition("\n") for part in parts)}
+
+
 def raw_rows(files, chosen):
     """Read the pages and moves that arrive in a run. The loads of surprises that nobody chose never do."""
     missing = {load for name, load in SURPRISES.items() if not chosen[name]}

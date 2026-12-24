@@ -10,6 +10,12 @@ models:
   rewards:
     +materialized: view
 
+data_tests:
+  rewards:
+    # The exercise only warns, because it wants to show what a wrong design leads to. As an error, a failed test makes
+    # dbt skip every table that depends on the tested one.
+    +severity: "{{ 'error' if var('stop_on_failed_test', false) else 'warn' }}"
+
 vars:
   # The loads that a build reads. By default it reads everything.
   first_load: 1

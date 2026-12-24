@@ -24,7 +24,6 @@ from dbt.cli.main import dbtRunner
 from workspace_io import parameters, read_rows, seed, write_rows
 
 PROCESSES = multiprocessing.get_context("fork")  # A build inherits the parsed project and all that dbt has loaded.
-DBT_OPTIONS = ("--profiles-dir", ".", "--quiet", "--no-use-colors", "--log-level-file", "none")
 # Which load brings which surprise, and which file of the project an unsafe design replaces.
 CHOICES = json.loads(Path("choices.json").read_text())
 SURPRISES = CHOICES["surprises"]
@@ -72,14 +71,22 @@ def offer(_, path, tables):
 def decoy(row):
     """Change a row that a build must not read. A build that reads it anyway ends with a wrong result."""
     if "body" not in row:
-        return {**row, "team": "Decoy"}
+        return {**row, "player": row["player"] + 1, "team": "Decoy"}
     page = json.loads(row["body"])
-    deliveries = [{**delivery, "points": delivery["points"] + 1} for delivery in page["deliveries"]]
+    deliveries = [{**delivery, "player": delivery["player"] + 1, "points": delivery["points"] + 1}
+                  for delivery in page["deliveries"]]
     return {**row, "body": json.dumps({**page, "deliveries": deliveries})}
 
 
-def dbt(say, project, command, variables, stop_before=None):
-    """Run one dbt command. dbt announces every SQL statement before it runs, so a kill can hit any change."""
+def dbt_arguments(command, *options, **variables):
+    """Pass the choice between a warning and an error every time, because dbt reads its project file for each command."""
+    variables["stop_on_failed_test"] = parameters["stop_on_failed_test"]
+    return [command, "--vars", json.dumps(variables), "--profiles-dir", ".", "--quiet", "--no-use-colors",
+            "--log-level-file", "none", *options]
+
+
+def dbt(say, project, variables, stop_before=None):
+    """Build all tables and test them. dbt announces every SQL statement before it runs, so a kill can hit any change."""
     changes = itertools.count(1)
 
     def announce(event):
@@ -89,9 +96,8 @@ def dbt(say, project, command, variables, stop_before=None):
                 say({"next": " ".join(words[:4])})
                 os.kill(os.getpid(), signal.SIGKILL)  # Nothing is flushed, closed or rolled back.
 
-    refresh = ["--full-refresh"] if command == "run" and variables["full_refresh"] else []
-    done = dbtRunner(manifest=project, callbacks=[announce]).invoke([
-        command, "--vars", json.dumps(variables), *DBT_OPTIONS, *refresh])
+    done = dbtRunner(manifest=project, callbacks=[announce]).invoke(
+        dbt_arguments("build", *(["--full-refresh"] if variables["full_refresh"] else []), **variables))
     if done.exception:
         raise done.exception
     # Close the engine. A process that is copied while it is open would wait for threads that it does not have.
@@ -118,8 +124,9 @@ def look(say, path):
                     continue  # The first build died before it had created this table.
                 names = [column[0] for column in cursor.description]
                 say([name, [dict(zip(names, row)) for row in cursor.fetchall()]])
-            pages = db.execute("SELECT load, body FROM ingestion.raw_pages ORDER BY load").fetchall()
-            say(["offered", [[load, sha256(body.encode()).hexdigest()] for load, body in pages]])
+            # Without an order, DuckDB returns the pages as they lie there.
+            pages = db.execute("SELECT load, body FROM ingestion.raw_pages").fetchall()
+            say(["pages", [[load, sha256(body.encode()).hexdigest()[:12]] for load, body in pages]])
 
 
 class Warehouse:
@@ -139,16 +146,14 @@ class Warehouse:
             raise RuntimeError("The raw tables could not be filled.")
         os.environ["WAREHOUSE"] = str(self.path)
         variables = {"first_load": first_load, "last_load": last_load, "build": number, "full_refresh": full_refresh}
-        status, said = apart(dbt, self.project, "run", variables, stop_before)
-        report = {"build": number, **variables, "exit_status": status, "killed_before": None, "failed_tests": []}
+        status, said = apart(dbt, self.project, variables, stop_before)
+        report = {**variables, "exit_status": status, "killed_before": None, "failed_tests": []}
         if status == -signal.SIGKILL and stop_before:
             report["killed_before"] = said[-1]["next"]
         else:
-            check(number, status, said)
-            if parameters["mode"] != "crash_map":  # There, the finished tables say enough, and the tests take long.
-                tested = check(number, *apart(dbt, self.project, "test", variables))
-                report["failed_tests"] = sorted(name for name, status, _ in tested if status != "pass")
-        return report, dict(apart(look, str(self.path))[1])
+            report["failed_tests"] = failed_tests(f"Build {number}", status, said)
+        state = dict(apart(look, str(self.path))[1])
+        return {**report, "pages": state.pop("pages")}, state
 
     def copy(self, name):
         copied = Warehouse(name, self.project)
@@ -159,27 +164,29 @@ class Warehouse:
         shutil.rmtree(self.path.parent)
 
 
-def check(number, status, said):
-    """Return the results of a dbt command. Stop if dbt could not do its work, but not if a test found a problem."""
+def failed_tests(build, status, said):
+    """Name the tests that found a problem. Stop if dbt could not do its work, or if a failed test must stop it."""
     if status or not said:
-        raise RuntimeError(f"dbt ended with status {status} in build {number}.")
-    for name, result, message in said[-1]["results"]:
-        if result not in ("success", "pass", "fail"):
-            raise RuntimeError(f"Build {number} stopped at {name}. {message}")
-    return said[-1]["results"]
+        raise RuntimeError(f"{build} ended with status {status}.")
+    results = said[-1]["results"]
+    for name, result, message in results:
+        if result == "error":
+            raise RuntimeError(f"{build} stopped at {name}. {message}")
+    if failed := sorted(name for name, result, _ in results if result == "fail"):
+        raise RuntimeError(f"{build} is not published, because it failed {', '.join(failed)}.")
+    return sorted(name for name, result, _ in results if result == "warn")
 
 
 def load_project():
     """Parse the project, then build an empty warehouse. Every later build inherits all that dbt has loaded for it."""
     os.environ["WAREHOUSE"] = "warehouse.duckdb"
-    parsed = dbtRunner().invoke(["parse", *DBT_OPTIONS])
+    parsed = dbtRunner().invoke(dbt_arguments("parse"))
     if not parsed.success:
         raise RuntimeError(f"dbt cannot read the project. {parsed.exception}")
     offer(None, "warehouse.duckdb", {name: [] for name in RAW})
-    for command in ("run", "test"):
-        said = []
-        dbt(said.append, parsed.result, command, {"first_load": 1, "last_load": 1, "build": 0, "full_refresh": False})
-        check(0, 0, said)
+    said = []
+    dbt(said.append, parsed.result, {"first_load": 1, "last_load": 1, "build": 0, "full_refresh": False})
+    failed_tests("The build of an empty warehouse", 0, said)
     return parsed.result
 
 
@@ -197,8 +204,6 @@ def perform(plan, tables, databases, project, **facts):
         if build["database"] not in databases:
             databases[build["database"]] = Warehouse(build["database"], project)
         report, state = databases[build["database"]].build(number, tables, **loads)
-        if parameters["stop_on_failed_test"] and report["failed_tests"]:
-            raise RuntimeError(f"Build {number} is not published, because it failed {', '.join(report['failed_tests'])}.")
         yield {**facts, "database": build["database"], **report}, state
 
 
@@ -238,7 +243,7 @@ def main():
     play = {"story": story, "every_surprise": every_surprise, "crash_map": crash_map}[parameters["mode"]]
     reports, rows = [], []
     for step, (report, state) in enumerate(play(list(enumerate(read_rows("input/builds.jsonl"), 1)), load_project()), 1):
-        reports.append({"step": step, **report, **({"offered": state["offered"]} if parameters["decoys"] else {})})
+        reports.append({"step": step, **report})
         rows += [{"step": step, "table": name, "row": row} for name in TABLES for row in state.get(name, [])]
         if report["database"] == "backfill":
             warehouse = state
