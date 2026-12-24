@@ -1,6 +1,8 @@
 /* Turn one release run into scenes and sentences. Nothing here touches the document, so Node can test it.
    What the readers saw was named by the host. This file never judges tables itself. */
 export const FAULTS=['missing_loads','changed_artifact','crash'];
+/* Two more faults, which no combination has. */
+export const BEYOND=['changed_load','changed_previous'];
 export const DESIGNS={
   window_check:{source_note:'Compare every load with the note',last_load:'Ask only for the last load'},
   artifact_check:{approved_digest:'Compare with the ledger',own_manifest:'Believe the manifest beside it'},
@@ -15,6 +17,16 @@ const REFUSED=3, KILLED=[-9,-25], NOTHING='nothing', MIXTURE='a mixture of two r
 const WRONG={'incomplete window 2':'window 2 with gaps','a changed artifact':'changed points',
   'a mixture of two releases':'a mixture of two releases','something else':'something that fits no release'};
 const noun=view=>WRONG[view]??String(view);
+/* The tables may be whole while the pointer is wrong. The host has named the reason, and this gives it words. */
+function unfit({view,misfit},{release,window}){
+  if(!misfit||view in WRONG)return '';
+  if((release??null)===null)return view===NOTHING?'A command reported success, but no pointer names a release':`No pointer names the tables of ${view}`;
+  return `The pointer names ${window?`window ${window}`:'no window'}, but `+(misfit==='window'?`the tables are those of ${view}`:
+    misfit==='manifest'?'the manifest of its artifact does not describe the tables':'it is not the one that the command should leave');
+}
+/* A restore must take the window away that readers saw before it. */
+const withdrawn=seen=>seen[seen.findIndex(({command})=>command==='restore')-1]?.window;
+const stays=({command,status,view},window)=>command==='restore'&&status===0&&view===`window ${window}`;
 const upper=text=>text[0].toUpperCase()+text.slice(1);
 const span=loads=>{ // [5,6,7,9] reads "loads 5 to 7 and 9"
   const parts=[];
@@ -28,8 +40,8 @@ const span=loads=>{ // [5,6,7,9] reads "loads 5 to 7 and 9"
 /* Runs */
 
 const unpack=({rows},entries)=>entries.map(([number,,step])=>({...(step===undefined?{}:{step}),...rows[number]}));
-const summarize=({views},{views:seen,wrong_steps,restored},steps)=>({wrong_steps,restored,steps:steps.map(
-  ({step,phase,command,status,release},index)=>({step,phase,command,status,release,view:views[seen[index]]}))});
+const summarize=({views},{views:seen,wrong_steps,restored,misfits},steps)=>({wrong_steps,restored,steps:steps.map(
+  ({step,phase,command,status,release},index)=>({step,phase,command,status,release,view:views[seen[index]],misfit:misfits[step]??null}))});
 /* Find one of the 128 recorded combinations. It has the shape of a run that published() returns. */
 export function recorded(page,request){
   const {evidence,cases,summaries,notes,pages}=page, names=Object.keys(DESIGNS);
@@ -60,6 +72,8 @@ export function published({current,errors}){
 }
 /* The explanations fit the original project. Compare a run with a recorded one. */
 export const original=({attempt:{manifest:run}},{attempt:{manifest:told}})=>run.code.digest===told.code.digest&&run.input.digest===told.input.digest;
+/* Name the other parameters of a run that differ from the recorded combinations. */
+export const beyond=({request},{attempt:{manifest:{parameters}}})=>BEYOND.filter(name=>(request[name]??false)!==parameters[name]);
 
 /* Scenes */
 
@@ -159,10 +173,13 @@ export function tell(run){
   const still=()=>reader.wrong?`Readers still see ${reader.after}.`:reader.view===NOTHING?'Readers still see nothing.':`Readers keep ${reader.view}.`;
   /* Say what readers see after a switch, and why this design let it happen. Other programs get no reason. */
   function sight(command,window,before){
+    if(reader.misfit)return reader.misfit+'.';
+    const same=reader.view===before.view;
+    if(reader.stays)return `Readers ${same?'still ':''}see ${reader.view}${request.restore==='repeat_build'?', because the build ran in a warehouse that still holds the later rows':
+      (same?'':' again')+', although it was withdrawn'}.`;
     if(!reader.wrong)return reader.view===NOTHING?'Readers see nothing.':`Readers see the whole ${reader.view}.`;
     const {view}=reader, gaps=missing(window);
     if(command==='restore'){
-      if(!(view in WRONG))return request.restore==='repeat_build'?`Readers still see ${view}, because the build ran in a warehouse that still holds the later rows.`:`Readers see ${view}, which is not the window to go back to.`;
       return before?.view!==view&&scenes.some(({reader:{view:old}})=>old===view)?`Readers see ${noun(view)} again, because the release before was already wrong.`:`Readers see ${noun(view)}.`;
     }
     if(view===before.view&&before.wrong)return `Readers still see ${noun(view)}.`;
@@ -173,18 +190,23 @@ export function tell(run){
   }
 
   outside(timeline.filter(entry=>entry.step===0||entry.step===undefined));
+  const bad=withdrawn(seen);
   let merged=null;
   seen.forEach((look,index)=>{
     const {step,status}=look, command=String(look.command??'command'), phase=String(look.phase??''), {command:events,after}=eventsOf(timeline,step);
-    const view=summary.steps[index].view, before=reader, old=pointer;
+    const view=summary.steps[index].view, stuck=stays(summary.steps[index],bad), misfit=stuck?'':unfit(summary.steps[index],look), before=reader, old=pointer;
     const window=events.find(({event})=>event==='packaged')?.window??Number(/window_(\d+)/.exec(phase)?.[1]??NaN);
-    const back=command==='restore', lost=back&&status===0&&!summary.restored, wrong=summary.wrong_steps.includes(step)||lost;
+    const back=command==='restore';
     pointer=look.release===null||look.release===undefined?null:{release:look.release,window:look.window??null,digest:look.digest??null,
       short:look.digest?short(look.digest):null,previous:look.previous?{...look.previous,short:short(look.previous.digest)}:null,withdrew:look.withdrew??null};
-    reader={view,wrong,after:lost&&!(view in WRONG)?`${view}, although it was withdrawn`:noun(view),content:look.content,files:look.files??{},
+    reader={view,wrong:stuck||summary.wrong_steps.includes(step),stays:stuck,misfit,
+      after:stuck?`${view}, although it was withdrawn`:misfit&&view!==NOTHING?`${view}, but the pointer does not fit`:noun(view),content:look.content,files:look.files??{},
       tables:look.content===before.content?before.tables:tablesOf(contents,look.content),problem:look.problem??null};
     const done=follow(events,back?old?.previous?.window??null:Number.isNaN(window)?null:window), dead=KILLED.includes(status);
-    const reason=status===REFUSED?events.filter(({event})=>event==='refused').map(entry=>String(entry.reason)).join(' ')||null:null;
+    const refusals=status===REFUSED?events.filter(({event})=>event==='refused'):[], reason=refusals.map(entry=>String(entry.reason)).join(' ')||null;
+    // The names are for programs, and the text is for people. Only a record without names needs its text.
+    const names=refusals.length&&refusals.every(entry=>Array.isArray(entry.names))?refusals.flatMap(entry=>entry.names):null;
+    const files=names?.filter(name=>typeof name==='string'&&!['ledger','pointer'].includes(name));
     const same=reader.content===before.content&&pointer?.release===old?.release, quiet=status===0&&same&&!done.changes;
     const state=status===0?'done':status===REFUSED?'refused':dead?'killed':'failed';
     const says=reason?`The program refuses: “${reason}”`:status===REFUSED?'The program refuses and gives no reason.':
@@ -195,14 +217,18 @@ export function tell(run){
       TASKS.slice(0,reached).forEach(task=>mark(window,task,'done'));
       if(reached<4)mark(window,TASKS[reached],state);
       else if(tasks[window]?.publish==='refused')tasks[window].publish='waiting';
-      const named=/Changed loads: ([\d, ]+)/.exec(reason??'');
-      for(const load of named?named[1].match(/\d+/g)??[]:[])cut.add(Number(load));
+      // A named load that has arrived holds other bytes. The others are missing.
+      for(const load of names?.filter(name=>arrived.has(name))??/Changed loads: ([\d, ]+)/.exec(reason??'')?.[1].match(/\d+/g)??[])cut.add(Number(load));
     }else if(command==='publish')mark(window,'publish',state);
     else if(back){
       if(state==='done'&&!quiet&&request.restore==='repeat_build')for(const task of ['build','package','approve'])mark(old?.previous?.window,task,'done');
       restore=state==='done'&&['done','repeated','killed'].includes(restore)?'repeated':state;
     }
 
+    if(command==='publish'||back){
+      const refused=back?artifacts.get(old?.previous?.digest):[...artifacts.values()].findLast(entry=>entry.window===window);
+      for(const file of files??[])refused?.damaged.add(file);
+    }
     const more={phase,command,status,reason}, name=Number.isNaN(window)?'The window':`Window ${window}`, again=quiet&&(phase.endsWith('_again')||command!=='prepare');
     if(again){
       if(merged===phase&&scenes.at(-1).phase===phase){ // Both commands of a repeated release share one scene.
@@ -221,13 +247,13 @@ export function tell(run){
         state==='refused'&&!done.packaged&&'Nothing is packaged.',still()],more);
     }else if(command==='publish'||back){
       const number=pointer?.release, whole=!reader.wrong;
-      if(state==='done')scene('command',[step],!pointer?'The command releases nothing':back?whole?`Release ${number} brings ${view} back`:`Release ${number} does not bring the old window back`:
+      if(state==='done')scene('command',[step],!pointer?'The command releases nothing':reader.misfit?'The pointer does not fit':back?whole?`Release ${number} brings ${view} back`:`Release ${number} does not bring the old window back`:
         !whole?`Readers get ${noun(view)}`:killed?'The successor finishes the release':`Readers get release ${number}`,[
         killed&&!back&&'The scheduler starts the killed command again.',
-        pointer?back&&request.restore==='repeat_build'?`The old window is built again, and the pointer names the result as release ${number}.`:
+        pointer?back&&request.restore==='repeat_build'?`The old window is built again, and the pointer names the result as ${pointer.window===null?'':`window ${pointer.window} in `}release ${number}.`:
           `The pointer now names release ${number} with the ${back?'kept ':''}artifact ${pointer.short??'of no name'}${pointer.window===null?'':` of window ${pointer.window}`}.`:'There is no pointer.',
         back&&whole&&scenes.some(({reader:{content}},at)=>content===reader.content&&at<scenes.length-1)?`Readers see the whole ${view} again, byte for byte.`:sight(command,window,before)],more);
-      else scene('command',[step],state==='refused'?back?'The restore is refused':[...artifacts.values()].some(({damaged})=>damaged.size)?'The changed artifact is refused':'The release is refused':
+      else scene('command',[step],state==='refused'?back?'The restore is refused':(files?files.length:[...artifacts.values()].some(({damaged})=>damaged.size))?'The changed artifact is refused':'The release is refused':
         state==='killed'?'The process dies in the middle of the switch':'The command fails',[says,same?still():sight(command,window,before)],more);
       killed=dead||killed&&state!=='done';
     }else scene('command',[step],state==='done'?`The command ${command} ends`:state==='refused'?`The command ${command} is refused`:`The command ${command} fails`,[
@@ -238,14 +264,17 @@ export function tell(run){
 }
 
 /* One sentence about everything that readers saw. */
-export function verdict({request,summary:{steps,wrong_steps,restored}}){
-  const found=[...new Set(steps.filter(({step})=>wrong_steps.includes(step)).map(({view})=>noun(view)))], last=steps.findLast(({command})=>command==='restore');
-  if(last?.status===0&&!restored&&!wrong_steps.includes(last.step))found.push(last.view===NOTHING?'nothing after the restore':`${last.view} although it was withdrawn`);
-  if(found.length)return `✗ Readers saw ${list(found)}.`;
+export function verdict({request,summary:{steps,wrong_steps,restored},datasets:{seen}}){
+  const bad=withdrawn(seen), misfits=steps.map((step,index)=>stays(step,bad)?'':unfit(step,seen[index]));
+  const odd=[...new Set(misfits.filter(Boolean))].map(text=>text+'.').join(' '), last=steps.findLast(({command})=>command==='restore');
+  const found=[...new Set(steps.filter((step,index)=>!misfits[index]&&(wrong_steps.includes(step.step)||stays(step,bad))).map(step=>stays(step,bad)?`${step.view} although it was withdrawn`:noun(step.view)))];
+  if(found.length||odd)return ['✗',found.length&&`Readers saw ${list(found)}.`,odd].filter(Boolean).join(' ');
   const views=steps.map(({view})=>view), never=['window 1','window 2'].filter(view=>!views.includes(view));
   if(never.length)return `✗ Readers never saw ${list(never)}.`;
+  const refused=request.changed_previous&&last?.status===REFUSED, order=views.filter((view,index)=>view!==views[index-1]&&(index||view!==NOTHING));
+  if((restored||refused)&&order.join()!==['window 1','window 2',...(restored?['window 1']:[])].join())return `✗ Readers saw only whole windows, but in another order: ${order.join(', ')}.`;
   if(restored)return '✓ Readers saw only whole windows: window 1, then window 2, and window 1 again after the restore.';
-  if(request.changed_previous&&last?.status===REFUSED)return '✓ Readers saw only whole windows, and the program refused to go back to the changed artifact.';
+  if(refused)return '✓ Readers saw only whole windows, and the program refused to go back to the changed artifact.';
   return `✗ Readers saw only whole windows, but ${last?'the restore did not bring window 1 back':'nobody went back to window 1'}.`;
 }
 

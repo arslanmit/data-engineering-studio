@@ -366,7 +366,8 @@ BROKEN = {
         [(RELEASE, "sorted(folder.iterdir()) if folder.is_dir() and not folder.is_symlink() else []",
           "sorted(folder.iterdir()) if folder.is_dir() else []")], DAMAGED, CHANGED),
     "repairs only what lies behind a link": (
-        [(RELEASE, "    if folder.is_dir() and not folder.is_symlink():\n", "    if folder.is_dir():\n")], DAMAGED, CHANGED),
+        [(RELEASE, "    if folder.is_dir() and not folder.is_symlink():\n", "    if folder.is_dir():\n")],
+        DAMAGED, CHANGED),
     "cannot replace a folder by a file": (
         [(RELEASE, "        remove(path)  # No file can take the place of a folder.\n", "        pass\n")],
         DAMAGED, CHANGED),

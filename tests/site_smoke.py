@@ -532,6 +532,16 @@ class SiteSmoke(unittest.TestCase):
         page.click("#end")
         expect(shown).to_contain_text("Faults: none · ")
         expect(page.locator("#lesson")).to_contain_text("They only had luck")
+        # The stories beyond the combinations have no comparison. They do not use the prediction of the form.
+        for fault, seen in (("changed_load", "and window 1 again after the restore."),
+                            ("changed_previous", "and the program refused to go back to the changed artifact.")):
+            page.click(f"[data-fault={fault}]")
+            expect(shown).to_contain_text(f"Faults: {fault} · ")
+            page.click("#end")
+            expect(verdict).to_have_text(re.compile(f"^✓ .*{re.escape(seen)}$"))
+            expect(page.locator("#changed")).to_have_text(
+                f"The comparison of the designs is left out, because no recorded combination has {fault}.")
+            expect(page.locator("#explained")).to_be_hidden()
         page.add_style_tag(content=WIDE_TEXT)
         for width in (320, 390, 768, 1366):
             page.set_viewport_size({"width": width, "height": 900})

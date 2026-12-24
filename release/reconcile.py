@@ -149,20 +149,27 @@ def follows(look, before, command, status, kept=True):
         look["digest"] == target.get("digest") or not kept)
 
 
-def pointers_fit(seen, views, datasets):
-    """Tell for each step of a story whether the pointer fits the tables and the order of the commands."""
+def misfits(seen, views, datasets):
+    """Say for each step of a story what is wrong with its pointer, or None.
+
+    "window": it names another window than that of the tables. "manifest": the manifest of its artifact does not describe
+    them. "order": the command should have left another pointer.
+    """
     files, texts, before = files_in(datasets), texts_of(datasets), EMPTY
     for step, view in zip(seen, views):
-        command, done = step["command"], step["status"] == 0
+        command, switched = step["command"], step["status"] == 0 and step["command"] != "prepare"
         same = all(step[name] == before[name] for name in POINTER_FIELDS)
-        fits = follows(step, before, command, step["status"]) and WINDOWS.get(view, step["window"]) == step["window"]
-        if done and command != "prepare":
-            again = step["phase"].endswith("_again")
+        right = follows(step, before, command, step["status"])
+        if switched:
             # A finished command has moved the pointer, and its repeat has not. A killed one may have moved it before.
-            fits = fits and (same if again else command == "publish" or not same)
+            right = right and (same if step["phase"].endswith("_again") else command == "publish" or not same)
             if command == "publish":
-                fits = fits and step["window"] == (1 if step["phase"].startswith("window_1") else 2)
-        if done and view in WINDOWS and step["digest"]:
-            fits = fits and step["manifest"] == step["digest"] and described(step, files, texts)
-        yield bool(fits)
+                right = right and step["window"] == (1 if step["phase"].startswith("window_1") else 2)
+        if WINDOWS.get(view, step["window"]) != step["window"]:
+            yield "window"
+        elif step["status"] == 0 and view in WINDOWS and step["digest"] and not (
+                step["manifest"] == step["digest"] and described(step, files, texts)):
+            yield "manifest"
+        else:
+            yield None if right else "order"
         before = step

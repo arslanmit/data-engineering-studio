@@ -135,7 +135,7 @@ class PageTest(unittest.TestCase):
             self.assertEqual(summary["wrong_steps"],
                              [step["step"] for step in ReleaseLab.summary(None, {}, {
                                  **story.datasets, "seen": story.steps})["steps"]
-                              if step["view"] not in page["whole"] or not step["pointer_fits"]])
+                              if step["view"] not in page["whole"] or step["misfit"]])
         self.assertIsNone(next(told, None))
         for run, views in zip(evidence["maps"], page["summaries"]["maps"], strict=True):
             self.assertEqual([[page["views"][view] for view in point] for point in views],
@@ -735,9 +735,9 @@ class EvidenceTest(LocalCase):
             change(seen, lambda phase: next(step for step in reversed(seen) if step["phase"] == phase))
             self.assertLessEqual({*judge(seen, contents_of(datasets))}, {NOTHING, WINDOW_1, WINDOW_2})
             summary = ReleaseLab(Path(self.enterContext(tempfile.TemporaryDirectory()))).summary({}, datasets)
-            wrong = [step["step"] for step in summary["steps"] if not step["pointer_fits"]]
-            self.assertEqual(summary["wrong_steps"], wrong)
-            return [seen[number - 1]["phase"] for number in wrong], summary["restored"]
+            wrong = {step["step"]: step["misfit"] for step in summary["steps"] if step["misfit"]}
+            self.assertEqual(summary["wrong_steps"], [*wrong])
+            return [(seen[number - 1]["phase"], reason) for number, reason in wrong.items()], summary["restored"]
 
         def same(seen, step, phase, other):
             """Let a step show everything that another one shows."""
@@ -745,27 +745,27 @@ class EvidenceTest(LocalCase):
                                 if name not in ("step", "phase", "command", "status")})
 
         self.assertEqual(judged(), ([], True))
-        for name, change, phase in (
-            ("another window", lambda seen, step: step("restore_again").update(window=2), "restore_again"),
+        for name, change, phase, reason in (
+            ("another window", lambda seen, step: step("restore_again").update(window=2), "restore_again", "window"),
             ("another artifact", lambda seen, step: step("restore_again").update(digest="0" * 64),
-             "restore_again"),
+             "restore_again", "manifest"),
             ("an artifact without its manifest", lambda seen, step: step("window_2").update(manifest=None),
-             "window_2"),
-            ("another release", lambda seen, step: step("restore").update(release=9), "restore"),
+             "window_2", "manifest"),
+            ("another release", lambda seen, step: step("restore").update(release=9), "restore", "order"),
             ("a restore that names no previous release", lambda seen, step: step("restore").update(previous=None),
-             "restore"),
+             "restore", "order"),
             ("a restore that did nothing", lambda seen, step: same(seen, step, "restore", "window_2"),
-             "restore"),
+             "restore", "order"),
             ("a repeat that released again", lambda seen, step: step("window_2_again").update(release=3),
-             "window_2_again"),
+             "window_2_again", "order"),
             ("window 1 in the place of window 2", lambda seen, step: same(seen, step, "window_2", "window_1"),
-             "window_2"),
+             "window_2", "order"),
             ("a prepared window that moved the pointer", lambda seen, step: seen[2].update(release=2),
-             "window_1_again"),
+             "window_1_again", "order"),
         ):
             with self.subTest(change=name):
-                phases, restored = judged(change)
-                self.assertIn(phase, phases)
+                found, restored = judged(change)
+                self.assertIn((phase, reason), found)
                 self.assertFalse(restored and phase.startswith("restore"))
 
     def test_failed_checks_are_named_and_write_no_evidence(self):

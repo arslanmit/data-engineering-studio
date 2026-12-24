@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process';
 import {existsSync} from 'node:fs';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
-import {FAULTS,DESIGNS,TASKS,tell,verdict,recorded,recordedStories,published,original,designMap,crashMap} from '../site/release-story.js';
+import {FAULTS,DESIGNS,TASKS,tell,verdict,recorded,recordedStories,published,original,beyond,designMap,crashMap} from '../site/release-story.js';
 import {TABLES,MANIFEST,canonical,digest,describe,artifact,ownManifest,approvedDigest} from '../site/release-digest.js';
 
 const root=fileURLToPath(new URL('..',import.meta.url)), local=root+'.venv/bin/python';
@@ -98,6 +98,99 @@ test('the recorded stories beyond the combinations can be told',()=>{
   assert.match(verdict(cut),/^✓/);
   assert.equal(complete(previous,'changed previous artifact').at(-1).restore,'refused');
   assert.match(verdict(previous),/^✓ .*refused to go back/);
+});
+
+test('a pointer that does not fit the tables is never called right',()=>{
+  // The host marks the step, although its tables are whole.
+  const unfit=(step,look,reason)=>run=>{
+    const at=run.summary.steps.findIndex(entry=>entry.step===step);
+    run.summary.steps[at].misfit=reason;
+    run.summary.wrong_steps.push(step);
+    run.summary.restored=at<run.summary.steps.length-1;
+    Object.assign(run.datasets.seen[at],look);
+  };
+  for(const [change,reason,wanted] of [
+    [{window:2,digest:'0'.repeat(64)},'window','The pointer names window 2, but the tables are those of window 1.'],
+    [{digest:'0'.repeat(64)},'manifest','The pointer names window 1, but the manifest of its artifact does not describe the tables.'],
+    [{release:null,digest:null,window:null},'window','No pointer names the tables of window 1.']]){
+    const run=structuredClone(recorded(page,{...all,...page.safe})), last=run.datasets.seen.at(-2).step;
+    unfit(last,change,reason)(run);
+    const scene=find(complete(run,wanted),last);
+    assert.equal(verdict(run),'✗ '+wanted);
+    assert.ok(scene.told.includes(wanted),scene.told);
+    assert.deepEqual([scene.title,scene.reader.wrong,scene.reader.after],[change.release===null?'The command releases nothing':'The pointer does not fit',true,'window 1, but the pointer does not fit']);
+    unfit(run.datasets.seen.at(-1).step,change,reason)(run); // Then the last look is wrong as well.
+    assert.equal(verdict(run),'✗ '+wanted);
+    assert.match(tell(run).at(-1).told,/Readers still see window 1, but the pointer does not fit\.$/);
+  }
+});
+
+test('a command that claims success is judged by what it leaves',()=>{
+  const last=run=>run.datasets.seen.at(-1);
+  const leave=(run,step,view,look)=>{
+    const at=run.summary.steps.findIndex(entry=>entry.step===step);
+    Object.assign(run.summary.steps[at],{view,misfit:'order',release:look.release});
+    Object.assign(run.datasets.seen[at],look);
+    run.summary.wrong_steps.push(step);
+    run.summary.restored=false;
+  };
+  const cases={
+    'a second try brings the bad release back':[run=>{
+      const bad=run.datasets.seen.find(({release})=>release===2), {release,window,digest}=last(run);
+      leave(run,last(run).step,'window 2',{content:bad.content,files:bad.files,manifest:bad.manifest,release:4,window:2,digest:bad.digest,previous:{release,window,digest},withdrew:3});
+      return last(run).step;
+    },'Release 4 does not bring the old window back',/Readers see window 2 again, although it was withdrawn\.$/,'✗ Readers saw window 2 although it was withdrawn.'],
+    'the first release never happens':[run=>{
+      const [prepared,{step}]=run.datasets.seen, {content,files,manifest}=prepared;
+      leave(run,step,'nothing',{content,files,manifest,release:null,window:null,digest:null,previous:null,withdrew:null});
+      return step;
+    },'The command releases nothing',/A command reported success, but no pointer names a release\.$/,'✗ A command reported success, but no pointer names a release.'],
+    'a repeat releases the same window again':[run=>{
+      const {release,window,digest}=last(run);
+      leave(run,last(run).step,'window 1',{release:release+1,previous:{release,window,digest}});
+      return last(run).step;
+    },'The pointer does not fit',/The pointer names window 1, but it is not the one that the command should leave\.$/,'✗ The pointer names window 1, but it is not the one that the command should leave.'],
+  };
+  for(const [name,[change,title,told,wanted]] of Object.entries(cases)){
+    const run=structuredClone(recorded(page,{...calm,...page.safe})), step=change(run), scenes=complete(run,name), scene=find(scenes,step);
+    assert.deepEqual([scene.title,scene.reader.wrong],[title,true],name);
+    assert.match(scene.told,told,name);
+    assert.equal(verdict(run),wanted,name);
+    // The steps before it stay right.
+    assert.ok(scenes.slice(0,scenes.indexOf(scene)).every(({reader})=>!reader.wrong),name);
+  }
+});
+
+test('the verdict needs the windows in their order',()=>{
+  const run=structuredClone(recorded(page,{...calm,...page.safe}));
+  for(const [index,step] of run.summary.steps.entries())step.view=index?'window 1':'window 2';
+  assert.equal(verdict(run),'✗ Readers saw only whole windows, but in another order: window 2, window 1.');
+});
+
+test('a refusal is read from its names, and from its text only without them',()=>{
+  const told=(story,change)=>{
+    const run=structuredClone(recordedStories(page)[story]);
+    for(const entry of run.datasets.timeline.filter(({event})=>event==='refused'))change(entry);
+    return complete(run,'refusal').filter(({status})=>status===3)[0];
+  };
+  const changed=scene=>scene.loads.filter(({state})=>state==='changed').map(({load})=>load);
+  assert.deepEqual(changed(told(1,entry=>{entry.reason='Load 6 did not match the source note.';})),[6]);
+  assert.deepEqual(changed(told(1,entry=>{entry.reason='Changed loads: 5.';})),[6]);
+  assert.deepEqual(changed(told(1,entry=>{delete entry.names;})),[6]);
+  const early=told(0,entry=>{entry.reason='Some loads are not here. Changed loads: 8.';});
+  assert.deepEqual([changed(early),early.loads.filter(({state})=>state==='missing').map(({load})=>load)],[[],[5,6,7]]);
+  // The names also tell of a change that nobody announced.
+  const run=structuredClone(recorded(page,{...calm,changed_artifact:true,...page.safe}));
+  run.datasets.timeline=run.datasets.timeline.filter(({actor})=>actor!=='somebody');
+  run.datasets.timeline.find(({event})=>event==='refused').reason='No.';
+  const refused=complete(run,'names').find(({status})=>status===3);
+  assert.deepEqual([refused.title,refused.artifacts[1].changed],['The changed artifact is refused',['fct_award.jsonl','manifest.json']]);
+});
+
+test('a run with a fault beyond the combinations is not compared with them',()=>{
+  const told=run=>beyond(run,recorded(page,run.request));
+  assert.deepEqual(recordedStories(page).map(told),[[],['changed_load'],['changed_previous']]);
+  assert.ok(choices.every(request=>!told(recorded(page,request)).length));
 });
 
 test('all designs are compared under the same faults',()=>{
