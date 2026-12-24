@@ -72,7 +72,9 @@ S2 runs its [ingestion exercise](INGESTION.md) as a project of this workspace. F
 
 S3 builds its [warehouse](WAREHOUSE.md) with dbt, which the pinned Python image does not hold. A project that contains a `dbt_project.yml` therefore runs in a second image. It is built here from the pinned one and a lock file with hashes, so a manifest names it by its ID. Its containers get 1 MB of shared memory of their own, because dbt needs locks, and 64 MB instead of 16 in `/tmp`. The acceptance check of S3 asks the questions of this stage about isolation and limits again in that image.
 
-Every other project keeps its image and its restrictions. The evidence of this stage was recorded again at `e617674`, and all nine checks passed.
+Two other limits changed. A project can hold 64 files instead of 32, because the warehouse left room for only one more. A run still writes at most 32 files. If somebody deletes a damaged `project.json`, as the message advises, the project gets the limits of its exercise back instead of the general defaults, which are too small for dbt.
+
+Every other project keeps its image and its restrictions. The evidence of this stage was recorded again at `567b81a`, and all nine checks passed.
 
 ## Handoff
 

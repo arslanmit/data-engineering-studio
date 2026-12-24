@@ -15,14 +15,14 @@ Status: passed on 2026-12-23 (UTC). The stage reviewer, Codex, reproduced the ac
 | Requirement | How it is tested | Observed |
 | --- | --- | --- |
 | All three faults in one run | The service refuses the first request with HTTP 429 and sends one page twice. The supervisor kills the worker with `SIGKILL` between the last page and its cursor | Events A, B and C once each: 3 awards, 2 players and 25 points. Saving the cursor after the data and saving both in one transaction gave the same result |
-| HTTP 429 | Compare the refusal with the next request on the clock of the service, in 37 runs. Python's HTTP client confirms that the refusal arrived | The worker came back after 1.02 to 1.05 seconds when it was asked to wait one, and after 2.02 seconds when it was asked to wait two |
+| HTTP 429 | Compare the refusal with the next request on the clock of the service, in 37 runs. Python's HTTP client confirms that the refusal arrived | The worker came back after 1.02 to 1.03 seconds when it was asked to wait one, and after 2.02 seconds when it was asked to wait two |
 | Repeated page | Compare the SHA-256 of the pages that the service sent with the pages that the database kept | One page arrived for two places in the feed. It was kept for both and counted once |
 | Crash before the cursor update | Read the exit status, the last statement that SQLite announced and a copy of the database | The worker died from signal 9 before `INSERT INTO saved_cursor`. Its successor asked for the last page again |
 | Crash before any statement | Kill a new worker before its first SQL statement, another one before its second, and so on. Compare awards, contradictions, pages and cursor with the states that the design allows. Then let a successor finish. Two of the 14 maps contradict an event after its award was saved | 604 kills, and 353 of them left a half-written file. With the event ID, both safe designs ended like a full pass after all 278 kills. Saving the cursor first lost an event after 33 of 94 |
 | Unsafe designs | Run all 72 combinations of faults, cursor order and key. Compare each result with a prediction on paper | 20 were right and 52 were wrong, each in the predicted way |
 | Next sync | One delivery appears after the first sync | The second sync asked only for that delivery and saved the cursor behind it |
 | Kept input | DuckDB on the host runs the same `increment.sql` over the kept pages of each run | Each of the 72 replays gave the digest that its own run had published |
-| Larger feed | Six runs with up to 361 deliveries of 300 events. Some IDs differ only in case, one total needs more than 32 bits, and 12 events have contradictory versions. The service answers 429 and 503, cuts answers off, sends the previous or an older page and stays down for six requests. In four runs, 40 workers in all die at random moments | 288 awards and 24 quarantined versions, equal to a full pass over the feed. No worker came back earlier than asked, and no commit wrote more than 62 rows |
+| Larger feed | Six runs with up to 361 deliveries of 300 events. Some IDs differ only in case, one total needs more than 32 bits, and 12 events have contradictory versions. The service answers 429 and 503, cuts answers off, sends the previous or an older page and stays down for six requests. In four runs, 42 workers in all die at random moments | 288 awards and 24 quarantined versions, equal to a full pass over the feed. No worker came back earlier than asked, and no commit wrote more than 62 rows |
 | Failed sync | The service stays down behind the first page | The sync gave up after six failed answers in a row. The run failed, and readers still saw the last complete snapshot |
 
 The checks do not use the worker's own log. [How the check judges](../../ingestion/README.md#how-the-check-judges) lists the witnesses.
@@ -33,12 +33,12 @@ These times come from the recorded run with all three faults and the cursor afte
 
 | Moment | Seconds |
 | --- | --- |
-| First failure, the kill | 1.052 |
-| Detection, the supervisor reads the exit status | 1.054 |
-| Restart of the next worker | 1.059 |
-| Recovery, that worker has reached the end of the feed | 1.070 |
+| First failure, the kill | 1.092 |
+| Detection, the supervisor reads the exit status | 1.093 |
+| Restart of the next worker | 1.095 |
+| Recovery, that worker has reached the end of the feed | 1.104 |
 
-The host confirmed the published result 2.01 seconds after the run had started. In all 36 combinations with a crash, a successor had finished 8 to 68 milliseconds after the kill. The feed holds four deliveries, so these times say nothing about a larger one.
+The host confirmed the published result 2.29 seconds after the run had started. In all 36 combinations with a crash, a successor had finished 7 to 71 milliseconds after the kill. The feed holds four deliveries, so these times say nothing about a larger one.
 
 ## Review outcome
 
@@ -79,7 +79,7 @@ It passed the stage. In a fresh clone with a new environment and real containers
 
 ### Change in S3
 
-S3 builds its [warehouse](WAREHOUSE.md) from the pages that this stage publishes. The ingestion has not changed since `8d7f2c6`. Its evidence was recorded again at `e617674`, because the runner of the workspace can now choose between two images. All ten checks passed, and the times above come from this record.
+S3 builds its [warehouse](WAREHOUSE.md) from the pages that this stage publishes. The ingestion has not changed since `8d7f2c6`. Its evidence was recorded again at `567b81a`, because the runner of the workspace can now choose between two images and holds larger projects. All ten checks passed, and the times above come from this record.
 
 ## Handoff
 
