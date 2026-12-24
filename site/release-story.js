@@ -229,10 +229,12 @@ export function tell(run){
       if(reached===4&&tasks[window]?.publish==='refused')tasks[window].publish='waiting';
       // A named load that has arrived holds other bytes. The others are missing.
       for(const load of names?.filter(name=>arrived.has(name))??/Changed loads: ([\d, ]+)/.exec(reason??'')?.[1].match(/\d+/g)??[])cut.add(Number(load));
-    }else if(command==='publish')mark(window,'publish',state);
+    }else if(command==='publish'){
+      if(!again||tasks[window]?.publish!=='waiting')mark(window,'publish',state); // Nobody can repeat what never happened.
+    }
     else if(back){
       if(state==='done'&&!quiet&&request.restore==='repeat_build')for(const task of ['build','package','approve'])mark(old?.previous?.window,task,'done');
-      restore=state==='done'&&['done','repeated','killed'].includes(restore)?'repeated':state;
+      if(!again||restore!=='waiting')restore=state==='done'&&['done','repeated','killed'].includes(restore)?'repeated':state;
     }
 
     if(command==='publish'||back){

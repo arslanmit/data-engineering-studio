@@ -173,14 +173,18 @@ test('the story follows what has happened and not what a command reports',()=>{
   const of=(run,phase,command)=>run.datasets.seen.find(entry=>entry.phase===phase&&entry.command===command).step;
   let step;
   // A release that never happened is no repeat.
-  let scenes=told(run=>{step=of(run,'window_2','publish');const at=same(run,step);run.summary.steps[at].misfit='order';run.summary.wrong_steps.push(step);});
+  let scenes=told(run=>{
+    step=of(run,'window_2','publish');
+    for(const number of [step,step+1]){run.summary.steps[same(run,number)].misfit='order';run.summary.wrong_steps.push(number);}
+  });
   assert.equal(find(scenes,step).title,'The command changes nothing');
   assert.match(find(scenes,step).told,/reports success, but it changed no file\. The pointer names window 1, but it is not the one/);
-  assert.equal(find(scenes,step).tasks[1].publish,'waiting');
+  assert.deepEqual([find(scenes,step).tasks[1].publish,find(scenes,step+1).tasks[1].publish],['waiting','waiting']); // Its repeat releases nothing either.
   // Neither is a restore that never happened.
   scenes=told(run=>{step=of(run,'restore','restore');const at=same(run,step);run.summary.steps[at].misfit='order';run.summary.wrong_steps.push(step);run.summary.restored=false;});
   assert.equal(find(scenes,step).title,'The command changes nothing');
   assert.match(find(scenes,step).told,/Readers still see window 2, although it was withdrawn\.$/);
+  assert.equal(find(scenes,step).restore,'waiting');
   // An artifact without an entry in the ledger is not approved.
   scenes=told(run=>{step=of(run,'window_1','prepare');run.datasets.timeline=run.datasets.timeline.filter(({paths})=>!paths?.at(-1)?.startsWith('approved/'));});
   assert.equal(find(scenes,step).title,'Window 1 is packaged, but not approved');
