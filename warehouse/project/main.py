@@ -19,11 +19,13 @@ from pathlib import Path
 
 import duckdb
 from dbt.adapters.duckdb.connections import DuckDBConnectionManager
+from dbt.adapters.duckdb.environments.local import DuckDBCursorWrapper
 from dbt.cli.main import dbtRunner
 
 from workspace_io import parameters, read_rows, seed, write_rows
 
 PROCESSES = multiprocessing.get_context("fork")  # A build inherits the parsed project and all that dbt has loaded.
+EXECUTE = DuckDBCursorWrapper.execute  # All SQL of dbt goes this way.
 # Which load brings which surprise, and which file of the project an unsafe design replaces.
 CHOICES = json.loads(Path("choices.json").read_text())
 SURPRISES = CHOICES["surprises"]
@@ -86,17 +88,22 @@ def dbt_arguments(command, *options, **variables):
 
 
 def dbt(say, project, variables, stop_before=None):
-    """Build all tables and test them. dbt announces every SQL statement before it runs, so a kill can hit any change."""
+    """Build all tables and test them. A kill can hit any change, because every SQL statement passes through here."""
     changes = itertools.count(1)
 
-    def announce(event):
-        if event.info.name == "SQLQuery":
-            words = event.data.sql.split()
+    def execute(cursor, sql, bindings=None):
+        # A model may send several statements at once. A crash can also fall between them.
+        result = None
+        for statement in duckdb.extract_statements(sql):
+            words = statement.query.split()
             if words[0].lower() not in ("select", "begin") and next(changes) == stop_before:
                 say({"next": " ".join(words[:4])})
                 os.kill(os.getpid(), signal.SIGKILL)  # Nothing is flushed, closed or rolled back.
+            result = EXECUTE(cursor, statement.query, bindings)
+        return result
 
-    done = dbtRunner(manifest=project, callbacks=[announce]).invoke(
+    DuckDBCursorWrapper.execute = execute
+    done = dbtRunner(manifest=project).invoke(
         dbt_arguments("build", *(["--full-refresh"] if variables["full_refresh"] else []), **variables))
     if done.exception:
         raise done.exception
@@ -127,6 +134,8 @@ def look(say, path):
             # Without an order, DuckDB returns the pages as they lie there.
             pages = db.execute("SELECT load, body FROM ingestion.raw_pages").fetchall()
             say(["pages", [[load, sha256(body.encode()).hexdigest()[:12]] for load, body in pages]])
+            say(["moves", db.execute("SELECT load, left(md5(string_agg(move_id || player || team, ' ' ORDER BY move_id, player, "
+                                     "team)), 12) FROM ingestion.raw_moves GROUP BY load ORDER BY load").fetchall()])
 
 
 class Warehouse:
@@ -147,13 +156,13 @@ class Warehouse:
         os.environ["WAREHOUSE"] = str(self.path)
         variables = {"first_load": first_load, "last_load": last_load, "build": number, "full_refresh": full_refresh}
         status, said = apart(dbt, self.project, variables, stop_before)
-        report = {**variables, "exit_status": status, "killed_before": None, "failed_tests": []}
+        report = {**variables, "exit_status": status, "killed_before": None, "tests": 0, "failed_tests": []}
         if status == -signal.SIGKILL and stop_before:
             report["killed_before"] = said[-1]["next"]
         else:
-            report["failed_tests"] = failed_tests(f"Build {number}", status, said)
+            report.update(test_results(f"Build {number}", status, said))
         state = dict(apart(look, str(self.path))[1])
-        return {**report, "pages": state.pop("pages")}, state
+        return {**report, "pages": state.pop("pages"), "moves": state.pop("moves")}, state
 
     def copy(self, name):
         copied = Warehouse(name, self.project)
@@ -164,8 +173,8 @@ class Warehouse:
         shutil.rmtree(self.path.parent)
 
 
-def failed_tests(build, status, said):
-    """Name the tests that found a problem. Stop if dbt could not do its work, or if a failed test must stop it."""
+def test_results(build, status, said):
+    """Count the tests, and name those that found a problem. Stop if dbt could not do its work, or if a test must stop it."""
     if status or not said:
         raise RuntimeError(f"{build} ended with status {status}.")
     results = said[-1]["results"]
@@ -174,7 +183,8 @@ def failed_tests(build, status, said):
             raise RuntimeError(f"{build} stopped at {name}. {message}")
     if failed := sorted(name for name, result, _ in results if result == "fail"):
         raise RuntimeError(f"{build} is not published, because it failed {', '.join(failed)}.")
-    return sorted(name for name, result, _ in results if result == "warn")
+    tests = {name: result for name, result, _ in results if result in ("pass", "warn")}
+    return {"tests": len(tests), "failed_tests": sorted(name for name, result in tests.items() if result == "warn")}
 
 
 def load_project():
@@ -186,7 +196,7 @@ def load_project():
     offer(None, "warehouse.duckdb", {name: [] for name in RAW})
     said = []
     dbt(said.append, parsed.result, {"first_load": 1, "last_load": 1, "build": 0, "full_refresh": False})
-    failed_tests("The build of an empty warehouse", 0, said)
+    test_results("The build of an empty warehouse", 0, said)
     return parsed.result
 
 

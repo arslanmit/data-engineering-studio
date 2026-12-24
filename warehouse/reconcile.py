@@ -88,16 +88,21 @@ def differences(state, other, without=()):
 
 
 def state_digest(state):
-    """Identify what a state says. Keys and build numbers may have any value, as long as they lead to the same rows."""
+    """Identify what a state says. Resolve it first, if its keys and build numbers may have any value."""
     return digest("\n".join(f"{name}\t{line}" for name in TABLES for line in lines(state[name])).encode("ascii"))
 
 
 def audit(state, pages):
     """Return the players whose versions do not follow each other or share a key, the awards with a wrong key, and the
-    totals that do not match.
+    totals that do not match. A row with an empty value is always wrong, and nothing can be compared with it.
     """
-    versions, keys, broken = defaultdict(list), Counter(), []
-    for version in state["dim_player"]:
+    def named(rows, key, nameless):
+        return {nameless if row[key] is None else row[key] for row in rows}
+
+    whole = {name: [row for row in rows if None not in row.values()] for name, rows in state.items()}
+    empty = {name: [row for row in rows if None in row.values()] for name, rows in state.items()}
+    versions, keys, broken = defaultdict(list), Counter(), named(empty["dim_player"], "player", "a player without a number")
+    for version in whole["dim_player"]:
         versions[version["player"]].append(version)
         keys[version["player_key"]] += 1
     for player, found in versions.items():
@@ -106,24 +111,26 @@ def audit(state, pages):
         starts = [*(version["valid_from"] for version in found), LAST]
         if ends != starts or any(version["valid_from"] >= version["valid_to"] or keys[version["player_key"]] > 1
                                  for version in found):
-            broken.append(player)
-    days = {row["date_key"] for row in state["dim_date"]}
-    known = {version["player_key"]: version for version in state["dim_player"] if keys[version["player_key"]] == 1}
-    misled = [row["event_id"] for row in state["fct_award"] if not (
+            broken.add(player)
+    days = {row["date_key"] for row in whole["dim_date"]}
+    known = {version["player_key"]: version for version in whole["dim_player"] if keys[version["player_key"]] == 1}
+    misled = [row["event_id"] for row in whole["fct_award"] if not (
         (version := known.get(row["player_key"])) and version["player"] == row["player"]
         and version["valid_from"] <= row["event_time"] < version["valid_to"]
         and row["date_key"] == row["event_time"][:10] and row["date_key"] in days)]
-    source, stored, reported = replayed(tuple(page["body"] for page in pages)), {}, [0, 0]
+    misled += named(empty["fct_award"], "event_id", "an award without an ID")
+    source, stored = replayed(tuple(page["body"] for page in pages)), {}
     for row in state["fct_award"]:
-        awards, points = stored.get(row["player"], (0, 0))
-        stored[row["player"]] = (awards + 1, points + row["points"])
-    for row in state["team_points"]:
-        reported = [reported[0] + row["awards"], reported[1] + row["points"]]
+        if None not in (row["player"], row["points"]):  # An award can have no key and still count for its player.
+            awards, points = stored.get(row["player"], (0, 0))
+            stored[row["player"]] = (awards + 1, points + row["points"])
     totals = [f"player {player}" for player in sorted(source.keys() | stored.keys())
               if source.get(player) != stored.get(player)]
-    if reported != [sum(awards for awards, _ in source.values()), sum(points for _, points in source.values())]:
+    reported = [sum(row[name] for row in whole["team_points"]) for name in ("awards", "points")]
+    if empty["team_points"] or reported != [sum(found) for found in zip((0, 0), *source.values())]:
         totals.append("teams")
-    return {"versions": sorted(broken), "keys": sorted(misled), "totals": totals}
+    return {"versions": sorted(broken, key=lambda player: (isinstance(player, str), player)), "keys": sorted(misled),
+            "totals": totals}
 
 
 def failing_tests(state, pages):

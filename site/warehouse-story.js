@@ -7,8 +7,8 @@ export const outcome=({backfill,refresh})=>refresh.wrong.length?'both':backfill.
 export const list=names=>names.length<2?names.join():names.slice(0,-1).join(', ')+' and '+names.at(-1);
 export const deliveries=pages=>pages.flatMap(({load,body})=>JSON.parse(body).deliveries.map(row=>({load,...row})));
 const DAYS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-export const clock=time=>time.slice(11,16);
-export const day=time=>`${DAYS[Number(time.slice(5,7))-1]} ${Number(time.slice(8,10))}`;
+export const clock=time=>(time||'').slice(11,16);
+export const day=time=>time?`${DAYS[Number(time.slice(5,7))-1]} ${Number(time.slice(8,10))}`:'no day';
 const span=loads=>{ // [4,5,6,7,9] reads "loads 4 to 7 and 9"
   const parts=[];
   for(const load of loads){
@@ -108,7 +108,7 @@ function complaints({awards,missing,broken}){
 
 /* The columns of the picture. Each one stands for a moment, so the distances are not to scale. */
 export function moments(pages,moves,states){
-  const times=[...deliveries(pages).map(row=>row.event_time),...states.flatMap(state=>state.fct_award.map(row=>row.event_time))].sort();
+  const times=[...deliveries(pages).map(row=>row.event_time),...states.flatMap(state=>state.fct_award.map(row=>row.event_time).filter(Boolean))].sort();
   if(!times.length)return [];
   const earliest=new Date(Date.parse(times[0])-864e5).toISOString().slice(0,19)+'Z';
   return [...new Set([...times,...moves.map(row=>row.moved_at).filter(time=>time>=earliest)])].sort();
@@ -254,5 +254,8 @@ export function script({builds,states,pages,moves}){
   return ['CREATE SCHEMA ingestion',...fill('ingestion','delivery',deliveries(pages)),...fill('ingestion','move',moves),
     ...['backfill','refresh'].flatMap(name=>[`CREATE SCHEMA ${name}`,...Object.entries(last(name)).flatMap(([table,rows])=>fill(name,table,rows))])];
 }
-/* The first error in a log names the cause. */
-export const cause=log=>log.split('\n').find(line=>/^[\w.]+(Error|Exception): /.test(line))||'';
+/* The first error in a log names the cause. dbt puts the reason on the line below. */
+export const cause=log=>{
+  const lines=log.split('\n'), at=lines.findIndex(line=>/^[\w.]+(Error|Exception): /.test(line));
+  return at<0?'':[lines[at],...lines.slice(at+1,at+2).filter(line=>/^\s+\S/.test(line))].map(line=>line.trim()).join(' ');
+};

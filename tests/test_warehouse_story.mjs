@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import {SURPRISES,AWARDS,VERSIONS,CASES,outcome,recorded,arrived,teamAt,inspect,faults,moments,rows,contents,steps,decisions,original,points,answers,designMap,killMap,script,cause} from '../site/warehouse-story.js';
+import {SURPRISES,AWARDS,VERSIONS,CASES,outcome,recorded,arrived,teamAt,inspect,faults,moments,rows,contents,steps,decisions,original,points,answers,designMap,killMap,script,cause,day} from '../site/warehouse-story.js';
 
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const lines=path=>read(path).trim().split('\n').map(line=>JSON.parse(line));
@@ -82,6 +82,15 @@ test('an award without a version and a version that ends before it starts are sh
   assert.deepEqual(faults(seen),['A for no team','broken versions']);
 });
 
+test('empty values of a changed program are shown and stop nothing',()=>{
+  for(const table of ['dim_player','fct_award','quarantine','team_points'])for(const column of Object.keys(load(all).states[2][table][0])){
+    const run=structuredClone(load(all)), name=table+'.'+column;
+    run.states[2][table][0][column]=null;
+    const told=steps(run,run).flatMap(({told,columns})=>[told,...columns.map(day)]), sql=script(run);
+    assert.doesNotMatch([...told,...sql,...points(run).rows.map(({date_key})=>day(date_key))].join(' '),/undefined|NaN/,name);
+  }
+});
+
 test('loads tell what is new, repeated or contradicted',()=>{
   const [first,,third,,,sixth,seventh]=contents(raw.pages,raw.moves);
   assert.deepEqual(first.moves.map(({who,team})=>who+' '+team),['players 2 and 5 Owl','player 7 Fox']);
@@ -137,5 +146,7 @@ test('the script for the browser holds both warehouses and quotes every text',()
 
 test('the cause of a failure is the first error in the log',()=>{
   assert.equal(cause('23:41:55  Failure in model dim_player\nRuntimeError: Build 3 stopped at dim_player. Binder Error\n'),'RuntimeError: Build 3 stopped at dim_player. Binder Error');
+  assert.equal(cause('RuntimeError: Build 1 stopped at fct_award. Runtime Error in model fct_award\n  Parser Error: syntax error at or near "."\n  \n  LINE 18'),
+    'RuntimeError: Build 1 stopped at fct_award. Runtime Error in model fct_award Parser Error: syntax error at or near "."');
   assert.equal(cause('a note\n'),'');
 });

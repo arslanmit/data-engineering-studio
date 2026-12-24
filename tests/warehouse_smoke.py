@@ -93,11 +93,12 @@ class WarehousePage(LocalCase):
         self.run_to_the_end()
         page.select_option("#file", "log")
         expect(page.locator("#source")).to_contain_text("No log is available")
-        cause = 'RuntimeError: Build 3 stopped at dim_player. Parser Error: syntax error at or near "selct"'
+        cause = ("RuntimeError: Build 3 stopped at dim_player. Runtime Error in model dim_player (models/dim_player.sql)\n"
+                 '  Parser Error: syntax error at or near "selct"')
         self.runner = lambda *_: container.Outcome("exited", 1, log=f"23:41:55  Failure in model dim_player\n{cause}\n")
         page.click("#run")
         expect(page.locator("#told")).to_have_text(
-            f"There is no new result. The program exited with status 1. {cause}")
+            f"There is no new result. The program exited with status 1. {cause}".replace("\n ", ""))
         expect(page.locator("#source")).to_contain_text("Failure in model dim_player")
         expect(page.locator("#verdict")).to_have_text("✓ Both builds are right.")  # The story is still at its end.
         page.reload()

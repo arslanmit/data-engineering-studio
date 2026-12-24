@@ -1,6 +1,6 @@
 {{ config(materialized='incremental', incremental_strategy='append') }}
 
--- Append the awards that are newer than the newest stored one, as in the first example of the dbt documentation.
+-- Append the awards that are newer than the newest stored one. The dbt documentation of "this" shows the same filter.
 select
     award.event_id,
     version.player_key,

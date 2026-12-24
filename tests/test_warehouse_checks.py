@@ -6,6 +6,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 
 from tests.warehouse_support import LocalCase, dbt_python, needs_dbt
+from tests.workspace_support import ROOT
 from warehouse import acceptance as checks
 from warehouse.lab import project_files
 
@@ -45,6 +46,14 @@ BROKEN = {
     "sees contradictions only in the points": (
         [(VARIANT, "select distinct event_id, player, points,", "select distinct on (event_id, points) event_id, player, points,")],
         HISTORY, LARGER),
+    "skips awards without points": (
+        [(VARIANT, "    from {{ ref('stg_delivery') }}\n)", "    from {{ ref('stg_delivery') }}\n    where points > 0\n)")], HISTORY, LARGER),
+    "overlooks a contradiction about the partition": (
+        [(VARIANT, "select distinct event_id,", "select distinct on (event_id, player, points, event_time, schema_version) event_id,")],
+        HISTORY, LARGER),
+    "overlooks a contradiction about the schema version": (
+        [(VARIANT, "select distinct event_id,", "select distinct on (event_id, player, points, event_time, source_partition) event_id,")],
+        HISTORY, LARGER),
     "takes every repeated delivery for a contradiction": (
         [(VARIANT, "count(*) over (partition by event_id) as variants",
           "(select count(*) from {{ ref('stg_delivery') }} as sent where sent.event_id = delivered.event_id) as variants"),
@@ -54,6 +63,8 @@ BROKEN = {
           "row_number() over (partition by event_id order by points desc) as variants")], DESIGN, AGREE),
     "applies moves that contradict each other": (
         [(PLAYER, "    where variants = 1\n    qualify", "    qualify")], HISTORY, LARGER),
+    "believes the last delivery of a contradictory move": (
+        [(MOVE, "unique_key='load'", "unique_key='move_id'")], HISTORY, LARGER),
     "has no news about players who moved": (
         [(NEWS, "where move_id in (", "where 1 = 0 and move_id in (")], DESIGN, AGREE),
     "forgets the player whom an earlier delivery has named": (
@@ -73,6 +84,8 @@ BROKEN = {
         [(PLAYER, "{{ var('build') }} as build", "0 as build"), (AWARD, "{{ var('build') }} as build", "0 as build")], DESIGN, TOUCH),
     "lets a full refresh read more than its loads": (
         [(MACROS, "    load between", "    {% if flags.FULL_REFRESH %}load > 0 or {% endif %}load between")], HISTORY, LARGER),
+    "keeps old rows in a full refresh": (
+        [(AWARD, "materialized='incremental',", "materialized='incremental', full_refresh=false,")], HISTORY, LARGER),
     "looks into other pages to name the players of an event": (
         [(NEWS, "select player\nfrom {{ ref('stg_delivery') }}\nwhere event_id in (", "select player\nfrom (select unnest(from_json(body, "
           "'{\"deliveries\": [{\"event_id\": \"VARCHAR\", \"player\": \"INTEGER\"}]}').deliveries, recursive := true) "
@@ -84,6 +97,9 @@ BROKEN = {
         DESIGN, VERSIONS),
     "keeps a move into the same team": (
         [(PLAYER, "    qualify team is distinct from lag(team) over (partition by player order by valid_from)\n", "")], HISTORY, LARGER),
+    "forgets the return to a former team": (
+        [(PLAYER, "    qualify team is distinct from lag(team) over (partition by player order by valid_from)",
+          "    qualify row_number() over (partition by player, team order by valid_from) = 1")], HISTORY, LARGER),
     "keeps the first of two moves in one moment": (
         [(PLAYER, "order by move_id desc) = 1", "order by move_id) = 1")], HISTORY, LARGER),
     "keeps both moves in one moment": (
@@ -111,8 +127,13 @@ BROKEN = {
     "deletes only awards that come back": (
         [(AWARD, "incremental_strategy='replace_players'", "incremental_strategy='delete+insert', unique_key='event_id'")],
         DESIGN, TOTALS),
+    "looks for the version at the start of the day": (
+        [(AWARD, "{{ valid_at('award.event_time', 'version') }}", "{{ valid_at('cast(award.event_time as date)', 'version') }}")],
+        DESIGN, KEYS),
     "looks only at the current version": (
         [(AWARD, "{{ valid_at('award.event_time', 'version') }}", "version.valid_to = timestamp '9999-12-31'")], DESIGN, KEYS),
+    "leaves the start out of a version": (
+        [("macros/valid_at.sql", "{{ moment }} >= {{ version }}.valid_from", "{{ moment }} > {{ version }}.valid_from")], DESIGN, KEYS),
     "includes the end of a version": (
         [("macros/valid_at.sql", "{{ moment }} < {{ version }}.valid_to", "{{ moment }} <= {{ version }}.valid_to")], DESIGN, TOTALS),
     "counts the points of the current team": (
@@ -123,6 +144,8 @@ BROKEN = {
     "keeps a team that has lost its points": (
         [(TEAMS, "materialized='table'", "materialized='incremental', incremental_strategy='delete+insert', "
           "unique_key=['date_key', 'team']")], DESIGN, AGREE),
+    "commits between a deletion and its insertion": (
+        [(MACROS, "{{ ref('news') }});\n\n    insert", "{{ ref('news') }});\n    commit;\n    begin;\n\n    insert")], KILLS, REPAIRED),
     "has a calendar that ends too early": (
         [(PROJECT, 'calendar_end: "2026-02-01"', 'calendar_end: "2026-01-05"')], DESIGN, KEYS),
     "starts the week on a Sunday": (
@@ -132,14 +155,16 @@ BROKEN = {
         [(QUARANTINE, "where variants > 1", "where variants > 1\nqualify row_number() over (partition by event_id order by points) = 1")],
         DESIGN, AGREE),
     "depends on the order of the raw rows": (
-        [(QUARANTINE, "select * exclude (variants)\nfrom", "select * exclude (variants) replace (rowid as source_partition)\nfrom "
-          "(select *, row_number() over () as rowid from"), (QUARANTINE, "\nwhere variants > 1", ")\nwhere variants > 1")],
-        REPEAT, checks.order_of_the_rows_changes_nothing),
+        [(QUARANTINE, "select * exclude (variants)", "select * exclude (variants) replace ((select first(load) from "
+          "{{ source('ingestion', 'raw_pages') }}) as source_partition)")], REPEAT, checks.order_of_the_rows_changes_nothing),
     "uses other pages than the ingestion stage has published": (
         [("input/raw_pages.jsonl", '"cursor":"after-3"', '"cursor":"after-2"')], INGESTION, checks.input_comes_from_the_ingestion),
     "has a test that always passes": (
         [("tests/versions_follow_each_other.sql", "where valid_from >= valid_to or valid_from <> expected_from or valid_to <> "
           "expected_to", "where false")], MERGE, NOTICED),
+    "has lost a test": (
+        [("models/schema.yml", "          - relationships:\n              arguments: {to: ref('dim_player'), field: player_key}\n", "")],
+        DESIGN, NOTICED),
     "has a test that blames a right warehouse": (
         [("tests/awards_fit_their_keys.sql", "award.event_time >= version.valid_to", "award.event_time >= version.valid_from")],
         DESIGN, NOTICED),
@@ -153,8 +178,17 @@ BROKEN = {
                                                     "self.path.parent.mkdir(parents=True, exist_ok=True)"),
          (MAIN, "        for database in databases.values():\n            database.delete()\n",
           "        databases['backfill'].delete()\n")], MERGE, PREDICTED),
+    "supervisor starts the full refresh from the backfilled database": (
+        [(MAIN, "databases[build[\"database\"]] = Warehouse(build[\"database\"], project)", "databases[build[\"database\"]] = databases["
+          "'backfill'].copy(build[\"database\"]) if databases else Warehouse(build[\"database\"], project)")], MERGE, PREDICTED),
     "supervisor puts no decoys beside the loads": (
         [(MAIN, 'return decoy(row) if parameters["decoys"] and', 'return decoy(row) if False and')], HISTORY, TOUCH),
+    "supervisor puts no decoys among the moves": (
+        [(MAIN, 'return {**row, "player": row["player"] + 1, "team": "Decoy"}', "return row")], HISTORY, TOUCH),
+    "supervisor never asks dbt for a full refresh": (
+        [(MAIN, '["--full-refresh"] if variables["full_refresh"] else []', "[]")], HISTORY, LARGER),
+    "supervisor loses the changes that a dead build has only logged": (
+        [(MAIN, 'glob("warehouse.duckdb*")', 'glob("warehouse.duckdb")')], KILLS, REPAIRED),
     "supervisor lets every build live": (
         [(MAIN, "os.kill(os.getpid(), signal.SIGKILL)", "pass")], HISTORY, LARGER),
     "supervisor lets the builds of the crash map live": (
@@ -167,7 +201,7 @@ BROKEN = {
     "supervisor looks before dbt has finished": (
         [(MAIN, "        status, said = apart(dbt, self.project, variables, stop_before)\n",
           "        state = dict(apart(look, str(self.path))[1])\n        status, said = apart(dbt, self.project, variables, stop_before)\n"),
-         (MAIN, "status, said)\n        state = dict(apart(look, str(self.path))[1])\n", "status, said)\n")], DESIGN, AGREE),
+         (MAIN, "status, said))\n        state = dict(apart(look, str(self.path))[1])\n", "status, said))\n")], DESIGN, AGREE),
     "supervisor builds everything again and calls it a backfill": (
         [(MAIN, '        variables = {"first_load": first_load,', '        if number == 3:\n            first_load, last_load, '
           'full_refresh = 1, 8, True\n        variables = {"first_load": first_load,')], DESIGN, AGREE),
@@ -175,9 +209,11 @@ BROKEN = {
         [(MAIN, "apart(dbt, self.project, variables, stop_before)",
           'apart(dbt, self.project, {**variables, "first_load": 1}, stop_before)')], DESIGN, TOUCH),
     "supervisor hides failed tests": (
-        [(MAIN, 'if result == "warn")', 'if result == "alarm")')], MERGE, NOTICED),
+        [(MAIN, 'if result == "warn")}', 'if result == "alarm")}')], MERGE, NOTICED),
     "supervisor publishes in spite of failed tests": (
         [(MAIN, '    if failed := sorted(', '    if False and sorted(')], BLOCKED, checks.failed_test_publishes_nothing),
+    "supervisor publishes the full refresh in place of the backfill": (
+        [(MAIN, 'if report["database"] == "backfill":', "if state:")], HISTORY, LARGER),
     "supervisor always offers the raw rows in the same order": (
         [(MAIN, "random.Random(seed).sample(rows, len(rows))", "rows")], REPEAT, checks.order_of_the_rows_changes_nothing),
     "stores a key that no version has": (
@@ -233,7 +269,7 @@ class BrokenProgramTest(LocalCase):
             found = check(self.record(plan, edited(edits)))
             return [problem for problem in found if problem not in self.problems(json.dumps(plan))[check.__name__]]
 
-        with ThreadPoolExecutor(3) as pool:
+        with ThreadPoolExecutor(4) as pool:
             for name, problems in zip(names, pool.map(judge, names)):
                 with self.subTest(program=name):
                     self.assertTrue(problems, "The check did not notice.")
@@ -249,10 +285,23 @@ class BrokenProgramTest(LocalCase):
         def judge(name):
             return checks.assess(self.record(HISTORY, edited(HARMLESS[name])))
 
-        with ThreadPoolExecutor(3) as pool:
+        with ThreadPoolExecutor(4) as pool:
             for name, found in zip(HARMLESS, pool.map(judge, HARMLESS)):
                 with self.subTest(project=name):
                     self.assertEqual({name: problems for name, problems in found.items() if problems}, {})
+
+    def test_every_test_of_the_project_can_fail(self):
+        """A test that looks at the wrong place passes forever. The recorded designs fail five, and this project the others."""
+        broken = [(PLAYER, "md5(concat_ws('|', player, valid_from))", "nullif(md5(team), md5('Unknown'))"),
+                  (DATES, "cast(day as date)", "nullif(cast(date_trunc('week', day) as date), date '2026-01-05')"),
+                  (AWARD, "    award.event_id,", "    nullif(award.event_id, 'A') as event_id,"),
+                  (AWARD, "version.player_key,", "case award.event_id when 'B' then null when 'E' then 'nobody' else version.player_key end "
+                                                 "as player_key,"),
+                  (AWARD, "cast(award.event_time as date)", "nullif(cast(award.event_time as date), date '2026-01-04')")]
+        evidence = [*self.record(DESIGN, edited(broken))["designs"], *json.loads(
+            (ROOT / "docs/evidence/warehouse.json").read_text())["designs"]]
+        failed = {name for design in evidence for build in design["builds"] for name in build["failed_tests"]}
+        self.assertEqual(len(failed), checks.TESTS, sorted(failed))
 
     def test_stories_show_their_faults(self):
         self.notice(self.named(DESIGN, MERGE, WITHDRAWN))

@@ -35,7 +35,7 @@ WITH accepted AS (
     SELECT event_id, any_value(player) AS player, any_value(points) AS points
     FROM ingestion.delivery
     GROUP BY event_id
-    HAVING count(DISTINCT (player, points, event_time)) = 1
+    HAVING count(DISTINCT (player, points, event_time, schema_version, source_partition)) = 1
 ),
 expected AS (SELECT player, count(*) AS awards, sum(points) AS points FROM accepted GROUP BY player),
 stored AS (SELECT player, count(*) AS awards, sum(points) AS points FROM backfill.fct_award GROUP BY player)

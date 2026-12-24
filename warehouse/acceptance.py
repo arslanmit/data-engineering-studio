@@ -17,9 +17,9 @@ import secrets
 import sys
 import tempfile
 import time
-from collections import Counter
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from hashlib import sha256
+from hashlib import md5, sha256
 from pathlib import Path
 
 import duckdb
@@ -44,6 +44,7 @@ SAFE = {"awards": "replace_players", "versions": "rebuild"}
 # The predictions below rest on these settings. A new default in parameters.json must not change them.
 SETTINGS = {"seed": 42, "mode": "story", **dict.fromkeys(SURPRISES, True), **SAFE, "decoys": False,
             "stop_on_failed_test": False, "first_kill": 1, "last_kill": 1}
+TESTS = 14  # of the dbt project, in schema.yml and tests/. No recorded design can show that a removed one is missing.
 KILLS = 18  # in one run. The last of three runs must reach the end of the build.
 PLAN = {
     "designs": [{"mode": "every_surprise", "awards": awards, "versions": versions}
@@ -77,14 +78,14 @@ def perform(project, request, runner):
 
 
 def record_run(create, request, runner, files):
-    """Run one request that must succeed. Return its record, its builds and the tables after each of them."""
+    """Run one request that must succeed. Return its record, its builds, the tables after each of them, and all datasets."""
     project = create(files, LIMITS)
     attempt, record = perform(project, request, runner)
     if installed_packages(require(attempt)["manifest"]) != locked_packages():
         raise RuntimeError(f"The image holds other packages than {LOCK.name}. "
                            f"Build it again with: {container.RUNTIMES['dbt'].build}")
     datasets = project.snapshot()[2]
-    return record, datasets["builds"], list(states(datasets).values())
+    return record, datasets["builds"], list(states(datasets).values()), datasets
 
 
 def told(request):
@@ -98,14 +99,14 @@ def told(request):
 
 
 def record_design(create, request, runner, files):
-    record, builds, tables = record_run(create, request, runner, files)
+    record, builds, tables, _ = record_run(create, request, runner, files)
     verdicts = [judge(*tables[steps], *raw_rows(project_files(), surprises)) for surprises, steps in told(request)]
     return {**record, "builds": builds, "tables": tables, "verdicts": verdicts}
 
 
 def record_kills(create, request, runner, files):
     """Say for each table whether a killed build left its old rows or the rows that the finished build ends with."""
-    record, builds, tables = record_run(create, request, runner, files)
+    record, builds, tables, _ = record_run(create, request, runner, files)
     before, kills = tables[1], []
     for step in range(2, len(builds), 2):
         found, end = tables[step], tables[step + 1]
@@ -138,9 +139,13 @@ def unsigned(before, after, number):
         row["build"] != number and content(row) not in set(map(content, before[name])) for row in after[name])]
 
 
-def page_mark(page):
-    """Shorten the digest of a page in the same way as the supervisor."""
-    return sha256(page["body"].encode()).hexdigest()[:12]
+def marks(pages, moves):
+    """Shorten the digests of what each load brings, in the same way as the supervisor."""
+    said = defaultdict(list)
+    for move in sorted(moves, key=lambda move: (move["move_id"], move["player"], move["team"])):
+        said[move["load"]].append(f"{move['move_id']}{move['player']}{move['team']}")
+    return {"pages": {page["load"]: sha256(page["body"].encode()).hexdigest()[:12] for page in pages},
+            "moves": {load: md5(" ".join(texts).encode()).hexdigest()[:12] for load, texts in said.items()}}
 
 
 def record_history(create, request, runner, files):
@@ -148,9 +153,8 @@ def record_history(create, request, runner, files):
     pages, moves = larger_input(request["seed"])
     larger = {name: ingestion.feed_file(rows) for name, rows in {
         PAGES: pages, MOVES: moves, "input/builds.jsonl": larger_history(request["seed"], len(pages))}.items()}
-    record, builds, tables = record_run(create, request, runner, {**files, **larger})
-    real = {page["load"]: page_mark(page) for page in pages}
-    facts, read = [], set()
+    record, builds, tables, datasets = record_run(create, request, runner, {**files, **larger})
+    real, facts, read = marks(pages, moves), [], set()
     for step, build in enumerate(builds):
         before = tables[step - 1] if step and build["database"] == builds[step - 1]["database"] else EMPTY
         fresh = set(range(build["first_load"], build["last_load"] + 1))
@@ -160,8 +164,9 @@ def record_history(create, request, runner, files):
         fact = {name: build[name] for name in ("database", "first_load", "last_load", "full_refresh", "exit_status",
                                                "killed_before", "failed_tests")}
         fact.update(
-            # In place of every other page lay a decoy.
-            offered={load: mark == real[load] for load, mark in build["pages"]} == {load: load in fresh for load in real},
+            # In place of every other load lay a decoy.
+            offered=all({load: mark == sent[load] for load, mark in build[name]} == {load: load in fresh for load in sent}
+                        for name, sent in real.items()),
             disturbed=[] if build["full_refresh"] else disturbed(before, tables[step], busy),
             unsigned=unsigned(before, tables[step], build["build"]),
             quiet_rows=0 if build["full_refresh"] else sum(
@@ -174,11 +179,13 @@ def record_history(create, request, runner, files):
         else:
             fact.update(digest=state_digest(resolve(tables[step])), audit=audit(tables[step], seen[0]))
         facts.append(fact)
-    return {**record, "same_keys": differences(tables[-2], tables[-1], ("build",)), "builds": facts}
+    published = {name: datasets.get(name, []) for name in TABLES}
+    return {**record, "same_keys": differences(tables[-2], tables[-1], ("build",)), "builds": facts,
+            "published": differences(published, tables[-2])}
 
 
 def record_repeat(create, request, runner, files):
-    record, builds, tables = record_run(create, request, runner, files)
+    record, builds, tables, _ = record_run(create, request, runner, files)
     return {**record, "builds": builds, "digests": list(map(state_digest, tables))}
 
 
@@ -387,7 +394,7 @@ def every_design_ends_as_predicted(evidence):
     for settings, _, tables, _ in cases(evidence):
         for name, state, awards in zip(("backfill", "refresh"), tables, predicted(settings)):
             teams = {version["player_key"]: version["team"] for version in state["dim_player"]}
-            found = sorted((row["event_id"], teams.get(row["player_key"])) for row in state["fct_award"])
+            found = sorted((str(row["event_id"]), str(teams.get(row["player_key"]))) for row in state["fct_award"])
             if found != awards:
                 yield f"{named(settings)}: the {name} ends with {found} instead of {awards}."
             broken = name == "backfill" and settings["versions"] == "close_current" and settings["late_move"]
@@ -405,6 +412,8 @@ def every_wrong_warehouse_is_noticed(evidence):
                 yield f"{named(settings)}: the {name} is wrong in {wrong}, but the questions find {found}."
             if build["failed_tests"] != (must_fail := failing_tests(state, pages)) or bool(wrong) != bool(must_fail):
                 yield f"{named(settings)}: dbt fails {build['failed_tests']} after the {name} instead of {must_fail}."
+            if build["tests"] < TESTS:
+                yield f"{named(settings)}: dbt ran only {build['tests']} of {TESTS} tests after the {name}."
         if verdict["differ"] and not verdict["backfill"]["wrong"]:
             yield f"{named(settings)}: the builds differ although the backfill is right."
     agreeing = [verdict for _, _, _, verdict in cases(evidence) if verdict["backfill"]["wrong"] and not verdict["differ"]]
@@ -440,6 +449,8 @@ def larger_feeds_agree_after_every_build(evidence):
                 yield f"Seed {seed}, build {number}: dbt blames it for {build['failed_tests']}."
         if history["same_keys"]:
             yield f"Seed {seed}: the full refresh changed the keys of {history['same_keys']}."
+        if history["published"]:
+            yield f"Seed {seed}: the run published other rows of {history['published']} than the last backfill has left."
 
 
 def builds_touch_only_what_is_new(evidence):
@@ -451,7 +462,8 @@ def builds_touch_only_what_is_new(evidence):
                 busy = with_news(*raw_rows(project_files(), surprises), {4, 5, 6, 7})
                 if found := disturbed(second, backfill, busy):
                     yield f"{named(surprises)}: the backfill wrote to rows of {found} that it had no news about."
-                for number, (before, after) in enumerate(((EMPTY, first), (first, second), (second, backfill), (EMPTY, refresh)), 1):
+                written = (EMPTY, first), (first, second), (second, backfill), (EMPTY, refresh)
+                for number, (before, after) in enumerate(written, 1):
                     if found := unsigned(before, after, number):
                         yield f"{named(surprises)}: build {number} did not sign what it wrote to {found}."
     for history in evidence["histories"]:
@@ -477,7 +489,8 @@ def killed_builds_are_repaired_by_repeating_them(evidence):
     if False not in died or any(died[died.index(False):]) or any(
             kill["exit_status"] for kill, dead in zip(kills, died) if not dead):
         yield "The kills did not reach the last change of the build."
-    if not {"create", "alter", "delete", "drop", "COMMIT"} <= {(kill["killed_before"] or "").split(" ")[0] for kill in kills}:
+    followed = {(kill["killed_before"] or "").split(" ")[0] for kill in kills}
+    if not {"create", "alter", "delete", "insert", "drop", "COMMIT"} <= followed:
         yield "Some kinds of statements never were the next one."
     for kill in kills:
         if "mixed" in kill["tables"].values():

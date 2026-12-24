@@ -118,6 +118,15 @@ class AuditTest(unittest.TestCase):
                 self.assertEqual(failing_tests(state, self.pages), sorted(tests))
                 self.assertTrue(differences(self.right, state))
 
+    def test_an_empty_value_is_named_and_does_not_stop_the_check(self):
+        for table, question in {"dim_player": "versions", "fct_award": "keys", "team_points": "totals"}.items():
+            for column in self.right[table][0]:
+                with self.subTest(table=table, column=column):
+                    state = self.changed(lambda state, *_: state[table][0].update({column: None}))
+                    found = judge(state, self.right, self.pages, self.moves)["backfill"]
+                    self.assertTrue(found[question], found)
+                    self.assertNotIn(None, found["versions"] + found["keys"] + found["totals"])
+
     def test_keys_and_build_numbers_may_have_any_value(self):
         state = keyed(expected(self.pages, self.moves), build=9)
         state = json.loads(json.dumps(state).replace("key-", "other-"))
@@ -154,15 +163,19 @@ class LargerInputTest(unittest.TestCase):
                 "late award": any(a["event_time"] > b["event_time"] for a, b in zip(rows, rows[10:])),
                 "award in the moment of a move": any((row["player"], row["event_time"]) in starts for row in right["fct_award"]),
                 "award at midnight": any(row["event_time"].endswith("T00:00:00Z") for row in right["fct_award"]),
+                "award without points": any(row["points"] == 0 for row in right["fct_award"]),
                 "award before the first move": any(row["team"] == "Unknown" and row["player"] in movers for row in right["fct_award"]),
                 "player who never moves": any(row["player"] not in movers for row in right["fct_award"]),
                 "player without an award": bool(movers - {row["player"] for row in rows}),
-                "contradiction about the player": any(len({row["player"] for row in found}) > 1 for found in sent.values()),
+                **{f"contradiction about {name}": any(len({row[name] for row in found}) > 1 for found in sent.values())
+                   for name in ("player", "points", "event_time", "schema_version", "source_partition")},
+                "contradiction about a player with other awards": any(
+                    len({row["player"] for row in found}) > 1 and found[0]["player"] < 1000 for found in sent.values()),
                 "contradiction in the only award": bool({row["player"] for row in right["quarantine"]} - movers
                                                         - {row["player"] for row in right["fct_award"]}),
                 "contradiction in another load": any(len(loads[event_id]) > 1 for event_id in contradicted),
-                "move that contradicts itself": len(kept) < len(said),
-                "move of two players": any(len({m["player"] for m in found}) > 1 for found in said.values()),
+                **{f"contradictory {name} of a move": any(len({m[name] for m in found}) > 1 for found in said.values())
+                   for name in ("player", "team", "moved_at")},
                 "two moves in one moment": len({(m["player"], m["moved_at"]) for m in kept}) < len(kept),
                 "move into the same team": len(right["dim_player"]) - len(versions) < len({(m["player"], m["moved_at"]) for m in kept}),
                 "return to a former team": any(len(teams) > len(set(teams)) for teams in versions.values()),

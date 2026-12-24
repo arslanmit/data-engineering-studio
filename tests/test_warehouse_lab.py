@@ -172,6 +172,15 @@ class QuestionTest(unittest.TestCase):
             noticed = [count + bool(answer) for count, answer in zip(noticed, (holds, follow, fit, totals))]
         self.assertTrue(all(noticed), noticed)
 
+    def test_a_difference_in_any_field_is_a_contradiction(self):
+        _, _, tables, _ = next(acceptance.cases(acceptance.unpack(load_evidence()), **SAFE))
+        pages, _ = raw_rows(project_files(), SAFE)
+        page = json.loads(pages[0]["body"])
+        page["deliveries"][0]["source_partition"] += 1
+        pages.append({"load": 9, "cursor": "after-8", "body": json.dumps(page)})
+        self.assertEqual([row[0] for row in self.ask(*tables, pages)[3]], [7])
+        self.assertEqual(audit(tables[0], pages)["totals"], ["player 7", "teams"])
+
 
 class EvidenceTest(unittest.TestCase):
     def setUp(self):
@@ -210,6 +219,7 @@ class EvidenceTest(unittest.TestCase):
             "unsafe design that is right": ("every_design", lambda e: merge(e)["tables"].__setitem__(2, safe(e)["tables"][2])),
             "wrong warehouse that nobody notices": ("every_wrong", lambda e: merge(e)["verdicts"][0]["backfill"].update(keys=[], totals=[])),
             "right warehouse that is blamed": ("every_wrong", lambda e: safe(e)["verdicts"][0]["refresh"].update(keys=["A"])),
+            "test that did not run": ("every_wrong", lambda e: safe(e)["builds"][3].update(tests=13)),
             "test that did not fail": ("every_wrong", lambda e: merge(e)["builds"][2]["failed_tests"].pop()),
             "other state in a larger feed": ("larger_feeds", lambda e: build(e).update(digest=other)),
             "test that failed for no reason": ("larger_feeds", lambda e: build(e).update(failed_tests=["unique"])),
@@ -217,6 +227,7 @@ class EvidenceTest(unittest.TestCase):
             "half a table": ("larger_feeds", lambda e: killed(e).update(mixed=["fct_award"])),
             "new keys after a refresh": ("larger_feeds", lambda e: history(e).update(same_keys=["dim_player"])),
             "another history": ("larger_feeds", lambda e: history(e)["builds"].pop()),
+            "tables that no build has left": ("larger_feeds", lambda e: history(e).update(published=["fct_award"])),
             "no decoys": ("builds_touch", lambda e: build(e).update(offered=False)),
             "row of a player without news": ("builds_touch", lambda e: build(e).update(disturbed=["fct_award"])),
             "nobody without news": ("builds_touch", lambda e: [b.update(quiet_rows=0) for b in history(e)["builds"]]),

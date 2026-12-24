@@ -20,22 +20,24 @@ def larger_input(seed, awards=78, size=5, players=40):
     Most players appear in few loads, so a build has no news about them.
     """
     chance, sent, moves = random.Random(seed), [], []
-    contradictions = (lambda row: {"player": row["player"] % players + 1}, lambda row: {"points": row["points"] + 1},
-                      lambda row: {"player": row["player"] % players + 1}, lambda row: {"event_time": hour(97)},
-                      lambda row: {"player": row["player"] % players + 1}, lambda row: {"source_partition": 9})
+    another = lambda row: {"player": row["player"] % players + 1}
+    contradictions = (another, another, lambda row: {"points": row["points"] + 1}, another, lambda row: {"event_time": hour(97)},
+                      lambda row: {"source_partition": 9}, another, lambda row: {"schema_version": 2})
     for number in range(awards):
-        contradicted = number % 15 == 7
+        contradicted = number % 10 == 7
         # Neighbours differ only in the case of a letter. Some players lose their only award to a contradiction.
         row = {"event_id": f"{'Ee'[number % 2]}{number // 2:03}", "points": chance.randint(1, 20),
-               "player": 1000 + number if contradicted and number % 2 else chance.randint(1, players),
+               "player": 1000 + number if contradicted and number % 4 == 3 else chance.randint(1, players),
                "event_time": hour(max(0, number * 96 // awards - chance.choice((0, 0, 0, 30))), chance.choice((0, 0, 17))),
                "schema_version": 1, "source_partition": chance.randint(0, 3)}
         if number % 50 == 3:
             # Together they need more than 32 bits. This player never moves.
             row.update(player=10, points=2_000_000_000, event_time=hour(30))
+        elif number % 50 == 9:
+            row["points"] = 0  # It is an award all the same.
         sent.append((number, row))
         if contradicted:
-            sent.append((number + chance.randint(1, 60), {**row, **contradictions[number // 15](row)}))
+            sent.append((number + chance.randint(1, 60), {**row, **contradictions[number // 10](row)}))
         elif chance.random() < 0.2:
             sent.append((number + chance.randint(1, 60), row))
     feed = [{**row, "ingested_at": hour(place)} for place, row in sorted(sent, key=lambda entry: entry[0])]

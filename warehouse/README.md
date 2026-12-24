@@ -71,7 +71,7 @@ An increment has to find every row that its loads can change, and it has to remo
 | The versions of a player | What goes wrong |
 | --- | --- |
 | Built again from all moves | Nothing |
-| Current one closed, next one opened | A late move closes a version before it has begun, and the new version overlaps an old one |
+| Current one closed, next one opened | A late move closes a version before it has begun, and the new version overlaps an old one. Two moves of a player in one build, or the first move of a new player, leave wrong versions too |
 | Built again, but matched with `BETWEEN` | An award in the moment of a move belongs to both versions and counts twice. The full refresh makes the same mistake, so both builds agree |
 
 The last row is the reason why comparing the two builds is not enough. The intervals, the keys and the totals need their own questions.
@@ -94,7 +94,7 @@ The cost of a build grows with the history of the players with news, not with th
 | Dataset | Content |
 | --- | --- |
 | `dim_player`, `dim_date`, `fct_award`, `quarantine`, `team_points` | The backfilled warehouse |
-| `builds` | What each build has read, how it ended, and which tests of the project found a problem |
+| `builds` | What each build has read, how it ended, how many tests of the project ran and which found a problem |
 | `states` | Every table after each build |
 
 Nothing in them depends on the clock, so two runs with the same choices publish the same digest. The tests of the project only warn, because the exercise wants to show wrong results. Set `stop_on_failed_test` in `parameters.json`, and dbt skips everything behind a failed test and the run publishes nothing.
@@ -105,11 +105,11 @@ The check never asks dbt whether a warehouse is right. It has other witnesses:
 
 - The [ingestion stage](../ingestion/README.md) reads the same deliveries again. It publishes the input of this stage byte for byte, and it counts awards and points with its own SQL.
 - [`reconcile.py`](reconcile.py) works out the right tables in plain Python.
-- The [supervisor](project/main.py) fills the raw tables, runs each build in a process of its own and reads the tables with its own queries. dbt announces every SQL statement before it runs, so the supervisor can kill a build before any change.
+- The [supervisor](project/main.py) fills the raw tables, runs each build in a process of its own and reads the tables with its own queries. All SQL of dbt passes through it, one statement at a time, so it can kill a build before any change, also between a deletion and the insertion that belongs to it.
 - [Larger feeds](larger_feed.py) are built in a wild order. Every load that a build must not read is replaced by a decoy, and the rows of players without news must keep the number of the build that wrote them.
-- A design that is known to be wrong must fail exactly as predicted on paper. The tests of the dbt project must fail in these cases and in no other.
+- A design that is known to be wrong must fail exactly as predicted on paper. The tests of the dbt project must fail in these cases and in no other, and none of them may be missing.
 
-`tests/test_warehouse_checks.py` breaks the project in 58 ways and requires the matching check to notice. It also builds the same tables in other correct ways, and every check must still pass then.
+`tests/test_warehouse_checks.py` breaks the project in 73 ways and requires the matching check to notice. It also builds the same tables in other correct ways, and every check must still pass then.
 
 ## Change it
 
