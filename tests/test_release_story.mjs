@@ -161,6 +161,61 @@ test('a command that claims success is judged by what it leaves',()=>{
   }
 });
 
+test('the story follows what has happened and not what a command reports',()=>{
+  const told=(change,request={...calm,...page.safe})=>{const run=structuredClone(recorded(page,request));change(run);return complete(run,String(change));};
+  const same=(run,step)=>{ // The command reports success, and everything stays as it was.
+    const at=run.summary.steps.findIndex(entry=>entry.step===step), {step:_,phase,command,status,...before}=run.datasets.seen[at-1];
+    Object.assign(run.datasets.seen[at],structuredClone(before),{status:0});
+    Object.assign(run.summary.steps[at],{view:run.summary.steps[at-1].view,release:before.release,status:0});
+    run.datasets.timeline=run.datasets.timeline.filter(entry=>entry.step!==step||!['file system','supervisor'].includes(entry.actor)||entry.event==='started');
+    return at;
+  };
+  const of=(run,phase,command)=>run.datasets.seen.find(entry=>entry.phase===phase&&entry.command===command).step;
+  let step;
+  // A release that never happened is no repeat.
+  let scenes=told(run=>{step=of(run,'window_2','publish');const at=same(run,step);run.summary.steps[at].misfit='order';run.summary.wrong_steps.push(step);});
+  assert.equal(find(scenes,step).title,'The command changes nothing');
+  assert.match(find(scenes,step).told,/reports success, but it changed no file\. The pointer names window 1, but it is not the one/);
+  assert.equal(find(scenes,step).tasks[1].publish,'waiting');
+  // Neither is a restore that never happened.
+  scenes=told(run=>{step=of(run,'restore','restore');const at=same(run,step);run.summary.steps[at].misfit='order';run.summary.wrong_steps.push(step);run.summary.restored=false;});
+  assert.equal(find(scenes,step).title,'The command changes nothing');
+  assert.match(find(scenes,step).told,/Readers still see window 2, although it was withdrawn\.$/);
+  // An artifact without an entry in the ledger is not approved.
+  scenes=told(run=>{step=of(run,'window_1','prepare');run.datasets.timeline=run.datasets.timeline.filter(({paths})=>!paths?.at(-1)?.startsWith('approved/'));});
+  assert.equal(find(scenes,step).title,'Window 1 is packaged, but not approved');
+  assert.deepEqual(TASKS.map(task=>find(scenes,step).tasks[0][task]),['done','done','done','waiting','waiting']);
+  // A command that packages nothing has packaged nothing, whatever it reports.
+  scenes=told(run=>{step=of(run,'window_2_early','prepare');same(run,step);},{...calm,missing_loads:true,...page.safe});
+  assert.equal(find(scenes,step).title,'The command changes nothing');
+  assert.deepEqual(TASKS.map(task=>find(scenes,step).tasks[1][task]),['waiting','waiting','waiting','waiting','waiting']);
+});
+
+test('the shelf shows what is gone',()=>{
+  const run=structuredClone(recorded(page,{...calm,changed_artifact:true,...page.safe})), {step}=run.datasets.seen.filter(({phase,command})=>phase==='window_2'&&command==='prepare')[1];
+  const [award]=run.datasets.timeline.filter(entry=>entry.step===step&&entry.event==='change'&&entry.paths.at(-1).endsWith('/fct_award.jsonl')&&entry.paths.at(-1).startsWith('artifacts/'));
+  Object.assign(award,{change:'remove',paths:[award.paths.at(-1)]}); // The program deletes the changed file and writes no other.
+  const scene=find(complete(run,'deleted file'),step), artifact=scene.artifacts.find(({window})=>window===2);
+  assert.deepEqual(artifact.changed,['fct_award.jsonl']);
+  assert.doesNotMatch(scene.told,/so the change is gone/);
+  // The whole artifact of window 1 is gone after the second release.
+  const other=structuredClone(recorded(page,{...calm,...page.safe})), last=other.datasets.seen.find(({phase})=>phase==='window_2_again').step, old=other.datasets.seen[1].digest.slice(0,12);
+  other.datasets.timeline.push(...[['remove',`artifacts/${old}/dim_date.jsonl`],['rmdir',`artifacts/${old}`]].map(([change,path],index)=>(
+    {step:last,phase:'window_2_again',actor:'file system',event:'change',number:index+1,change,paths:[path]})));
+  assert.deepEqual(find(complete(other,'deleted artifact'),last).artifacts.map(({window})=>window),[2]);
+});
+
+test('odd values and crashes are told plainly',()=>{
+  const run=structuredClone(recorded(page,{...calm,...page.safe}));
+  Object.assign(run.datasets.seen[1],{window:'1'});
+  Object.assign(run.summary.steps[1],{misfit:'window'});
+  run.summary.wrong_steps.push(run.datasets.seen[1].step);
+  assert.match(verdict(run),/The pointer names window "1", but the tables are those of window 1\./);
+  const crashed=structuredClone(recorded(page,{...calm,...page.safe}));
+  crashed.datasets.seen[4].status=crashed.summary.steps[4].status=1;
+  assert.match(find(complete(crashed,'crash',[...STATES,'failed']),crashed.datasets.seen[4].step).told,/ended with status 1 and without a refusal\. The program log may say why\./);
+});
+
 test('the verdict needs the windows in their order',()=>{
   const run=structuredClone(recorded(page,{...calm,...page.safe}));
   for(const [index,step] of run.summary.steps.entries())step.view=index?'window 1':'window 2';
@@ -185,6 +240,9 @@ test('a refusal is read from its names, and from its text only without them',()=
   run.datasets.timeline.find(({event})=>event==='refused').reason='No.';
   const refused=complete(run,'names').find(({status})=>status===3);
   assert.deepEqual([refused.title,refused.artifacts[1].changed],['The changed artifact is refused',['fct_award.jsonl','manifest.json']]);
+  const back=structuredClone(recordedStories(page)[2]);
+  back.datasets.timeline=back.datasets.timeline.filter(({actor})=>actor!=='somebody');
+  assert.deepEqual(complete(back,'names of a restore').at(-1).artifacts[0].changed,['fct_award.jsonl','manifest.json']);
 });
 
 test('a run with a fault beyond the combinations is not compared with them',()=>{

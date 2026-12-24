@@ -57,7 +57,7 @@ def turned(body):
 # Other bytes that say the same.
 BYTES = {"crlf": lambda body: body.replace(b"\n", b"\r\n"), "unended": lambda body: body[:-1], "reordered": turned,
          "spaced": lambda body: body.replace(b",", b", ", 1), "empty line": lambda body: body + b"\n",
-         "rewritten": lambda body: json.dumps(json.loads(body), indent=1).encode()}
+         "rewritten": lambda body: body + b" "}  # It is still the same JSON.
 
 
 def with_total(tables, awards, points):
@@ -94,6 +94,7 @@ BUILDS = {frozenset(FIRST): 1, frozenset(FIRST | SECOND - LATE): 2, frozenset(FI
 KINDS = ("whole", "missing", "edited")
 TRIALS = [*itertools.product(KINDS, repeat=4),
           *(tuple("cut" if place == cut else "whole" for place in range(4)) for cut in range(4))][1:]
+LATE_TRIALS = [trial for trial in TRIALS if trial.count("whole") == 3 and "cut" not in trial]
 REPEATED_BUILD = 4  # Window 1 again, in a warehouse that has long read window 2.
 
 
@@ -197,11 +198,18 @@ def watch(say, folder, stop, half):
         elif event == "open":
             opened.append((number, paths[0]))
 
+    def idle(event, path):
+        """Python also announces what changes nothing: a folder that is there already, or a file that is long gone."""
+        return os.path.isdir(path) if event == "os.mkdir" else (
+            event in ("os.remove", "os.rmdir") and not os.path.lexists(path))
+
     def hook(event, arguments):
         if event == "open" and isinstance(arguments[0], (str, bytes)) and (arguments[2] or 0) & WRITES:
             change("open", os.fsdecode(arguments[0]))
         elif event in CHANGES:
-            change(event.removeprefix("os."), *map(path_of, arguments[:CHANGES[event]]))
+            paths = [*map(path_of, arguments[:CHANGES[event]])]
+            if not idle(event, paths[0]):
+                change(event.removeprefix("os."), *paths)
 
     sys.addaudithook(hook)
     return lambda: change("end") if stop else finished()
@@ -541,11 +549,13 @@ def release_with_faults(run, faults, after):
 
 
 def contradictions(run, phase, window, loads):
+    """Package tables that contradict each other. Try each set twice, because a scheduler repeats what was refused."""
     run.phase = phase
     for name, change in CONTRADICTIONS.items():
         tables = built(BUILDS[frozenset(loads)])
         run.note("somebody", "contradicted", kind=name)
-        run.prepare(window, loads, tables={**tables, **change(tables)})
+        for _ in range(2):
+            run.prepare(window, loads, tables={**tables, **change(tables)})
 
 
 def damages(run, phase, artifact, command, prepare):
@@ -588,9 +598,8 @@ OLD, NEW = (1, FIRST), (2, FIRST | SECOND)
 def every_damage(run):
     """Damage artifacts and the pointer in many ways before and while they are served, and before a restore.
 
-    Also package tables that contradict each other, a window without awards, and name wrong releases.
+    Also package a window without awards, and name wrong releases.
     """
-    contradictions(run, "contradiction", *OLD)
     empty = {**built(BUILDS[frozenset(FIRST)]), "fct_award": [], "team_points": []}
     run.phase = "no_awards"
     _, unused = run.prepare(*OLD, tables=empty)
@@ -600,7 +609,6 @@ def every_damage(run):
         wrong_numbers(run, "wrong_first", first, (0, 1, 9), (None, 0, 1))
     run.phase = "window_1"
     first = run.release(*OLD, after=None)
-    contradictions(run, "contradiction_next", *NEW)
     run.phase = "window_2_prepared"
     _, second = run.prepare(*NEW)
     if not (first and second and unused and run.seen[-1]["release"]):
@@ -620,7 +628,8 @@ def every_damage(run):
 def every_return(run):
     """Restore window 1, release window 2 again, and withdraw one restored release after another.
 
-    Damage each artifact before it returns, name wrong releases, and repeat old commands too late.
+    Damage each artifact before it returns, name wrong releases, and repeat old commands too late. At the end, the
+    current release itself is damaged, which must not stop anybody from leaving it.
     """
     run.phase = "window_1"
     first = run.release(*OLD, after=None)
@@ -641,26 +650,45 @@ def every_return(run):
     for release, artifact, again in ((4, first, OLD), (5, second, NEW), (6, first, OLD)):
         if release < 6:  # Both windows have returned by then, and a run may write only a limited number of bytes.
             damages(run, f"damaged_withdraw_{release}", artifact, functools.partial(run.restore, release), again)
-        once(run, f"withdraw_{release}", run.restore, release)
+        run.phase = f"withdraw_{release}"
+        if release == 6:
+            run.tamper(second)
+        run.restore(release)
         once(run, f"withdraw_{release}_again", run.restore, release)
     once(run, "late_withdraw", run.restore, 5)
 
 
+def bad_loads(run, window, loads, trials):
+    """Try to close a window whose loads are missing or have changed."""
+    # The tables are those of the whole window, so only the note of the source can tell that a load is wrong.
+    tables, named = built(BUILDS[frozenset(loads)]), [load["load"] for load in NOTES[window]["loads"]]
+    for trial in trials:
+        kinds = {load: kind for load, kind in zip(named, trial) if kind != "whole"}
+        for load, kind in kinds.items():
+            run.note("source", "failed", kind=kind, load=load)
+        run.prepare(window, {load for load in loads if kinds.get(load) != "missing"}, kinds, tables)
+
+
 def every_load(run):
-    """Close each window with missing and changed loads in all combinations. Then release the whole window."""
+    """Close each window with missing and changed loads in all combinations, and package contradictory tables.
+
+    Then release the whole window, and try some of it again. What has passed once must not open the door for the rest.
+    """
+    safe = parameters["window_check"] == "source_note"  # The tests of the tables do not depend on this choice.
     for window, loads in ((1, FIRST), (2, FIRST | SECOND)):
-        # The tables are those of the whole window, so only the note of the source can tell that a load is wrong.
-        tables, named = built(BUILDS[frozenset(loads)]), [load["load"] for load in NOTES[window]["loads"]]
+        named = [load["load"] for load in NOTES[window]["loads"]]
         run.phase = f"window_{window}_load"
         run.note("source", "closed", window=window, loads=named)
-        for trial in TRIALS:
-            kinds = {load: kind for load, kind in zip(named, trial) if kind != "whole"}
-            for load, kind in kinds.items():
-                run.note("source", "failed", kind=kind, load=load)
-            run.prepare(window, {load for load in loads if kinds.get(load) != "missing"}, kinds, tables)
+        bad_loads(run, window, loads, TRIALS)
+        if safe:
+            contradictions(run, f"contradiction_{window}", window, loads)
         run.phase = f"window_{window}"
         run.note("source", "arrived", loads=named)
         run.release(window, loads, after=window - 1 or None)
+        run.phase = f"window_{window}_late_load"
+        bad_loads(run, window, loads, LATE_TRIALS)
+        if safe:
+            contradictions(run, f"contradiction_{window}_late", window, loads)
 
 
 LONG_STORIES = {"every_damage": every_damage, "every_return": every_return, "every_load": every_load}

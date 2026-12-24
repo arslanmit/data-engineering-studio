@@ -58,6 +58,9 @@ ROWS, EACH = 'sorted(canonical(row) + b"\\n"', "for row in tables[name])) for na
 CHECK = "    window, files = check_artifact(store, name, artifact_check)\n"
 STAGED = '    staged = store / "staging" / name\n'
 PREPARE = "    store = open_store(folder)\n    name, manifest"
+RETRIED = ('    if current and withdraw is not None and current["withdrew"] == withdraw:\n'
+           '        check_artifact(store, current["digest"], artifact_check)\n')
+SAME = '    if current and current["digest"] == artifact:\n'
 
 NO_POINTER = ('    path = store / "served" / POINTER\n'
               "    if not (path.exists() or path.is_symlink()):\n        return None\n")
@@ -271,7 +274,7 @@ BROKEN = {
         [(RELEASE, COMPARED, COMPARED.replace("if ", "if file in found and "))], DAMAGED, CHANGED),
     "adds up only the number of awards": (
         [(RELEASE, "totals != [len(awards), sum(row[\"points\"] for row in awards)]", "totals[0] != len(awards)")],
-        DAMAGED, SERVED),
+        LOADS, SERVED),
     "fails after it has finished the work of a killed process": (
         [(RELEASE, CLOSE, CLOSE + "    late = len([*Path(folder).glob('artifacts/*')]) > "
           "len([*Path(folder).glob('approved/*')])\n"),
@@ -284,8 +287,7 @@ BROKEN = {
           '"window": 1 if withdrew and current["withdrew"] else window, "digest": name,')], RETURNS, SERVED),
     "leaves the pointer alone": ([(MAIN, "        put(path, new)\n", "")], DAMAGED, CHANGED),
     "tries only one load of each window": (
-        [(MAIN, "        for trial in TRIALS:\n", "        for trial in TRIALS[-1:]:\n")],
-        LOADS, INCOMPLETE),
+        [(MAIN, "    for trial in trials:\n", "    for trial in trials[-1:]:\n")], LOADS, INCOMPLETE),
     "looks only for the last byte of a page": (
         [(RELEASE, PAGE_DIGEST, 'page["body"] for page'),
          (RELEASE, 'if pages.get(load["load"], load["sha256"]) != load["sha256"]]',
@@ -302,12 +304,12 @@ BROKEN = {
         [(RELEASE, RESTORE, RESTORE.replace("artifact_check=artifact_check", 'artifact_check="own_manifest" '
                                             'if current["withdrew"] else artifact_check'))], RETURNS, PREVIOUS),
     "tests only the tables of window 1": (
-        [(RELEASE, TESTED, '    if problems := manifest["window"] == 1 and test(tables):\n')], DAMAGED, SERVED),
+        [(RELEASE, TESTED, '    if problems := manifest["window"] == 1 and test(tables):\n')], LOADS, SERVED),
     "misses the players only if there are none": (
-        [(RELEASE, 'any(row["player_key"] not in', 'bool(awards) and all(row["player_key"] not in')], DAMAGED, SERVED),
+        [(RELEASE, 'any(row["player_key"] not in', 'bool(awards) and all(row["player_key"] not in')], LOADS, SERVED),
     "adds up only the points": (
         [(RELEASE, "totals != [len(awards), sum(row[\"points\"] for row in awards)]",
-          "totals[1] != sum(row[\"points\"] for row in awards)")], DAMAGED, SERVED),
+          "totals[1] != sum(row[\"points\"] for row in awards)")], LOADS, SERVED),
     "publishes for a release that has never been there": (
         [(RELEASE, "    if number != after:\n", "    if (after or 0) < (number or 0):\n")], DAMAGED, REPEATED),
     "withdraws for a release that has never been there": (
@@ -318,8 +320,8 @@ BROKEN = {
     "does not compare the ledger with the name of the artifact": (
         [(RELEASE, *OWN_CHECKS[1])], DAMAGED, CHANGED),
     "tries no missing load together with a changed one": (
-        [(MAIN, "        for trial in TRIALS:\n", "        for trial in TRIALS:\n"
-          "            if len({*trial} - {'whole'}) > 1:\n                continue\n")], LOADS, INCOMPLETE),
+        [(MAIN, "    for trial in trials:\n", "    for trial in trials:\n        if len({*trial} - {'whole'}) > 1:\n"
+          "            continue\n")], LOADS, INCOMPLETE),
     "names only a few wrong releases": (
         [(MAIN, "        for number in numbers:\n", "        for number in numbers[:2]:\n")], DAMAGED, REPEATED),
     "leaves out the kills after the first restore": (
@@ -368,6 +370,46 @@ BROKEN = {
     "repairs only what lies behind a link": (
         [(RELEASE, "    if folder.is_dir() and not folder.is_symlink():\n", "    if folder.is_dir():\n")],
         DAMAGED, CHANGED),
+    "tests only an artifact that is new": (
+        [(RELEASE, PREPARE, "    store = open_store(folder)\n"
+          '    old = {path.name for path in (store / "artifacts").iterdir()}\n    name, manifest'),
+         (RELEASE, "manifest, tables)\n    report(",
+          "manifest, dict.fromkeys(TABLES, ()) if name in old else tables)\n    report(")], LOADS, SERVED),
+    "compares a window only until it was closed once": (
+        [(RELEASE, CLOSE, "    closed = Path(f\"closed-{note['window']}\")\n    if not closed.exists():\n    "
+          + CLOSE + "        closed.touch()\n")], LOADS, INCOMPLETE),
+    "tests a window only until it was approved once": (
+        [(RELEASE, TESTED, "    tested = Path(f\"tested-{manifest['window']}\")\n"
+          "    if not tested.exists() and (problems := test(tables)):\n"),
+         (RELEASE, '    ledger = store / "approved"', '    tested.touch()\n    ledger = store / "approved"')],
+        LOADS, SERVED),
+    "refuses to leave a damaged release": (
+        [(RELEASE, RETRIED, '    if current:\n        check_artifact(store, current["digest"], artifact_check)\n'
+          + RETRIED.split("\n")[0] + "\n")], RETURNS, RESTORED),
+    "removes an artifact without an entry in the ledger": (
+        [(RELEASE, CLEAN, CLEAN + '    for path in sorted((store / "artifacts").iterdir()):\n'
+          '        if not (store / "approved" / f"{path.name}.json").is_file():\n            remove(path)\n')],
+        DAMAGED, CHANGED),
+    "removes an artifact that has changed": (
+        [(RELEASE, SAME, "    try:\n        check_artifact(store, artifact, artifact_check)\n"
+          "    except Refused as refusal:\n"
+          '        if refusal.names != ["ledger"] and (store / "artifacts" / artifact).exists():\n'
+          '            remove(store / "artifacts" / artifact)\n        raise\n' + SAME)], DAMAGED, CHANGED),
+    "writes a new artifact in its place": (
+        [(RELEASE, STAGED, "    staged = folder\n"), (RELEASE, "    os.replace(staged, folder)\n", "")],
+        POINTER, KILLS),
+    "writes the ledger in its place": (
+        [(RELEASE, "        replace(store, ledger, canonical(manifest))\n",
+          "        write(ledger, canonical(manifest))\n")], POINTER, KILLS),
+    "calls a full disk a changed file": (
+        [(RELEASE, "def write(path, body):\n", "def write(path, body):\n    try:\n        put(path, body)\n"
+          "    except OSError:\n        raise Refused('The artifact has changed.', ['fct_award.jsonl']) from None\n"
+          "\n\ndef put(path, body):\n")], ERRORS, KILLS),
+    "announces no change in the long stories": (
+        [(MAIN, "    sys.addaudithook(hook)\n",
+          '    if parameters["mode"] not in LONG_STORIES:\n        sys.addaudithook(hook)\n')], RETURNS, RESTORED),
+    "kills where a change should fail": (
+        [(MAIN, '[], parameters["mode"] == "error_map"\n', "[], False\n")], ERRORS, KILLS),
     "cannot remove a folder from an artifact": (
         [(RELEASE, "    if path.is_dir() and not path.is_symlink():\n        for inner in",
           "    if False:\n        for inner in")], DAMAGED, CHANGED),
@@ -388,7 +430,7 @@ BROKEN = {
         [(RELEASE, "values(), default=0) > 1", "values(), default=0) != 1")], DAMAGED, SERVED),
     "does not count the last award": (
         [(RELEASE, 'Counter(row["event_id"] for row in awards)', 'Counter(row["event_id"] for row in awards[:-1])')],
-        DAMAGED, SERVED),
+        LOADS, SERVED),
     "keeps only the artifacts of the last two releases": (
         [(RELEASE, SWITCH, SWITCH + '    for path in (store / "artifacts").iterdir():\n'
           '        if path.name not in (name, (current or {}).get("digest")):\n            remove(path)\n')],
@@ -432,6 +474,16 @@ HARMLESS = {
     "one name in staging for all tables": [(
         RELEASE, "        write(staged / file, body)\n",
         "        write(staged / 'new', body)\n        os.replace(staged / 'new', staged / file)\n")],
+    "folders that may be there already": [(
+        RELEASE,
+        "        if not (store / name).is_dir():\n            (store / name).mkdir()\n            sync(store)\n",
+        "        (store / name).mkdir(exist_ok=True)\n        sync(store)\n")],
+    "a manifest with an indent": [
+        (RELEASE, "    files[MANIFEST] = canonical(manifest)\n", "    files[MANIFEST] = indented(manifest)\n"),
+        (RELEASE, "if not holds(ledger, canonical(manifest)):\n", "if not holds(ledger, indented(manifest)):\n"),
+        (RELEASE, "(store, ledger, canonical(manifest))\n", "(store, ledger, indented(manifest))\n"),
+        (RELEASE, "def digest(body):\n", "def indented(value):\n"
+         "    return json.dumps(value, sort_keys=True, indent=1).encode()\n\n\ndef digest(body):\n")],
     "a longer manifest": [(RELEASE, 'return {"window": window,', 'return {"format": 1, "window": window,')],
     "a pointer with the time": [
         (RELEASE, '"withdrew": withdrew}', '"withdrew": withdrew, "at": os.times().elapsed}'),
@@ -440,6 +492,7 @@ HARMLESS = {
 
 # Harmless changes at different places are tried together. If a check wrongly complains about one, it still does.
 for one, other in (("read-only files", "a longer manifest"),
+                   ("folders that may be there already", "a manifest with an indent"),
                    ("another order of the files", "a refusal with many numbers"),
                    ("files that get their mode while they are open", "no words of its own"),
                    ("other names in staging", "one name in staging for all tables"),
@@ -491,7 +544,7 @@ class ChecksTest(LocalCase):
             self.assertEqual((errors, [*filter(None, problems.values())]), ([], []))
 
     def test_every_broken_program_is_noticed_by_its_check(self):
-        self.assertGreaterEqual(len(BROKEN), 118)
+        self.assertGreaterEqual(len(BROKEN), 129)
         programs = {name: (plan, edited(edits)) for name, (edits, plan, _) in BROKEN.items()}
         for name, errors, problems in assess(programs):
             with self.subTest(program=name):

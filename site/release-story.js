@@ -21,7 +21,8 @@ const noun=view=>WRONG[view]??String(view);
 function unfit({view,misfit},{release,window}){
   if(!misfit||view in WRONG)return '';
   if((release??null)===null)return view===NOTHING?'A command reported success, but no pointer names a release':`No pointer names the tables of ${view}`;
-  return `The pointer names ${window?`window ${window}`:'no window'}, but `+(misfit==='window'?`the tables are those of ${view}`:
+  // An edited program may name the window in any way.
+  return `The pointer names ${typeof window==='number'?`window ${window}`:window?`window ${JSON.stringify(window)}`:'no window'}, but `+(misfit==='window'?`the tables are those of ${view}`:
     misfit==='manifest'?'the manifest of its artifact does not describe the tables':'it is not the one that the command should leave');
 }
 /* A restore must take the window away that readers saw before it. */
@@ -117,13 +118,16 @@ export function tell(run){
   /* Follow the announced changes of the file system instead of the words of the program. */
   function follow(events,window){
     const found={changes:0,made:[],repaired:[],noted:[],last:null,packaged:false};
-    for(const {event,paths} of events){
+    for(const {event,change,paths} of events){
       if(event==='packaged')found.packaged=true;
       if(event!=='change'||!Array.isArray(paths))continue;
       found.changes++;
-      const path=String(paths.at(-1)??''), [place,name='',file]=path.split('/');
+      const path=String(paths.at(-1)??''), [place,name='',file]=path.split('/'), gone=['remove','rmdir'].includes(change);
       found.last=path;
-      if(place==='artifacts'&&name){
+      if(gone&&place==='artifacts'){ // Taking a file away repairs nothing.
+        if(!file)artifacts.delete(name);
+        else if(/\.jsonl$|^manifest\.json$/.test(file))artifacts.get(name)?.damaged.add(file);
+      }else if(place==='artifacts'&&name){
         found.packaged=true;
         if(!artifacts.has(name)){
           Object.assign(known(name),{window,loads:[...arrived].sort((a,b)=>a-b)});
@@ -135,6 +139,7 @@ export function tell(run){
       }
       if(place==='approved'&&name){
         const digest=name.replace(/\.json$/,'');
+        if(gone){ledger.delete(digest);continue;}
         if(!ledger.has(digest))found.noted.push(digest);
         ledger.set(digest,{digest,short:short(digest),window:artifacts.get(digest)?.window??window});
       }
@@ -210,13 +215,18 @@ export function tell(run){
     const same=reader.content===before.content&&pointer?.release===old?.release, quiet=status===0&&same&&!done.changes;
     const state=status===0?'done':status===REFUSED?'refused':dead?'killed':'failed';
     const says=reason?`The program refuses: “${reason}”`:status===REFUSED?'The program refuses and gives no reason.':
-      dead?`The process was killed${done.last?` just before it could change ${done.last}`:''}.`:`The command ended with status ${status} and gave no reason.`;
+      dead?`The process was killed${done.last?` just before it could change ${done.last}`:''}.`:`The command ended with status ${status} and without a refusal. The program log may say why.`;
+    // A command may report success and do nothing. Only a repeat should.
+    const again=quiet&&phase.endsWith('_again'), idle=quiet&&!again;
+    const mine=entry=>entry.window===window, [made]=[...done.made,...done.repaired], broken=[...artifacts.values()].find(entry=>mine(entry)&&entry.damaged.size);
+    const reached=status!==0?done.packaged?3:0:broken?2:(made?ledger.has(made):[...ledger.values()].some(mine))?4:made||[...artifacts.values()].some(mine)?3:0;
 
-    if(command==='prepare'){
-      const reached=status===0?4:done.packaged?3:0;
+    if(idle&&(command==='prepare'||command==='publish'||back)){
+      // Nothing has happened, so no task is done.
+    }else if(command==='prepare'){
       TASKS.slice(0,reached).forEach(task=>mark(window,task,'done'));
-      if(reached<4)mark(window,TASKS[reached],state);
-      else if(tasks[window]?.publish==='refused')tasks[window].publish='waiting';
+      if(reached<4&&state!=='done')mark(window,TASKS[reached],state);
+      if(reached===4&&tasks[window]?.publish==='refused')tasks[window].publish='waiting';
       // A named load that has arrived holds other bytes. The others are missing.
       for(const load of names?.filter(name=>arrived.has(name))??/Changed loads: ([\d, ]+)/.exec(reason??'')?.[1].match(/\d+/g)??[])cut.add(Number(load));
     }else if(command==='publish')mark(window,'publish',state);
@@ -226,22 +236,26 @@ export function tell(run){
     }
 
     if(command==='publish'||back){
-      const refused=back?artifacts.get(old?.previous?.digest):[...artifacts.values()].findLast(entry=>entry.window===window);
+      const refused=back?artifacts.get(old?.previous?.short):[...artifacts.values()].findLast(entry=>entry.window===window);
       for(const file of files??[])refused?.damaged.add(file);
     }
-    const more={phase,command,status,reason}, name=Number.isNaN(window)?'The window':`Window ${window}`, again=quiet&&(phase.endsWith('_again')||command!=='prepare');
+    const more={phase,command,status,reason}, name=Number.isNaN(window)?'The window':`Window ${window}`;
     if(again){
       if(merged===phase&&scenes.at(-1).phase===phase){ // Both commands of a repeated release share one scene.
         const {steps}=scenes.pop();
         scene('repeat',[...steps,step],'A repeat changes nothing',['The scheduler repeats commands that had already finished.','No file changes.',still()],more);
       }else scene('repeat',[step],'A repeat changes nothing',['The scheduler repeats a command that had already finished.','No file changes.',still()],more);
       merged=phase;
+    }else if(idle&&(command==='prepare'||command==='publish'||back)){
+      scene('command',[step],'The command changes nothing',['The command reports success, but it changed no file.',
+        reader.stays||reader.misfit&&view!==NOTHING?sight(command,window,before):still()],more);
     }else if(command==='prepare'){
-      const gaps=missing(window), last=span(loadsOf(window).slice(-1)), [made]=[...done.made,...done.repaired];
-      if(state==='done')scene('command',[step],done.repaired.length?'The artifact is packaged again':`${name} is packaged and approved`,[
+      const gaps=missing(window), last=span(loadsOf(window).slice(-1));
+      if(state==='done')scene('command',[step],broken?'The artifact is still damaged':done.repaired.length?'The artifact is packaged again':reached<4?`${name} is packaged, but not approved`:`${name} is packaged and approved`,[
         gaps.length?request.window_check==='last_load'?`The check last_load asks only for ${last}, so nobody notices that ${span(gaps)} ${gaps.length>1?'are':'is'} missing.`:`The command accepts the window, although ${span(gaps)} ${gaps.length>1?'are':'is'} missing.`:
           loadsOf(window).length>0&&'All loads of the note have arrived.',
-        done.repaired.length?`The artifact ${short(made)} is written again, so the change is gone.`:made?`The tables become the artifact ${short(made)}${done.noted.includes(made)?', and the ledger notes its manifest':''}.`:'No new artifact was needed.',
+        broken?`The files ${list([...broken.damaged].sort())} of the artifact ${broken.short} are not the approved ones.`:done.repaired.length?`The artifact ${short(made)} is written again, so the change is gone.`:
+          made?`The tables become the artifact ${short(made)}${done.noted.includes(made)?', and the ledger notes its manifest':reached<4?', but the ledger does not note its manifest':''}.`:'No new artifact was needed.',
         reader.wrong&&still()],more);
       else scene('command',[step],state==='refused'?`${name} is refused`:state==='killed'?'The process dies while it packages':'The command fails',[says,
         state==='refused'&&!done.packaged&&'Nothing is packaged.',still()],more);

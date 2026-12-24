@@ -169,7 +169,7 @@ function lanes(){
     lane.dataset.name={pointer:'One pointer',copy:'Copied tables'}[name];
     lane.setAttribute('role','group');
     lane.setAttribute('aria-label','Kills with the switch '+name);
-    lane.append(make('h3',`${lane.dataset.name} (${name})`),make('p',`${all.length} kills. ${count('wrong')?`After ${parts} of them, readers saw only a part of the first release. After ${mixed}, they saw a mixture of two releases. After ${cuts}, one table was cut off in the middle.`:'None of them left readers with a mixture.'}${count('late')?` After ${count('late')}, the tables were whole, but the pointer did not name their release yet.`:''}${healed?' The successor always finished the command, and readers then saw one whole release.':''}`));
+    lane.append(make('h3',`${lane.dataset.name} (${name})`),make('p',`${all.length} kills. ${count('wrong')?`After ${parts} of them, readers saw only a part of the first release. After ${mixed}, they saw a mixture of two releases. After ${cuts} others, one table was cut off in the middle.`:'None of them left readers with a mixture.'}${count('late')?` After ${count('late')}, the tables were whole, but the pointer did not name their release yet.`:''}${healed?' The successor always finished the command, and readers then saw one whole release.':''}`));
     for(const group of groups){
       const cells=make('div','','cells');
       cells.append(...group.cells.map(cell=>{
@@ -303,7 +303,7 @@ async function resumed(){
 async function start(){
   page=await(await fetch('./release.json')).json();
   const {evidence,checks,sources,choices}=page, date=evidence.generated_utc.slice(0,10), {dependencies:{python,machine},limits}=evidence.designs[0].attempt.manifest;
-  text('recorded',`Recorded on ${date} on a local Docker engine · Python ${python} · ${machine} · ${limits.memory_mb} MB and ${limits.cpu_percent/100} CPU per run`);
+  text('recorded',`Recorded on ${date} on a local Docker engine · Python ${python} · ${machine} · ${limits.memory_mb} MB and ${limits.cpu_percent/100} CPU for each design`);
   el('checklist').replaceChildren(...Object.values(checks).map(label=>make('li','✓ '+label)));
   for(const [name,values] of Object.entries(choices))el('controls').elements[name].replaceChildren(...values.map(value=>new Option(`${DESIGNS[name][value]} (${value})`,value)));
   lanes();

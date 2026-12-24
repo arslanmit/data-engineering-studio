@@ -391,6 +391,9 @@ class EvidenceTest(LocalCase):
         loads = lambda e: e["loads"][0]["datasets"]
         tried = lambda e, phase, place=0: [
             step for step in [*trial(e)["seen"], *later(e)["seen"]] if step["phase"] == phase][place]
+        closing = lambda e, phase, place=0: [step for step in loads(e)["seen"] if step["phase"] == phase][place]
+        calm = lambda e, phase, command="restore", kind="maps": next(
+            step for step in e[kind][0]["datasets"]["seen"] if (step["phase"], step["command"]) == (phase, command))
 
         def touch(evidence, step, path, datasets):
             datasets["timeline"].append({"step": step["step"], "phase": step["phase"], "actor": "file system",
@@ -417,7 +420,8 @@ class EvidenceTest(LocalCase):
                 step for step in loads(e)["seen"] if step["phase"] == "window_1_load").update(status=0)),
             "load that nobody tried": ("incomplete", lambda e: next(
                 entry for entry in loads(e)["timeline"] if entry["event"] == "failed").update(load=2)),
-            "whole window that was never released": ("incomplete", lambda e: loads(e)["seen"].pop()),
+            "whole window that was never released": ("incomplete", lambda e: loads(e)["seen"].remove(
+                closing(e, "window_2", -1))),
             "released incomplete window": ("incomplete", lambda e: self.step(e, "window_2_early").update(release=2)),
             "harmless last load": ("incomplete", harmless),
             "approved incomplete window": ("incomplete", lambda e: touch(
@@ -431,8 +435,44 @@ class EvidenceTest(LocalCase):
                 e, "damaged_withdrawn").update(status=0)),
             "accepted damage before a later restore": ("changed_previous", lambda e: tried(
                 e, "damaged_withdraw_5").update(status=0)),
-            "approved contradiction in window 2": ("served", lambda e: tried(
-                e, "contradiction_next").update(status=0)),
+            "approved contradiction in window 2": ("served", lambda e: closing(
+                e, "contradiction_2").update(status=0)),
+            "contradiction that was approved when somebody tried it again": ("served", lambda e: closing(
+                e, "contradiction_1", 1).update(status=0)),
+            "contradiction that was approved after a right window": ("served", lambda e: closing(
+                e, "contradiction_2_late", 13).update(status=0)),
+            "contradiction that readers saw": ("served", lambda e: closing(
+                e, "contradiction_2_late").update(content=first(e)["content"])),
+            "accepted bad load after the whole window": ("incomplete", lambda e: closing(
+                e, "window_2_late_load", 7).update(status=0)),
+            "damage of another window": ("changed_previous", lambda e: [
+                entry.update(artifact=tried(e, "damaged_current")["digest"][:12]) for entry in trial(e)["timeline"]
+                if entry["event"] == "changed" and entry["phase"] == "damaged_previous"]),
+            "damaged pointer that was whole": ("changed_artifact", lambda e: tried(e, "pointer_next").update(
+                pointer=tried(e, "window_1", 1)["pointer"])),
+            "changed artifact in a refused release": ("changed_artifact", lambda e: touch(
+                e, tried(e, "damaged_next"), "artifacts/x/dim_date.jsonl", trial(e))),
+            "damaged release that nobody left": ("previous", lambda e: next(
+                entry for entry in later(e)["timeline"] if entry["event"] == "changed"
+                and entry["phase"] == "withdraw_6").update(event="looked")),
+            "new pointer that nobody announced": ("previous", lambda e: trial(e).update(timeline=[
+                entry for entry in trial(e)["timeline"] if entry["actor"] != "file system"])),
+            "finished restore that shows the other window": ("every_kill", lambda e: calm(e, "restore").update(
+                content=calm(e, "window_2", "publish")["content"])),
+            "finished release without a manifest": ("served", lambda e: calm(e, "restore").update(manifest=None)),
+            "finished release without an approval": ("served", lambda e: calm(e, "restore", kind="errors").update(
+                ledger=None)),
+            "kill that left no manifest": ("every_kill", lambda e: self.point(e, phase="restore")["killed"].update(
+                manifest=None)),
+            "kill of a story that left no approval": ("served", lambda e: next(
+                step for step in e["stories"][0]["datasets"]["seen"] if step["status"] < 0).update(ledger=None)),
+            "kill where a change should have failed": ("every_kill", lambda e: e["errors"][0]["datasets"][
+                "crash_map"][0].update(status=-9)),
+            "refusal where a change has failed": ("every_kill", lambda e: e["errors"][0]["datasets"][
+                "crash_map"][0].update(status=3)),
+            "file that was written in its place": ("every_kill", lambda e: next(
+                entry for entry in e["maps"][0]["datasets"]["timeline"] if entry["event"] == "change"
+                and entry["change"] == "open").update(paths=["artifacts/x/dim_date.jsonl"])),
             "kill after a later restore": ("every_kill", lambda e: self.point(
                 e, phase="withdraw_5")["killed"].update(release=None)),
             "accepted damage": ("changed_artifact", lambda e: tried(e, "damaged_next", 4).update(status=0)),
@@ -459,7 +499,7 @@ class EvidenceTest(LocalCase):
             "damage that nobody tried": ("changed_artifact", lambda e: next(
                 entry for entry in trial(e)["timeline"] if entry["event"] == "changed").update(kind="fitting")),
             "failed release after a restore": ("previous", lambda e: tried(e, "after_restore").update(status=3)),
-            "approved contradiction": ("served", lambda e: tried(e, "contradiction").update(status=0)),
+            "approved contradiction": ("served", lambda e: closing(e, "contradiction_1").update(status=0)),
             "late command that released": ("repeated", lambda e: tried(e, "late_release").update(release=3)),
             "missing late command": ("repeated", lambda e: later(e).update(seen=[
                 step for step in later(e)["seen"] if step["phase"] != "late_withdrawn"])),

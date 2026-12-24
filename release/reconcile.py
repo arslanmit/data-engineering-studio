@@ -167,7 +167,7 @@ def misfits(seen, views, datasets):
                 right = right and step["window"] == (1 if step["phase"].startswith("window_1") else 2)
         if WINDOWS.get(view, step["window"]) != step["window"]:
             yield "window"
-        elif step["status"] == 0 and view in WINDOWS and step["digest"] and not (
+        elif view in WINDOWS and step["digest"] and not (
                 step["manifest"] == step["digest"] and described(step, files, texts)):
             yield "manifest"
         else:
