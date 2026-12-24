@@ -3,10 +3,12 @@
 import re
 import tempfile
 import threading
+import time
 import unittest
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest.mock import patch
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -274,6 +276,44 @@ class SiteSmoke(unittest.TestCase):
         page.clock.fast_forward(31_000)
         missing = page.evaluate("window.answer")
         self.assertEqual((missing["passed"], missing["output"][:22]), (None, "DuckDB failed to load."))
+
+    def test_a_slow_download_of_the_engine_is_no_failure(self):
+        go, copy = threading.Semaphore(0), QuietHandler.copyfile
+
+        def slowly(handler, source, target):
+            if not handler.path.endswith("duckdb-eh.wasm"):
+                return copy(handler, source, target)
+            content = source.read()
+            third = len(content) // 3 + 1
+            for start in range(0, len(content), third):
+                go.acquire(timeout=30)
+                time.sleep(0.05)  # DuckDB reports a part only if it comes at least 20 ms after the one before.
+                target.write(content[start:start + third])
+
+        self.enterContext(patch.object(QuietHandler, "copyfile", slowly))
+        page = self.browser.new_page()
+        self.addCleanup(page.close)
+        page.add_init_script("""{
+            const Original = Worker;
+            window.heard = 0;
+            window.Worker = class extends Original {
+                constructor(...options) {
+                    super(...options);
+                    this.addEventListener('message', () => { window.heard += 1; });
+                }
+            };
+        }""")
+        page.clock.install()
+        page.goto(self.url + "ingestion.html")
+        page.click("#run")
+        with page.expect_request("**/duckdb-eh.wasm"):
+            page.click("#merge")
+        for _ in range(3):  # One minute in all, but never 30 seconds without a new part.
+            heard = page.evaluate("heard")
+            page.clock.fast_forward(20_000)
+            go.release()
+            page.wait_for_function("before => heard > before", arg=heard, timeout=10_000)
+        expect(page.locator("#merged")).to_have_text("✓ 4 pages gave A, B and C, each once.", timeout=30_000)
 
     def test_ingestion_merge_runs_in_the_browser(self):
         page = self.browser.new_page()
