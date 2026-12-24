@@ -6,6 +6,7 @@ import threading
 import time
 import unittest
 from functools import partial
+from hashlib import sha256
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
@@ -13,6 +14,7 @@ from unittest.mock import patch
 from playwright.sync_api import expect, sync_playwright
 
 from ingestion.acceptance import CHECKS as INGESTION_CHECKS
+from release.acceptance import CHECKS as RELEASE_CHECKS
 from scripts.build_site import build
 from tests.workspace_support import WIDE_TEXT
 from warehouse.acceptance import CHECKS as WAREHOUSE_CHECKS
@@ -27,12 +29,16 @@ class QuietHandler(SimpleHTTPRequestHandler):
         pass
 
 
+class Server(ThreadingHTTPServer):
+    request_queue_size = 64  # The browser opens many connections at once. A short queue resets some of them.
+
+
 class SiteSmoke(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         root = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
         build(root / SLUG)
-        server = ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=root))
+        server = Server(("127.0.0.1", 0), partial(QuietHandler, directory=root))
         cls.addClassCleanup(server.server_close)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -459,6 +465,128 @@ class SiteSmoke(unittest.TestCase):
         expect(answered).to_have_text("The tables of the run above are ready.")
         expect(found.locator("tr")).to_have_count(0)
 
+    def release_page(self, width):
+        page = self.browser.new_page(viewport={"width": width, "height": 844})
+        self.addCleanup(page.close)
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        self.addCleanup(lambda: self.assertEqual(errors, []))
+        page.goto(self.url + "release.html")
+        expect(page.locator("#run")).to_be_enabled(timeout=30_000)
+        return page
+
+    def test_release_replay(self):
+        page = self.release_page(390)
+        expect(page.locator("#mode")).to_contain_text("starts no container")
+        expect(page.locator("#checklist li")).to_have_count(len(RELEASE_CHECKS))
+        page.select_option("[name=prediction]", "right")
+        page.press("#run", "Enter")
+        told, step, verdict = page.locator("#told"), page.locator("#step"), page.locator("#verdict")
+        expect(told).to_contain_text("The source closes window 1", timeout=30_000)
+        expect(step).to_be_focused()
+        for key in ("ArrowRight",) * 6 + ("ArrowLeft",):
+            page.keyboard.press(key)
+        expect(told).to_contain_text("Missing loads: 5, 6, 7.")
+        expect(page.locator("#loads .missing")).to_have_count(3)
+        expect(page.locator("#work .now")).to_have_text("⊘ refused")
+        page.evaluate("document.activeElement.blur()")
+        page.keyboard.press("ArrowRight")
+        expect(told).to_contain_text("The late loads arrive")
+        for _ in range(3):
+            page.press("#next", "Enter")
+        expect(told).to_contain_text("fct_award.jsonl, manifest.json")
+        expect(page.locator("#artifacts")).to_contain_text("award D now has 5 points")
+        expect(page.locator("#result")).to_be_hidden()
+        page.click("#end")
+        expect(step).to_be_focused()
+        expect(verdict).to_have_text("✓ Readers saw only whole windows: window 1, then window 2, and window 1 again "
+                                     "after the restore. You predicted this.")
+        expect(page.locator("#map .exact")).to_have_count(1)
+        expect(page.locator("#pointer")).to_contain_text("withdrew release 2")
+        for name, choice, seen, told_by in (
+                ("window_check", "last_load", "window 2 with gaps", "last_load asked only for load 8"),
+                ("artifact_check", "own_manifest", "changed points", "somebody changed both"),
+                ("switch", "copy", "a mixture of two releases", "copy replaces one table after another"),
+                ("restore", "repeat_build", "window 2 although it was withdrawn", "still holds the later rows")):
+            safe = page.input_value(f"[name={name}]")
+            page.select_option(f"[name={name}]", choice)
+            page.click("#run")
+            page.click("#end")
+            expect(verdict).to_have_text(
+                f"✗ Readers saw {seen}. You predicted: readers always see one whole, right release.")
+            for _ in range(int(page.get_attribute("#step", "max")) - 1):
+                if told_by in page.inner_text("#told"):
+                    break
+                page.click("#back")
+            expect(told).to_contain_text(told_by)
+            expect(page.locator("#shelf .wrong")).to_contain_text("✗")
+            page.select_option(f"[name={name}]", safe)
+        page.add_style_tag(content=WIDE_TEXT)
+        for width in (320, 390, 768, 1366):
+            page.set_viewport_size({"width": width, "height": 900})
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width)
+
+    def test_release_crash_map(self):
+        page = self.release_page(1366)
+        pointer, copy = page.locator(".lane").first, page.locator(".lane").last
+        kill = page.locator("#kill")
+        self.assertNotIn("mix", pointer.inner_text().split("Release window 1")[1])
+        self.assertGreater(copy.locator("button.wrong").count(), 10)
+        expect(kill).to_contain_text("a mixture of two releases")
+        # Every cell says in words what its symbol and its color say.
+        for cell in page.locator("button.cell").all():
+            self.assertRegex(cell.inner_text(), r"^[○●◐✗]\s+(none|W1|W2|mix|other)\s+(–|r\d)$")
+        # One stop for each map. The arrow keys move inside, and the story does not move.
+        expect(page.locator("#lanes [tabindex='0']")).to_have_count(2)
+        page.click("#run")
+        expect(page.locator("#told")).to_contain_text("The source closes window 1", timeout=30_000)
+        cells = pointer.locator("button.cell")
+        cells.first.focus()
+        page.keyboard.press("ArrowRight")
+        expect(cells.nth(1)).to_be_focused()
+        expect(cells.nth(1)).to_have_attribute("aria-pressed", "true")
+        expect(page.locator("button.cell[aria-pressed=true]")).to_have_count(1)
+        expect(kill).to_contain_text("One pointer, Release window 1: prepare")
+        page.keyboard.press("End")
+        expect(cells.last).to_be_focused()
+        expect(kill).to_contain_text("Go back to window 1: restore")
+        expect(kill).to_contain_text("release 3")
+        expect(page.locator("#position")).to_have_text("1 / 16")
+        # Whole tables under an old release number are no mixture, but the page does not hide them.
+        copy.locator("button.late").last.click()
+        expect(kill.locator("tr").nth(1)).to_have_text("the kill✓ window 1release 2")
+        # A repair starts from changed files, so the kill is not to blame.
+        pointer.locator("button.wrong").first.click()
+        expect(kill).to_contain_text("The kill did not cause what readers saw.")
+
+    def test_release_digests_are_computed_in_the_browser(self):
+        page = self.release_page(390)
+        judged, digests, edited = page.locator("#judged"), page.locator("#digests"), page.locator("#edited")
+        own, ledger = (page.locator("#judges tr").nth(row) for row in (1, 2))
+        unchanged = "Nothing has changed. Both checks accept the artifact."
+        expect(judged).to_have_text(unchanged, timeout=30_000)
+        rows = edited.input_value()
+        self.assertEqual(len(rows.splitlines()), 4)
+        page.click("#tamper")
+        expect(judged).to_contain_text("Both checks refuse.")
+        expect(own).to_contain_text("⊘ refuses")
+        expect(own).to_contain_text("has changed: fct_award.jsonl.")
+        page.press("#fitting", "Space")
+        expect(judged).to_contain_text("own_manifest would release your change")
+        expect(own).to_contain_text("✓ accepts")
+        expect(ledger).to_contain_text("has changed: fct_award.jsonl, manifest.json.")
+        expect(digests.locator(".bad")).to_have_count(2)
+        expect(digests).to_contain_text(sha256(edited.input_value().encode()).hexdigest())
+        edited.fill(rows + " ü <b>\n")  # Any text has a digest, and one more space is a change.
+        expect(digests).to_contain_text(sha256((rows + " ü <b>\n").encode()).hexdigest())
+        edited.fill(rows)
+        expect(judged).to_have_text(unchanged)
+        edited.fill("")
+        expect(ledger).to_contain_text("fct_award.jsonl")
+        page.click("#undo")
+        expect(judged).to_have_text(unchanged)
+        expect(page.locator("#fitting")).not_to_be_checked()
+
     def test_spark_explorer(self):
         page = self.browser.new_page(viewport={"width":390,"height":844})
         self.addCleanup(page.close)
@@ -743,8 +871,9 @@ class SiteSmoke(unittest.TestCase):
                 expect(page.locator(".partitions i")).to_have_count(3)
             if topic == "ci":
                 page.locator("#choices button").nth(1).click()
-                expect(page.locator(".checks li")).to_have_count(6)
+                expect(page.locator(".checks li")).to_have_count(7)
                 expect(page.locator(".checks")).to_contain_text("dbt warehouse")
+                expect(page.locator(".checks")).to_contain_text("Release gate")
                 expect(page.locator("#state")).to_contain_text("Blocked")
             for width in (320, 768, 1366):
                 page.set_viewport_size({"width": width, "height": 920})

@@ -1,0 +1,67 @@
+#told strong{display:block}
+#told{min-height:7em;overflow-wrap:anywhere}
+#stepper{margin:0 0 18px}
+.bad{background:#ffeae0;font-weight:700}
+.good{background:#e8f5ef}
+#work{table-layout:fixed;min-width:620px}
+#work td,#work th{overflow-wrap:anywhere}
+#work .done{background:#e8f5ef}
+#work .repeated{background:#eef2ed}
+#work .refused{background:#fff7df;font-weight:700}
+#work .killed,#work .failed{background:#ffeae0;font-weight:700}
+#work .waiting{color:#48605b}
+#work .now{outline:3px solid #10534b;outline-offset:-3px}
+#loads{display:grid;grid-template-columns:1fr 1fr;gap:6px 20px}
+#loads p{margin:6px 0;font-size:.9em}
+#loads ol{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#loads li{min-width:0;padding:6px 8px;border-radius:8px;border:2px solid #cdd6cd;font-size:.8em;line-height:1.35;overflow-wrap:anywhere}
+#loads li>*{display:block}
+#loads .arrived{border-color:#237561;background:#e8f5ef}
+#loads .missing{border:2px dashed #b43e21;background:#ffeae0}
+#loads .changed{border:2px dotted #a55008;background:#fdf3e2}
+#shelf{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:18px}
+#shelf>div{min-width:0;padding:12px;border-radius:10px;background:#f7f5ef;border-top:5px solid #8695aa;overflow-wrap:anywhere;font-size:.9em}
+#shelf>.now{border-top-color:#10534b;background:#e3f0ea}
+#shelf>.wrong{border-top-color:#b43e21;background:#ffeae0}
+#shelf h3{margin:0 0 6px}
+#shelf ul{list-style:none;padding:0;margin:0}
+#shelf li{padding:6px 0;border-top:1px solid #d2ded9}
+#shelf li:first-child{border:0}
+#shelf span,#shelf strong{display:block}
+#shelf .hurt{color:#8c2d14;font-weight:700}
+#map{min-width:720px}
+#legend{list-style:none;display:flex;flex-wrap:wrap;gap:6px 18px;padding:0;margin:12px 0;font-size:.85em}
+#legend li{display:flex;align-items:center;gap:6px;min-width:0}
+#lanes{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+#lanes>div{min-width:0}
+#lanes h3{margin-top:0}
+#lanes h4{margin:12px 0 5px;font-size:.9em}
+#lanes p{margin:4px 0;font-size:.9em}
+.cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(50px,1fr));gap:4px}
+.cell{display:block;min-width:0;padding:3px 1px;border-radius:6px;font-size:.75em;font-weight:600;line-height:1.3;text-align:center;letter-spacing:0;border:2px solid #8695aa;background:#fffefa;color:#13332f}
+.cell span{display:block;white-space:nowrap}
+#legend .cell{flex:none;width:28px}
+.cell.whole{border-color:#237561;background:#e8f5ef}
+.cell.late{border-color:#7a5600;background:#f3c451}
+.cell.wrong{border-color:#8c2d14;background:#8c2d14;color:#fff}
+.cell.half{border-style:dashed}
+.cell.half.wrong{border-color:#fff;box-shadow:0 0 0 1px #8c2d14}
+button.cell:enabled:hover,button.cell[aria-pressed=true]{outline:3px solid #a55008;outline-offset:1px}
+button.cell.none:hover,button.cell.none[aria-pressed=true]{background:#fffefa;color:#13332f}
+button.cell.whole:hover,button.cell.whole[aria-pressed=true]{background:#e8f5ef;color:#13332f}
+button.cell.late:hover,button.cell.late[aria-pressed=true]{background:#f3c451;color:#13332f}
+button.cell.wrong:hover,button.cell.wrong[aria-pressed=true]{background:#8c2d14}
+#kill{background:#eef4ee;border:1px solid #91aaa3;border-radius:10px;padding:12px 14px;margin-top:16px;overflow-wrap:anywhere}
+#kill table{overflow-wrap:normal}
+/* The details stay in sight while the visitor walks through the cells, and a focused cell never lies below them. */
+@media(min-height:700px){#kill{position:sticky;bottom:8px}#lanes .cell{scroll-margin-bottom:380px}}
+#kill p{margin:6px 0}
+#edited{white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:10px}
+.tick{display:flex;align-items:center;gap:8px;margin:12px 0}
+.tick input{width:20px;height:20px;flex:none}
+#judged{font-weight:700}
+#digests td{font-family:monospace;word-break:break-all}
+#digests{min-width:560px;table-layout:fixed}
+@media(max-width:960px){#shelf{grid-template-columns:1fr 1fr}}
+@media(max-width:760px){#loads,#lanes{grid-template-columns:1fr}}
+@media(max-width:480px){#shelf{grid-template-columns:1fr}#loads ol{grid-template-columns:1fr 1fr}}

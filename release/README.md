@@ -16,7 +16,7 @@ docker build --tag studio-dbt:1.11.7 workspace_runner/images/dbt
 
 The last command starts 23 containers, prints nine checks and exits with status 1 if one of them fails. The dbt container runs first and alone. After it, at most four small containers run at the same time. Add `--output <file>` to keep the evidence.
 
-This stage has no page and no CI job yet.
+The page [Release Gate](https://arslanmit.github.io/data-engineering-studio/release.html) replays the recorded runs. The [local runner](../lakehouse/runner/README.md) starts real ones from the same page. CI repeats this check and the tests below for every pull request.
 
 ## What happens in a run
 
@@ -107,5 +107,7 @@ After a change here, in `warehouse/`, in `ingestion/` or in `workspace_runner/`,
 
 | Tests | Cover |
 | --- | --- |
-| `tests/test_release_checks.py` | The checks against broken and harmless programs, without Docker |
-| `tests/test_release_lab.py` | The exercise, rules of the program that no run shows, and changed evidence |
+| `tests/test_release_checks.py` | The checks against broken and harmless programs, without Docker. Set `STUDIO_TEST_RELEASE=1` |
+| `tests/test_release_lab.py` | The exercise, rules of the program that no run shows, and changed evidence. The slow part needs the same variable |
+| `tests/test_release_story.mjs` | The scenes, the verdicts, the crash map and the digests of the page, compared with the program |
+| `tests/release_smoke.py` | The local page in Chromium. Build the browser bundle first |
