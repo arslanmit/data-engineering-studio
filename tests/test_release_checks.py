@@ -373,6 +373,14 @@ HARMLESS = {
         (RELEASE, "POINTER, canonical(sealed(pointer)))", "POINTER, json.dumps(sealed(pointer), indent=1).encode())")],
 }
 
+# Harmless changes at different places are tried together. If a check wrongly complains about one, it still does.
+for one, other in (("read-only files", "a longer manifest"),
+                   ("another order of the files", "a refusal with many numbers"),
+                   ("files that get their mode while they are open", "no words of its own"),
+                   ("other names in staging", "one name in staging for all tables"),
+                   ("a refusal without words, and its names in another order", "a pointer with the time")):
+    HARMLESS[f"{one}, and {other}"] = [*HARMLESS.pop(one), *HARMLESS.pop(other)]
+
 
 def edited(edits):
     files = project_files()
