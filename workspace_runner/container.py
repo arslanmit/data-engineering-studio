@@ -12,12 +12,34 @@ from web.script_runner import IMAGE
 
 # Read once, so a long-running server executes the same guest that its manifests describe.
 GUEST = Path(__file__).with_name("guest.py").read_text(encoding="utf-8")
-ISOLATION = (
-    "--network=none", "--ipc=none", "--read-only", "--cap-drop=ALL",
-    "--security-opt", "no-new-privileges=true", "--user", "65534:65534",
-    "--tmpfs", "/tmp:rw,nosuid,nodev,noexec,size=16m,mode=1777", "--workdir", "/tmp",
-    "--ulimit", "nofile=64:64", "--ulimit", "core=0:0", "--log-driver", "none",
-)
+
+
+def isolate(shared_memory=("--ipc=none",), scratch="16m"):
+    return (
+        "--network=none", *shared_memory, "--read-only", "--cap-drop=ALL",
+        "--security-opt", "no-new-privileges=true", "--user", "65534:65534",
+        "--tmpfs", f"/tmp:rw,nosuid,nodev,noexec,size={scratch},mode=1777", "--workdir", "/tmp",
+        "--ulimit", "nofile=64:64", "--ulimit", "core=0:0", "--log-driver", "none",
+    )
+
+
+@dataclass(frozen=True)
+class Runtime:
+    """An image, and the restrictions under which its programs can work."""
+
+    image: str
+    isolation: tuple
+    build: str | None = None  # the command that builds the image, if no registry holds it
+
+
+ISOLATION = isolate()
+DBT = "studio-dbt:1.11.7"
+RUNTIMES = {
+    "python": Runtime(IMAGE, ISOLATION),
+    # dbt needs locks that Python keeps in shared memory. The container gets some that nobody else can see.
+    "dbt": Runtime(DBT, isolate(("--ipc=private", "--shm-size=1m"), scratch="64m"),
+                   f"docker build --tag {DBT} workspace_runner/images/dbt"),
+}
 CREATE_SECONDS = 30
 MAX_ROW = 65_536
 MAX_LINE = MAX_ROW + 1_024  # a row, the name of its file and the message around them
@@ -41,6 +63,28 @@ def _docker(*arguments, timeout):
     """Run one client command in its own session, out of reach of a terminal interrupt."""
     return subprocess.run(["docker", *arguments], capture_output=True, encoding="utf-8", errors="replace",
                           timeout=timeout, check=True, start_new_session=True).stdout
+
+
+def choose_runtime(files):
+    """A project that contains a dbt project needs dbt."""
+    return RUNTIMES["dbt" if "dbt_project.yml" in files else "python"]
+
+
+def pin(runtime):
+    """Return the exact image as Docker finds it, and as a manifest names it.
+
+    An image that was built here has no digest from a registry, so its ID takes that place.
+    """
+    from lakehouse.runner.server import require_local_docker
+
+    if "@sha256:" in runtime.image:
+        return runtime.image, runtime.image
+    try:
+        require_local_docker()
+        identity = _docker("image", "inspect", "--format", "{{.Id}}", runtime.image, timeout=20).strip()
+    except (OSError, subprocess.SubprocessError):
+        raise ValueError(f"The image {runtime.image} is not available. Build it with: {runtime.build}") from None
+    return identity, f"{runtime.image}@{identity}"
 
 
 def containers(store_id, *, running=False):
@@ -68,7 +112,7 @@ def remove(store_id, run_ids):
     return None
 
 
-def run(store_id, run_id, payload, limits, cancel, on_line, *, isolation=ISOLATION):
+def run(store_id, run_id, payload, limits, cancel, on_line, *, isolation=ISOLATION, image=IMAGE):
     """Send one payload and pass each complete output line to on_line.
 
     An exception from on_line ends the run and is returned in the outcome with the program's log.
@@ -84,7 +128,7 @@ def run(store_id, run_id, payload, limits, cancel, on_line, *, isolation=ISOLATI
                 "--label", f"{RUN_LABEL}={run_id}", "--pull=never", "--interactive", *isolation,
                 "--pids-limit", str(limits["pids"]), "--memory", memory, "--memory-swap", memory,
                 "--cpus", str(limits["cpu_percent"] / 100),
-                IMAGE, "python", "-I", "-B", "-u", "-c", GUEST, timeout=CREATE_SECONDS)
+                image, "python", "-I", "-B", "-u", "-c", GUEST, timeout=CREATE_SECONDS)
     except ValueError as error:
         return Outcome("rejected", error=error)  # A remote engine is selected. Nothing was created.
     except subprocess.TimeoutExpired:

@@ -9,7 +9,6 @@ import signal
 import subprocess
 from pathlib import Path
 
-from web.script_runner import IMAGE
 from workspace_runner import container
 from workspace_runner.manifest import (
     MANIFEST_VERSION, canonical, check_names, digest, files_digest, new_run_id, rows_digest, safe_path, utc_now,
@@ -188,8 +187,8 @@ def _judge(outcome, collector, cancel):
     return "succeeded", None
 
 
-def execute(project, *, cancel=None, observer=lambda progress: None, runner=container.run):
-    """Run the working files and return the recorded attempt plus captured diagnostics.
+def execute(project, *, cancel=None, observer=lambda progress: None, runner=None):
+    """Run the working files in the image that they need. Return the recorded attempt plus captured diagnostics.
 
     The observer receives progress after each accepted message. An error it raises ends the run.
     """
@@ -201,13 +200,16 @@ def execute(project, *, cancel=None, observer=lambda progress: None, runner=cont
             raise ValueError("Add main.py to the project.")
         parameters, seed = settings(files)
         data, code = source_digests(files)
+        runtime = container.choose_runtime(files)
+        image, image_name = container.pin(runtime)
+        runner = runner or functools.partial(container.run, isolation=runtime.isolation, image=image)
         run_id, limits = new_run_id(), project.limits
         manifest = {
             "manifest_version": MANIFEST_VERSION, "project_id": project.id, "run_id": run_id,
             "status": "running", "seed": seed, "parameters": parameters, "limits": limits,
             "code": {**identity(), "digest": code},
             "input": {"digest": files_digest(data), "files": data},
-            "dependencies": {"image": IMAGE, "python": None, "machine": None, "packages": {}},
+            "dependencies": {"image": image_name, "python": None, "machine": None, "packages": {}},
             "timestamps": {"created": utc_now(), "started": None, "finished": None}, "output": None,
         }
         # Set this before looking at the request. Whoever cancels does the opposite, so one of the two always notices.

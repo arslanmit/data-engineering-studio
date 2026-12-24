@@ -1,0 +1,18 @@
+{
+  "surprises": {
+    "late_award": 5,
+    "contradiction": 6,
+    "late_move": 7
+  },
+  "awards": {
+    "replace_players": {},
+    "merge": {"models/fct_award.sql": "designs/fct_award_merge.sql"},
+    "newer": {"models/fct_award.sql": "designs/fct_award_newer.sql"},
+    "append": {"models/fct_award.sql": "designs/fct_award_append.sql"}
+  },
+  "versions": {
+    "rebuild": {},
+    "close_current": {"models/dim_player.sql": "designs/dim_player_close_current.sql"},
+    "end_included": {"macros/valid_at.sql": "designs/valid_at_end_included.sql"}
+  }
+}

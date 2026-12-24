@@ -1,0 +1,21 @@
+name: rewards
+version: "1.0.0"
+config-version: 2
+profile: rewards
+flags:
+  send_anonymous_usage_stats: false
+query-comment: null
+
+models:
+  rewards:
+    +materialized: view
+
+vars:
+  # The loads that a build reads. By default it reads everything.
+  first_load: 1
+  last_load: 1000000000
+  # The number of the build. It marks the rows that the build writes.
+  build: 0
+  # The first day of the calendar and the first day after it. A later award needs a longer calendar.
+  calendar_start: "2026-01-01"
+  calendar_end: "2026-02-01"

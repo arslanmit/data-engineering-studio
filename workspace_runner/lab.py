@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 from workspace_runner import container, runs
-from workspace_runner.store import Busy, Workspace, ignored, settings
+from workspace_runner.store import DEFAULT_LIMITS, Busy, Workspace, ignored, settings
 
 FIXTURE = Path(__file__).parent / "fixtures" / "rewards"
 PROJECTS = ("rewards-a", "rewards-b")
@@ -22,7 +22,7 @@ SPARE_SECONDS = 2
 
 def fixture_files(folder=FIXTURE):
     return {p.relative_to(folder).as_posix(): p.read_bytes() for p in sorted(folder.rglob("*"))
-            if p.is_file() and p.suffix in {".py", ".sql", ".json", ".jsonl"} and not ignored(p.name)}
+            if p.is_file() and p.suffix in {".py", ".sql", ".json", ".jsonl", ".yml"} and not ignored(p.name)}
 
 
 def parameters_file(seed, **parameters):
@@ -46,7 +46,7 @@ class Lab:
     A subclass describes another exercise with the names and methods up to __init__.
     """
 
-    names, choices, expected = PROJECTS, CHOICES, EXPECTED
+    names, choices, expected, limits = PROJECTS, CHOICES, EXPECTED, DEFAULT_LIMITS
     files = staticmethod(fixture_files)
 
     def summary(self, source, datasets):
@@ -69,7 +69,7 @@ class Lab:
         """Open an exercise project. Create it on first use or after the user deleted its folder."""
         if not isinstance(name, str) or name not in self.names:
             raise ValueError("Choose a listed project.")
-        return self.workspace.create(name, self.files(), exist_ok=True)
+        return self.workspace.create(name, self.files(), self.limits, exist_ok=True)
 
     def recover(self):
         """Settle runs of a stopped process. This can wait for Docker, so the server calls it in the background."""

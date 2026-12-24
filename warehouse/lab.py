@@ -1,0 +1,66 @@
+"""Describe the warehouse exercise for the local page and the acceptance check."""
+
+import json
+from pathlib import Path
+
+from workspace_runner.lab import EXPECTED, Lab, fixture_files
+
+PAGES, MOVES = "input/raw_pages.jsonl", "input/moves.jsonl"
+TABLES = ("dim_player", "dim_date", "fct_award", "quarantine", "team_points")
+# dbt needs more memory than the other exercises, and several builds in one run need more time.
+LIMITS = {"memory_mb": 512, "cpu_percent": 100, "pids": 64, "timeout_seconds": 120}
+
+
+def project_files():
+    return fixture_files(Path(__file__).parent / "project")
+
+
+def read_lines(body):
+    return [json.loads(line) for line in body.splitlines() if line.strip()]
+
+
+DECISIONS = json.loads(project_files()["choices.json"])
+SURPRISES = DECISIONS.pop("surprises")
+CHOICES = {**dict.fromkeys(SURPRISES, (True, False)), **{name: tuple(designs) for name, designs in DECISIONS.items()}}
+
+
+def raw_rows(files, chosen):
+    """Read the pages and moves that arrive in a run. The loads of surprises that nobody chose never do."""
+    missing = {load for name, load in SURPRISES.items() if not chosen[name]}
+    return [[row for row in read_lines(files[name]) if row["load"] not in missing] for name in (PAGES, MOVES)]
+
+
+def states(datasets):
+    """Collect the tables after each build."""
+    found = {build["step"]: {name: [] for name in TABLES} for build in datasets["builds"]}
+    for row in datasets["states"]:
+        found[row["step"]][row["table"]].append(row["row"])
+    return found
+
+
+def last_states(datasets):
+    """Return the backfilled warehouse and the full refresh of a story."""
+    found, last = states(datasets), {build["database"]: build["step"] for build in datasets["builds"]}
+    return found[last["backfill"]], found[last["refresh"]]
+
+
+class WarehouseLab(Lab):
+    names, choices, expected, limits = ("rewards-warehouse",), CHOICES, EXPECTED, LIMITS
+    files = staticmethod(project_files)
+
+    def summary(self, source, datasets):
+        """Judge the last builds by the raw rows that led to them, and add the program, because both can be edited.
+
+        Return None if the program publishes something else.
+        """
+        try:
+            import duckdb
+            from warehouse.reconcile import judge
+        except ImportError:
+            raise ValueError("Install requirements.txt to compare a warehouse with its source.") from None
+        try:
+            pages, moves = raw_rows(source, json.loads(source["parameters.json"]))
+            files = {name: body.decode("utf-8", "replace") for name, body in source.items()}
+            return {**judge(*last_states(datasets), pages, moves), "files": files}
+        except (KeyError, TypeError, ValueError, IndexError, RecursionError, duckdb.Error):
+            return None
