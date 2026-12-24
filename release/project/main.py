@@ -27,8 +27,8 @@ FAULTS = ("missing_loads", "changed_artifact", "crash")
 REFUSED, TRIES = 3, 3
 WRITES = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
 # What Python announces before it changes the file system, and how many paths each event names.
-CHANGES = {"os.mkdir": 1, "os.rename": 2, "os.remove": 1, "os.rmdir": 1, "os.link": 2, "os.symlink": 2, "os.truncate": 1,
-           "os.chmod": 1, "os.chown": 1, "os.utime": 1}
+CHANGES = {"os.mkdir": 1, "os.rename": 2, "os.remove": 1, "os.rmdir": 1, "os.link": 2, "os.symlink": 2,
+           "os.truncate": 1, "os.chmod": 1, "os.chown": 1, "os.utime": 1}
 NOTES = {note["window"]: note for note in read_rows("input/windows.jsonl")}
 PAGES = {page["load"]: page for page in read_rows("input/raw_pages.jsonl")}
 FIRST, SECOND = ({load["load"] for load in NOTES[window]["loads"]} for window in (1, 2))
@@ -114,7 +114,7 @@ def perform(say, folder, command, arguments, stop, half):
         result = getattr(release, command)(
             folder, report=lambda event, **facts: say(("release", event, facts)), **arguments)
     except release.Refused as refusal:
-        say(("release", "refused", {"reason": str(refusal)}))
+        say(("supervisor", "refused", {"reason": str(refusal)}))
         sys.exit(REFUSED)
     say(("result", result, {}))
     end()
@@ -137,8 +137,9 @@ def look(say, folder, switch):
     content = sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
     say({"content": content, "files": files, "problem": problem,
          **{name: pointer.get(name) for name in ("release", "window", "digest", "previous", "withdrew")}})
-    say([{"content": content, "table": name, "row": readable(line)} for name, body in tables.items()
-         for line in body.splitlines()])
+    # An empty table is not the same as no table, so it is listed once without a row.
+    say([{"content": content, "table": name, "row": row} for name, body in tables.items()
+         for row in [readable(line) for line in body.splitlines()] or [None]])
 
 
 def readable(line):
@@ -153,12 +154,13 @@ class Store:
 
     contents = {}  # the rows of everything that a reader has ever seen
 
-    def __init__(self, folder, **facts):
-        self.folder, self.facts = str(Path(folder).resolve()), facts
+    def __init__(self, folder, case=None):
+        self.folder, self.facts = str(Path(folder).resolve()), {"case": case} if case else {}
         self.timeline, self.seen, self.step, self.phase = [], [], 0, None
 
     def note(self, actor, event, **facts):
-        self.timeline.append({**self.facts, "step": self.step, "phase": self.phase, "actor": actor, "event": event, **facts})
+        self.timeline.append({**self.facts, "step": self.step, "phase": self.phase,
+                              "actor": actor, "event": event, **facts})
 
     def look(self):
         status, said = apart(look, self.folder, parameters["switch"])
@@ -186,7 +188,8 @@ class Store:
 
     def changes(self):
         """List what the last command changed."""
-        return [entry for entry in self.timeline if entry["step"] == self.step and entry["event"] == "change"]
+        return [entry for entry in self.timeline if entry["step"] == self.step
+                and (entry["actor"], entry["event"]) == ("file system", "change")]
 
     def tree(self):
         return sorted(short(path.relative_to(self.folder).as_posix()) for path in Path(self.folder).rglob("*"))
@@ -204,7 +207,9 @@ class Store:
     # The commands with their arguments
 
     def prepare(self, window, loads, cut=None, **kill):
-        arrived = [{**PAGES[load], "body": PAGES[load]["body"][:-1]} if load == cut else PAGES[load] for load in sorted(loads)]
+        arrived = [PAGES[load] for load in sorted(loads)]
+        if cut:
+            arrived = [{**page, "body": page["body"][:-1]} if page["load"] == cut else page for page in arrived]
         return self.run("prepare", note=NOTES[window], arrived=arrived, tables=built(BUILDS[frozenset(loads)]),
                         window_check=parameters["window_check"], **kill)
 
@@ -273,7 +278,7 @@ def story(run, faults):
 
 
 def release_with_faults(run, faults):
-    """Try until window 2 is released. The change hits the first approved artifact, and the kill the first real switch."""
+    """Try until window 2 is released. The first approved artifact is changed, and the first real switch is killed."""
     change, crash = faults["changed_artifact"], faults["crash"]
     for _ in range(TRIES):
         status, artifact = run.prepare(2, FIRST | SECOND)
@@ -298,7 +303,7 @@ def every_fault():
     for case, values in enumerate(itertools.product((False, True), repeat=len(FAULTS)), 1):
         faults = dict(zip(FAULTS, values))
         with tempfile.TemporaryDirectory() as folder:
-            run = Store(folder, case=case, **faults)
+            run = Store(folder, case)
             story(run, faults)
             yield run
 
@@ -331,17 +336,18 @@ def crash_map(calm):
                 if status:
                     raise RuntimeError(f"Without a kill, {command} ended with status {status}.")
                 sizes = {entry["number"]: entry["bytes"] for entry in calm.timeline
-                         if entry["step"] == calm.step and entry["event"] == "wrote"}
+                         if entry["step"] == calm.step and (entry["actor"], entry["event"]) == ("file system", "wrote")}
                 changes = calm.changes()
                 points = [(entry["number"], half, entry["change"], entry["paths"]) for entry in changes
-                          for half in (None, *([sizes[entry["number"]] // 2] if sizes.get(entry["number"], 0) > 1 else []))]
-                starts.append((begin, command, commands[number:], artifact, [*points, (len(changes) + 1, None, "end", [])]))
+                          for half in (None, sizes.get(entry["number"], 0) // 2) if half != 0]
+                points.append((len(changes) + 1, None, "end", []))
+                starts.append((begin, command, commands[number:], artifact, points))
                 artifact = following
             finished = calm.tree()
             for begin, command, rest, known, points in starts:
                 for number, half, change, paths in points:
-                    yield {"phase": phase, "command": command, "number": number, "half": half, "change": change, "paths": paths,
-                           **kill_once(begin, phase, rest, known, number, half, finished)}
+                    yield {"phase": phase, "command": command, "number": number, "half": half, "change": change,
+                           "paths": paths, **kill_once(begin, phase, rest, known, number, half, finished)}
 
 
 def kill_once(begin, phase, rest, artifact, number, half, finished):
@@ -358,9 +364,10 @@ def kill_once(begin, phase, rest, artifact, number, half, finished):
         for command in rest:
             go_on(run, phase, command, artifact)
             changes += len(run.changes())
-        return {"status": status, "killed_before": [last["change"], last["paths"]], "killed": facts(killed), "left": left, "bytes": sum(written),
-                "successor": facts(after), "leftovers": sorted(set(tree) ^ set(finished)),
-                "repeated": facts(run.seen[-1]), "repeated_changes": changes}
+        return {"status": status, "killed_before": [last["change"], last["paths"]], "bytes": sum(written),
+                "killed": facts(killed), "left": left, "successor": facts(after),
+                "leftovers": sorted(set(tree) ^ set(finished)), "repeated": facts(run.seen[-1]),
+                "repeated_changes": changes}
 
 
 def facts(seen):

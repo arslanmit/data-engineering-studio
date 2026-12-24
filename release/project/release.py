@@ -91,9 +91,9 @@ def close_window(note, arrived, check):
         return
     missing = [str(load["load"]) for load in note["loads"] if load["load"] not in pages]
     changed = [str(load["load"]) for load in note["loads"] if pages.get(load["load"], load["sha256"]) != load["sha256"]]
-    problems = [f"{word} {', '.join(loads)}" for word, loads in (("missing loads", missing), ("changed loads", changed)) if loads]
-    if problems:
-        raise Refused(f"Window {window} is incomplete: {'; '.join(problems)}.")
+    if missing or changed:
+        raise Refused(f"Window {window} is incomplete. Missing loads: {', '.join(missing) or 'none'}. "
+                      f"Changed loads: {', '.join(changed) or 'none'}.")
 
 
 # Artifact
