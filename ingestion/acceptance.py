@@ -16,7 +16,6 @@ import itertools
 import json
 import queue
 import random
-import statistics
 import sys
 import tempfile
 import time
@@ -60,7 +59,7 @@ PLAN = {
     "matrix": [dict(zip(CHOICES, values)) for values in itertools.product(*CHOICES.values())],
 }
 PARALLEL = 4
-LONGER = 5  # times the usual gap between two requests, on average after a failed answer
+PAUSE_MS = 20  # on average after a failed answer. Delays only add to a pause: the service logs before it answers.
 # The checks and the reconciliation run on the host, outside every manifest.
 HOST_DIGEST = files_digest({path.name: digest(path.read_bytes()) for path in Path(__file__).parent.glob("[!.]*.py")})
 
@@ -315,20 +314,18 @@ def strayed(timeline):
 def waits(timeline):
     """Measure the gaps between requests by the clock of the service.
 
-    Count those that ended before Retry-After was over. A pause after any other failure has no fixed length. It is
-    compared with the gaps after good answers, because both grow on a slow computer.
+    Count those that ended before Retry-After was over. A pause after any other failure has no fixed length, so add
+    them up. They are not compared with the gaps after good answers, because a slow disk makes only those longer.
     """
-    usual, asked, early, pauses = [], 0, 0, []
+    asked, early, pauses = 0, 0, []
     for answered in answers_by_worker(timeline):
         for answer, following in itertools.pairwise(answered):
             gap = following["at_ms"] - answer["at_ms"]
             if "retry_after" in answer:
                 asked, early = asked + 1, early + (gap < 1000 * answer["retry_after"] - 1)  # Both times are rounded.
-            else:
-                good = answer["status"] == 200 and answer.get("fault") != "cut_off"
-                (usual if good else pauses).append(gap)
-    return {"asked_waits": asked, "early_requests": early, "pauses": len(pauses), "pause_ms": sum(pauses),
-            "usual_gap_ms": statistics.median(usual or [0])}
+            elif answer["status"] != 200 or answer.get("fault") == "cut_off":
+                pauses.append(gap)
+    return {"asked_waits": asked, "early_requests": early, "pauses": len(pauses), "pause_ms": sum(pauses)}
 
 
 def fits(state):
@@ -560,9 +557,9 @@ def larger_feed_survives_random_kills(evidence):
             (storm["kills"] >= 3 <= storm["places"] if request["crash"]
              else (storm["kills"], storm["gave_up"]) == (0, 1), "did not have the right deaths"),
             (storm["early_requests"] == 0, "came back earlier than the service had asked"),
-            (request["crash"] or storm["asked_waits"] > 0 < storm["pauses"]
-             and storm["pause_ms"] > LONGER * storm["pauses"] * max(1, storm["usual_gap_ms"]),
-             "hardly paused after failed answers"),
+            (request["crash"] or storm["asked_waits"] > 0, "was never asked to wait"),
+            (request["crash"] or storm["pause_ms"] >= PAUSE_MS * storm["pauses"] > 0,
+             f"hardly paused after failed answers, {storm['pause_ms']} ms in all after {storm['pauses']} of them"),
             (storm["conflicts"] == 12, "missed a contradiction"),
             (storm["saved_cursor"] == [{"source": "rewards", "cursor": f"after-{len(feed)}"}], "stopped early"),
             (STORM["page_size"] < storm["most_rows_in_a_commit"] <= 5 * STORM["page_size"] + 1,

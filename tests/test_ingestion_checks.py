@@ -290,6 +290,8 @@ class BrokenProgramTest(LocalCase):
         changes = {
             "write-ahead log": (WORKER, "isolation_level=None)", "isolation_level=None)\n    db.execute('PRAGMA journal_mode = WAL')"),
             "shorter pauses": (WORKER, "BACKOFF * 2**attempt", "BACKOFF * 2**(attempt - 1)"),
+            "a slow disk": (WORKER, '        db.execute("BEGIN IMMEDIATE")\n',
+                            '        db.execute("BEGIN IMMEDIATE")\n        time.sleep(0.005)\n'),
             "a connection that breaks once": (WORKER, '        self.connection.request("GET"', "        self.asked = getattr(self, "
                                               "'asked', 0) + 1\n        if self.asked == 2:\n            raise ConnectionResetError\n"
                                               '        self.connection.request("GET"'),
