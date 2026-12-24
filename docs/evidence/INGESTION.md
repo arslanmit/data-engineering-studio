@@ -2,7 +2,7 @@
 
 [Replay the evidence](https://arslanmit.github.io/data-engineering-studio/ingestion.html) · [Recorded JSON](ingestion.json) · [Design and guarantee](../../ingestion/README.md)
 
-Status: passed on 2026-12-23 (UTC). The stage reviewer, Codex, reproduced the acceptance check and passed `40b3793`. Another reviewer passed the final code at `8d7f2c6`, because Codex had reached its usage limit. The check also passes on GitHub Actions.
+Status: passed on 2026-12-23 (UTC). The stage reviewer, Codex, reproduced the acceptance check and passed `40b3793`. Another reviewer passed the final code at `8d7f2c6`, because Codex had reached its usage limit. Codex also passed a [later change of one rule](#change-after-s3). The check also passes on GitHub Actions.
 
 ## Acceptance check
 
@@ -87,7 +87,9 @@ The first CI run of `main` after S3 stopped the release at a correct program. `t
 
 `23ae0dd` asks for a fixed minimum instead, 20 milliseconds on average. The service reads its clock before it answers, so a delay can only add to a measured pause. The worker of this stage pauses for 72 milliseconds on average, and the correct variant with half the pauses for 37. A worker without pauses reached up to 8.4 milliseconds while 32 busy processes shared 8 cores. The test now also slows down every commit, so the old rule fails in every run and not only on a slow computer. The program of this stage has not changed.
 
-The evidence was recorded again at `23ae0dd`, from a clean clone with its own environment. All ten checks passed, and the times above come from this record.
+The evidence was recorded again at `23ae0dd`, from a clean clone with its own environment. All ten checks passed, and the times above come from this record. On the same Mac, 310 Python tests, 95 in Chromium and 58 in Node ran without a failure. Nine of the Python tests need dbt and were skipped there, but GitHub Actions runs them.
+
+Codex CLI 0.172.0 reviewed the change with its evidence at `d9106f9` on 2026-12-24 and passed it. It repeated the acceptance check with real containers, and all ten checks passed. In its own experiments, a worker with half the pauses passed, and one with a quarter of them failed. It could not produce a delay that shortens a measured pause. Its three findings do not block the stage, and two of them are older than this change. They are listed under [Open gaps](#open-gaps).
 
 ## Handoff
 
@@ -122,8 +124,9 @@ These results belong to the final code of this change. The Python suite and the 
 
 ## Open gaps
 
-- Codex has not seen the changes after `40b3793`. They concern the acceptance check, the page and the documents. In the worker, they concern the error for a page that nobody can read and comments at the end of a SQL file.
-- On a computer so slow that a worker needs 20 milliseconds to come back, the check would not notice a missing pause.
+- Of the changes after `40b3793`, Codex has reviewed only the pause rule. The others concern the acceptance check, the page and the documents. In the worker, they concern the error for a page that nobody can read and comments at the end of a SQL file.
+- On a computer so slow that a worker needs 20 milliseconds to come back, the check would not notice a missing pause. Codex showed this with a service that held back failed answers for 25 milliseconds.
+- Two older rules can still reject a correct program on an extremely slow computer. Codex delayed the start of every worker by half a second, and the random kills then hit fewer than three places in the feed. It also held back a refusal for more than five seconds, and the worker had given up on it by then. No run on GitHub Actions has failed for either reason so far.
 - Every run starts with an empty database in the memory of its container. A later run does not continue from an earlier snapshot.
 - Power loss, a lost container and a full disk are untested. The checks kill processes, and the operating system keeps everything that a killed process has written.
 - The database is SQLite. Other databases commit in the same order but have not been tested.
