@@ -40,9 +40,15 @@ write_rows("awards/part-00000.jsonl", rows)
 
 `write_rows` streams each row to the host as it is produced. Prints and tracebacks go to the program log.
 
-Hidden files, `__pycache__` and editor backups such as `main.py~` never enter a run or a snapshot. Other names may contain letters, digits, dots, hyphens and underscores, with up to 128 characters per name, six levels and 200 characters for the whole path. A project can hold 32 files and 256 KB. A run can write 32 files, 10,000 rows, 1 MB in total and 64 KB per row.
+A program can use the standard library of Python. A project that contains a `dbt_project.yml` runs in [a second image](images/dbt/Dockerfile) with dbt and DuckDB, which the [warehouse exercise](../warehouse/README.md) uses. Build it once:
 
-Each run gets 96 MB of memory, half a CPU, 32 processes and 20 seconds. One of the processes supervises the program and ends it if the host is gone. To change this for one project, edit `limits` in its `project.json`. The highest values are 512 MB, two CPUs, 64 processes and 120 seconds.
+```sh
+docker build --tag studio-dbt:1.11.7 workspace_runner/images/dbt
+```
+
+Hidden files, `__pycache__` and editor backups such as `main.py~` never enter a run or a snapshot. Other names may contain letters, digits, dots, hyphens and underscores, with up to 128 characters per name, six levels and 200 characters for the whole path. A project can hold 64 files and 256 KB. A run can write 32 files, 10,000 rows, 1 MB in total and 64 KB per row.
+
+Each run gets 96 MB of memory, half a CPU, 32 processes and 20 seconds. One of the processes supervises the program and ends it if the host is gone. To change this for one project, edit `limits` in its `project.json`. Delete the file to get the original limits back. The highest values are 512 MB, two CPUs, 64 processes and 120 seconds.
 
 ## How a run commits
 
@@ -70,7 +76,7 @@ Restore replaces the working files and keeps the replaced version in a new `sour
 | `code` | Studio Git revision, whether the checkout had changes, and digests of the loaded runner and the project code |
 | `input` | Digest per input file and one combined digest |
 | `seed`, `parameters` | Values from the project's `parameters.json` |
-| `dependencies` | Image digest, plus Python, architecture and package versions reported by the container |
+| `dependencies` | Image digest, plus Python, architecture and package versions reported by the container. An image that was built here has no digest in a registry, so its ID takes that place |
 | `limits` | Memory, CPU, processes and deadline |
 | `timestamps` | Created, started and finished in UTC |
 | `output` | Sorted digest, file digests and row counts. Present only after success |
@@ -102,7 +108,7 @@ Validation rejects unknown fields. Environment variables are never read into a m
 
 ## Scope
 
-- Containers have no network, host mount or Linux capabilities, and a read-only root. They receive one project's files.
+- Containers have no network, host mount or Linux capabilities, and a read-only root. They receive one project's files. The dbt image needs shared memory for its locks, so its containers get 1 MB that no other container can see.
 - This protects a trusted user's projects from each other. It is not a sandbox for hostile code, and any process running as the same host user can read the workspace directory.
 - Tests cover killed host processes. Power loss, a second machine outside GitHub Actions and Spark projects are untested.
 - Snapshots and replaced files are kept until you delete them. If you delete the current snapshot, readers get an error until a later run succeeds. To start an exercise of the page again, delete its folder in `.workspaces/projects/`. If you only empty the folder, files that are left move to `<project>.cleared-<time>`. Automatic deletion of old snapshots, suspending idle projects, Git integration, a terminal, dependency installation, notebook import and export are not implemented.

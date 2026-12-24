@@ -1,0 +1,13 @@
+{
+  "seed": 42,
+  "mode": "story",
+  "late_award": true,
+  "contradiction": true,
+  "late_move": true,
+  "awards": "replace_players",
+  "versions": "rebuild",
+  "decoys": false,
+  "stop_on_failed_test": false,
+  "first_kill": 1,
+  "last_kill": 80
+}

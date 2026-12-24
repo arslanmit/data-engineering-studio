@@ -9,16 +9,16 @@ import signal
 import subprocess
 from pathlib import Path
 
-from web.script_runner import IMAGE
 from workspace_runner import container
 from workspace_runner.manifest import (
     MANIFEST_VERSION, canonical, check_names, digest, files_digest, new_run_id, rows_digest, safe_path, utc_now,
 )
-from workspace_runner.store import MAX_FILES, settings, source_digests, write_tree
+from workspace_runner.store import settings, source_digests, write_tree
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 MAX_OUTPUT_BYTES = 1_048_576
 MAX_OUTPUT_ROWS = 10_000
+MAX_OUTPUT_FILES = 32
 ENGINE_FAILED = "Docker could not complete the run. Check the engine, the pinned Python image and the program log."
 # Read when this module loads, so an edit on disk cannot change how a running process describes itself.
 RUNNER_DIGEST = files_digest({
@@ -117,8 +117,8 @@ class Collector:
             raise ValueError("Write to <dataset>/<name>.jsonl.")
         if self.handle or path in self.files:
             raise ValueError("Write each file once, one after another.")
-        if len(self.files) >= MAX_FILES:
-            raise LimitExceeded(f"A run may write at most {MAX_FILES} files.")
+        if len(self.files) >= MAX_OUTPUT_FILES:
+            raise LimitExceeded(f"A run may write at most {MAX_OUTPUT_FILES} files.")
         check_names([*self.files, path])
         target = self.base / path
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -188,8 +188,8 @@ def _judge(outcome, collector, cancel):
     return "succeeded", None
 
 
-def execute(project, *, cancel=None, observer=lambda progress: None, runner=container.run):
-    """Run the working files and return the recorded attempt plus captured diagnostics.
+def execute(project, *, cancel=None, observer=lambda progress: None, runner=None):
+    """Run the working files in the image that they need. Return the recorded attempt plus captured diagnostics.
 
     The observer receives progress after each accepted message. An error it raises ends the run.
     """
@@ -201,13 +201,16 @@ def execute(project, *, cancel=None, observer=lambda progress: None, runner=cont
             raise ValueError("Add main.py to the project.")
         parameters, seed = settings(files)
         data, code = source_digests(files)
+        runtime = container.choose_runtime(files)
+        image, image_name = container.pin(runtime)
+        runner = runner or functools.partial(container.run, isolation=runtime.isolation, image=image)
         run_id, limits = new_run_id(), project.limits
         manifest = {
             "manifest_version": MANIFEST_VERSION, "project_id": project.id, "run_id": run_id,
             "status": "running", "seed": seed, "parameters": parameters, "limits": limits,
             "code": {**identity(), "digest": code},
             "input": {"digest": files_digest(data), "files": data},
-            "dependencies": {"image": IMAGE, "python": None, "machine": None, "packages": {}},
+            "dependencies": {"image": image_name, "python": None, "machine": None, "packages": {}},
             "timestamps": {"created": utc_now(), "started": None, "finished": None}, "output": None,
         }
         # Set this before looking at the request. Whoever cancels does the opposite, so one of the two always notices.

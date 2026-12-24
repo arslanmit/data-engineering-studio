@@ -459,6 +459,15 @@ class IsolationTest(StoreCase):
             project = (self.workspace.create if options else self.workspace.project)("project-a", **options)
             self.assertEqual((project.limits, project.current()), (DEFAULT_LIMITS, run_id))
             self.assertEqual((project.read("main.py"), len(project.runs())), (b"edited = True\n", 1))
+        (self.project.path / "project.json").unlink()
+        own = {**DEFAULT_LIMITS, "memory_mb": 256}  # An exercise can need more than the defaults.
+        self.assertEqual(self.workspace.create("project-a", fixture_files(), own, exist_ok=True).limits, own)
+
+    def test_a_project_holds_a_limited_number_of_files(self):
+        files = {f"notes/{number}.txt": b"" for number in range(63)}
+        self.assertEqual(len(self.workspace.create("project-full", {**files, "main.py": b""}).files()), 64)
+        with self.assertRaisesRegex(ValueError, "Keep a project within 64 files"):
+            self.workspace.create("project-larger", {**files, "main.py": b"", "more.txt": b""})
 
     def test_cleared_project_folder_is_set_aside(self):
         path = self.project.path

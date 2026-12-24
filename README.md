@@ -208,7 +208,7 @@ The static site presents all six local missions and their verification records. 
 
 The [Portfolio CI workflow](https://github.com/arslanmit/data-engineering-studio/actions/workflows/ci.yml) runs the data and Chromium tests on Ubuntu 24.04 for pushes and pull requests to `main`. The browser tests start a loopback server on a free port and exercise all six missions. They check English and Turkish rendering at four widths and validate the main acceptance and refusal paths.
 
-Main releases depend on four passing jobs for the same commit. The Pages workflow builds the static artifact and checks its public revision and Academy entry point. Pull requests only run checks. See [release verification and rollback](docs/evidence/ACADEMY.md#delivery).
+Main releases depend on six passing jobs for the same commit. The Pages workflow builds the static artifact and checks its public revision and Academy entry point. Pull requests only run checks. See [release verification and rollback](docs/evidence/ACADEMY.md#delivery).
 
 ## Project status
 
@@ -307,6 +307,10 @@ Change a deduplication key, cancel a run while its output file is open, and conf
 ### [Fault-Tolerant Ingestion](https://arslanmit.github.io/data-engineering-studio/ingestion.html)
 
 Copy a paged HTTP feed into a database while the service answers 429, sends a page twice and the worker is killed between saving the data and the cursor. Choose the cursor order and the deduplication key, predict the result, and follow the service, the worker and the database step by step. Edit the incremental SQL and run it in the browser. The public page replays recorded runs. The [local runner](lakehouse/runner/README.md) starts real containers. [Design, guarantee and acceptance check](ingestion/README.md).
+
+### [Warehouse Backfill](https://arslanmit.github.io/data-engineering-studio/warehouse.html)
+
+Turn the ingested pages into a small star schema with dbt. The scheduler skips three loads, and they bring an award from the day before, a contradiction and a move that happened earlier. Choose how a build writes awards and how a player's versions are kept, predict the result, and follow each build on a timeline. Compare the backfill with a full refresh, then ask the warehouse with your own SQL in the browser. The public page replays recorded runs. The [local runner](lakehouse/runner/README.md) runs dbt in real containers. [Models, guarantee and acceptance check](warehouse/README.md).
 
 ### [Spark Execution Studio](https://arslanmit.github.io/data-engineering-studio/execution.html)
 

@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from workspace_runner import container, runs
-from workspace_runner.lab import fixture_files, summarize
+from workspace_runner.lab import Lab, fixture_files, summarize
 from workspace_runner.store import Busy, Workspace
 
 DEFAULT_ROOT = Path(__file__).resolve().parents[1] / ".workspaces"
@@ -20,12 +20,19 @@ COMMANDS = {
 }
 
 
+def limits_of(name):
+    """Return the limits of the exercise that owns a project, because they can be higher than the defaults."""
+    from ingestion.lab import IngestionLab
+    from warehouse.lab import WarehouseLab
+    return next((lab.limits for lab in (Lab, IngestionLab, WarehouseLab) if name in lab.names), None)
+
+
 def perform(arguments):
     workspace = Workspace(arguments.root)
     if arguments.command == "create":
         workspace.create(arguments.project, fixture_files())
         return {"created": arguments.project}
-    project = workspace.project(arguments.project)
+    project = workspace.project(arguments.project, limits_of(arguments.project))
     if arguments.command == "run":
         cancel = runs.Cancellation()
         runs.on_stop(lambda _: cancel.set())

@@ -1,0 +1,36 @@
+version: 2
+
+sources:
+  - name: ingestion
+    tables:
+      - name: raw_pages
+        description: The pages that the ingestion stage published, byte for byte.
+      - name: raw_moves
+        description: Players who moved into a team. A second synthetic source, which arrives with the same loads.
+
+models:
+  - name: dim_player
+    description: One row for each time that a player spent in a team (slowly changing dimension, type 2).
+    columns:
+      - name: player_key
+        data_tests: [unique, not_null]
+  - name: dim_date
+    description: One row for each day of the calendar.
+    columns:
+      - name: date_key
+        data_tests: [unique, not_null]
+  - name: fct_award
+    description: One row for each award that no other delivery contradicts.
+    columns:
+      - name: event_id
+        data_tests: [unique, not_null]
+      - name: player_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_player'), field: player_key}
+      - name: date_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_key}

@@ -13,6 +13,8 @@ from playwright.sync_api import expect, sync_playwright
 from ingestion.acceptance import CHECKS as INGESTION_CHECKS
 from scripts.build_site import build
 from tests.workspace_support import WIDE_TEXT
+from warehouse.acceptance import CHECKS as WAREHOUSE_CHECKS
+from warehouse.lab import questions
 from workspace_runner.acceptance import CHECKS
 
 SLUG = "data-engineering-studio"
@@ -309,6 +311,114 @@ class SiteSmoke(unittest.TestCase):
         page.wait_for_timeout(1500)  # The answer for the earlier pages must not appear here.
         expect(merged).to_have_text("The run above kept 3 pages.")
 
+    def test_warehouse_replay(self):
+        page = self.browser.new_page(viewport={"width": 390, "height": 844})
+        self.addCleanup(page.close)
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(self.url + "warehouse.html")
+        expect(page.locator("#mode")).to_contain_text("starts no container")
+        expect(page.locator("#checklist li")).to_have_count(len(WAREHOUSE_CHECKS))
+        expect(page.locator("#ask")).to_be_disabled()
+        page.select_option("[name=prediction]", "right")
+        page.press("#run", "Enter")
+        told, step = page.locator("#told"), page.locator("#step")
+        expect(told).to_contain_text("Build 1 reads loads 1 to 4")
+        expect(step).to_be_focused()
+        for key in ("ArrowRight", "ArrowRight", "ArrowLeft"):
+            page.keyboard.press(key)
+        expect(told).to_contain_text("The scheduler has skipped loads 5 to 7.")
+        expect(page.locator("#loads .skipped")).to_have_count(3)
+        page.evaluate("document.activeElement.blur()")
+        page.keyboard.press("ArrowRight")
+        expect(told).to_contain_text("A now counts for Elk, not for Fox.")
+        expect(page.locator("#picture .fresh")).to_have_count(3)  # A, B and D. Player 2 is left alone.
+        expect(page.locator("#result")).to_be_hidden()
+        page.click("#end")
+        expect(step).to_be_focused()
+        expect(page.locator("#verdict")).to_have_text("✓ Both builds are right. You predicted this.")
+        expect(page.locator("#totals tr").last).to_have_text("All teams262626")
+        expect(page.locator("#changed")).to_be_hidden()
+        expect(page.locator("#source")).to_contain_text("incremental_strategy='replace_players'")
+        for awards, versions, verdict, seen in (
+                ("merge", "rebuild", "Only the full refresh is right", "C 9"), ("newer", "rebuild", "Only the full refresh is right", "D 4"),
+                ("replace_players", "close_current", "Only the full refresh is right", "A 8"),
+                ("replace_players", "end_included", "Both builds are wrong", "B 8")):
+            page.select_option("[name=awards]", awards)
+            page.select_option("[name=versions]", versions)
+            page.click("#run")
+            expect(page.locator("#source")).to_contain_text("BETWEEN" if versions == "end_included" else "{{", ignore_case=True)
+            page.click("#end")
+            expect(page.locator("#verdict")).to_contain_text("✗ " + verdict)
+            page.click("#back")
+            expect(page.locator("#picture .wrong", has_text=seen).first).to_be_visible()
+            page.click("#next")
+        # Both builds agree, and both are wrong.
+        expect(page.locator("#answers tr").nth(1)).to_contain_text("✓ the same rows")
+        expect(page.locator("#answers .bad")).to_have_count(6)
+        page.add_style_tag(content=WIDE_TEXT)
+        for width in (320, 390, 768, 1366):
+            page.set_viewport_size({"width": width, "height": 900})
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width)
+        self.assertEqual(errors, [])
+
+    def test_warehouse_questions_run_in_the_browser(self):
+        page = self.browser.new_page()
+        self.addCleanup(page.close)
+        page.goto(self.url + "warehouse.html")
+        page.click("#run")
+        ask, answered, found = page.locator("#ask"), page.locator("#answered"), page.locator("#found")
+        names = list(questions())
+
+        def answers():
+            told = []
+            for name in names:
+                page.select_option("#question", name)
+                ask.click()
+                expect(answered).to_have_text(re.compile(r"^(No row|\d+ rows?)\.$"), timeout=30_000)
+                told.append(answered.inner_text())
+            return told
+
+        self.assertEqual(answers(), ["No row."] * 5 + ["2 rows."])
+        expect(found).to_contain_text("ElkOwl8")
+        page.select_option("[name=awards]", "merge")
+        page.click("#run")
+        expect(answered).to_have_text("The tables of the run above are ready.")
+        self.assertEqual(answers(), ["3 rows.", "No row.", "No row.", "1 row.", "1 row.", "2 rows."])
+        page.select_option("[name=versions]", "close_current")
+        page.click("#run")
+        page.select_option("#question", names[1])
+        ask.focus()
+        page.keyboard.press("Enter")
+        expect(answered).to_have_text("3 rows.", timeout=30_000)
+        expect(ask).to_be_focused()
+        expect(found).to_contain_text("2026-01-05 10:01:00")
+        page.select_option("#question", names[2])
+        expect(found).to_be_empty()
+        expect(answered).to_have_text("The tables of the run above are ready.")
+        ask.click()
+        expect(answered).to_have_text("2 rows.", timeout=30_000)  # Both moves of that day are lost.
+        page.select_option("#question", names[1])
+        for query, answer in (("-- mine\nSELECT team FROM backfill.dim_player WHERE player = 5;", "2 rows."),
+                              ("/* mine */ SELECT ';' AS sign; -- done", "1 row."),
+                              ("SELECT nothing FROM refresh.fct_award", 'Referenced column "nothing" not found'),
+                              ("/* mine */\nSELECT points,\n  nothing\nFROM refresh.fct_award", "LINE 3:"),
+                              ("DROP TABLE refresh.fct_award", "Use one SELECT or WITH statement."),
+                              ("SELECT 1; SELECT 2", "Use one SELECT or WITH statement.")):
+            page.fill("#sql", query)
+            ask.click()
+            expect(answered).to_contain_text(answer, timeout=30_000)
+        page.click("#reset")
+        self.assertEqual(page.input_value("#sql"), questions()[names[1]])
+        # The answer for the earlier run must not appear below another one.
+        ask.click()
+        page.uncheck("[name=late_move]")
+        page.click("#run")
+        expect(answered).to_have_text("The tables of the run above are ready.")
+        page.wait_for_timeout(1500)
+        expect(answered).to_have_text("The tables of the run above are ready.")
+        expect(found.locator("tr")).to_have_count(0)
+
     def test_spark_explorer(self):
         page = self.browser.new_page(viewport={"width":390,"height":844})
         self.addCleanup(page.close)
@@ -593,8 +703,8 @@ class SiteSmoke(unittest.TestCase):
                 expect(page.locator(".partitions i")).to_have_count(3)
             if topic == "ci":
                 page.locator("#choices button").nth(1).click()
-                expect(page.locator(".checks li")).to_have_count(5)
-                expect(page.locator(".checks")).to_contain_text("Spark / Delta")
+                expect(page.locator(".checks li")).to_have_count(6)
+                expect(page.locator(".checks")).to_contain_text("dbt warehouse")
                 expect(page.locator("#state")).to_contain_text("Blocked")
             for width in (320, 768, 1366):
                 page.set_viewport_size({"width": width, "height": 920})

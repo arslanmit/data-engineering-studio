@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Warehouse Backfill · Ümit Arslan</title>
+<link rel="stylesheet" href="./lakehouse.css"><link rel="stylesheet" href="./execution.css"><link rel="stylesheet" href="./workspace.css"><link rel="stylesheet" href="./ingestion.css"><link rel="stylesheet" href="./warehouse.css">
+<script type="module" src="./warehouse.js"></script>
+<main>
+<header><a href="./index.html">← Studio</a><a href="./workspace.html">Workspace</a><a href="./ingestion.html">Ingestion</a><a href="./modeling.html">Star schema</a><a href="#checks">Acceptance</a><button id="present" aria-pressed="false">Presenter view</button></header>
+<small>WAREHOUSE / DBT, HISTORY AND BACKFILL</small>
+<h1>Backfill the gap. End where a full refresh ends.</h1>
+<p id="mode" role="status">Loading…</p>
+<section aria-labelledby="run-title">
+<h2 id="run-title">01 / Choose, predict and run</h2>
+<p>dbt turns the pages of the <a href="./ingestion.html">ingestion stage</a> into a small star schema: one table of awards, and one that knows which team each player belonged to at any moment. The scheduler builds loads 1 to 4, skips the next ones and builds load 8. A backfill comes back for the gap and reads load 4 once more. Which team has earned the points?</p>
+<form id="controls">
+<fieldset><legend>What the skipped loads bring</legend>
+<label><input type="checkbox" name="late_award" checked> Load 5: an award from the day before</label>
+<label><input type="checkbox" name="contradiction" checked> Load 6: award C once more, with other points</label>
+<label><input type="checkbox" name="late_move" checked> Load 7: a move that happened an hour before award A</label>
+</fieldset>
+<fieldset><legend>Your design</legend>
+<label>A build writes <select name="awards"><option value="replace_players">All awards of players with news</option><option value="merge">Delivered awards, with a merge</option><option value="newer">Awards newer than the newest one</option><option value="append">Delivered awards, appended</option></select></label>
+<label>A player's versions <select name="versions"><option value="rebuild">Built again from all moves</option><option value="close_current">Current one closed, next one opened</option><option value="end_included">Built again, with BETWEEN</option></select></label>
+<label>Your prediction <select name="prediction"><option value="">Not sure yet</option><option value="right">Both builds are right</option><option value="backfill">Only the full refresh is right</option><option value="both">Both builds are wrong</option></select></label>
+</fieldset>
+<button id="run" disabled>Run</button>
+</form>
+</section>
+<section id="story" aria-labelledby="story-title">
+<header><h2 id="story-title">02 / Follow the builds</h2><span id="shown"></span></header>
+<ol id="loads" aria-label="Loads"></ol>
+<div class="wide" tabindex="0" role="region" aria-label="Versions and awards"><table id="picture"></table></div>
+<ul id="legend" aria-label="Legend"></ul>
+<div id="stepper">
+<div class="rail"><button id="back" type="button" disabled>Back</button><input id="step" type="range" min="1" max="1" value="1" aria-label="Build" disabled><button id="next" type="button" disabled>Next</button><button id="end" type="button" disabled>Result</button><output id="position" for="step"></output></div>
+<p id="told" role="status">Predict the result, then run.</p>
+</div>
+</section>
+<section aria-labelledby="result-title">
+<header><h2 id="result-title">03 / Compare both builds</h2><span id="verdict"></span></header>
+<p id="pending">The comparison appears at the last step.</p>
+<div id="result" hidden>
+<h3>Which team has earned the points?</h3>
+<p>Expected comes from a calculation in Python. It uses no SQL of the dbt project.</p>
+<div class="wide"><table id="totals"></table></div>
+<h3>Would you have noticed?</h3>
+<p>Outside an exercise, nobody knows the expected points. These questions need only the warehouse and its source.</p>
+<div class="wide"><table id="answers"></table></div>
+<p id="changed">This run used a changed project or other input. The comparison above still holds, but the explanations of the exercise do not apply.</p>
+<div id="explained">
+<ul id="decision" aria-label="What this means for the design"></ul>
+<h3>The same loads in every design</h3>
+<p id="lesson"></p>
+<div class="wide"><table id="map"></table></div>
+<h3>What if a build dies?</h3>
+<p id="dying"></p>
+<div class="wide"><table id="kills"></table></div>
+</div>
+</div>
+</section>
+<section aria-labelledby="ask-title">
+<header><h2 id="ask-title">04 / Ask the warehouse yourself</h2><span>DuckDB in this browser</span></header>
+<p>The tables of the run above lie in the schemas <code>backfill</code> and <code>refresh</code>. A check is a query for rows that must not exist. Change one of these, or write your own. Nothing leaves your browser.</p>
+<label>Start with <select id="question"></select></label>
+<textarea id="sql" aria-label="Query" spellcheck="false" rows="14"></textarea>
+<div class="rail"><button id="ask" type="button" disabled>Ask</button><button id="reset" type="button">Reset</button></div>
+<p id="answered" role="status">Run once to get tables.</p>
+<div class="wide"><table id="found"></table></div>
+</section>
+<section id="checks" aria-labelledby="checks-title">
+<header><h2 id="checks-title">Acceptance record</h2><a href="./warehouse.json">Evidence ↗</a></header>
+<p id="recorded"></p>
+<ul id="checklist"></ul>
+<p>The checks do not ask dbt whether a warehouse is right. They cover one builder at a time in one container. Two builds at once, a lost machine and other databases are outside this record.</p>
+</section>
+<section id="code" aria-labelledby="code-title">
+<header><h2 id="code-title">Source and rows</h2><label>Show <select id="file"></select></label></header>
+<pre id="source" tabindex="0"></pre>
+<p><a href="https://github.com/arslanmit/data-engineering-studio/tree/main/warehouse">Reproduce this run ↗</a></p>
+</section>
+</main></html>

@@ -75,6 +75,37 @@ class LifecycleTest(ProjectCase):
         for command in ("create", "start", "ps", "rm"):
             self.assertTrue(docker.started(command), command)
 
+    def test_a_dbt_project_gets_its_own_image_and_keeps_every_other_restriction(self):
+        docker, identity = FakeDocker(self), "sha256:" + "1" * 64
+        self.project.write("dbt_project.yml", b"name: rewards\n")
+        with patch.object(container, "_docker", side_effect=lambda *arguments, real=container._docker, **options: (
+                identity + "\n" if arguments[0] == "image" else real(*arguments, **options))) as client:
+            manifest = runs.execute(self.project)["manifest"]
+        self.assertEqual(manifest["status"], "succeeded")
+        self.assertEqual(manifest["dependencies"]["image"], f"studio-dbt:1.11.7@{identity}")
+        self.assertIn(("image", "inspect", "--format", "{{.Id}}", "studio-dbt:1.11.7"), [call.args for call in client.call_args_list])
+        sent = docker.arguments()
+        self.assertIn(identity, sent)  # Docker finds an image that has no registry only by its tag or its ID.
+        changed = {"--ipc=none", next(flag for flag in container.ISOLATION if flag.startswith("/tmp:"))}
+        self.assertEqual(set(container.ISOLATION) - set(sent), changed)
+        self.assertIn("--ipc=private", sent)
+        self.assertEqual([flag for flag in sent if flag.startswith("/tmp:")], ["/tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777"])
+
+    def test_an_image_that_nobody_has_built_stops_a_run_before_it_begins(self):
+        docker = FakeDocker(self)
+        (docker.state / "docker.py").write_text("import sys; sys.exit(sys.argv[1] == 'image')\n")
+        self.project.write("dbt_project.yml", b"name: rewards\n")
+        with patch.dict(os.environ, {"DOCKER_HOST": "unix:///fake.sock"}), self.assertRaisesRegex(
+                ValueError, "Build it with: docker build --tag studio-dbt:1.11.7 workspace_runner/images/dbt"):
+            runs.execute(self.project)
+        self.assertEqual(self.project.runs(), [])
+
+    def test_the_dbt_image_extends_the_pinned_one(self):
+        recipe = (ROOT / "workspace_runner/images/dbt/Dockerfile").read_text()
+        self.assertIn(f"FROM {container.IMAGE}\n", recipe)
+        self.assertIn("--require-hashes", recipe)
+        self.assertEqual(container.pin(container.RUNTIMES["python"]), (container.IMAGE, container.IMAGE))
+
     def test_full_disk_is_recorded_as_a_storage_failure(self):
         docker, real = FakeDocker(self, log="diagnostics\n"), Path.open
         refusals = {"while opening": FullDisk().write, "while writing": lambda _: io.BufferedWriter(FullDisk())}
