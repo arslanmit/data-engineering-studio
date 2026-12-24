@@ -17,12 +17,12 @@ const REFUSED=3, KILLED=[-9,-25], NOTHING='nothing', MIXTURE='a mixture of two r
 const WRONG={'incomplete window 2':'window 2 with gaps','a changed artifact':'changed points',
   'a mixture of two releases':'a mixture of two releases','something else':'something that fits no release'};
 const noun=view=>WRONG[view]??String(view);
-/* The tables may be whole while the pointer is wrong. Say what is wrong with it. */
-function misfit({view,pointer_fits},{release,window,digest,manifest}){
-  if(pointer_fits!==false||view in WRONG)return '';
+/* The tables may be whole while the pointer is wrong. The host has named the reason, and this gives it words. */
+function unfit({view,misfit},{release,window}){
+  if(!misfit||view in WRONG)return '';
   if((release??null)===null)return view===NOTHING?'A command reported success, but no pointer names a release':`No pointer names the tables of ${view}`;
-  return `The pointer names ${window?`window ${window}`:'no window'}, but `+(view!==`window ${window}`?`the tables are those of ${view}`:
-    digest!==manifest?'with another digest than that of its tables':'it is not the one that the command should leave');
+  return `The pointer names ${window?`window ${window}`:'no window'}, but `+(misfit==='window'?`the tables are those of ${view}`:
+    misfit==='manifest'?'the manifest of its artifact does not describe the tables':'it is not the one that the command should leave');
 }
 /* A restore must take the window away that readers saw before it. */
 const withdrawn=seen=>seen[seen.findIndex(({command})=>command==='restore')-1]?.window;
@@ -40,8 +40,8 @@ const span=loads=>{ // [5,6,7,9] reads "loads 5 to 7 and 9"
 /* Runs */
 
 const unpack=({rows},entries)=>entries.map(([number,,step])=>({...(step===undefined?{}:{step}),...rows[number]}));
-const summarize=({views},{views:seen,wrong_steps,restored,unfit},steps)=>({wrong_steps,restored,steps:steps.map(
-  ({step,phase,command,status,release},index)=>({step,phase,command,status,release,view:views[seen[index]],pointer_fits:!unfit.includes(step)}))});
+const summarize=({views},{views:seen,wrong_steps,restored,misfits},steps)=>({wrong_steps,restored,steps:steps.map(
+  ({step,phase,command,status,release},index)=>({step,phase,command,status,release,view:views[seen[index]],misfit:misfits[step]??null}))});
 /* Find one of the 128 recorded combinations. It has the shape of a run that published() returns. */
 export function recorded(page,request){
   const {evidence,cases,summaries,notes,pages}=page, names=Object.keys(DESIGNS);
@@ -194,13 +194,13 @@ export function tell(run){
   let merged=null;
   seen.forEach((look,index)=>{
     const {step,status}=look, command=String(look.command??'command'), phase=String(look.phase??''), {command:events,after}=eventsOf(timeline,step);
-    const view=summary.steps[index].view, stuck=stays(summary.steps[index],bad), unfit=stuck?'':misfit(summary.steps[index],look), before=reader, old=pointer;
+    const view=summary.steps[index].view, stuck=stays(summary.steps[index],bad), misfit=stuck?'':unfit(summary.steps[index],look), before=reader, old=pointer;
     const window=events.find(({event})=>event==='packaged')?.window??Number(/window_(\d+)/.exec(phase)?.[1]??NaN);
     const back=command==='restore';
     pointer=look.release===null||look.release===undefined?null:{release:look.release,window:look.window??null,digest:look.digest??null,
       short:look.digest?short(look.digest):null,previous:look.previous?{...look.previous,short:short(look.previous.digest)}:null,withdrew:look.withdrew??null};
-    reader={view,wrong:stuck||summary.wrong_steps.includes(step),stays:stuck,misfit:unfit,
-      after:stuck?`${view}, although it was withdrawn`:unfit&&view!==NOTHING?`${view}, but the pointer does not fit`:noun(view),content:look.content,files:look.files??{},
+    reader={view,wrong:stuck||summary.wrong_steps.includes(step),stays:stuck,misfit,
+      after:stuck?`${view}, although it was withdrawn`:misfit&&view!==NOTHING?`${view}, but the pointer does not fit`:noun(view),content:look.content,files:look.files??{},
       tables:look.content===before.content?before.tables:tablesOf(contents,look.content),problem:look.problem??null};
     const done=follow(events,back?old?.previous?.window??null:Number.isNaN(window)?null:window), dead=KILLED.includes(status);
     const refusals=status===REFUSED?events.filter(({event})=>event==='refused'):[], reason=refusals.map(entry=>String(entry.reason)).join(' ')||null;
@@ -265,9 +265,9 @@ export function tell(run){
 
 /* One sentence about everything that readers saw. */
 export function verdict({request,summary:{steps,wrong_steps,restored},datasets:{seen}}){
-  const bad=withdrawn(seen), unfit=steps.map((step,index)=>stays(step,bad)?'':misfit(step,seen[index]));
-  const odd=[...new Set(unfit.filter(Boolean))].map(text=>text+'.').join(' '), last=steps.findLast(({command})=>command==='restore');
-  const found=[...new Set(steps.filter((step,index)=>!unfit[index]&&(wrong_steps.includes(step.step)||stays(step,bad))).map(step=>stays(step,bad)?`${step.view} although it was withdrawn`:noun(step.view)))];
+  const bad=withdrawn(seen), misfits=steps.map((step,index)=>stays(step,bad)?'':unfit(step,seen[index]));
+  const odd=[...new Set(misfits.filter(Boolean))].map(text=>text+'.').join(' '), last=steps.findLast(({command})=>command==='restore');
+  const found=[...new Set(steps.filter((step,index)=>!misfits[index]&&(wrong_steps.includes(step.step)||stays(step,bad))).map(step=>stays(step,bad)?`${step.view} although it was withdrawn`:noun(step.view)))];
   if(found.length||odd)return ['✗',found.length&&`Readers saw ${list(found)}.`,odd].filter(Boolean).join(' ');
   const views=steps.map(({view})=>view), never=['window 1','window 2'].filter(view=>!views.includes(view));
   if(never.length)return `✗ Readers never saw ${list(never)}.`;

@@ -68,7 +68,7 @@ def release_page():
         found = lab.ReleaseLab.summary(None, {}, {**datasets, "seen": seen})
         return {"views": numbers([step["view"] for step in found["steps"]]),
                 "wrong_steps": found["wrong_steps"], "restored": found["restored"],
-                "unfit": [step["step"] for step in found["steps"] if not step.get("pointer_fits", True)]}
+                "misfits": {step["step"]: step["misfit"] for step in found["steps"] if step["misfit"]}}
 
     summaries = {
         "designs": [[summary(run["datasets"], case) for case in range(1, len(acceptance.CASES) + 1)]

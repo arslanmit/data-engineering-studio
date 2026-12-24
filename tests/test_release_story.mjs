@@ -102,24 +102,24 @@ test('the recorded stories beyond the combinations can be told',()=>{
 
 test('a pointer that does not fit the tables is never called right',()=>{
   // The host marks the step, although its tables are whole.
-  const unfit=(step,look)=>run=>{
+  const unfit=(step,look,reason)=>run=>{
     const at=run.summary.steps.findIndex(entry=>entry.step===step);
-    run.summary.steps[at].pointer_fits=false;
+    run.summary.steps[at].misfit=reason;
     run.summary.wrong_steps.push(step);
     run.summary.restored=at<run.summary.steps.length-1;
     Object.assign(run.datasets.seen[at],look);
   };
-  for(const [change,wanted] of [
-    [{window:2,digest:'0'.repeat(64)},'The pointer names window 2, but the tables are those of window 1.'],
-    [{digest:'0'.repeat(64)},'The pointer names window 1, but with another digest than that of its tables.'],
-    [{release:null,digest:null,window:null},'No pointer names the tables of window 1.']]){
+  for(const [change,reason,wanted] of [
+    [{window:2,digest:'0'.repeat(64)},'window','The pointer names window 2, but the tables are those of window 1.'],
+    [{digest:'0'.repeat(64)},'manifest','The pointer names window 1, but the manifest of its artifact does not describe the tables.'],
+    [{release:null,digest:null,window:null},'window','No pointer names the tables of window 1.']]){
     const run=structuredClone(recorded(page,{...all,...page.safe})), last=run.datasets.seen.at(-2).step;
-    unfit(last,change)(run);
+    unfit(last,change,reason)(run);
     const scene=find(complete(run,wanted),last);
     assert.equal(verdict(run),'✗ '+wanted);
     assert.ok(scene.told.includes(wanted),scene.told);
     assert.deepEqual([scene.title,scene.reader.wrong,scene.reader.after],[change.release===null?'The command releases nothing':'The pointer does not fit',true,'window 1, but the pointer does not fit']);
-    unfit(run.datasets.seen.at(-1).step,change)(run); // Then the last look is wrong as well.
+    unfit(run.datasets.seen.at(-1).step,change,reason)(run); // Then the last look is wrong as well.
     assert.equal(verdict(run),'✗ '+wanted);
     assert.match(tell(run).at(-1).told,/Readers still see window 1, but the pointer does not fit\.$/);
   }
@@ -129,7 +129,7 @@ test('a command that claims success is judged by what it leaves',()=>{
   const last=run=>run.datasets.seen.at(-1);
   const leave=(run,step,view,look)=>{
     const at=run.summary.steps.findIndex(entry=>entry.step===step);
-    Object.assign(run.summary.steps[at],{view,pointer_fits:false,release:look.release});
+    Object.assign(run.summary.steps[at],{view,misfit:'order',release:look.release});
     Object.assign(run.datasets.seen[at],look);
     run.summary.wrong_steps.push(step);
     run.summary.restored=false;
