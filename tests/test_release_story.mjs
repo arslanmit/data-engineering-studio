@@ -174,6 +174,9 @@ test('crash maps show every kill, and only the copy ever shows a mixture',()=>{
       assert.doesNotMatch(cell.told,ODD);
       assert.equal(cell.kind,cell.change==='end'?'end':cell.half===null?'before':'half');
       assert.ok(!cell.successor.wrong&&!cell.repeated.wrong,cell.told);
+      // Before the first release there is no second one to mix with.
+      if(cell.killed.view==='a mixture of two releases')
+        assert.equal(cell.killed.told,cell.killed.release===null?'only a part of the first release':cell.killed.view);
     }
     for(const {cells} of groups)assert.deepEqual(cells.filter(({kind})=>kind==='end').map(cell=>cells.indexOf(cell)),[cells.length-1]);
     const wrong=groups.filter(({cells})=>cells.some(({killed})=>killed.wrong));

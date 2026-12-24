@@ -1,6 +1,8 @@
 #told strong{display:block}
 #told{min-height:7em;overflow-wrap:anywhere}
 #stepper{margin:0 0 18px}
+#running{margin:10px 0 0;padding:8px 12px;border-left:4px solid #a55008;background:#fff7df;font-weight:700}
+#run[aria-disabled=true]{opacity:.48;cursor:default}
 .bad{background:#ffeae0;font-weight:700}
 .good{background:#e8f5ef}
 #work{table-layout:fixed;min-width:620px}
@@ -51,10 +53,13 @@ button.cell.none:hover,button.cell.none[aria-pressed=true]{background:#fffefa;co
 button.cell.whole:hover,button.cell.whole[aria-pressed=true]{background:#e8f5ef;color:#13332f}
 button.cell.late:hover,button.cell.late[aria-pressed=true]{background:#f3c451;color:#13332f}
 button.cell.wrong:hover,button.cell.wrong[aria-pressed=true]{background:#8c2d14}
-#kill{background:#eef4ee;border:1px solid #91aaa3;border-radius:10px;padding:12px 14px;margin-top:16px;overflow-wrap:anywhere}
+/* The details stay in sight while the visitor walks through the cells. They have a largest height, so a focused cell
+   never lies below them, and a low window keeps room for the cells. Longer details scroll in their box. */
+#crash{--room:min(45vh,380px)}
+#kept{position:sticky;bottom:8px;max-height:var(--room);overflow:auto;background:#eef4ee;border:1px solid #91aaa3;border-radius:10px;padding:12px 14px;margin-top:16px;overflow-wrap:anywhere}
+#lanes .cell{scroll-margin:8px 0 calc(var(--room) + 20px)}
 #kill table{overflow-wrap:normal}
-/* The details stay in sight while the visitor walks through the cells, and a focused cell never lies below them. */
-@media(min-height:700px){#kill{position:sticky;bottom:8px}#lanes .cell{scroll-margin-bottom:380px}}
+#kill td,#kill th{min-width:0}
 #kill p{margin:6px 0}
 #edited{white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:10px}
 .tick{display:flex;align-items:center;gap:8px;margin:12px 0}
@@ -64,4 +69,4 @@ button.cell.wrong:hover,button.cell.wrong[aria-pressed=true]{background:#8c2d14}
 #digests{min-width:560px;table-layout:fixed}
 @media(max-width:960px){#shelf{grid-template-columns:1fr 1fr}}
 @media(max-width:760px){#loads,#lanes{grid-template-columns:1fr}}
-@media(max-width:480px){#kill{font-size:.8em;padding:8px 10px}#kill td,#kill th{padding:3px 6px}#kill p{margin:3px 0}#shelf{grid-template-columns:1fr}#loads ol{grid-template-columns:1fr 1fr}}
+@media(max-width:480px){#kept{font-size:.8em;padding:8px 10px}#kill td,#kill th{padding:3px 6px}#kill p{margin:3px 0}#shelf{grid-template-columns:1fr}#loads ol{grid-template-columns:1fr 1fr}}

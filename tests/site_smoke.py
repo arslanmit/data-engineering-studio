@@ -503,6 +503,9 @@ class SiteSmoke(unittest.TestCase):
                                      "after the restore. You predicted this.")
         expect(page.locator("#map .exact")).to_have_count(1)
         expect(page.locator("#pointer")).to_contain_text("withdrew release 2")
+        expect(page.locator("#map")).to_contain_text("Replace one pointer (pointer)")
+        shown = page.locator("#shown")
+        expect(shown).to_contain_text("Faults: missing_loads, changed_artifact and crash · ")
         for name, choice, seen, told_by in (
                 ("window_check", "last_load", "window 2 with gaps", "last_load asked only for load 8"),
                 ("artifact_check", "own_manifest", "changed points", "somebody changed both"),
@@ -521,6 +524,14 @@ class SiteSmoke(unittest.TestCase):
             expect(told).to_contain_text(told_by)
             expect(page.locator("#shelf .wrong")).to_contain_text("✗")
             page.select_option(f"[name={name}]", safe)
+        # The header names the faults of the story. The form may already hold the next ones.
+        for name in ("missing_loads", "changed_artifact", "crash"):
+            page.uncheck(f"[name={name}]")
+        expect(shown).to_contain_text("Faults: missing_loads, changed_artifact and crash · ")
+        page.click("#run")
+        page.click("#end")
+        expect(shown).to_contain_text("Faults: none · ")
+        expect(page.locator("#lesson")).to_contain_text("They only had luck")
         page.add_style_tag(content=WIDE_TEXT)
         for width in (320, 390, 768, 1366):
             page.set_viewport_size({"width": width, "height": 900})
@@ -532,10 +543,19 @@ class SiteSmoke(unittest.TestCase):
         kill = page.locator("#kill")
         self.assertNotIn("mix", pointer.inner_text().split("Release window 1")[1])
         self.assertGreater(copy.locator("button.wrong").count(), 10)
-        expect(kill).to_contain_text("a mixture of two releases")
+        # The first example is a real mixture. Before the first release there is only a part of one.
+        expect(kill).to_contain_text("Copied tables, Release window 2: publish")
+        expect(kill.locator("tr").nth(1)).to_have_text("the kill✗ a mixture of two releasesrelease 1")
+        unfinished = re.compile("only a part of the first release, no release number")
+        expect(copy.locator("button.wrong").first).to_have_attribute("aria-label", unfinished)
+        parts, mixtures = (copy.locator("button.wrong", has_text=name).count() for name in ("part", "mix"))
+        expect(copy).to_contain_text(f"After {parts} of them, readers saw only a part of the first release.")
+        expect(copy).to_contain_text(f"After {mixtures}, they saw a mixture of two releases.")
+        for lane in (pointer, copy):
+            expect(lane).to_contain_text("The successor always finished the command")
         # Every cell says in words what its symbol and its color say.
         for cell in page.locator("button.cell").all():
-            self.assertRegex(cell.inner_text(), r"^[○●◐✗]\s+(none|W1|W2|mix|other)\s+(–|r\d)$")
+            self.assertRegex(cell.inner_text(), r"^[○●◐✗]\s+(none|W1|W2|mix|part|other)\s+(–|r\d)$")
         # One stop for each map. The arrow keys move inside, and the story does not move.
         expect(page.locator("#lanes [tabindex='0']")).to_have_count(2)
         page.click("#run")
@@ -554,10 +574,31 @@ class SiteSmoke(unittest.TestCase):
         expect(page.locator("#position")).to_have_text("1 / 16")
         # Whole tables under an old release number are no mixture, but the page does not hide them.
         copy.locator("button.late").last.click()
-        expect(kill.locator("tr").nth(1)).to_have_text("the kill✓ window 1release 2")
+        expect(kill.locator("tr").nth(1)).to_have_text("the kill◐ window 1release 2")
+        late = "The tables are whole, but the pointer does not name their release yet."
+        expect(kill).to_contain_text(late)
+        expect(copy.locator("button.late").first).to_have_attribute("aria-label", re.compile(late))
         # A repair starts from changed files, so the kill is not to blame.
         pointer.locator("button.wrong").first.click()
         expect(kill).to_contain_text("The kill did not cause what readers saw.")
+
+    def test_release_kill_stays_in_sight(self):
+        page = self.release_page(390)
+        box = page.get_by_role("region", name="Details of the chosen kill")
+        for width, height in ((320, 700), (320, 844), (390, 664), (844, 390), (1366, 650)):
+            page.set_viewport_size({"width": width, "height": height})
+            for lane in page.locator(".lane").all():
+                cells = lane.locator("button.cell").all()
+                cells[0].click()
+                walk = [("ArrowRight", cell) for cell in cells[1:]] + [("ArrowLeft", cell) for cell in cells[-2::-1]]
+                for key, cell in [(None, cells[0]), *walk]:
+                    if key:
+                        page.keyboard.press(key)
+                    chosen, told = cell.bounding_box(), box.bounding_box()
+                    where = f"{width}x{height} {key} {cell.get_attribute('title')} {chosen} {told}"
+                    self.assertGreaterEqual(chosen["y"], 0, where)
+                    self.assertLessEqual(chosen["y"] + chosen["height"], told["y"] + 1, where)
+                    self.assertLessEqual(told["y"] + told["height"], height, where)
 
     def test_release_digests_are_computed_in_the_browser(self):
         page = self.release_page(390)
@@ -567,7 +608,11 @@ class SiteSmoke(unittest.TestCase):
         expect(judged).to_have_text(unchanged, timeout=30_000)
         rows = edited.input_value()
         self.assertEqual(len(rows.splitlines()), 4)
-        page.click("#tamper")
+        expect(page.get_by_role("region", name="Answers of both checks")).to_contain_text("own_manifest")
+        page.click("#tamper")  # The change of the story comes with a fitting manifest.
+        expect(page.locator("#fitting")).to_be_checked()
+        expect(judged).to_contain_text("own_manifest would release your change")
+        page.press("#fitting", "Space")
         expect(judged).to_contain_text("Both checks refuse.")
         expect(own).to_contain_text("⊘ refuses")
         expect(own).to_contain_text("has changed: fct_award.jsonl.")

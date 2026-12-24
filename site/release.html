@@ -11,6 +11,7 @@
 <section aria-labelledby="run-title">
 <h2 id="run-title">01 / Choose, predict and run</h2>
 <p>The tables of the <a href="./warehouse.html">warehouse stage</a> reach their readers window by window: loads 1 to 4 first, then loads 5 to 8, and at the end the scheduler takes window 2 back. Loads come late, somebody changes an approved file and a process is killed, so which design still shows readers one whole, right release at every moment?</p>
+<p>An <strong>artifact</strong> is the folder with the tables of one window. Its <strong>manifest</strong> lists each file with its SHA-256. The <strong>ledger</strong> keeps the approved manifests in another place. The <strong>note</strong> of the source names every load of a window.</p>
 <form id="controls">
 <fieldset><legend>What goes wrong</legend>
 <label><input type="checkbox" name="missing_loads" checked> Loads 5 to 7 are missing when window 2 closes</label>
@@ -31,6 +32,7 @@
 <header><h2 id="story-title">02 / Follow the release</h2><span id="shown"></span></header>
 <div id="stepper">
 <div class="rail"><button id="back" type="button" disabled>Back</button><input id="step" type="range" min="1" max="1" value="1" aria-label="Scene" disabled><button id="next" type="button" disabled>Next</button><button id="end" type="button" disabled>Result</button><output id="position" for="step"></output></div>
+<p id="running" hidden></p>
 <div id="told" role="status" aria-atomic="true">Predict the result, then run.</div>
 </div>
 <div id="scene" hidden>
@@ -63,16 +65,16 @@
 <p>One cell is one kill: before a change to the file system, in the middle of a file, or at the very end of a command. It shows what readers saw directly after the kill, and the release number of the pointer. Choose a cell, or move with the arrow keys.</p>
 <ul id="legend" aria-label="Legend"></ul>
 <div id="lanes"></div>
-<div id="kill" role="status" aria-atomic="true"></div>
+<div id="kept" class="wide" tabindex="0" role="region" aria-label="Details of the chosen kill"><div id="kill" role="status" aria-atomic="true"></div></div>
 </section>
 <section id="try" aria-labelledby="try-title">
 <header><h2 id="try-title">05 / Change the artifact yourself</h2><span>SHA-256 in this browser</span></header>
-<p>This is <code>fct_award.jsonl</code> in the approved artifact of window 2. Edit its rows. A digest covers every byte, so one more space is a change as well. Nothing leaves your browser.</p>
+<p>This is <code>fct_award.jsonl</code> in the approved artifact of window 2. Edit its rows. A digest covers every byte, so one more space is a change as well. The first button repeats the change of the story, where somebody also writes a fitting manifest. Nothing leaves your browser.</p>
 <textarea id="edited" aria-label="Rows of fct_award in window 2" spellcheck="false" rows="9"></textarea>
 <div class="rail"><button id="tamper" type="button">Give award D 5 points</button><button id="undo" type="button">Original rows</button></div>
 <label class="tick"><input id="fitting" type="checkbox"> Write a fitting manifest beside the files</label>
 <p id="judged" role="status"></p>
-<div class="wide"><table id="judges"></table></div>
+<div class="wide" tabindex="0" role="region" aria-label="Answers of both checks"><table id="judges"></table></div>
 <h3>The digests</h3>
 <div class="wide" tabindex="0" role="region" aria-label="Digests"><table id="digests"></table></div>
 </section>

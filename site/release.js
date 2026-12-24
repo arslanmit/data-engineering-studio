@@ -8,7 +8,7 @@ const text=(id,value)=>el(id).textContent=value;
 const CHOICES=[...FAULTS,...Object.keys(DESIGNS)], EDITED='fct_award.jsonl';
 const PREDICTIONS={right:'readers always see one whole, right release',wrong:'readers will see something wrong'};
 const STATES={waiting:'· waiting',done:'✓ done',refused:'⊘ refused',killed:'✗ killed',repeated:'↻ repeated',failed:'✗ failed'};
-let page, run=null, told=[], local=false, busy=false, picked=false, log='', approved=null, judging=0;
+let page, run=null, told=[], local=false, busy=false, picked=false, guess='', log='', approved=null, judging=0;
 // A local project keeps its own copy of the program, which the learner may have changed.
 const file=name=>run?.files?.[name.replace('project/','')]??page.sources[name];
 el('present').onclick=()=>el('present').setAttribute('aria-pressed',document.body.classList.toggle('show'));
@@ -93,7 +93,7 @@ document.addEventListener('keydown',event=>{
 
 /* Result */
 function result(){
-  const found=verdict(run), right=found.startsWith('✓'), guess=el('controls').elements.prediction.value;
+  const found=verdict(run), right=found.startsWith('✓');
   text('verdict',found+(!guess?'':right===(guess==='right')?' You predicted this.':` You predicted: ${PREDICTIONS[guess]}.`));
   const known=CHOICES.every(name=>typeof run.request[name]==='boolean'||page.choices[name]?.includes(run.request[name]));
   const fits=known&&original(run,recorded(page,run.request));
@@ -102,19 +102,22 @@ function result(){
   if(!fits)return;
   const map=designMap(page,run.request), good=map.filter(row=>row.right), both=(a,b)=>page.choices[a].flatMap(x=>page.choices[b].map(y=>({[a]:x,[b]:y})));
   const lucky=good.filter(({unsafe})=>unsafe.length).length, rows=both('window_check','artifact_check'), columns=both('switch','restore');
-  text('lesson',`With these faults, ${good.length} of ${map.length} designs show${good.length===1?'s':''} readers only whole, right releases.`+(lucky?` ${lucky} of them make${lucky===1?'s':''} an unsafe choice and only had luck: the fault that it cannot handle did not happen.`:''));
-  const name=part=>Object.values(part).join(' · ');
+  text('lesson',`With these faults, ${good.length} of ${map.length} designs show${good.length===1?'s':''} readers only whole, right releases.`+(!lucky?'':lucky===1?' 1 of them makes an unsafe choice. It only had luck, because no fault put that choice to the test.':
+    ` ${lucky} of them make at least one unsafe choice. They only had luck, because no fault put those choices to the test.`));
+  const name=part=>Object.entries(part).map(([key,value])=>`${DESIGNS[key][value]} (${value})`).join(' · ');
   table(el('map'),['Checks',...columns.map(name)],rows.map(row=>[name(row),...columns.map(column=>{
     const cell=map.find(({design})=>Object.entries({...row,...column}).every(([key,value])=>design[key]===value));
     return make('td',cell.right?'✓ only whole, right releases':cell.verdict.replace('Readers saw ','').replace(/\.$/,''),(cell.right?'exact':'changed')+(cell.chosen?' now':''));
   })]));
 }
-function open(record){
+/* The prediction belongs to the run. The form may already hold another one. */
+function open(record,predicted=''){
   const scenes=tell(record); // It may fail for an edited program. The last story stays then.
   if(!scenes.length)throw Error('The program tells nothing.');
   run=record;
   told=scenes;
-  text('shown',Object.keys(DESIGNS).map(name=>run.request[name]).join(' · '));
+  guess=predicted;
+  text('shown',`Faults: ${list(FAULTS.filter(name=>run.request[name]===true))||'none'} · Design: ${Object.keys(DESIGNS).map(name=>run.request[name]).join(', ')}`);
   Object.assign(el('step'),{max:told.length,disabled:false});
   el('scene').hidden=false;
   result();
@@ -124,7 +127,8 @@ function open(record){
 }
 
 /* Crash map */
-const LOOKS={none:['○','nothing is released yet'],whole:['●','one whole release'],late:['◐','whole tables, but the pointer still has the old release number'],wrong:['✗','a mixture, or tables that fit no release']};
+const LOOKS={none:['○','nothing is released yet'],whole:['●','one whole release'],late:['◐','whole tables, but the pointer does not name their release yet'],wrong:['✗','a part of a release, a mixture, or tables that fit no release']};
+const LATE='The tables are whole, but the pointer does not name their release yet.';
 const NAMES={nothing:'none','window 1':'W1','window 2':'W2','a mixture of two releases':'mix','something else':'other','a changed artifact':'changed'};
 const release=({release:number})=>number===null?'no release number':'release '+number;
 function look({killed,successor},group){
@@ -132,16 +136,22 @@ function look({killed,successor},group){
   // The first kill of a command comes before its first change, so it shows the state before the command.
   return killed.wrong?'wrong':killed.view==='nothing'?'none':same(group.cells[0].killed)||same(successor)?'whole':'late';
 }
-function choose(button,group,cell){
+function choose(button,group,cell,kind){
   for(const other of document.querySelectorAll('button.cell'))other.setAttribute('aria-pressed',other===button);
   for(const other of button.closest('.lane').querySelectorAll('button.cell'))other.tabIndex=other===button?0:-1;
-  const box=make('div','','wide'), rows=make('table'), {killed,successor,repeated,left}=cell;
+  const rows=make('table'), {killed,successor,repeated,left}=cell;
   table(rows,['After','Readers see','Pointer'],[['the kill',killed],['the successor',successor],['another repeat',repeated]].map(([moment,seen])=>
-    [moment,make('td',(seen.wrong?'✗ ':seen.view==='nothing'?'○ ':'✓ ')+seen.told,seen.wrong?'bad':''),release(seen)]));
-  box.append(rows);
-  el('kill').replaceChildren(make('strong',`${button.closest('.lane').dataset.name}, ${group.title}`),make('p',`Killed ${cell.place}.`),box,
+    [moment,make('td',(seen.wrong?'✗ ':seen.view==='nothing'?'○ ':seen===killed&&kind==='late'?'◐ ':'✓ ')+seen.told,seen.wrong?'bad':''),release(seen)]));
+  el('kill').replaceChildren(make('strong',`${button.closest('.lane').dataset.name}, ${group.title}`),make('p',`Killed ${cell.place}.`),rows,
+    ...(kind==='late'?[make('p',LATE)]:[]),
     make('p',left.length?'Left behind by the kill: '+left.join(', ')+'.':'The kill left no other file behind.'),
     ...(group.damaged&&killed.wrong?[make('p','Somebody had changed the served artifact before this command. The kill did not cause what readers saw.')]:[]));
+  el('kept').scrollTop=0;
+}
+/* The details may have grown over the cell that was clicked. */
+function uncover(button){
+  const covered=button.getBoundingClientRect().bottom+8-el('kept').getBoundingClientRect().top;
+  if(covered>0)scrollBy(0,covered);
 }
 function lanes(){
   el('legend').replaceChildren(...Object.entries(LOOKS).map(([kind,[symbol,meaning]])=>{
@@ -153,22 +163,24 @@ function lanes(){
   el('lanes').replaceChildren(...['pointer','copy'].map(name=>{
     const lane=make('div','','lane'), groups=crashMap(page,name), all=groups.flatMap(group=>group.cells.map(cell=>({group,cell,kind:look(cell,group)})));
     const count=(kind,damaged=false)=>all.filter(entry=>entry.kind===kind&&entry.group.damaged===damaged).length, healed=all.every(({cell})=>!cell.successor.wrong&&!cell.repeated.wrong);
+    const parts=all.filter(({cell,group})=>cell.killed.part&&!group.damaged).length, mixed=count('wrong')-parts;
     lane.dataset.name={pointer:'One pointer',copy:'Copied tables'}[name];
     lane.setAttribute('role','group');
     lane.setAttribute('aria-label','Kills with the switch '+name);
-    lane.append(make('h3',`${lane.dataset.name} (${name})`),make('p',`${all.length} kills. ${count('wrong')?`After ${count('wrong')} of them, readers saw tables of two releases.`:'None of them left readers with a mixture.'}${count('late')?` After ${count('late')}, the tables were whole, but the release number was not theirs.`:''}${healed?' The successor always repaired it.':''}`));
+    lane.append(make('h3',`${lane.dataset.name} (${name})`),make('p',`${all.length} kills. ${count('wrong')?`After ${parts} of them, readers saw only a part of the first release. After ${mixed}, they saw a mixture of two releases.`:'None of them left readers with a mixture.'}${count('late')?` After ${count('late')}, the tables were whole, but the pointer did not name their release yet.`:''}${healed?' The successor always finished the command, and readers then saw one whole release.':''}`));
     for(const group of groups){
       const cells=make('div','','cells');
       cells.append(...group.cells.map(cell=>{
         const kind=look(cell,group), {killed}=cell, button=make('button','',`cell ${kind} ${cell.kind}`);
         button.type='button';
-        button.append(make('span',LOOKS[kind][0]),make('span',NAMES[killed.view]??'other'),make('span',killed.release===null?'–':'r'+killed.release));
-        button.title=`Killed ${cell.place}. Readers see ${killed.told}, ${release(killed)}.`;
+        button.append(make('span',LOOKS[kind][0]),make('span',killed.part?'part':NAMES[killed.view]??'other'),make('span',killed.release===null?'–':'r'+killed.release));
+        button.title=`Killed ${cell.place}. Readers see ${killed.told}, ${release(killed)}.${kind==='late'?' '+LATE:''}`;
         button.setAttribute('aria-label',`${group.title}. ${button.title}`);
         button.setAttribute('aria-pressed','false');
         button.tabIndex=-1;
-        button.onclick=()=>choose(button,group,cell);
-        if(kind==='wrong'&&!group.damaged)first??=()=>choose(button,group,cell);
+        const chosen=()=>choose(button,group,cell,kind);
+        button.onclick=()=>{chosen();uncover(button);};
+        if(kind==='wrong'&&!killed.part&&!group.damaged)first??=chosen;
         return button;
       }));
       lane.append(make('h4',group.title),cells);
@@ -202,7 +214,7 @@ async function judge(){
   const same=body===files[EDITED];
   text('judged',same&&own.accepted&&ledgers.accepted?'Nothing has changed. Both checks accept the artifact.':
     own.accepted&&!ledgers.accepted?`own_manifest would release your change, because the manifest beside it fits. approved_digest names ${list(ledgers.changed)}.`:
-      `Both checks refuse. The manifest beside the files is still the old one, so even own_manifest names ${list(own.changed)}.`);
+      `Both checks refuse. The manifest beside the files is still the old one, so even own_manifest names ${list(own.changed)}. Tick the box above to write a fitting one.`);
   table(el('judges'),['Check','Decision','Reason'],[['own_manifest',own],['approved_digest',ledgers]].map(([check,{accepted,reason}])=>
     [check,make('td',accepted?'✓ accepts':'⊘ refuses',accepted&&!same?'bad':'good'),reason??(same?'Every byte is as before.':'The files fit the manifest beside them.')]));
   table(el('digests'),['File','Approved','Now'],digests.map(([key,before,after])=>
@@ -216,8 +228,8 @@ async function prepare(){
   const start=rows=>{el('edited').value=rows;return judge();};
   el('edited').oninput=el('fitting').onchange=judge;
   el('undo').onclick=()=>{el('fitting').checked=false;return start(approved.files[EDITED]);};
-  // The same change as in the story above.
-  el('tamper').onclick=()=>start(approved.files[EDITED].split('\n').map(line=>line&&JSON.parse(line).event_id==='D'?canonical({...JSON.parse(line),points:5}):line).join('\n'));
+  // The same change as in the story above, which also writes a fitting manifest.
+  el('tamper').onclick=()=>{el('fitting').checked=true;return start(approved.files[EDITED].split('\n').map(line=>line&&JSON.parse(line).event_id==='D'?canonical({...JSON.parse(line),points:5}):line).join('\n'));};
   await start(approved.files[EDITED]);
 }
 
@@ -235,29 +247,46 @@ async function api(path,body){
   if(!response.ok||data.error)throw Error(data.error||'The local runner failed.');
   return data;
 }
+/* Say why the last run published nothing. After a restart of the runner only its history knows, without the log. */
+function failure({last,runs}){
+  const attempt=last?.attempt??runs?.[0];
+  log=last?.attempt.log||'';
+  return !attempt||attempt.manifest.status==='succeeded'?'':[attempt.reason||(
+    attempt.manifest.status==='timed_out'?'The run exceeded its time limit.':'The run was cancelled.'),cause(log)].join(' ').trim();
+}
 function finished(project){
-  const attempt=project.last?.attempt;
-  log=attempt?.log||'';
-  if(attempt&&attempt.manifest.status!=='succeeded')throw Error([attempt.reason||(
-    attempt.manifest.status==='timed_out'?'The run exceeded its time limit.':'The run was cancelled.'),cause(log)].join(' ').trim());
+  const failed=failure(project);
+  if(failed)throw Error(failed);
   return published(project);
 }
-async function present(note,result){
-  busy=true;
+/* The old story stays usable during a local run, so the sign of the run has a place of its own. */
+function wait(active){
+  busy=active;
+  el('run').setAttribute('aria-disabled',active); // A disabled button would drop the focus.
+  text('run',active&&local?'Running…':'Run');
+  text('running',run?'A run is active. Everything below is from the run before it.':'A run is active.');
+  el('running').hidden=!active||!local;
+}
+async function present(note,result,predicted){
+  const from=document.activeElement;
+  wait(true);
   text('told',note);
   try{
-    open(await result());
-    el('story').scrollIntoView({block:'nearest'});
-    el('step').focus({preventScroll:true});
+    open(await result(),predicted);
+    // Do not pull away a visitor who has gone on to another part of the page.
+    if([from,document.body].includes(document.activeElement)||el('story').contains(document.activeElement)){
+      el('story').scrollIntoView({block:'nearest'});
+      el('step').focus({preventScroll:true});
+    }
   }catch(error){text('told','There is no new result. '+error.message);source();}
-  finally{busy=false;}
+  finally{wait(false);}
 }
 el('controls').onsubmit=event=>{
   event.preventDefault();
   if(busy)return;
   const {elements}=el('controls'), request=Object.fromEntries(CHOICES.map(name=>[name,elements[name].type==='checkbox'?elements[name].checked:elements[name].value]));
   present(local?'The program is running in a new container.':'',async()=>
-    local?finished((await api('/run',{project:'rewards-release',cancel_after_rows:0,...request})).project):recorded(page,request));
+    local?finished((await api('/run',{project:'rewards-release',cancel_after_rows:0,...request})).project):recorded(page,request),elements.prediction.value);
 };
 /* A reload does not stop a run. Wait for its end, then show what it published. */
 async function resumed(){
@@ -292,12 +321,12 @@ function restore(project){
     if(![...control.options].some(option=>option.value===value))control.append(new Option(value+' (stored)',value));
     control.value=value;
   }
-  if(!project.current&&!project.errors.snapshot)return;
-  // The last run may have failed. The result before it is still published.
-  try{open(published(project));}
-  catch(error){text('told','The last local result cannot be shown. '+error.message);}
-  log=project.last?.attempt.log||'';
+  const failed=failure(project);
   source();
+  if(project.current||project.errors.snapshot)try{open(published(project));}
+  catch(error){text('told','The last local result cannot be shown. '+error.message);return;}
+  // The form holds the values of the failed run, and the story is older.
+  if(failed)text('told',`There is no new result. ${failed}${run?' The story is from the run before it.':''}`);
 }
 start().catch(error=>{
   text('mode',page?'The local runner is unavailable. '+error.message:'The recorded runs are unavailable.');

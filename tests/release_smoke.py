@@ -109,8 +109,63 @@ class ReleasePage(LocalCase):
         expect(page.locator("#verdict")).to_contain_text("✓ Readers saw only whole windows")
         page.select_option("#file", "log")
         expect(page.locator("#source")).to_contain_text("Something before")
-        page.reload()
+        page.reload()  # The form keeps the failed run, so the page must say whose story it shows.
+        expect(page.locator("#told")).to_have_text(
+            f"There is no new result. The program exited with status 1. {cause} The story is from the run before it.",
+            timeout=WAIT)
+        page.click("#end")
+        expect(page.locator("#verdict")).to_contain_text("✓ Readers saw only whole windows")
+
+    def test_a_first_run_that_failed_is_still_told_after_a_reload(self):
+        self.runner = lambda *_: container.Outcome("exited", 1, log="RuntimeError: The disk is full.\n")
+        self.open()
+        failed = "There is no new result. The program exited with status 1. RuntimeError: The disk is full."
+        self.page.click("#run")
+        expect(self.page.locator("#told")).to_have_text(failed, timeout=WAIT)
+        self.page.reload()
+        expect(self.page.locator("#told")).to_have_text(failed, timeout=WAIT)
+
+    def held_run(self):
+        """Start a run that ends only when the test allows it."""
+        go = threading.Event()
+        self.addCleanup(go.set)
+        self.runner = lambda *arguments: (go.wait(300), local(*arguments))[1]
+        self.page.click("#run")
+        expect(self.page.locator("#told")).to_contain_text("running in a new container", timeout=WAIT)
+        return go
+
+    def test_a_run_keeps_its_prediction_and_its_sign(self):
+        page = self.page
+        self.open()
+        self.run_to_the_end()
+        page.select_option("[name=switch]", "copy")
+        page.select_option("[name=prediction]", "right")
+        go = self.held_run()
+        page.select_option("[name=prediction]", "wrong")
+        page.click("#back")  # The old story stays usable, but it must not hide the active run.
+        expect(page.locator("#running")).to_have_text("A run is active. Everything below is from the run before it.")
+        expect(page.locator("#run")).to_have_attribute("aria-disabled", "true")
+        expect(page.locator("#run")).to_have_text("Running…")
+        go.set()
+        expect(page.locator("#running")).to_be_hidden(timeout=WAIT)
+        expect(page.locator("#run")).to_have_text("Run")
+        expect(page.locator("#run")).to_have_attribute("aria-disabled", "false")
+        page.click("#end")
+        expect(page.locator("#verdict")).to_have_text(
+            "✗ Readers saw a mixture of two releases. You predicted: readers always see one whole, right release.")
+
+    def test_the_end_of_a_run_leaves_a_visitor_in_the_editor(self):
+        page = self.page
+        self.open()
+        go = self.held_run()
+        page.click("#edited")
+        page.keyboard.type("x")
+        go.set()
         expect(page.locator("#told")).to_contain_text(START, timeout=WAIT)
+        expect(page.locator("#edited")).to_be_focused()
+        expect(page.locator("#edited")).to_be_in_viewport()
+        page.keyboard.type("yz")
+        self.assertIn("xyz", page.input_value("#edited"))
 
     def test_an_edited_project_with_unusual_output(self):
         page, project = self.page, self.project
@@ -162,7 +217,7 @@ class ReleasePage(LocalCase):
         page.reload()
         waiting = "A run is still active. Its result will appear here."
         expect(page.locator("#told")).to_have_text(waiting, timeout=WAIT)
-        page.click("#run")  # It must not start another one.
+        page.press("#run", "Enter")  # It must not start another one.
         expect(page.locator("#told")).to_have_text(waiting)
         go.set()
         expect(page.locator("#told")).to_contain_text(START, timeout=WAIT)

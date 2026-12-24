@@ -10,7 +10,7 @@ export const DESIGNS={
 export const TASKS=['close','build','package','approve','publish'];
 export const list=names=>names.length<2?names.join():names.slice(0,-1).join(', ')+' and '+names.at(-1);
 export const short=name=>String(name).slice(0,12);
-const REFUSED=3, KILLED=[-9,-25], NOTHING='nothing';
+const REFUSED=3, KILLED=[-9,-25], NOTHING='nothing', MIXTURE='a mixture of two releases';
 /* The names that release/reconcile.py gives to contents that no reader should see. */
 const WRONG={'incomplete window 2':'window 2 with gaps','a changed artifact':'changed points',
   'a mixture of two releases':'a mixture of two releases','something else':'something that fits no release'};
@@ -269,7 +269,8 @@ export function crashMap(page,name){
     const {phase,command,number,half,change,paths}=point, end=change==='end', target=String(paths.at(-1)??'');
     const [killed,successor,repeated]=['killed','successor','repeated'].map((moment,place)=>{
       const view=page.views[page.summaries.maps[index][at][place]];
-      return {view,told:noun(view),release:point[moment].release,wrong:!page.whole.includes(view)};
+      const {release}=point[moment], part=view===MIXTURE&&release===null; // Before the first release there is nothing to mix with.
+      return {view,told:part?'only a part of the first release':noun(view),release,part,wrong:!page.whole.includes(view)};
     });
     let group=groups.find(entry=>entry.phase===phase&&entry.command===command);
     if(!group)groups.push(group={phase,command,title:`${PHASES[phase]??phase}: ${command}`,damaged:phase==='repair',cells:[]});
