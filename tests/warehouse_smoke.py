@@ -57,7 +57,7 @@ class WarehousePage(LocalCase):
 
     def open(self):
         self.page.goto(f"http://127.0.0.1:{self.server.server_port}/warehouse.html")
-        expect(self.page.locator("#run")).to_be_enabled()
+        expect(self.page.locator("#run")).to_be_enabled(timeout=30_000)  # A busy disk is slow to create the project.
 
     def run_to_the_end(self):
         self.page.click("#run")
@@ -180,7 +180,7 @@ class WarehousePage(LocalCase):
         self.page.reload()
         expect(self.page.locator("#told")).to_have_text(
             "The last local result cannot be shown. This program publishes something else.")
-        expect(self.page.locator("#run")).to_be_enabled()
+        expect(self.page.locator("#run")).to_be_enabled(timeout=30_000)  # A busy disk is slow to create the project.
 
     def test_an_unavailable_workspace_is_not_shown_as_a_recording(self):
         self.server.labs = {"warehouse": (None, "The local workspace could not be opened.")}

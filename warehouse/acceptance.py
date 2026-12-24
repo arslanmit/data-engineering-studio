@@ -485,7 +485,7 @@ def larger_feeds_agree_after_every_build(evidence):
                 continue
             # A build with fewer changes can end before its kill. Then it must be as good as any other.
             right = expected(*([row for row in rows if row["load"] in read] for rows in (pages, moves)))
-            if build["exit_status"] or build["digest"] != state_digest(right):
+            if build["exit_status"] or build.get("digest") != state_digest(right):
                 yield f"Seed {seed}, build {number}: another warehouse than the {len(read)} loads give."
             if build["failed_tests"] or build["tests"] < TESTS:
                 yield f"Seed {seed}, build {number}: dbt ran {build['tests']} tests, and {build['failed_tests']} failed."
