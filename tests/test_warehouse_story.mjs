@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import {SURPRISES,AWARDS,VERSIONS,CASES,outcome,recorded,arrived,teamAt,inspect,faults,moments,rows,contents,steps,decisions,original,points,answers,designMap,killMap,script,cause,day} from '../site/warehouse-story.js';
+import {SURPRISES,AWARDS,VERSIONS,CASES,outcome,recorded,arrived,teamAt,inspect,faults,moments,rows,contents,steps,decisions,original,points,answers,designMap,killMap,script,single,cause,day} from '../site/warehouse-story.js';
 
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const lines=path=>read(path).trim().split('\n').map(line=>JSON.parse(line));
@@ -143,6 +143,15 @@ test('the script for the browser holds both warehouses and quotes every text',()
   assert.deepEqual(sql.filter(line=>line.startsWith('CREATE SCHEMA')),['CREATE SCHEMA ingestion','CREATE SCHEMA backfill','CREATE SCHEMA refresh']);
   assert.ok(sql.some(line=>line.includes("'O''wl'")));
   assert.ok(sql.every(line=>!/undefined|NaN|\[object/.test(line)));
+});
+
+test('one query is accepted however it is written, and nothing else',()=>{
+  for(const [sql,query] of Object.entries({
+    '/* a note; */ SELECT 1':'SELECT 1','SELECT 1; -- done;':'SELECT 1',"-- mine\n\nselect ';' as sign ;\n":"select ';' as sign",
+    '(SELECT 1) UNION ALL SELECT 2':'(SELECT 1) UNION ALL SELECT 2','from backfill.dim_date':'from backfill.dim_date','VALUES (1)':'VALUES (1)',
+    [`WITH "a;b" AS (SELECT '-- no note, it''s /* text */') FROM "a;b"`]:`WITH "a;b" AS (SELECT '-- no note, it''s /* text */') FROM "a;b"`,
+    'SELECT 7 -- seven\n+ 1':'SELECT 7  \n+ 1'}))assert.equal(single(sql),query,sql);
+  for(const sql of ['','-- only a note','SELECT 1; SELECT 2','DROP TABLE backfill.fct_award',';','selection'])assert.throws(()=>single(sql),/^Error: Use one SELECT or WITH statement\.$/,sql);
 });
 
 test('the cause of a failure is the first error in the log',()=>{

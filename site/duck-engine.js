@@ -6,7 +6,8 @@ export function cancel() { stop?.(); }
 // Pass the setup as a list if one of its statements returns rows. In one text, DuckDB reports only errors before those rows.
 export async function execute(setup, sql, explain=false, most=1000) {
   const query = sql.trim().replace(/;$/, '');
-  if (!/^(select|with)\b/i.test(query) || query.includes(';'))
+  // A semicolon inside a quoted text ends nothing.
+  if (!/^(select|with)\b/i.test(query) || query.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"/g, '').includes(';'))
     throw Error('Use one SELECT or WITH statement.');
   cancel();
   const worker = new Worker(new URL('./vendor/duckdb-browser-eh.worker.js', import.meta.url));

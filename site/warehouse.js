@@ -1,4 +1,4 @@
-import {SURPRISES,AWARDS,VERSIONS,OUTCOMES,outcome,recorded,arrived,steps,decisions,original,points,answers,designMap,killMap,script,cause,list,day,clock} from './warehouse-story.js';
+import {SURPRISES,AWARDS,VERSIONS,OUTCOMES,outcome,recorded,arrived,steps,decisions,original,points,answers,designMap,killMap,script,single,cause,list,day,clock} from './warehouse-story.js';
 
 const el=id=>document.getElementById(id);
 const make=(tag,text='',name='')=>Object.assign(document.createElement(tag),{textContent:text,className:name});
@@ -162,11 +162,12 @@ function reset(){
 el('reset').onclick=reset;
 el('question').onchange=()=>{if(el('sql').value===loaded||confirm('Replace your query?'))reset();};
 el('ask').onclick=async()=>{
-  const turn=++asking, query=el('sql').value.replace(/^(\s*--.*\n)+/,'').trim().replace(/;$/,'');
+  const turn=++asking;
+  let query, said, answer={columns:[],rows:[]};
+  el('found').replaceChildren();
+  try{query=single(el('sql').value);}catch(error){text('answered',error.message);return;}
   text('answered','Loading DuckDB and asking…');
-  let said, answer={columns:[],rows:[]};
   try{
-    if(!/^(select|with|from)\b/i.test(query)||query.includes(';'))throw Error('Use one SELECT or WITH statement.');
     const {execute}=await import('./duck-engine.js');
     // Text looks the same in every browser. DuckDB would send a moment as a number.
     answer=await execute(script(run),`SELECT COLUMNS(*)::VARCHAR FROM (\n${query}\n)`,false,200);
@@ -174,7 +175,7 @@ el('ask').onclick=async()=>{
   }catch(error){said='DuckDB stopped: '+error.message;}
   if(turn!==asking)return;
   text('answered',said);
-  if(answer.rows.length)table('found',answer.columns,answer.rows.map(row=>row.map(value=>value??'NULL')));else el('found').replaceChildren();
+  if(answer.rows.length)table('found',answer.columns,answer.rows.map(row=>row.map(value=>value??'NULL')));
 };
 
 /* Runs */

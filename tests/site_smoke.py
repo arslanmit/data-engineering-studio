@@ -398,6 +398,7 @@ class SiteSmoke(unittest.TestCase):
         expect(answered).to_have_text("2 rows.", timeout=30_000)  # Both moves of that day are lost.
         page.select_option("#question", names[1])
         for query, answer in (("-- mine\nSELECT team FROM backfill.dim_player WHERE player = 5;", "2 rows."),
+                              ("/* mine */ SELECT ';' AS sign; -- done", "1 row."),
                               ("SELECT nothing FROM refresh.fct_award", 'Referenced column "nothing" not found'),
                               ("DROP TABLE refresh.fct_award", "Use one SELECT or WITH statement."),
                               ("SELECT 1; SELECT 2", "Use one SELECT or WITH statement.")):

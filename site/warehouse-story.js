@@ -254,6 +254,14 @@ export function script({builds,states,pages,moves}){
   return ['CREATE SCHEMA ingestion',...fill('ingestion','delivery',deliveries(pages)),...fill('ingestion','move',moves),
     ...['backfill','refresh'].flatMap(name=>[`CREATE SCHEMA ${name}`,...Object.entries(last(name)).flatMap(([table,rows])=>fill(name,table,rows))])];
 }
+/* Take the comments and the last semicolon away, so that a query can stand inside another one. Quoted text stays as it is. */
+const QUOTED=`'(?:[^']|'')*'|"(?:[^"]|"")*"`;
+export function single(sql){
+  const query=sql.replace(new RegExp(`(${QUOTED})|--.*|/\\*[\\s\\S]*?\\*/`,'g'),(_,quoted)=>quoted??' ').trim().replace(/\s*;$/,'');
+  const words=query.replace(new RegExp(QUOTED,'g'),'""');
+  if(!/^[(\s]*(select|with|from|values)\b/i.test(words)||words.includes(';'))throw Error('Use one SELECT or WITH statement.');
+  return query;
+}
 /* The first error in a log names the cause. dbt puts the reason on the line below. */
 export const cause=log=>{
   const lines=log.split('\n'), at=lines.findIndex(line=>/^[\w.]+(Error|Exception): /.test(line));
