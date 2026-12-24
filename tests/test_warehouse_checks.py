@@ -200,6 +200,8 @@ BROKEN = {
         [(MAIN, "os.kill(os.getpid(), signal.SIGKILL)", "pass")], HISTORY, LARGER),
     "supervisor lets the builds of the crash map live": (
         [(MAIN, "os.kill(os.getpid(), signal.SIGKILL)", "pass")], KILLS, REPAIRED),
+    "supervisor kills nothing and does not say so": (
+        [(MAIN, 'range(parameters["first_kill"], parameters["last_kill"] + 1)', "range(0)")], KILLS, REPAIRED),
     "supervisor kills every build before its first change": (
         [(MAIN, "next(changes) == stop_before", "next(changes) == (stop_before and 1)")], KILLS, REPAIRED),
     "supervisor does not repeat a killed build": (

@@ -288,7 +288,7 @@ def named(request):
 def cases(evidence, **wanted):
     """Yield every recorded choice: its settings, the two builds behind it, their tables and the verdict."""
     for design in evidence["designs"]:
-        for (surprises, steps), verdict in zip(told(design["request"]), design["verdicts"]):
+        for (surprises, steps), verdict in zip(told(design["request"]), design["verdicts"], strict=True):
             settings = {**design["request"], **surprises}
             if wanted.items() <= settings.items():
                 yield settings, design["builds"][steps], design["tables"][steps], verdict
@@ -328,8 +328,8 @@ def audited(evidence, question):
                 yield f"{named(settings)}: {verdict[name][question]} in the {name}."
     for history in evidence["histories"]:
         for number, build in enumerate(history["builds"], 1):
-            if "audit" in build and build["audit"][question]:
-                yield f"Seed {history['request']['seed']}, build {number}: {build['audit'][question][:5]}."
+            if not build["exit_status"] and (found := build.get("audit", {question: ["nobody has asked"]})[question]):
+                yield f"Seed {history['request']['seed']}, build {number}: {found[:5]}."
 
 
 def versions_follow_each_other(evidence):
@@ -488,11 +488,13 @@ def builds_touch_only_what_is_new(evidence):
 def killed_builds_are_repaired_by_repeating_them(evidence):
     """Kill the backfill before each change that it makes. Its repetition must end like a build that nobody killed."""
     kills = [kill for part in evidence["kills"] for kill in part["kills"]]
-    if not kills:
+    planned = [number for part in evidence["kills"]
+               for number in range(part["request"]["first_kill"], part["request"]["last_kill"] + 1)]
+    if not planned:
         return
     right = state_digest(expected(*raw_rows(project_files(), dict.fromkeys(SURPRISES, True))))
     died = [kill["exit_status"] == -9 and bool(kill["killed_before"]) for kill in kills]
-    if [kill["kill"] for kill in kills] != list(range(1, len(kills) + 1)):
+    if [kill["kill"] for kill in kills] != planned or planned != list(range(1, len(planned) + 1)):
         yield "Some changes were skipped."
     if False not in died or any(died[died.index(False):]) or any(
             kill["exit_status"] for kill, dead in zip(kills, died) if not dead):
@@ -605,6 +607,8 @@ def validate_evidence(evidence):
     if len(run_ids) != sum(map(len, PLAN.values())):
         raise ValueError("One recorded run stands for several requests")
     for design in evidence["designs"]:
+        if not len(design["builds"]) == len(design["tables"]) == 2 + 2 * len(told(design["request"])):
+            raise ValueError("Incomplete warehouse evidence")
         published = {"builds": design["builds"], "states": [
             {"step": step, "table": name, "row": row} for step, state in enumerate(design["tables"], 1)
             for name in TABLES for row in state[name]]}

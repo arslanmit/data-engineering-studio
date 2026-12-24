@@ -221,6 +221,7 @@ class EvidenceTest(unittest.TestCase):
             "other points in both builds": ("full_refresh", lambda e: [
                 state["fct_award"][0].update(points=9) for state in safe(e)["tables"][2:4]]),
             "gap between two versions": ("versions_follow", lambda e: safe(e)["verdicts"][0]["backfill"].update(versions=[7])),
+            "larger feed that nobody has judged": ("totals_match", lambda e: build(e).pop("audit")),
             "gap in a larger feed": ("versions_follow", lambda e: build(e)["audit"].update(versions=[7])),
             "wrong key in a larger feed": ("awards_have", lambda e: build(e)["audit"].update(keys=["A"])),
             "wrong total in a larger feed": ("totals_match", lambda e: build(e)["audit"].update(totals=["teams"])),
@@ -244,6 +245,7 @@ class EvidenceTest(unittest.TestCase):
             "nobody without news": ("builds_touch", lambda e: [b.update(quiet_rows=0) for b in history(e)["builds"]]),
             "row that no build has signed": ("builds_touch", lambda e: safe(e)["tables"][3]["dim_player"][0].update(build=3)),
             "unsigned row in a larger feed": ("builds_touch", lambda e: build(e).update(unsigned=["dim_player"])),
+            "no kill at all": ("killed_builds", lambda e: [part.update(kills=[]) for part in e["kills"]]),
             "skipped kill": ("killed_builds", lambda e: e["kills"][0]["kills"].pop(3)),
             "kill that was not repaired": ("killed_builds", lambda e: kill(e, 20).update(repeated=other)),
             "table that a kill cut in half": ("killed_builds", lambda e: kill(e, 20)["tables"].update(fct_award="mixed")),
@@ -293,6 +295,8 @@ class EvidenceTest(unittest.TestCase):
             "successful failure": lambda e: e["blocked"][0].update(attempt=e["repeats"][0]["attempt"]),
             "another output": lambda e: record(e)["output"].update(digest=other),
             "changed row": lambda e: e["designs"][4]["tables"][5]["dim_player"][0].update(build=9),
+            "missing verdict": lambda e: e["designs"][3]["verdicts"].pop(),
+            "missing tables": lambda e: e["designs"][3]["tables"].pop(),
             "changed verdict": lambda e: e["designs"][3]["verdicts"][1]["backfill"].update(wrong=["dim_player"]),
         }
         for name, change in changes.items():
