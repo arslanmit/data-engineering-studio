@@ -68,6 +68,12 @@ Another automated review of the pull request found a rare race in the `recover` 
 
 S2 runs its [ingestion exercise](INGESTION.md) as a project of this workspace. For this, `lab.py` now accepts more than one exercise. The requests and answers of `/api/workspace` are the same as before. The acceptance check now also says when a run exceeded its time limit. The evidence was recorded again at `ba4ffee`, and all nine checks passed. Codex repeated this check in both of its reviews of S2. It has therefore seen the final code of this stage, with `5c96363` and the change above.
 
+### Change in S3
+
+S3 builds its [warehouse](WAREHOUSE.md) with dbt, which the pinned Python image does not hold. A project that contains a `dbt_project.yml` therefore runs in a second image. It is built here from the pinned one and a lock file with hashes, so a manifest names it by its ID. Its containers get 1 MB of shared memory of their own, because dbt needs locks, and 64 MB instead of 16 in `/tmp`. The acceptance check of S3 asks the questions of this stage about isolation and limits again in that image.
+
+Every other project keeps its image and its restrictions. The evidence of this stage was recorded again at `e617674`, and all nine checks passed.
+
 ## Handoff
 
 | Field | Value |
