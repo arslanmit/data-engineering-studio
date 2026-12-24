@@ -52,20 +52,23 @@ Between a crash and the repetition, readers of this database could therefore see
 
 ### Stage review by Codex
 
-Codex CLI 0.172.0 with `gpt-6.3-astra` reviewed the stage on 2026-12-24. Claude started the session and wrote its task. It ran on the same Mac, in a fresh clone from GitHub with a new Python 3.12 environment, and Codex could write only inside that clone.
+Codex CLI 0.172.0 with `gpt-6.3-astra` reviewed the stage on 2026-12-24. Claude started both sessions and wrote their tasks. They ran on the same Mac, each in a fresh clone from GitHub with a new Python 3.12 environment, and Codex could write only inside that clone.
 
 | Reviewed revision | Verdict |
 | --- | --- |
 | `1610ba0` | Fail, with one finding that blocks the stage and three that do not |
+| `0dc9962`, the final code | Pass, with one finding that does not block it |
 
-Codex reproduced the acceptance check. All 13 checks passed, and so did the nine of S1 and the ten of S2. The verdicts of the 96 choices, the tables after the 54 kill attempts and the digests of the larger feeds were the recorded ones. With its own program and its own data, it then found a wrong result:
+In the first review, Codex reproduced the acceptance check. All 13 checks passed, and so did the nine of S1 and the ten of S2. The verdicts of the 96 choices, the tables after the 54 kill attempts and the digests of the larger feeds were the recorded ones. With its own program and its own data, it then found a wrong result:
 
 - **Blocking.** A player who moved into a team exactly at `1900-01-01T00:00:00Z` got two versions with the same key, and an award counted twice in `team_points`. Both builds agreed on it. Only the tests of the project complained. The README had excluded older moves, but not this moment. The version Unknown now gives way to such a move, and the larger feeds contain one.
 - The story judged only the last two builds, so a wrong total after build 2 passed. All four are judged now.
 - The page said that nothing reports a late award that a design has lost, although two tests of the project do.
 - The README said that the cost of a build does not grow with the whole warehouse. Only what it writes for the players does not.
 
-The review of `0dc9962`, which fixes all of them, has not finished yet.
+`0dc9962` fixes all of them. In the second review, all 13 checks passed again, and Codex found no difference between its run and the recorded one: 96 verdicts, 54 kill attempts, 46 builds of the larger feeds and the output digests of all runs that do not depend on the clock. It repeated its own program at the first moment of 1900 and tried further borders, such as both ends of the calendar, two moves in one moment and contradictions between players. The safe design was right every time.
+
+Its remaining finding concerns the question whether versions and moves fit. The question does not notice a version that is split at a move into the same team, or a player who appears nowhere in the source. Neither gives a point to a wrong team. The acceptance check notices both, because it also compares every table with the calculation.
 
 ### Experiments of the owner
 
@@ -109,7 +112,7 @@ These results belong to the final code of this change. The Python suite and the 
 | --- | --- |
 | `python -m warehouse.acceptance`, from a clean clone with its own environment and an image built without a cache | 13 of 13 passed, 22 runs recorded |
 | `python -m ingestion.acceptance` and `python -m workspace_runner.acceptance`, from the same clone | 10 of 10 and 9 of 9 passed, 95 runs and 24 choices recorded |
-| `STUDIO_TEST_DOCKER=1 STUDIO_TEST_DBT=1 python -m unittest discover -s tests` | 300 passed |
+| `STUDIO_TEST_DOCKER=1 STUDIO_TEST_DBT=1 python -m unittest discover -s tests` | 301 passed |
 | `site_smoke.py`, the public pages in Chromium | 26 passed |
 | `warehouse_smoke.py`, `ingestion_smoke.py` and `workspace_smoke.py`, the local pages in Chromium | 10, 13 and 11 passed |
 | `browser_smoke.py`, `academy_smoke.py` and `consent_smoke.py` | 21, 13 and 1 passed |
@@ -127,6 +130,7 @@ These results belong to the final code of this change. The Python suite and the 
 - The database is DuckDB with one thread. The models use some of its own SQL and have not run in another warehouse.
 - The moves of the players are a second synthetic source. No earlier stage ingests them, so nothing checks their way into the warehouse.
 - A source that changes a load after it has arrived, or that deletes an award without a new event, is not covered. [What the guarantee needs](../../warehouse/README.md#what-the-guarantee-needs) lists every assumption.
+- The questions on the page and the tests of the dbt project do not notice every superfluous row, as the second review shows. Only the comparison with a full refresh or a calculation does.
 - The check says that a design is right, not that it is cheap. The feeds are too small to compare the cost of a build.
 - Outside GitHub Actions, the acceptance check has only run on macOS with Docker Desktop.
 - The recorded manifests name the commit that holds the code. The evidence itself was added in the next commit.

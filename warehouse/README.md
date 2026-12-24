@@ -83,7 +83,7 @@ Other tools of dbt solve other problems. A [snapshot](https://docs.getdbt.com/do
 - A load never changes. If a source corrects a page, the correction needs a new load.
 - A build that dies is repeated with the same loads before anybody trusts the tables. Every table is either old or new after a kill, but the tables do not fit each other.
 - One build runs at a time.
-- All tables are built together. After you add a model or drop a table, start with a full refresh. No test can notice a lost staging table, because the tests compare the other tables with it.
+- All tables are built together. After you add a model or drop a table, start with a full refresh. The tests of the project compare the tables only with each other, so they can miss a staging table that has lost rows.
 - An event and a move keep their ID, and a repeated delivery changes only `ingested_at`. If an ID arrives with two contents, none of them counts. `quarantine` shows such awards, and `move_variant` such moves.
 - News about one player changes only the rows of this player. A rule that connects players, such as a rank, would need a larger set in `news`.
 - Every award lies inside the calendar in `dbt_project.yml`. No move is older than `1900-01-01T00:00:00Z`, and every move is older than `9999-12-31T00:00:00Z`. Otherwise a test of the project fails.
