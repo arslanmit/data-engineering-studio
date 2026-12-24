@@ -13,6 +13,7 @@ INCOMPLETE, CHANGED = checks.incomplete_window_is_blocked, checks.changed_artifa
 RESTORED, SERVED = checks.previous_artifact_is_restored, checks.served_output_reconciles
 KILLS, CHOICE = checks.every_kill_leaves_one_whole_release, checks.every_choice_ends_as_predicted
 REPEATED, PREVIOUS = checks.repeated_release_changes_nothing, checks.changed_previous_artifact_is_refused
+DAMAGED = {"damages": checks.PLAN["damages"]}
 POINTER, COPY = ({"maps": [request]} for request in checks.PLAN["maps"])
 
 
@@ -24,12 +25,30 @@ LATE, TAMPERED = story(missing_loads=True), story(changed_artifact=True)
 CUT, EARLIER, PLAIN = story(changed_load=True), story(changed_previous=True), story()
 OWN_CHECKS = [  # Edits that leave only the comparison of the files with a manifest.
     ('    if check == "approved_digest" and digest(own) != name:\n', "    if False:\n"),
-    ('    if check == "approved_digest" and digest(canonical(found)) != name:\n', "    if False:\n")]
-ACCEPTED = 'json.loads(own) if check == "own_manifest" else read_json(store / "approved" / f"{name}.json")'
+    ("    if manifest is not None and digest(canonical(manifest)) != name:\n", "    if False:\n")]
+ACCEPTED = 'read_json(folder / MANIFEST) if check == "own_manifest" else read_ledger(store, name)'
+OWN = "read_json(folder / MANIFEST)"
+COMPARED = "if found.get(file) != wanted.get(file)}"
 SWITCH = '    replace(store, store / "served" / POINTER, canonical(pointer))\n'
-CLEAN = ('    for path in sorted((store / "staging").rglob("*"), reverse=True):\n'
-         "        path.rmdir() if path.is_dir() else path.unlink()\n")
-REPAIR = "            if not (folder / file).is_file() or (folder / file).read_bytes() != body:\n"
+CLEAN = '    for path in sorted((store / "staging").iterdir()):\n        remove(path)\n'
+EXISTS = "        # The artifact exists. Readers may be using it"
+FILES = "        for file, body in files.items():\n            if not"
+REPAIR = "            if not holds(folder / file, body):\n"
+CLOSE, APPROVED = "    close_window(note, arrived, window_check)\n", '    report("approved", artifact=name[:12])\n'
+PUBLISHED = "    pointer = switch_to(store, artifact, current, artifact_check=artifact_check, switch=switch)\n"
+RESTORED_NOW = ("    pointer = switch_to(store, name, current, artifact_check=artifact_check, switch=switch, "
+                "withdrew=withdraw)\n")
+# Point to an artifact, and go back if it turns out to be a changed one.
+EARLY = """    seen = (store / "served" / POINTER).read_bytes()
+    window = previous["window"]
+    replace(store, store / "served" / POINTER, canonical({"release": current["release"] + 1, "window": window,
+            "digest": name, "previous": entry(current), "withdrew": withdraw}))
+    try:
+        check_artifact(store, name, artifact_check)
+    except Refused:
+        replace(store, store / "served" / POINTER, seen)
+        raise
+"""
 RESTORE = "artifact_check=artifact_check, switch=switch, withdrew=withdraw)"
 ROWS, EACH = 'sorted(canonical(row) + b"\\n"', "for row in tables[name])) for name in TABLES}"
 CHECK = "    window, files = check_artifact(store, name, artifact_check)\n"
@@ -59,22 +78,21 @@ BROKEN = {
           "    if Path('refused').exists() or missing or changed:\n        Path('refused').touch()\n")],
         LATE, INCOMPLETE),
     "believes the manifest beside the files": (
-        [(RELEASE, ACCEPTED, "json.loads(own)"), *((RELEASE, *edit) for edit in OWN_CHECKS)], TAMPERED, CHANGED),
+        [(RELEASE, ACCEPTED, OWN), *((RELEASE, *edit) for edit in OWN_CHECKS)], TAMPERED, CHANGED),
     "compares only the number of rows": (
-        [(RELEASE, 'if found["files"].get(file) != accepted["files"].get(file)]',
-          'if found["files"].get(file, {}).get("rows") != accepted["files"].get(file, {}).get("rows")]'),
+        [(RELEASE, COMPARED, 'if found.get(file, {}).get("rows") != wanted.get(file, {}).get("rows")}'),
          *((RELEASE, *edit) for edit in OWN_CHECKS)], TAMPERED, CHANGED),
     "checks only that the artifact was approved": (
         [(RELEASE, "    if changed:\n", "    if False:\n"), *((RELEASE, *edit) for edit in OWN_CHECKS)],
         TAMPERED, CHANGED),
     "does not name the changed file": (
-        [(RELEASE, " has changed: {', '.join(changed)}.", " has changed.")], TAMPERED, CHANGED),
+        [(RELEASE, "{', '.join(sorted(changed))}.", "something.")], TAMPERED, CHANGED),
     "does not repair a changed artifact": (
         [(RELEASE, REPAIR, "            if not (folder / file).is_file():\n")], TAMPERED, CHANGED),
     "approves what lies on the disk": (
         [(RELEASE, REPAIR, "            if not (folder / file).is_file():\n"),
-         (RELEASE, "        return name, manifest\n    staged",
-          "        return name, read_json(folder / MANIFEST)\n    staged"),
+         (RELEASE, "        return name, manifest\n    if folder.exists",
+          "        return name, read_json(folder / MANIFEST)\n    if folder.exists"),
          *((RELEASE, *edit) for edit in OWN_CHECKS)], TAMPERED, CHANGED),
     "forgets the previous release": (
         [(RELEASE, '"previous": entry(current)', '"previous": None')], PLAIN, RESTORED),
@@ -122,7 +140,7 @@ BROKEN = {
     "releases a finished release once more": (
         [(RELEASE, '    if current and current["digest"] == artifact:\n', "    if False:\n")], PLAIN, REPEATED),
     "writes the ledger again": (
-        [(RELEASE, "    if read_json(ledger) != manifest:\n", "    if True:\n")], PLAIN, REPEATED),
+        [(RELEASE, "    if not holds(ledger, canonical(manifest)):\n", "    if True:\n")], PLAIN, REPEATED),
     "undoes a restore when it is repeated": (
         [(RELEASE, 'if current and withdraw is not None and current["withdrew"] == withdraw:', "if False:"),
          (RELEASE, 'if not current or current["release"] != withdraw:', "if not current:")], PLAIN, REPEATED),
@@ -141,13 +159,58 @@ BROKEN = {
         [(RELEASE, '    if check == "last_load":\n', "    if False:\n")],
         story(window_check="last_load", missing_loads=True), CHOICE),
     "never believes the manifest beside the files": (
-        [(RELEASE, ACCEPTED, 'read_json(store / "approved" / f"{name}.json")')],
+        [(RELEASE, ACCEPTED, "read_ledger(store, name)")],
         story(artifact_check="own_manifest", changed_artifact=True), CHOICE),
     "copies the tables only for a restore": (
         [(RELEASE, '    if switch == "copy":\n', '    if switch == "copy" and withdrew:\n')],
         story(switch="copy"), CHOICE),
+    "never reads the tables before the switch": (
+        [(RELEASE, 'describe(accepted["window"], files)["files"]', '(read_json(folder / MANIFEST) or {})["files"]')],
+        DAMAGED, CHANGED),
+    "reads only the table of the awards again": (
+        [(RELEASE, COMPARED, "if file == 'fct_award.jsonl' " + COMPARED[2:].replace("found", "and found", 1))],
+        DAMAGED, CHANGED),
+    "does not look for additional folders": ([(RELEASE, "changed = strange |", "changed = set() |")], DAMAGED, CHANGED),
+    "stumbles over a damaged ledger": (
+        [(RELEASE, "    except Refused:\n        manifest = \"damaged\"\n",
+          "    except Refused:\n        raise ValueError from None\n")], DAMAGED, CHANGED),
+    "does not repair the ledger": (
+        [(RELEASE, "    if not holds(ledger, canonical(manifest)):\n", "    if not ledger.exists():\n")],
+        DAMAGED, CHANGED),
+    "does not look at a served artifact again": (
+        [(RELEASE, "        check_artifact(store, artifact, artifact_check)\n", "")], DAMAGED, CHANGED),
+    "does not look at a restored artifact again": (
+        [(RELEASE, '        check_artifact(store, current["digest"], artifact_check)\n', "")], DAMAGED, PREVIOUS),
+    "restores first and checks afterwards": ([(RELEASE, RESTORED_NOW, EARLY + RESTORED_NOW)], EARLIER, PREVIOUS),
+    "restores each damaged artifact for a moment": (
+        [(RELEASE, RESTORED_NOW, EARLY + RESTORED_NOW)], DAMAGED, PREVIOUS),
+    "approves an incomplete window before it refuses": (
+        [(RELEASE, CLOSE, ""), (RELEASE, APPROVED, APPROVED + CLOSE)], LATE, INCOMPLETE),
+    "lets a late command take the readers back": (
+        [(RELEASE, "    if number != after:\n", "    if False:\n")], DAMAGED, REPEATED),
+    "approves tables that contradict each other": (
+        [(RELEASE, "    if problems := test(tables):\n", "    if problems := []:\n")], DAMAGED, SERVED),
+    "releases nothing after a restore": (
+        [(RELEASE, PUBLISHED, '    if current and current["withdrew"]:\n        raise Refused("No.")\n' + PUBLISHED)],
+        DAMAGED, RESTORED),
+    "takes a repaired manifest for a repaired artifact": (
+        [(RELEASE, FILES, "        intact = holds(folder / MANIFEST, files[MANIFEST])\n"
+          "        for file, body in [] if intact else sorted(files.items(), key=lambda file: file[0] != MANIFEST):\n"
+          "            if not")], POINTER, KILLS),
+    "empties a damaged artifact before it repairs it": (
+        [(RELEASE, EXISTS, "        if not all(holds(folder / file, body) for file, body in files.items()):\n"
+          "            for path in folder.iterdir():\n                path.unlink()\n" + EXISTS)], POINTER, KILLS),
+    "repairs a table in place": (
+        [(RELEASE, "                replace(store, folder / file, body)\n",
+          "                write(folder / file, body)\n")], POINTER, KILLS),
     "changes nothing in the artifact": (
         [(MAIN, '        rows[0]["points"] += 1\n', "")], TAMPERED, CHANGED),
+    "tries only one kind of damage": (
+        [(MAIN, "        for kind in DAMAGES:\n", "        for kind in DAMAGES[-1:]:\n")], DAMAGED, CHANGED),
+    "does not damage the artifact that it repairs": (
+        [(MAIN, '            calm.damage(artifact, "team_points")\n', ""),
+         (MAIN, '            calm.damage(artifact, "fitting")\n', "")],
+        POINTER, KILLS),
     "lets every load arrive in time": (
         [(MAIN, "        here = SECOND - LATE if faults", "        here = SECOND if faults")], LATE, INCOMPLETE),
     "leaves out the kill at the end": (
@@ -173,6 +236,17 @@ HARMLESS = {
     "another order of the files": [(RELEASE, '("dim_player", "dim_date", "fct_award", "quarantine", "team_points")',
                                     '("team_points", "quarantine", "fct_award", "dim_date", "dim_player")')],
     "other names in staging": [(RELEASE, 'store / "staging" / path.name', 'store / "staging" / f"new-{path.name}"')],
+    "a new name in staging for each process": [(
+        RELEASE, 'store / "staging" / path.name', 'store / "staging" / f"{path.name}.{os.getpid()}"')],
+    "random names in staging": [(
+        RELEASE, '    staged = store / "staging" / path.name\n',
+        '    import tempfile\n    handle, staged = tempfile.mkstemp(dir=store / "staging")\n    os.close(handle)\n')],
+    "a refusal with a count": [(
+        RELEASE, "is incomplete. Missing loads:",
+        'is incomplete: {len(missing)} of {len(note["loads"])} loads are missing. Missing loads:')],
+    "a refusal with the range of the window": [(
+        RELEASE, "is incomplete. Missing loads:",
+        '(loads {note["loads"][0]["load"]} to {note["loads"][-1]["load"]}) is incomplete. Missing loads:')],
     "a longer manifest": [(RELEASE, 'return {"window": window,', 'return {"format": 1, "window": window,')],
     "a pointer with the time": [(RELEASE, '"withdrew": withdrew}', '"withdrew": withdrew, "at": os.times().elapsed}')],
     "other words for a refusal": [(RELEASE, "is incomplete. Missing loads:", "must wait. These never came:")],
@@ -194,7 +268,7 @@ def assess(plan, files=None):
 
 class ChecksTest(LocalCase):
     def test_the_program_passes_wherever_a_broken_one_is_noticed(self):
-        plan = {"stories": [], "maps": []}
+        plan = {"stories": [], "maps": [], "damages": []}
         for _, part, _ in BROKEN.values():
             for name, requests in part.items():
                 plan[name].extend(request for request in requests if request not in plan[name])
@@ -216,7 +290,7 @@ class ChecksTest(LocalCase):
                     self.assertTrue(found.result(), "The check did not notice.")
 
     def test_another_correct_program_passes_as_well(self):
-        plan = {**POINTER, "stories": [*checks.PLAN["stories"], {"switch": "copy", "crash": True}]}
+        plan = {**POINTER, **DAMAGED, "stories": [*checks.PLAN["stories"], {"switch": "copy", "crash": True}]}
         with ThreadPoolExecutor(4) as pool:
             started = {name: pool.submit(assess, plan, edited(edits)) for name, edits in HARMLESS.items()}
             for name, found in started.items():

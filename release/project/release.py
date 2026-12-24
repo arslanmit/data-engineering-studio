@@ -53,10 +53,29 @@ def sync(folder):
         os.close(handle)
 
 
+def remove(path):
+    if path.is_dir() and not path.is_symlink():
+        for inner in sorted(path.iterdir()):
+            remove(inner)
+        path.rmdir()
+    else:
+        path.unlink()
+
+
+def is_plain(path):
+    return path.is_file() and not path.is_symlink()
+
+
+def holds(path, body):
+    return is_plain(path) and path.read_bytes() == body
+
+
 def replace(store, path, body):
     """Write a file beside its place and rename it. Readers find the old file or the new one, never a part."""
     staged = store / "staging" / path.name
     write(staged, body)
+    if path.is_dir() and not path.is_symlink():
+        remove(path)  # No file can take the place of a folder.
     os.replace(staged, path)
     sync(path.parent)
 
@@ -68,16 +87,40 @@ def open_store(folder):
         if not (store / name).is_dir():
             (store / name).mkdir()
             sync(store)
-    for path in sorted((store / "staging").rglob("*"), reverse=True):
-        path.rmdir() if path.is_dir() else path.unlink()
+    for path in sorted((store / "staging").iterdir()):
+        remove(path)
     return store
 
 
 def read_json(path):
+    """Return None for a file that is not there. A damaged file is something else, so refuse to work with it."""
     try:
         return json.loads(path.read_bytes())
-    except FileNotFoundError:
+    except (FileNotFoundError, NotADirectoryError):
         return None
+    except (IsADirectoryError, ValueError):
+        raise Refused(f"The file {path.name} in {path.parent.name[:12]} cannot be read.") from None
+
+
+def read_pointer(store):
+    """A damaged pointer must not look like an empty store, because the next release would then be the first."""
+    pointer = read_json(store / "served" / POINTER)
+    if pointer is not None and not (isinstance(pointer, dict) and pointer.keys() >= {
+            "release", "window", "digest", "previous", "withdrew"}):
+        raise Refused(f"The pointer {POINTER} has changed.")
+    return pointer
+
+
+def read_ledger(store, name):
+    """Return the approved manifest. The name of the artifact is its digest, so an edited ledger does not fit."""
+    path = store / "approved" / f"{name}.json"
+    try:
+        manifest = read_json(path)
+    except Refused:
+        manifest = "damaged"
+    if manifest is not None and digest(canonical(manifest)) != name:
+        raise Refused(f"The ledger of the artifact {name[:12]} has changed.")
+    return manifest
 
 
 # Window
@@ -125,11 +168,13 @@ def package(store, window, tables):
         # The artifact exists. Readers may be using it, so repair damaged files one by one and leave the others alone.
         for path in sorted(folder.iterdir()):
             if path.name not in files:
-                path.unlink()
+                remove(path)
         for file, body in files.items():
-            if not (folder / file).is_file() or (folder / file).read_bytes() != body:
+            if not holds(folder / file, body):
                 replace(store, folder / file, body)
         return name, manifest
+    if folder.exists():
+        remove(folder)  # It is a file.
     staged = store / "staging" / name
     staged.mkdir()
     for file, body in files.items():
@@ -145,28 +190,28 @@ def approve(store, name, manifest, tables):
     if problems := test(tables):
         raise Refused(f"The tests of window {manifest['window']} failed: {', '.join(problems)}.")
     ledger = store / "approved" / f"{name}.json"
-    if read_json(ledger) != manifest:
+    if not holds(ledger, canonical(manifest)):
         replace(store, ledger, canonical(manifest))
 
 
 def check_artifact(store, name, check):
     """Read every byte again. Return the manifest and the files only if they are what the check accepts."""
     folder = store / "artifacts" / name
-    files = {path.name: path.read_bytes() for path in sorted(folder.iterdir())} if folder.is_dir() else {}
-    own = files.pop(MANIFEST, b"{}")
+    paths = sorted(folder.iterdir()) if folder.is_dir() else []
+    files = {path.name: path.read_bytes() for path in paths if is_plain(path)}
+    strange = {path.name for path in paths} - files.keys()  # Folders and links do not belong into an artifact.
+    own = files.pop(MANIFEST, b"")
     # The manifest beside the files is only as trustworthy as they are. Whoever changed a file could change both.
-    accepted = json.loads(own) if check == "own_manifest" else read_json(store / "approved" / f"{name}.json")
+    accepted = read_json(folder / MANIFEST) if check == "own_manifest" else read_ledger(store, name)
     if not accepted:
         raise Refused(f"Nobody has approved the artifact {name[:12]}.")
-    found = describe(accepted["window"], files)
-    changed = [file for file in sorted(found["files"].keys() | accepted["files"].keys())
-               if found["files"].get(file) != accepted["files"].get(file)]
+    found, wanted = describe(accepted["window"], files)["files"], accepted["files"]
+    changed = strange | {file for file in found.keys() | wanted.keys() if found.get(file) != wanted.get(file)}
     if check == "approved_digest" and digest(own) != name:
-        changed.append(MANIFEST)
+        changed.add(MANIFEST)
     if changed:
-        raise Refused(f"The artifact {name[:12]} of window {accepted['window']} has changed: {', '.join(changed)}.")
-    if check == "approved_digest" and digest(canonical(found)) != name:
-        raise Refused(f"The ledger does not fit the artifact {name[:12]}.")
+        raise Refused(f"The artifact {name[:12]} of window {accepted['window']} has changed: "
+                      f"{', '.join(sorted(changed))}.")
     return accepted["window"], files
 
 
@@ -200,13 +245,21 @@ def prepare(folder, *, note, arrived, tables, window_check, report):
     return name
 
 
-def publish(folder, *, artifact, artifact_check, switch, report):
-    """Let the readers see an approved artifact. Do nothing if they already do."""
+def publish(folder, *, artifact, after, artifact_check, switch, report):
+    """Let the readers see an approved artifact. If they already do, only check it again.
+
+    The command names the release that it replaces, or None for the first one. A repeat that comes late, after another
+    release or a restore, still names the old number. Without it, the repeat would take the readers back.
+    """
     store = open_store(folder)
-    current = read_json(store / "served" / POINTER)
+    current = read_pointer(store)
     if current and current["digest"] == artifact:
+        check_artifact(store, artifact, artifact_check)
         report("already released", release=current["release"])
         return
+    number = current["release"] if current else None
+    if number != after:
+        raise Refused(f"The command replaces release {after}, but the current one is {number}.")
     pointer = switch_to(store, artifact, current, artifact_check=artifact_check, switch=switch)
     report("released", release=pointer["release"], window=pointer["window"])
 
@@ -217,8 +270,9 @@ def restore(folder, *, withdraw, tables, restore, artifact_check, switch, report
     The number of the bad release makes a repeat harmless. Without it, a second try would bring the bad release back.
     """
     store = open_store(folder)
-    current = read_json(store / "served" / POINTER)
+    current = read_pointer(store)
     if current and withdraw is not None and current["withdrew"] == withdraw:
+        check_artifact(store, current["digest"], artifact_check)
         report("already restored", release=current["release"])
         return
     if not current or current["release"] != withdraw:

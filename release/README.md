@@ -14,7 +14,7 @@ docker build --tag studio-dbt:1.11.7 workspace_runner/images/dbt
 .venv/bin/python -m release.acceptance
 ```
 
-The last command starts 22 containers, prints nine checks and exits with status 1 if one of them fails. The dbt container runs first and alone. After it, at most four small containers run at the same time. Add `--output <file>` to keep the evidence.
+The last command starts 23 containers, prints nine checks and exits with status 1 if one of them fails. The dbt container runs first and alone. After it, at most four small containers run at the same time. Add `--output <file>` to keep the evidence.
 
 This stage has no page and no CI job yet.
 
@@ -28,6 +28,7 @@ Window 1 holds loads 1 to 4, and window 2 holds loads 5 to 8. The source closes 
 | Write the tables and a manifest into a staging folder, and rename the folder. Its name is the SHA-256 of the manifest, which names the window and every file with its SHA-256 and its rows. | `package()` |
 | Test the tables, and copy the manifest into a ledger apart from the artifact. | `approve()` |
 | Read every byte of the artifact again, directly before the switch. | `check_artifact()` |
+| Compare the number of the current release with the one that the command replaces. | `publish()` |
 | Replace the pointer, one small JSON file with the release number, the window, the digest and the previous release. | `switch_to()` |
 | Check the kept artifact of the previous release, and point to it again under a new release number. | `restore()` |
 | Play the source, change an artifact, kill processes, and read what is served after every command. | [`project/main.py`](project/main.py) |
@@ -50,7 +51,9 @@ Window 1 holds loads 1 to 4, and window 2 holds loads 5 to 8. The source closes 
 | `switch` | `pointer` replaces one file | `copy` replaces one table after another, so a kill leaves tables of two releases |
 | `restore` | `kept_artifact` points to the old bytes | `repeat_build` builds the old window again, but the incremental warehouse still holds the new rows |
 
-The mode `story` plays one combination of faults. `every_fault` plays all eight for one design. `crash_map` kills a command before each of its changes to the file system, in the middle of each file that it writes, and at its very end.
+The mode `story` plays one combination of faults. `every_fault` plays all eight for one design. `crash_map` kills a command before each of its changes to the file system, in the middle of each file that it writes, and at its very end. It does the same while a changed artifact is packaged again and readers use it.
+
+The mode `every_damage` belongs to the check. It changes one thing after another: each table without its manifest, the manifest alone, a lost file, an additional folder, the ledger, and a table together with its manifest. It does so before the release, while the artifact is served, before a restore and after it. The mode also tries to release tables that contradict each other, repeats old commands too late, and releases window 2 again after the restore.
 
 Two more parameters belong to single runs of the check. `changed_load` lets load 6 arrive cut off. It is meant for `source_note`: the tables do not show what a warehouse would make of such a page. `changed_previous` changes the previous artifact before the restore.
 
@@ -61,6 +64,7 @@ Two more parameters belong to single runs of the check. `changed_load` lets load
 - Readers read the pointer once, and take all tables from the artifact that it names.
 - Only one process releases at a time. There is no lock.
 - Nobody deletes artifacts. The program keeps all of them, so also those of the current and the previous release.
+- Every release names the number of the release that it replaces, and a repeat uses the same number. A repeat that comes after another release or a restore is refused, so it cannot take the readers back. To release a withdrawn window again on purpose, name the current number.
 - The number of the bad release goes with every restore. A repeated restore can then see that the work is done, and does not bring the bad release back.
 
 If a restored release is withdrawn as well, the release before it returns, which is the one that was withdrawn first.
@@ -76,7 +80,7 @@ If a restored release is withdrawn as well, the release before it returns, which
 
 ## How the check judges
 
-The checks do not count what the program says about itself. The only words of the program that matter are those of a refusal, which must name the missing loads or the changed file. The witnesses are:
+The checks do not count what the program says about itself. The only words of the program that matter are those of a refusal, which must name the missing loads by their numbers, or the changed file or the ledger. A count such as "3 of 4 loads" and the range of the whole window do not count as names. A command that is refused must not touch the served files before, and an incomplete window must leave no artifact and no entry in the ledger. The witnesses are:
 
 - A reader in a process of its own, which knows only the pointer and the place of the tables.
 - Python's audit hook. It is installed before the program is loaded, and announces every change of the file system before it happens. It also sends the SIGKILL.
@@ -84,15 +88,16 @@ The checks do not count what the program says about itself. The only words of th
 - The supervisor, which sees how each process ended and which files it left.
 - The host, which works out the tables of each window from the raw pages and moves in plain Python.
 
-The predictions for all 128 combinations are written from the description above and not from the program. No check compares a measured time. `tests/test_release_checks.py` breaks the program and the supervisor in many ways, and requires the matching check to notice. It also changes the program in harmless ways, for example with a slow disk, and every check must still pass.
+The predictions for all 128 combinations are written from the description above and not from the program. No check compares a measured time. A program may choose new names in `staging/` in every process. All other names must stay the same, or the kills cannot be compared with a run without kills. `tests/test_release_checks.py` breaks the program and the supervisor in many ways, and requires the matching check to notice. It also changes the program in harmless ways, for example with a slow disk, and every check must still pass.
 
 ## Limits
 
 - Power loss is not tested. The program uses `fsync` for files and folders, but no check would notice if it did not.
 - The audit hook sees what Python does. A program that starts another program or calls the system directly could hide a change.
 - A digest is no signature. Whoever can write into the ledger can approve anything, if the artifact gets the fitting name.
-- The artifact is checked before the switch and not after it. A later change to a served artifact shows only when it is packaged, released or restored again.
-- `approve()` asks only three questions about the tables. The 15 tests of the warehouse stage ran when `input/tables.jsonl` was built.
+- The artifact is checked before the switch and not after it. A later change to a served artifact shows only when the same release or restore is repeated, which is then refused. Packaging the window again repairs the artifact. With the unsafe `copy`, nobody looks at the served copies again.
+- A damaged pointer is refused and not repaired, because nothing else says which release was the current one.
+- `approve()` asks only three questions about the tables, and the check tries one bad set of tables for each. The 15 tests of the warehouse stage ran when `input/tables.jsonl` was built.
 - The note covers the pages of the deliveries. It does not cover the moves that arrive with them.
 - Old artifacts are never removed, so the store grows with every release.
 

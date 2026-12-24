@@ -24,6 +24,12 @@ from workspace_io import parameters, read_rows, write_rows
 PROCESSES = multiprocessing.get_context("fork")  # A child continues with the rows and the chosen kill.
 TABLES = ("dim_player", "dim_date", "fct_award", "quarantine", "team_points")
 FAULTS = ("missing_loads", "changed_artifact", "crash")
+# What somebody changes, one after another: each table without its manifest, the manifest alone, which files there are,
+# the ledger, and at last a table together with its manifest.
+DAMAGES = (*TABLES, "manifest", "lost", "folder", "ledger", "fitting")
+# Tables that contradict each other, so the tests must not approve them.
+CONTRADICTIONS = {"an award twice": lambda tables: {"fct_award": [tables["fct_award"][0], *tables["fct_award"]]},
+                  "no player": lambda tables: {"dim_player": []}, "no total": lambda tables: {"team_points": []}}
 REFUSED, TRIES = 3, 3
 WRITES = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
 # What Python announces before it changes the file system, and how many paths each event names.
@@ -206,31 +212,31 @@ class Store:
 
     # The commands with their arguments
 
-    def prepare(self, window, loads, cut=None, **kill):
+    def prepare(self, window, loads, cut=None, tables=None, **kill):
         arrived = [PAGES[load] for load in sorted(loads)]
         if cut:
             arrived = [{**page, "body": page["body"][:-1]} if page["load"] == cut else page for page in arrived]
-        return self.run("prepare", note=NOTES[window], arrived=arrived, tables=built(BUILDS[frozenset(loads)]),
-                        window_check=parameters["window_check"], **kill)
+        return self.run("prepare", note=NOTES[window], arrived=arrived, window_check=parameters["window_check"],
+                        tables=tables or built(BUILDS[frozenset(loads)]), **kill)
 
-    def publish(self, artifact, **kill):
-        return self.run("publish", artifact=artifact, artifact_check=parameters["artifact_check"],
+    def publish(self, artifact, after, **kill):
+        return self.run("publish", artifact=artifact, after=after, artifact_check=parameters["artifact_check"],
                         switch=parameters["switch"], **kill)
 
     def restore(self, withdraw, **kill):
         return self.run("restore", withdraw=withdraw, tables=built(REPEATED_BUILD), restore=parameters["restore"],
                         artifact_check=parameters["artifact_check"], switch=parameters["switch"], **kill)
 
-    def release(self, window, loads, cut=None):
+    def release(self, window, loads, after, cut=None):
         status, artifact = self.prepare(window, loads, cut)
         if status == 0:
-            self.publish(artifact)
+            self.publish(artifact, after)
         return artifact
 
-    def middle_of_switch(self, artifact):
+    def middle_of_switch(self, artifact, after):
         """Rehearse the switch in a copy. Return the number of the change in the middle of those to the served files."""
         with self.copy() as rehearsal:
-            rehearsal.publish(artifact)
+            rehearsal.publish(artifact, after)
             served = [entry["number"] for entry in rehearsal.changes()
                       if any(path.split("/")[0] == "served" for path in entry["paths"])]
         return served[len(served) // 2] if served else None
@@ -245,31 +251,54 @@ class Store:
         manifest["files"]["fct_award.jsonl"]["sha256"] = sha256(body).hexdigest()
         (folder / "fct_award.jsonl").write_bytes(body)
         (folder / "manifest.json").write_text(json.dumps(manifest, sort_keys=True, separators=(",", ":")))
-        self.note("somebody", "changed", artifact=artifact[:12], file="fct_award.jsonl", award=rows[0]["event_id"],
-                  points=rows[0]["points"])
+        self.note("somebody", "changed", kind="fitting", artifact=artifact[:12], file="fct_award.jsonl",
+                  award=rows[0]["event_id"], points=rows[0]["points"])
+
+    def damage(self, artifact, kind):
+        """Change one thing, and leave everything beside it alone."""
+        if kind == "fitting":
+            return self.tamper(artifact)
+        folder, ledger = Path(self.folder, "artifacts", artifact), Path(self.folder, "approved", f"{artifact}.json")
+        if kind in TABLES:
+            file = f"{kind}.jsonl"
+            body = (folder / file).read_bytes() if (folder / file).is_file() else b""
+            first, *others = body.splitlines() or [b"{}"]
+            first = json.dumps({**json.loads(first), "changed": True}, sort_keys=True, separators=(",", ":")).encode()
+            (folder / file).write_bytes(b"".join(line + b"\n" for line in (first, *others)))
+        elif kind == "lost":
+            file = "dim_date.jsonl"
+            (folder / file).unlink(missing_ok=True)
+        elif kind == "folder":
+            file = "notes"
+            (folder / file).mkdir(exist_ok=True)
+        else:
+            file, path = {"manifest": ("manifest.json", folder / "manifest.json"), "ledger": ("ledger", ledger)}[kind]
+            path.write_bytes(path.read_bytes()[:50] if path.is_file() else b"")
+        self.note("somebody", "changed", kind=kind, artifact=artifact[:12], file=file)
 
 
 def story(run, faults):
     """Release window 1, then window 2 with its faults, and withdraw window 2. Repeat each finished command."""
     run.phase = "window_1"
     run.note("source", "closed", window=1, loads=sorted(FIRST))
-    first = run.release(1, FIRST)
+    first = run.release(1, FIRST, after=None)
     run.phase = "window_1_again"
-    run.release(1, FIRST)
+    run.release(1, FIRST, after=None)
     if faults["missing_loads"] or parameters["changed_load"]:
         run.phase = "window_2_early"
         here = SECOND - LATE if faults["missing_loads"] else SECOND
         run.note("source", "closed", window=2, loads=sorted(SECOND))
         run.note("source", "arrived", loads=sorted(here))
-        run.release(2, FIRST | here, cut=None if faults["missing_loads"] else sorted(LATE)[1])
+        run.release(2, FIRST | here, after=1, cut=None if faults["missing_loads"] else sorted(LATE)[1])
     run.phase = "window_2"
     run.note("source", "arrived", loads=sorted(LATE if faults["missing_loads"] else SECOND))
     if not faults["missing_loads"] and not parameters["changed_load"]:
         run.note("source", "closed", window=2, loads=sorted(SECOND))
-    second = release_with_faults(run, faults)
+    after = run.seen[-1]["release"]  # The scheduler notes the number once, also for every repeat.
+    second = release_with_faults(run, faults, after)
     if second:
         run.phase = "window_2_again"
-        run.publish(second)
+        run.publish(second, after)
     if parameters["changed_previous"]:
         run.tamper(first)
     current = run.seen[-1]["release"]
@@ -277,7 +306,7 @@ def story(run, faults):
         run.restore(current)
 
 
-def release_with_faults(run, faults):
+def release_with_faults(run, faults, after):
     """Try until window 2 is released. The first approved artifact is changed, and the first real switch is killed."""
     change, crash = faults["changed_artifact"], faults["crash"]
     for _ in range(TRIES):
@@ -287,16 +316,57 @@ def release_with_faults(run, faults):
         if change:
             run.tamper(artifact)
             change = False
-        stop = run.middle_of_switch(artifact) if crash else None
-        status, _ = run.publish(artifact, stop=stop)
+        stop = run.middle_of_switch(artifact, after) if crash else None
+        status, _ = run.publish(artifact, after, stop=stop)
         if stop:
             if status != -signal.SIGKILL:
                 raise RuntimeError(f"The release did not die before its change {stop}.")
             crash = False
-            status, _ = run.publish(artifact)  # The scheduler starts the killed command again.
+            status, _ = run.publish(artifact, after)  # The scheduler starts the killed command again.
         if status == 0:
             return artifact
     return None
+
+
+def every_damage(run):
+    """Change artifacts in many ways before, while and after they are served, and repeat old commands too late."""
+    run.phase = "contradiction"
+    for name, change in CONTRADICTIONS.items():
+        tables = built(BUILDS[frozenset(FIRST)])
+        run.note("somebody", "contradicted", kind=name)
+        run.prepare(1, FIRST, tables={**tables, **change(tables)})
+    run.phase = "window_1"
+    first = run.release(1, FIRST, after=None)
+    run.phase = "window_2_prepared"
+    _, second = run.prepare(2, FIRST | SECOND)
+    if not (first and second):
+        return
+
+    def damages(phase, artifact, command, prepare):
+        """After each change, try the command, and package the artifact again."""
+        run.phase = phase
+        for kind in DAMAGES:
+            run.damage(artifact, kind)
+            command()
+            run.prepare(*prepare)
+
+    old, new = (1, FIRST), (2, FIRST | SECOND)
+    damages("damaged_next", second, lambda: run.publish(second, after=1), new)
+    run.phase = "window_2"
+    run.publish(second, after=1)
+    damages("damaged_current", second, lambda: run.publish(second, after=1), new)
+    run.phase = "late_release"
+    run.publish(first, after=None)
+    damages("damaged_previous", first, lambda: run.restore(2), old)
+    run.phase = "restore"
+    run.restore(2)
+    damages("damaged_restored", first, lambda: run.restore(2), old)
+    run.phase = "late_withdrawn"
+    run.publish(second, after=1)
+    run.phase = "after_restore"
+    run.publish(second, after=3)
+    run.phase = "late_restore"
+    run.restore(2)
 
 
 def every_fault():
@@ -312,10 +382,10 @@ def go_on(run, phase, command, artifact, **kill):
     """Run one command of a phase. Return its status and the artifact."""
     run.phase = phase
     if command == "prepare":
-        status, found = run.prepare(*{"window_1": (1, FIRST), "window_2": (2, FIRST | SECOND)}[phase], **kill)
+        status, found = run.prepare(*(1, FIRST) if phase == "window_1" else (2, FIRST | SECOND), **kill)
         return status, found or artifact
     if command == "publish":
-        return run.publish(artifact, **kill)[0], artifact
+        return run.publish(artifact, None if phase == "window_1" else 1, **kill)[0], artifact
     return run.restore(2, **kill)[0], artifact
 
 
@@ -323,10 +393,18 @@ def crash_map(calm):
     """Kill each command before each of its changes, once in the middle of each file, and once at its very end.
 
     A successor then repeats the command and finishes the phase. After that, the phase is repeated once more.
+    In the phase "repair", the served artifact has changed, and packaging repairs it while readers use it.
     """
-    phases = {"window_1": ("prepare", "publish"), "window_2": ("prepare", "publish"), "restore": ("restore",)}
+    both = ("prepare", "publish")
+    phases = {"window_1": both, "window_2": both, "repair": both, "restore": ("restore",)}
+    if parameters["switch"] == "copy":
+        del phases["repair"]  # The readers use copies, so they notice neither the change nor the repair.
     artifact = None
     for phase, commands in phases.items():
+        if phase == "repair":
+            calm.phase = phase
+            calm.damage(artifact, "team_points")
+            calm.damage(artifact, "fitting")
         with tempfile.TemporaryDirectory() as folder:
             starts = []
             for number, command in enumerate(commands):
@@ -334,7 +412,7 @@ def crash_map(calm):
                 shutil.copytree(calm.folder, begin)
                 status, following = go_on(calm, phase, command, artifact)
                 if status:
-                    raise RuntimeError(f"Without a kill, {command} ended with status {status}.")
+                    return  # The map ends here. The recorded status tells the check why.
                 sizes = {entry["number"]: entry["bytes"] for entry in calm.timeline
                          if entry["step"] == calm.step and (entry["actor"], entry["event"]) == ("file system", "wrote")}
                 changes = calm.changes()
@@ -383,6 +461,8 @@ def main():
             runs = [Store(folder)]
             if mode == "crash_map":
                 points = list(crash_map(runs[0]))
+            elif mode == "every_damage":
+                every_damage(runs[0])
             else:
                 story(runs[0], {name: parameters[name] for name in FAULTS})
     write_rows("timeline/part-00000.jsonl", (entry for run in runs for entry in run.timeline))
