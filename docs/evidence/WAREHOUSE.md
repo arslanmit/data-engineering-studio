@@ -15,15 +15,15 @@ Status: in review since 2026-12-24 (UTC). The stage passes after its reviewer, C
 | Requirement | How it is tested | Observed |
 | --- | --- | --- |
 | Full refresh and incremental backfill | Build loads 1 to 4, skip three loads, build load 8, then come back for loads 4 to 7. Build everything again in an empty database. Compare all rows of five tables for each of the eight combinations of a late award, a contradiction and a late move. A calculation in plain Python says which rows are right | The safe design ended with the same rows as the refresh all eight times, and both were right. With all three surprises: 4 awards and 26 points, 8 for team Elk and 18 for team Owl |
-| Validity intervals | The versions of a player must cover all time from 1900 to 9999, and each one must start where the one before ends | No gap and no overlap in the 16 warehouses of the story and after the 35 finished builds of the larger feeds |
-| Foreign keys | Each award must point to exactly one version of its own player that was valid at that moment, and to its own day in the calendar | All awards of the same 51 states fit |
-| Totals | The [ingestion stage](INGESTION.md) counts awards and points of each player with its own SQL, from the same pages. Compare them with the awards and with the sum over all teams | Equal in the same 51 states |
+| Validity intervals | The versions of a player must cover all time from 1900 to 9999, and each one must start where the one before ends | No gap and no overlap in the 16 warehouses of the story and after the 40 finished builds of the larger feeds |
+| Foreign keys | Each award must point to exactly one version of its own player that was valid at that moment, and to its own day in the calendar | All awards of the same 56 states fit |
+| Totals | The [ingestion stage](INGESTION.md) counts awards and points of each player with its own SQL, from the same pages. Compare them with the awards and with the sum over all teams | Equal in the same 56 states |
 | Input | Send the deliveries through the ingestion stage again and compare SHA-256 | It published the pages of this stage byte for byte, and the same awards and contradictions |
 | Unsafe designs | Run all 96 combinations of surprises and designs. Compare each award and its team with a prediction on paper | 18 were right and 78 were wrong, each in the predicted way |
-| Tests of the dbt project | Work out for each of these 192 warehouses which tests must fail | Exactly those failed. No test blamed a right warehouse |
-| Larger feeds | Three runs with up to 104 deliveries of 78 events and up to 151 deliveries of moves. They skip loads, repeat them, and come back in another order. Six builds are killed, and each run has a full refresh in the middle | After each of the 35 finished builds, every table equaled the calculation for the loads that the database had read by then |
-| What a build may touch | Replace every load that a build must not read by a decoy with other players and points. Compare the rows of players without news before and after each build, also their build number | No decoy got into a table. 1,981 times, a row of a player without news stayed as it was |
-| Killed build | Kill the backfill with `SIGKILL` before its first change to the database, another one before its second, and so on. Then repeat the same loads | 46 kills. No table was half written, and every repeated build was right |
+| Tests of the dbt project | Work out for each of these 192 warehouses which of the 14 tests must fail | All tests ran, and exactly those failed. No test blamed a right warehouse |
+| Larger feeds | Three runs with up to 104 deliveries of 78 events and up to 155 deliveries of moves. They skip loads, repeat them, and come back in another order. Six builds are killed, and each run has a `--full-refresh` in the middle | After each of the 40 finished builds, every table equaled the calculation for the loads that the database had read by then. Each run published the tables that its last backfill had left |
+| What a build may touch | Replace every load that a build must not read by a decoy with other players and points. Compare the rows of players without news before and after each build, also their build number | No decoy got into a table. 2,465 times, a row of a player without news stayed as it was |
+| Killed build | Kill the backfill with `SIGKILL` before its first change to the database, another one before its second, and so on. Then repeat the same loads | 50 kills, four of them between a deletion and the insertion that belongs to it. No table was half written, and every repeated build was right |
 | Failed test | Let the tests of the project stop a build with a wrong design | The run failed, and readers still saw the last complete snapshot |
 | Order of the rows | Fill the raw tables in another order | The same rows after each build |
 | Isolation | Put the probe of [stage S1](WORKSPACE.md) into a dbt project | No network, host files or privileges, and no data of another project. The limits held |
@@ -40,9 +40,9 @@ dbt commits each table on its own. A build that dies leaves complete tables that
 
 | Builds that died | `quarantine` | `dim_player` | `fct_award` | `team_points` |
 | --- | --- | --- | --- | --- |
-| 11 | old | old | old | old |
-| 26 | new | old | old | old |
-| 3 | new | new | old | old |
+| 12 | old | old | old | old |
+| 28 | new | old | old | old |
+| 4 | new | new | old | old |
 | 4 | new | new | new | old |
 | 2 | new | new | new | new |
 
@@ -50,19 +50,25 @@ Between a crash and the repetition, readers of this database could therefore see
 
 ## Review outcome
 
-The stage review by Codex and the automated reviews of the pull request have not happened yet.
+The stage review by Codex has not happened yet.
 
 ### Experiments of the owner
 
-`tests/test_warehouse_checks.py` breaks the project in 58 ways: 44 times the models, the tests or the input, and 14 times the supervisor or its list of builds. The check that is meant to notice did so each time. A run that breaks off does not count as noticed. Six projects that build the same tables in another way pass every check, for example one with other keys and one with four threads.
+`tests/test_warehouse_checks.py` breaks the project in 73 ways: 54 times the models, the tests or the input, and 19 times the supervisor or its list of builds. The check that is meant to notice did so each time. A run that breaks off does not count as noticed. Six projects that build the same tables in another way pass every check, for example one with other keys and one with four threads.
 
-The first versions of the check missed some of these faults, and the feeds and checks changed because of them:
+Earlier versions of the check missed some of these faults, and the feeds and checks changed because of them:
 
 - Every player appeared in almost every load, so nobody noticed a build that had no news about somebody. Most players now appear in few loads, some return to an earlier team, and some lose their only award.
 - The supervisor could have built everything again and called it a backfill. The builds that it reports are now compared with the plan, the rows of players without news must keep their build number, and decoys replace the loads that a build must not read.
-- Two versions could share a key without a complaint, and a wrong total above 32 bits could not occur.
+- No kill fell between a deletion and its insertion, because dbt announces both as one statement. The supervisor now runs each statement on its own, and a strategy that commits between them is noticed.
+- No feed contradicted the partition or the schema version of an event, and no award was worth nothing.
+- Nobody compared the published tables with those of the last build, and a removed test of the project left no trace.
 
-The final models and checks also passed 40 further histories with random kills, 577 builds and 80 kills in all.
+The final models also passed 40 further histories of the same kind, with 589 builds and 80 kills in all. A second generator and a second judge, written apart from the first ones, tried 80 more histories with 704 builds. They held empty pages, an event twice on one page, three versions of an event, negative points and loads in reverse order. No table was wrong.
+
+### Automated reviews on GitHub
+
+Codex reviewed `ff50230` when the pull request was opened and had no finding. Graphify showed ten findings for the same revision. One was right, a docstring that promised too much. Three describe limits of the unsafe design `close_current`, which its comment and the README now name. The other six misread the code, for example the lock file, whose diff was shortened. GitHub Actions found a broken project that was only broken on macOS, because it relied on the order of a hash table.
 
 ## Handoff
 
@@ -76,7 +82,7 @@ The final models and checks also passed 40 further histories with random kills, 
 | Reproduction | The command above. [Setup and environment](../../warehouse/README.md#run-it) |
 | Expected and observed results | The table above. [Recorded manifests](warehouse.json) hold the code, input and output digests |
 | Rollback | Revert the merge. It also brings back the earlier evidence of S1 and S2. The older runner ignores `.workspaces/projects/rewards-warehouse/`, so delete that folder only if you no longer need it. `docker image rm studio-dbt:1.11.7` frees the image |
-| Commit and CI | The pull request of this branch, with the results of GitHub Actions on Ubuntu 24.04 |
+| Commit and CI | [Pull request](https://github.com/arslanmit/data-engineering-studio/pull/5), with the results of GitHub Actions on Ubuntu 24.04 |
 | Next action | S4 can block a release with these checks. `stop_on_failed_test` makes a run publish nothing when a test of the project fails, and a manifest already holds the digests of input, code and output. S7 can build its metrics on `fct_award`, `dim_player` and `dim_date` |
 
 ## Checks
@@ -87,12 +93,12 @@ These results belong to the final code of this change. The Python suite and the 
 | --- | --- |
 | `python -m warehouse.acceptance`, from a clean clone with its own environment and an image built without a cache | 13 of 13 passed, 22 runs recorded |
 | `python -m ingestion.acceptance` and `python -m workspace_runner.acceptance`, from the same clone | 10 of 10 and 9 of 9 passed, 95 runs and 24 choices recorded |
-| `STUDIO_TEST_DOCKER=1 STUDIO_TEST_DBT=1 python -m unittest discover -s tests` | 297 passed |
+| `STUDIO_TEST_DOCKER=1 STUDIO_TEST_DBT=1 python -m unittest discover -s tests` | 300 passed |
 | `site_smoke.py`, the public pages in Chromium | 26 passed |
 | `warehouse_smoke.py`, `ingestion_smoke.py` and `workspace_smoke.py`, the local pages in Chromium | 10, 13 and 11 passed |
 | `browser_smoke.py`, `academy_smoke.py` and `consent_smoke.py` | 21, 13 and 1 passed |
 | The local page with the real runner and real containers, three designs | The page showed the expected verdict after 5 to 7 seconds each |
-| `node --test` for page logic and planning formulas | 50 passed |
+| `node --test` for page logic and planning formulas | 51 passed |
 | `bash analytics_dbt/check.sh`, the older dbt project | Passed |
 | `python -m lakehouse.runner.smoke`, the notebook with real Spark cells | 10 passed |
 | GitHub Actions on Ubuntu 24.04, which runs all of the above except the local page with real containers | The pull request shows the result |
