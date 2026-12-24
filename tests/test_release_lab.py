@@ -791,6 +791,8 @@ class EvidenceTest(LocalCase):
              "restore_again", "manifest"),
             ("an artifact without its manifest", lambda seen, step: step("window_2").update(manifest=None),
              "window_2", "manifest"),
+            ("a refusal beside a lost manifest", lambda seen, step: step("window_2_early").update(manifest=None),
+             "window_2_early", "manifest"),
             ("another release", lambda seen, step: step("restore").update(release=9), "restore", "order"),
             ("a restore that names no previous release", lambda seen, step: step("restore").update(previous=None),
              "restore", "order"),
