@@ -15,6 +15,7 @@ import shutil
 import signal
 import tempfile
 from contextlib import closing
+from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
 
@@ -41,6 +42,13 @@ TABLES = {
     "quarantine": f"event_id, player, points, {MOMENT.format('event_time')}, schema_version, source_partition",
     "team_points": "date_key::VARCHAR AS date_key, team, awards, players, points",
 }
+# What identifies a raw row.
+OFFERED = {"pages": "body", "moves": "concat_ws(' ', move_id, player, team)"}
+
+
+def mark(text):
+    """Shorten a text to a few characters that identify it."""
+    return sha256(text.encode()).hexdigest()[:12]
 
 
 def apart(task, *arguments):
@@ -82,7 +90,7 @@ def decoy(row):
 
 
 def dbt_arguments(command, *options, **variables):
-    """Pass the choice between a warning and an error every time, because dbt reads its project file for each command."""
+    """dbt reads the project once, before the first build. So only this choice can change a configuration, no other variable."""
     variables["stop_on_failed_test"] = parameters["stop_on_failed_test"]
     return [command, "--vars", json.dumps(variables), "--profiles-dir", ".", "--quiet", "--no-use-colors",
             "--log-level-file", "none", *options]
@@ -96,11 +104,11 @@ def dbt(say, project, variables, stop_before=None):
         # A model may send several statements at once. A crash can also fall between them.
         result = None
         for statement in duckdb.extract_statements(sql):
-            words = statement.query.split()
+            words = statement.query.split() or [statement.type.name]  # DuckDB makes statements without text out of a PIVOT.
             if words[0].lower() not in ("select", "begin") and next(changes) == stop_before:
                 say({"next": re.sub(r"\d{8,}", "", " ".join(words[:4]))})  # dbt puts the time into the names of temporary tables.
                 os.kill(os.getpid(), signal.SIGKILL)  # Nothing is flushed, closed or rolled back.
-            result = EXECUTE(cursor, statement.query, bindings)
+            result = EXECUTE(cursor, statement, bindings)
         return result
 
     DuckDBCursorWrapper.execute = execute
@@ -131,12 +139,14 @@ def look(say, path):
                 except duckdb.CatalogException:
                     continue  # The first build died before it had created this table.
                 names = [column[0] for column in cursor.description]
-                say([name, [dict(zip(names, row)) for row in cursor.fetchall()]])
-            # Without an order, DuckDB returns the pages as they lie there.
-            pages = db.execute("SELECT load, body FROM ingestion.raw_pages").fetchall()
-            say(["pages", [[load, sha256(body.encode()).hexdigest()[:12]] for load, body in pages]])
-            say(["moves", db.execute("SELECT load, left(md5(string_agg(move_id || player || team, ' ' ORDER BY move_id, player, "
-                                     "team)), 12) FROM ingestion.raw_moves GROUP BY load ORDER BY load").fetchall()])
+                rows = [[float(value) if isinstance(value, Decimal) else value for value in row] for row in cursor.fetchall()]
+                say([name, [dict(zip(names, row)) for row in rows]])
+            views = {name for name, in db.execute("SELECT view_name FROM duckdb_views() WHERE schema_name = 'rewards'").fetchall()}
+            say(["views", [name for name in TABLES if name in views]])
+            # Without an order, DuckDB returns the raw rows as they lie there.
+            for name, text in OFFERED.items():
+                rows = db.execute(f"SELECT load, {text} FROM ingestion.raw_{name}").fetchall()
+                say([name, [[load, mark(said)] for load, said in rows]])
 
 
 class Warehouse:
@@ -154,16 +164,19 @@ class Warehouse:
 
         if apart(offer, str(self.path), {name: [offered(row) for row in rows] for name, rows in tables.items()})[0]:
             raise RuntimeError("The raw tables could not be filled.")
+        before = dict(apart(look, str(self.path))[1])
+        found = sorted(json.dumps([name, row], sort_keys=True) for name in TABLES for row in before.get(name, []))
         os.environ["WAREHOUSE"] = str(self.path)
         variables = {"first_load": first_load, "last_load": last_load, "build": number, "full_refresh": full_refresh}
         status, said = apart(dbt, self.project, variables, stop_before)
-        report = {**variables, "exit_status": status, "killed_before": None, "tests": 0, "failed_tests": []}
+        report = {**variables, "found": mark("\n".join(found)), "exit_status": status, "killed_before": None, "tests": 0,
+                  "failed_tests": []}
         if status == -signal.SIGKILL and stop_before:
             report["killed_before"] = said[-1]["next"]
         else:
-            report.update(test_results(f"Build {number}", status, said))
+            report.update(test_results(f"Build {number}", finished(f"Build {number}", status, said)))
         state = dict(apart(look, str(self.path))[1])
-        return {**report, "pages": state.pop("pages"), "moves": state.pop("moves")}, state
+        return {**report, **{name: state.pop(name) for name in ("views", *OFFERED)}}, state
 
     def copy(self, name):
         copied = Warehouse(name, self.project)
@@ -174,14 +187,18 @@ class Warehouse:
         shutil.rmtree(self.path.parent)
 
 
-def test_results(build, status, said):
-    """Count the tests, and name those that found a problem. Stop if dbt could not do its work, or if a test must stop it."""
+def finished(build, status, said):
+    """Return what dbt says about each model and test. Stop if it could not do its work."""
     if status or not said:
         raise RuntimeError(f"{build} ended with status {status}.")
-    results = said[-1]["results"]
-    for name, result, message in results:
-        if result == "error":
+    for name, result, message in said[-1]["results"]:
+        if result in ("error", "partial success"):
             raise RuntimeError(f"{build} stopped at {name}. {message}")
+    return said[-1]["results"]
+
+
+def test_results(build, results):
+    """Count the tests, and name those that found a problem. Stop if a failed test must stop the build."""
     if failed := sorted(name for name, result, _ in results if result == "fail"):
         raise RuntimeError(f"{build} is not published, because it failed {', '.join(failed)}.")
     tests = {name: result for name, result, _ in results if result in ("pass", "warn")}
@@ -189,15 +206,19 @@ def test_results(build, status, said):
 
 
 def load_project():
-    """Parse the project, then build an empty warehouse. Every later build inherits all that dbt has loaded for it."""
+    """Parse the project, then build an empty warehouse. Every later build inherits all that dbt has loaded for it.
+
+    What the tests say about an empty warehouse does not matter. dbt completes the parsed project while it builds, and a
+    later build would skip what looks complete, so this build gets a copy.
+    """
     os.environ["WAREHOUSE"] = "warehouse.duckdb"
     parsed = dbtRunner().invoke(dbt_arguments("parse"))
     if not parsed.success:
         raise RuntimeError(f"dbt cannot read the project. {parsed.exception}")
     offer(None, "warehouse.duckdb", {name: [] for name in RAW})
     said = []
-    dbt(said.append, parsed.result, {"first_load": 1, "last_load": 1, "build": 0, "full_refresh": False})
-    test_results("The build of an empty warehouse", 0, said)
+    dbt(said.append, parsed.result.deepcopy(), {"first_load": 1, "last_load": 1, "build": 0, "full_refresh": False})
+    finished("The build of an empty warehouse", 0, said)
     return parsed.result
 
 

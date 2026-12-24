@@ -15,7 +15,7 @@ from warehouse.lab import TABLES
 from workspace_runner.manifest import canonical, digest
 
 FIRST, LAST = "1900-01-01T00:00:00Z", "9999-12-31T00:00:00Z"
-CALENDAR = (date(2026, 1, 1), date(2026, 2, 1))
+CALENDAR = (date(2026, 1, 1), date(2026, 2, 1))  # the first day, and the first day after the calendar
 # What the questions compare. An empty value here is always wrong, and nothing can be compared with it.
 COMPARED = {"dim_player": ("player_key", "player", "team", "valid_from", "valid_to"),
             "fct_award": ("event_id", "player", "player_key", "date_key", "event_time"), "team_points": ("awards", "points")}
@@ -42,7 +42,7 @@ def history(player, moves):
             for (start, team), following in zip_longest(starts, starts[1:])]
 
 
-def expected(pages, moves):
+def expected(pages, moves, calendar=CALENDAR):
     """Work out the tables that these raw rows must lead to. An award names its version instead of a key."""
     awards, contradictions = variants(deliveries(pages), "event_id", {"ingested_at"})
     moves, _ = variants(moves, "move_id", {"ingested_at", "load"})
@@ -54,7 +54,7 @@ def expected(pages, moves):
         facts.append({**{name: award[name] for name in ("event_id", "player", "points", "event_time")},
                       "date_key": award["event_time"][:10], "team": version["team"], "valid_from": version["valid_from"]})
         totals[award["event_time"][:10], version["team"]].append(award)
-    days = [CALENDAR[0] + timedelta(number) for number in range((CALENDAR[1] - CALENDAR[0]).days)]
+    days = [calendar[0] + timedelta(number) for number in range((calendar[1] - calendar[0]).days)]
     return {
         "dim_player": [version for found in versions.values() for version in found],
         "dim_date": [{"date_key": str(day), "week_start": str(day - timedelta(day.weekday())),
@@ -183,9 +183,9 @@ def replayed(bodies):
     return {row["player"]: (row["awards"], row["points"]) for row in replay(pages)["player_totals"]}
 
 
-def judge(backfill, refresh, pages, moves):
+def judge(backfill, refresh, pages, moves, calendar=CALENDAR):
     """Compare a backfilled warehouse with a full refresh, and both with the right tables."""
-    right = expected(pages, moves)
+    right = expected(pages, moves, calendar)
     return {"differ": differences(backfill, refresh, without=("build",)),
             "backfill": {**audit(backfill, pages, moves), "wrong": differences(resolve(backfill), right)},
             "refresh": {**audit(refresh, pages, moves), "wrong": differences(resolve(refresh), right)},

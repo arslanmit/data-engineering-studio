@@ -185,6 +185,18 @@ class LargerInputTest(unittest.TestCase):
                 "player without an award": bool(movers - {row["player"] for row in rows}),
                 **{f"contradiction about {name}": any(len({row[name] for row in found}) > 1 for found in sent.values())
                    for name in ("player", "points", "event_time", "schema_version", "source_partition")},
+                "contradiction on one page": any(len({json.dumps({**row, "ingested_at": ""}) for row in deliveries([page])
+                                                      if row["event_id"] == event_id}) > 1
+                                                 for page in pages for event_id in contradicted),
+                "event with three versions": any(len({json.dumps({**row, "ingested_at": ""}) for row in found}) > 2
+                                                 for found in sent.values()),
+                "award with negative points": any(row["points"] < 0 for row in right["fct_award"]),
+                "empty page": any(not deliveries([page]) for page in pages),
+                "day that loses its only award": bool({row["event_time"][:10] for row in right["quarantine"]}
+                                                      - {row["date_key"] for row in right["team_points"]}),
+                "two stays in one team on one day": any(
+                    len({row["valid_from"] for row in right["fct_award"] if (row["player"], row["team"], row["date_key"]) == key}) > 1
+                    for key in {(row["player"], row["team"], row["date_key"]) for row in right["fct_award"]}),
                 "contradiction about a player with other awards": any(
                     len({row["player"] for row in found}) > 1 and found[0]["player"] < 1000 for found in sent.values()),
                 "contradiction in the only award": bool({row["player"] for row in right["quarantine"]} - movers

@@ -40,10 +40,18 @@ def larger_input(seed, awards=78, size=5, players=40):
             sent.append((number + chance.randint(1, 60), {**row, **contradictions[number // 10](row)}))
         elif chance.random() < 0.2:
             sent.append((number + chance.randint(1, 60), row))
+    # Cases that chance may not bring. Each entry: place, event, player, points and hour.
+    sent += [(place, {"event_id": event_id, "player": player, "points": points, "event_time": hour(moment),
+                      "schema_version": 1, "source_partition": 0}) for place, event_id, player, points, moment in (
+        (-1, "E900", 9, 5, 40), (-1, "E900", 9, 6, 40),  # contradicts itself on one page
+        (10, "E901", 9, 5, 360), (60, "E901", 9, 6, 360),  # A day loses its only award.
+        (30, "E902", 50, 5, 11), (31, "E903", 50, 5, 15),  # one player, two stays in one team, one day
+        (15, "E904", 60, 1, 11), (40, "E904", 60, 2, 11), (65, "E904", 60, 3, 11),  # three versions of one award
+        (33, "E905", 60, -4, 12))]  # somebody loses points
     feed = [{**row, "ingested_at": hour(place)} for place, row in sorted(sent, key=lambda entry: entry[0])]
-    pages = []
-    for load, start in enumerate(range(0, len(feed), size), 1):
-        end = min(start + size, len(feed))
+    pages, places = [], [(start, min(start + size, len(feed))) for start in range(0, len(feed), size)]
+    places.insert(5, (places[5][0], places[5][0]))  # An empty page brings nothing.
+    for load, (start, end) in enumerate(places, 1):
         pages.append({"load": load, "cursor": f"after-{start}" if start else "", "body": canonical({
             "deliveries": feed[start:end], "next_cursor": f"after-{end}", "has_more": end < len(feed)}) + "\n"})
     loads, contradictions = len(pages), (
@@ -66,9 +74,12 @@ def larger_input(seed, awards=78, size=5, players=40):
             elif chance.random() < 0.2:
                 moves.append({**move, **later})
             moment += chance.choice((0, chance.randint(1, 40))) if player % 4 else 20  # Some moves share a moment.
-    # One player was in a team from the first moment that a version can cover. The news arrives late.
-    moves.append({"load": 5, "move_id": "M900", "player": 10, "team": "Yak", "moved_at": "1900-01-01T00:00:00Z",
-                  "ingested_at": hour(5)})
+    # One player was in a team from the first moment that a version can cover. The news arrives late. Another one returns
+    # to a team on the same day.
+    for number, (load, player, team, moment) in enumerate(((5, 10, "Yak", "1900-01-01T00:00:00Z"), (3, 50, "Fox", hour(10)),
+                                                           (3, 50, "Owl", hour(12)), (3, 50, "Fox", hour(14)))):
+        moves.append({"load": load, "move_id": f"M90{number}", "player": player, "team": team, "moved_at": moment,
+                      "ingested_at": hour(load)})
     return pages, sorted(moves, key=lambda move: move["load"])
 
 

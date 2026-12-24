@@ -9,6 +9,7 @@ Python, the supervisor that offers the raw rows, kills builds and reads the tabl
 """
 
 import argparse
+import functools
 import itertools
 import json
 import queue
@@ -17,16 +18,17 @@ import secrets
 import sys
 import tempfile
 import time
-from collections import Counter, defaultdict
-from concurrent.futures import ThreadPoolExecutor
-from hashlib import md5, sha256
+from collections import Counter
+from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
+from hashlib import sha256
 from pathlib import Path
 
 import duckdb
 
 from ingestion import acceptance as ingestion
 from ingestion.reconcile import deliveries
-from warehouse.lab import CHOICES, LIMITS, MOVES, PAGES, SURPRISES, TABLES, project_files, raw_rows, read_lines, states
+from warehouse import lab
+from warehouse.lab import CHOICES, LIMITS, MOVES, PAGES, SURPRISES, TABLES, raw_rows, read_lines, states
 from warehouse.larger_feed import larger_history, larger_input, with_news
 from warehouse.reconcile import audit, differences, expected, failing_tests, judge, lines, resolve, state_digest
 from workspace_runner import container, runs
@@ -45,7 +47,7 @@ SAFE = {"awards": "replace_players", "versions": "rebuild"}
 SETTINGS = {"seed": 42, "mode": "story", **dict.fromkeys(SURPRISES, True), **SAFE, "decoys": False,
             "stop_on_failed_test": False, "first_kill": 1, "last_kill": 1}
 TESTS = 15  # of the dbt project, in schema.yml and tests/. No recorded design can show that a removed one is missing.
-KILLS = 18  # in one run. The last of three runs must reach the end of the build.
+KILLS = 22  # in one run. The last of three runs must reach the end of the build, also with a few more models.
 PLAN = {
     "designs": [{"mode": "every_surprise", "awards": awards, "versions": versions}
                 for awards in CHOICES["awards"] for versions in CHOICES["versions"]],
@@ -58,11 +60,16 @@ PLAN = {
     "ingestion": [{}],
 }
 PARALLEL = 3
-EMPTY = {name: [] for name in TABLES}
+EMPTY, OFFERED = {name: [] for name in TABLES}, ("pages", "moves")
 CASES = [dict(zip(SURPRISES, values)) for values in itertools.product((True, False), repeat=len(SURPRISES))]
 LOCK = Path(container.__file__).with_name("images") / "dbt" / "requirements.txt"
-# The checks and the reconciliation run on the host, outside every manifest.
-HOST_DIGEST = files_digest({path.name: digest(path.read_bytes()) for path in Path(__file__).parent.glob("[!.]*.py")})
+ROOT = Path(__file__).parents[1]
+# What no manifest of this stage names: the checks, the ingestion stage that they ask, and the recipe of the image.
+HOST_DIGEST = files_digest({
+    **{path.relative_to(ROOT).as_posix(): digest(path.read_bytes()) for pattern in (
+        "warehouse/[!.]*.py", "ingestion/[!.]*.py", "workspace_runner/images/dbt/[!.]*") for path in ROOT.glob(pattern)},
+    **{f"ingestion/project/{name}": digest(body) for name, body in ingestion.project_files().items()}})
+project_files = functools.cache(lab.project_files)  # The checks ask for it hundreds of times. Nobody may change it.
 
 
 # Recording
@@ -100,20 +107,31 @@ def told(request):
 
 def record_design(create, request, runner, files):
     record, builds, tables, _ = record_run(create, request, runner, files)
+    if len(builds) != 2 + 2 * len(told(request)):
+        raise RuntimeError(f"{named(request)}: the run performed other builds: {performed(builds)}.")
     verdicts = [judge(*tables[steps], *raw_rows(project_files(), surprises)) for surprises, steps in told(request)]
     return {**record, "builds": builds, "tables": tables, "verdicts": verdicts}
 
 
+def content(state):
+    """Identify what a database holds in the same way as the supervisor."""
+    return mark("\n".join(sorted(json.dumps([name, row], sort_keys=True) for name in TABLES for row in state[name])))
+
+
 def record_kills(create, request, runner, files):
-    """Say for each table whether a killed build left its old rows or the rows that the finished build ends with."""
+    """Say for each table whether a killed build left its old rows or the rows that the finished build ends with.
+
+    A view can also show new versions beside old awards. A stored table that holds anything else is half written.
+    """
     record, builds, tables, _ = record_run(create, request, runner, files)
     before, kills = tables[1], []
     for step in range(2, len(builds), 2):
         found, end = tables[step], tables[step + 1]
         kills.append({
             **{name: builds[step][name] for name in ("kill", "exit_status", "killed_before")},
-            "tables": {name: "old" if name not in differences(found, before) else
-                       "new" if name not in differences(found, end) else "mixed" for name in TABLES},
+            "tables": {name: "old" if name not in differences(found, before) else "new" if name not in differences(found, end)
+                       else "between" if name in builds[step]["views"] else "mixed" for name in TABLES},
+            "continued": [builds[step]["found"], builds[step + 1]["found"]] == [content(before), content(found)],
             "repeated": state_digest(resolve(end)), "exit_status_repeated": builds[step + 1]["exit_status"]})
     return {**record, "kills": kills}
 
@@ -140,13 +158,15 @@ def unsigned(before, after, number):
         row["build"] != number and content(row) not in known for row in after[name])]
 
 
+def mark(text):
+    """Shorten a text in the same way as the supervisor."""
+    return sha256(text.encode()).hexdigest()[:12]
+
+
 def marks(pages, moves):
-    """Shorten the digests of what each load brings, in the same way as the supervisor."""
-    said = defaultdict(list)
-    for move in sorted(moves, key=lambda move: (move["move_id"], move["player"], move["team"])):
-        said[move["load"]].append(f"{move['move_id']}{move['player']}{move['team']}")
-    return {"pages": {page["load"]: sha256(page["body"].encode()).hexdigest()[:12] for page in pages},
-            "moves": {load: md5(" ".join(texts).encode()).hexdigest()[:12] for load, texts in said.items()}}
+    """List each raw row with its load, as the supervisor does."""
+    return {"pages": [[page["load"], mark(page["body"])] for page in pages],
+            "moves": [[move["load"], mark(f"{move['move_id']} {move['player']} {move['team']}")] for move in moves]}
 
 
 def record_history(create, request, runner, files):
@@ -163,10 +183,12 @@ def record_history(create, request, runner, files):
         seen = [[row for row in rows if row["load"] in read] for rows in (pages, moves)]
         busy = with_news(*seen, fresh)
         fact = {name: build[name] for name in ("database", "first_load", "last_load", "full_refresh", "exit_status",
-                                               "killed_before", "failed_tests")}
+                                               "killed_before", "tests", "failed_tests")}
         fact.update(
-            # In place of every other load lay a decoy.
-            offered=all({load: mark == sent[load] for load, mark in build[name]} == {load: load in fresh for load in sent}
+            continued=build["found"] == content(before),
+            # In place of every row of another load lay a decoy.
+            offered=all(sorted(row for row in build[name] if row[0] in fresh) == sorted(row for row in sent if row[0] in fresh)
+                        and len(build[name]) == len(sent) and not any(row in sent for row in build[name] if row[0] not in fresh)
                         for name, sent in real.items()),
             disturbed=[] if build["full_refresh"] else disturbed(before, tables[step], busy),
             unsigned=unsigned(before, tables[step], build["build"]),
@@ -176,7 +198,7 @@ def record_history(create, request, runner, files):
             # The next build repeats this one. Each table holds its old rows or already those of the repeated build.
             after = tables[step + 1]
             fact["mixed"] = [name for name in differences(tables[step], before, ("build", "player_key"))
-                             if name in differences(tables[step], after, ("build", "player_key"))]
+                             if name in differences(tables[step], after, ("build", "player_key")) and name not in build["views"]]
         else:
             fact.update(digest=state_digest(resolve(tables[step])), audit=audit(tables[step], *seen))
         facts.append(fact)
@@ -246,6 +268,11 @@ def record(root, runner=None, plan=PLAN, files=None):
 
     with ThreadPoolExecutor(PARALLEL) as pool:
         started = {name: [pool.submit(task, name, request) for request in plan.get(name, [])] for name in PLAN}
+        done, pending = wait(itertools.chain.from_iterable(started.values()), return_when=FIRST_EXCEPTION)
+        for future in pending:
+            future.cancel()  # One failed run is enough to know that the check cannot finish.
+        for future in done:
+            future.result()
         parts = {name: [future.result() for future in futures] for name, futures in started.items()}
     return sealed(pack({"kind": "recorded_local_execution", "generated_utc": utc_now(),
                         "host": {"code": HOST_DIGEST, "duckdb": duckdb.__version__}, **parts}))
@@ -302,6 +329,9 @@ def full_refresh_and_backfill_agree(evidence):
             builds = design["builds"][:2] + design["builds"][steps]
             if performed(builds) != BUILDS or any(build["exit_status"] for build in builds):
                 yield f"{named(design['request'])}: the run performed other builds: {performed(builds)}."
+            first, second = design["tables"][:2]
+            if [build["found"] for build in builds] != list(map(content, (EMPTY, first, second, EMPTY))):
+                yield f"{named(design['request'])}: a build did not go on where the one before it had ended."
         if SAFE.items() <= design["request"].items():
             # The two builds before the backfill have read less, so other tables are right for them.
             for number, loads in enumerate(((1, 2, 3, 4), (1, 2, 3, 4, 8)), 1):
@@ -399,7 +429,8 @@ def predicted(settings):
 def every_design_ends_as_predicted(evidence):
     """Unsafe designs must fail in exactly the way that theory says. Otherwise nobody could trust the comparison."""
     files = project_files()
-    for settings, _, tables, _ in cases(evidence):
+    for settings, _, tables, verdict in cases(evidence):
+        right = predicted({**settings, **SAFE})[1]
         for name, state, awards in zip(("backfill", "refresh"), tables, predicted(settings)):
             teams = {version["player_key"]: version["team"] for version in state["dim_player"]}
             found = sorted((str(row["event_id"]), str(teams.get(row["player_key"]))) for row in state["fct_award"])
@@ -408,6 +439,8 @@ def every_design_ends_as_predicted(evidence):
             broken = name == "backfill" and settings["versions"] == "close_current" and settings["late_move"]
             if audit(state, *raw_rows(files, settings))["versions"] != ([7] if broken else []):
                 yield f"{named(settings)}: the versions after the {name} are not as predicted."
+            if bool(verdict[name]["wrong"]) != (broken or awards != right):
+                yield f"{named(settings)}: the {name} is wrong in {verdict[name]['wrong']}, which nobody has predicted."
 
 
 def every_wrong_warehouse_is_noticed(evidence):
@@ -444,6 +477,8 @@ def larger_feeds_agree_after_every_build(evidence):
         for number, (build, plan) in enumerate(zip(history["builds"], planned), 1):
             fresh = set(range(plan["first_load"], plan["last_load"] + 1))
             read = fresh if plan["database"] == "refresh" or plan.get("full_refresh") else read | fresh
+            if not build["continued"]:
+                yield f"Seed {seed}, build {number}: it did not go on where the build before it had ended."
             if "stop_before" in plan:
                 if build["exit_status"] != -9 or not build["killed_before"]:
                     yield f"Seed {seed}, build {number}: it survived."
@@ -453,8 +488,8 @@ def larger_feeds_agree_after_every_build(evidence):
             right = expected(*([row for row in rows if row["load"] in read] for rows in (pages, moves)))
             if build["exit_status"] or build["digest"] != state_digest(right):
                 yield f"Seed {seed}, build {number}: another warehouse than the {len(read)} loads give."
-            if build["failed_tests"]:
-                yield f"Seed {seed}, build {number}: dbt blames it for {build['failed_tests']}."
+            if build["failed_tests"] or build["tests"] < TESTS:
+                yield f"Seed {seed}, build {number}: dbt ran {build['tests']} tests, and {build['failed_tests']} failed."
         if history["same_keys"]:
             yield f"Seed {seed}: the full refresh changed the keys of {history['same_keys']}."
         if history["published"]:
@@ -505,6 +540,8 @@ def killed_builds_are_repaired_by_repeating_them(evidence):
     for kill in kills:
         if "mixed" in kill["tables"].values():
             yield f"A kill before change {kill['kill']} left a table half written: {kill['tables']}."
+        if not kill["continued"]:
+            yield f"A kill before change {kill['kill']} was not repeated in the database that it had left."
         if kill["repeated"] != right or kill["exit_status_repeated"]:
             yield f"A kill before change {kill['kill']} was not repaired."
     if not any(kill["tables"]["dim_player"] == "new" and kill["tables"]["fct_award"] == "old" for kill in kills):
@@ -529,7 +566,7 @@ def order_of_the_rows_changes_nothing(evidence):
             for run in evidence["repeats"]:
                 if run["digests"] != told:
                     yield f"{named(run['request'])}: another order of the raw rows led to other rows."
-                if any(build["pages"] == other["pages"] for build, other in zip(run["builds"], design["builds"])):
+                if any(build[name] == other[name] for build, other in zip(run["builds"], design["builds"]) for name in OFFERED):
                     yield f"{named(run['request'])}: the raw rows lay there in the same order."
 
 
@@ -628,20 +665,23 @@ def main():
     arguments = parser.parse_args()
     started = time.monotonic()
     runs.identity()
-    with tempfile.TemporaryDirectory(prefix="studio-warehouse-") as root:
-        try:
+    try:
+        with tempfile.TemporaryDirectory(prefix="studio-warehouse-") as root:
             container.pin(container.RUNTIMES["dbt"])
             evidence = record(root)
-        except (RuntimeError, ValueError) as error:
-            sys.exit(f"The check could not finish. {error}")
-    problems = assess(unpack(evidence))
+        problems = assess(unpack(evidence))
+        if not any(problems.values()):
+            validate_evidence(evidence)
+    except (RuntimeError, ValueError) as error:
+        sys.exit(f"The check could not finish. {error}")
+    except (LookupError, TypeError) as error:
+        sys.exit(f"The check could not finish, because a run published something else. {type(error).__name__}: {error}")
     for name, found in problems.items():
         print(f"{'FAIL' if found else 'PASS'}  {name}", flush=True)
         for problem in found[:3]:
             print(f"      {problem}", file=sys.stderr, flush=True)
     if any(problems.values()):
         sys.exit(1)
-    validate_evidence(evidence)
     print(f"Verified {sum(map(len, PLAN.values()))} recorded runs in {time.monotonic() - started:.1f} s.")
     if arguments.output:
         arguments.output.parent.mkdir(parents=True, exist_ok=True)

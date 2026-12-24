@@ -1,6 +1,8 @@
 """Describe the warehouse exercise for the local page and the acceptance check."""
 
 import json
+import re
+from datetime import date
 from pathlib import Path
 
 from workspace_runner.lab import EXPECTED, Lab, fixture_files
@@ -44,6 +46,13 @@ def states(datasets):
     return found
 
 
+def calendar(files):
+    """Read the days that a project has chosen. A learner may need a longer calendar for a later award."""
+    text = files["dbt_project.yml"].decode("utf-8")
+    return tuple(date.fromisoformat(re.search(rf"^\s*calendar_{name}:\s*[\"']?([\d-]+)", text, re.MULTILINE)[1])
+                 for name in ("start", "end"))
+
+
 def last_states(datasets):
     """Return the backfilled warehouse and the full refresh of a story."""
     found, last = states(datasets), {build["database"]: build["step"] for build in datasets["builds"]}
@@ -67,6 +76,6 @@ class WarehouseLab(Lab):
         try:
             pages, moves = raw_rows(source, json.loads(source["parameters.json"]))
             files = {name: body.decode("utf-8", "replace") for name, body in source.items()}
-            return {**judge(*last_states(datasets), pages, moves), "files": files}
+            return {**judge(*last_states(datasets), pages, moves, calendar(source)), "files": files}
         except (KeyError, TypeError, ValueError, IndexError, RecursionError, duckdb.Error):
             return None

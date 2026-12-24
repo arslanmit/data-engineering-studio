@@ -8,4 +8,7 @@ from (
     from {{ ref('dim_player') }}
     window versions as (partition by player order by valid_from)
 )
-where valid_from >= valid_to or valid_from <> expected_from or valid_to <> expected_to
+-- A version without an end is wrong as well, so no comparison may pass over an empty value.
+where (valid_from < valid_to) is not true
+    or valid_from is distinct from expected_from
+    or valid_to is distinct from expected_to

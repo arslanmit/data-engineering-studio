@@ -15,6 +15,11 @@ PLAYER, AWARD, NEWS = "models/dim_player.sql", "models/fct_award.sql", "models/n
 DELIVERY, MOVE, VARIANT = "models/stg_delivery.sql", "models/stg_move.sql", "models/award_variant.sql"
 TEAMS, QUARANTINE, DATES = "models/team_points.sql", "models/quarantine.sql", "models/dim_date.sql"
 
+LEAD = "lead(valid_from, 1, timestamp '9999-12-31') over (partition by player order by valid_from)"
+SOUND = """(valid_from < valid_to) is not true
+    or valid_from is distinct from expected_from
+    or valid_to is distinct from expected_to"""
+
 STORY = {"mode": "story", **checks.SAFE}
 DESIGN, HISTORY = {"designs": [STORY]}, {"histories": checks.PLAN["histories"][1:2]}
 MERGE = {"designs": [{**STORY, "awards": "merge", "versions": "close_current"}]}
@@ -47,7 +52,14 @@ BROKEN = {
         [(VARIANT, "select distinct event_id, player, points,", "select distinct on (event_id, points) event_id, player, points,")],
         HISTORY, LARGER),
     "skips awards without points": (
-        [(VARIANT, "    from {{ ref('stg_delivery') }}\n)", "    from {{ ref('stg_delivery') }}\n    where points > 0\n)")], HISTORY, LARGER),
+        [(VARIANT, "    from {{ ref('stg_delivery') }}\n)", "    from {{ ref('stg_delivery') }}\n    where points <> 0\n)")], HISTORY, LARGER),
+    "skips awards that take points away": (
+        [(VARIANT, "    from {{ ref('stg_delivery') }}\n)", "    from {{ ref('stg_delivery') }}\n    where points >= 0\n)")], HISTORY, LARGER),
+    "reads an event only once from a page": (
+        [(DELIVERY, "as event_time)\nfrom delivery", "as event_time)\nfrom delivery\nqualify row_number() over (partition by load, event_id "
+          "order by points) = 1")], HISTORY, LARGER),
+    "knows only contradictions between two deliveries": (
+        [(AWARD, "where award.variants = 1", "where award.variants <> 2")], HISTORY, LARGER),
     "overlooks a contradiction about the partition": (
         [(VARIANT, "select distinct event_id,", "select distinct on (event_id, player, points, event_time, schema_version) event_id,")],
         HISTORY, LARGER),
@@ -146,6 +158,13 @@ BROKEN = {
           "and version.valid_to = timestamp '9999-12-31'")], DESIGN, AGREE),
     "counts a point too many when it builds a single load": (
         [(TEAMS, "sum(award.points)", "sum(award.points) + ({{ var('first_load') }} = {{ var('last_load') }})::int")], DESIGN, AGREE),
+    "counts one and a half points for each": (
+        [(AWARD, "    award.points,", "    award.points * 1.5 as points,")], DESIGN, AGREE),
+    "counts versions as players": (
+        [(TEAMS, "count(distinct award.player)", "count(distinct award.player_key)")], HISTORY, LARGER),
+    "replaces only the days that still have points": (
+        [(TEAMS, "materialized='table'", "materialized='incremental', incremental_strategy='delete+insert', unique_key='date_key'")],
+        HISTORY, LARGER),
     "counts awards as players": (
         [(TEAMS, "count(distinct award.player)", "count(award.player)")], HISTORY, LARGER),
     "keeps a team that has lost its points": (
@@ -167,8 +186,13 @@ BROKEN = {
     "uses other pages than the ingestion stage has published": (
         [("input/raw_pages.jsonl", '"cursor":"after-3"', '"cursor":"after-2"')], INGESTION, checks.input_comes_from_the_ingestion),
     "has a test that always passes": (
-        [("tests/versions_follow_each_other.sql", "where valid_from >= valid_to or valid_from <> expected_from or valid_to <> "
-          "expected_to", "where false")], MERGE, NOTICED),
+        [("tests/versions_follow_each_other.sql", SOUND, "false")], MERGE, NOTICED),
+    "has a test that passes over a version without an end": (
+        [(PLAYER, LEAD, f"nullif({LEAD}, timestamp '2026-01-01')"), ("tests/versions_follow_each_other.sql",
+          SOUND, "valid_from >= valid_to or valid_from <> expected_from or valid_to <> expected_to")],
+        DESIGN, NOTICED),
+    "has an unsafe design that is wrong in another way": (
+        [("designs/fct_award_merge.sql", "    award.points,", "    award.points + 1 as points,")], MERGE, PREDICTED),
     "has lost a test": (
         [("models/schema.yml", "          - relationships:\n              arguments: {to: ref('dim_player'), field: player_key}\n", "")],
         DESIGN, NOTICED),
@@ -194,6 +218,22 @@ BROKEN = {
         [(MAIN, 'return {**row, "player": row["player"] + 1, "team": "Decoy"}', "return row")], HISTORY, TOUCH),
     "supervisor never asks dbt for a full refresh": (
         [(MAIN, '["--full-refresh"] if variables["full_refresh"] else []', "[]")], HISTORY, LARGER),
+    "supervisor tests nothing in the larger feeds": (
+        [(MAIN, 'dbt_arguments("build",', 'dbt_arguments("run" if parameters["decoys"] else "build",')], HISTORY, LARGER),
+    "supervisor repeats a killed build in another copy": (
+        [(MAIN, """        copied = begun.copy("backfill")
+        yield from perform([(number, {**backfill, "stop_before": kill}), (number, backfill)], tables,
+                           {"backfill": copied}, project, kill=kill)
+        copied.delete()
+""", """        for build in ({**backfill, "stop_before": kill}, backfill):
+            copied = begun.copy("backfill")
+            yield from perform([(number, build)], tables, {"backfill": copied}, project, kill=kill)
+            copied.delete()
+""")], KILLS, REPAIRED),
+    "supervisor always offers the moves in the same order": (
+        [(MAIN, "for row in random.Random(seed).sample(rows, len(rows)):",
+          "for row in (rows if name == 'raw_moves' else random.Random(seed).sample(rows, len(rows))):")], REPEAT,
+        checks.order_of_the_rows_changes_nothing),
     "supervisor loses the changes that a dead build has only logged": (
         [(MAIN, 'glob("warehouse.duckdb*")', 'glob("warehouse.duckdb")')], KILLS, REPAIRED),
     "supervisor lets every build live": (
@@ -210,7 +250,7 @@ BROKEN = {
     "supervisor looks before dbt has finished": (
         [(MAIN, "        status, said = apart(dbt, self.project, variables, stop_before)\n",
           "        state = dict(apart(look, str(self.path))[1])\n        status, said = apart(dbt, self.project, variables, stop_before)\n"),
-         (MAIN, "status, said))\n        state = dict(apart(look, str(self.path))[1])\n", "status, said))\n")], DESIGN, AGREE),
+         (MAIN, "status, said)))\n        state = dict(apart(look, str(self.path))[1])\n", "status, said)))\n")], DESIGN, AGREE),
     "supervisor builds everything again and calls it a backfill": (
         [(MAIN, '        variables = {"first_load": first_load,', '        if number == 3:\n            first_load, last_load, '
           'full_refresh = 1, 8, True\n        variables = {"first_load": first_load,')], DESIGN, AGREE),
@@ -241,12 +281,24 @@ HARMLESS = {
     "deletes in another way": [(MACROS, "where player in (select player from {{ ref('news') }});",
                                 "using {{ ref('news') }} as news\n    where {{ arguments.target_relation }}.player = news.player;")],
     "uses more threads": [("profiles.yml", "threads: 1", "threads: 4")],
+    "keeps the team points in a view": [(TEAMS, "materialized='table'", "materialized='view'")],
+    "reads the awards through a model that is no table": [
+        (AWARD, "from {{ ref('award_variant') }} as award", "from {{ ref('accepted') }} as award"),
+        (AWARD, "where award.variants = 1\n    and award.player", "where award.player"),
+        ("models/accepted.sql", "", "{{ config(materialized='ephemeral') }}\nselect * from {{ ref('award_variant') }} where variants = 1\n")],
+    "has another table, which DuckDB builds with two statements": [
+        ("models/points_by_team.sql", "", "{{ config(materialized='table') }}\npivot (select date_key, team, points from "
+         "{{ ref('team_points') }}) on team using sum(points) group by date_key\n")],
 }
 
 
 def edited(edits):
+    """Replace a text that a file contains once, or add a file that the project does not have."""
     files = project_files()
     for file, old, new in edits:
+        if not old:
+            files[file] = files.get(file, b"") + new.encode()
+            continue
         if files[file].count(old.encode()) != 1:
             raise AssertionError(f"{file} does not contain this once: {old!r}")
         files[file] = files[file].replace(old.encode(), new.encode())
@@ -318,6 +370,23 @@ class BrokenProgramTest(LocalCase):
         first, second = (self.record(plan)["kills"][0] for _ in range(2))
         self.assertIn("create temporary table", first["kills"][0]["killed_before"])
         self.assertEqual(*(run["attempt"]["manifest"]["output"]["digest"] for run in (first, second)))
+
+    def test_only_a_build_of_the_plan_can_fail_a_test(self):
+        """The supervisor first builds an empty warehouse, where a test that asks for rows must fail."""
+        plan = {"designs": [{**STORY, "stop_on_failed_test": True}]}
+        asks = ("tests/there_are_awards.sql", "", "select 1 where not exists (select 1 from {{ ref('fct_award') }})\n")
+        builds = self.record(plan, edited([asks]))["designs"][0]["builds"]
+        self.assertEqual([build["tests"] for build in builds], [checks.TESTS + 1] * 4)
+        with self.assertRaisesRegex(RuntimeError, "status 1"):
+            self.record(plan, edited([asks, (AWARD, "where award.variants = 1", "where false")]))
+
+    def test_a_model_that_is_only_partly_built_stops_the_run(self):
+        model = ("models/award_by_month.sql", "", "{{ config(materialized='incremental', incremental_strategy='microbatch', event_time="
+                 "'event_time', begin='2025-11-01', batch_size='month') }}\nselect event_id, case when points = 4 then error('no value') "
+                 "else points end as points, event_time from {{ ref('fct_award') }}\n")
+        with self.assertRaisesRegex(RuntimeError, "status 1"):
+            self.record(DESIGN, edited([(AWARD, "incremental_strategy='replace_players')", "incremental_strategy='replace_players', "
+                                                "event_time='event_time')"), model]))
 
     def test_stories_show_their_faults(self):
         self.notice(self.named(DESIGN, MERGE, WITHDRAWN))
