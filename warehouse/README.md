@@ -109,13 +109,13 @@ The check never asks dbt whether a warehouse is right. It has other witnesses:
 - The [supervisor](project/main.py) fills the raw tables, runs each build in a process of its own and reads the tables with its own queries. All SQL of dbt passes through it, one statement at a time, so it can kill a build before any change, also between a deletion and the insertion that belongs to it.
 - Each build says what it has found in its database, so a repair has to start from what a kill has left.
 - [Larger feeds](larger_feed.py) are built in a wild order. Every load that a build must not read is replaced by a decoy, and the rows of players without news must keep the number of the build that wrote them.
-- A design that is known to be wrong must fail exactly as predicted on paper. The tests of the dbt project must fail in these cases and in no other, and none of them may be missing.
+- A design that is known to be wrong must fail exactly as predicted on paper. The tests of the dbt project must fail in these cases and in no other, and at least 15 of them must have run.
 
 `tests/test_warehouse_checks.py` breaks the project in 88 ways and requires the matching check to notice. It also builds the same tables in other correct ways, and every check must still pass then.
 
 ## Change it
 
-The page shows its evidence beside this source, so a test and the site build reject evidence of other code. A build may only touch players with news, so the check also rejects a design that writes everything again. After a change here, in `ingestion/` or in `workspace_runner/`, record the evidence again:
+The page shows its evidence beside this source, so a test and the site build reject evidence of other code. A build may only touch players with news, so the check also rejects a design that writes everything again. It kills a build before each of up to 66 changes. A project with more of them, for example with four more views, needs a larger `KILLS` in `acceptance.py`. After a change here, in `ingestion/` or in `workspace_runner/`, record the evidence again:
 
 ```sh
 .venv/bin/python -m warehouse.acceptance --output docs/evidence/warehouse.json

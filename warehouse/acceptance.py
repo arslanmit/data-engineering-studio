@@ -479,17 +479,18 @@ def larger_feeds_agree_after_every_build(evidence):
             read = fresh if plan["database"] == "refresh" or plan.get("full_refresh") else read | fresh
             if not build["continued"]:
                 yield f"Seed {seed}, build {number}: it did not go on where the build before it had ended."
-            if "stop_before" in plan:
-                if build["exit_status"] != -9 or not build["killed_before"]:
-                    yield f"Seed {seed}, build {number}: it survived."
-                elif build["mixed"]:
+            if "stop_before" in plan and build["exit_status"] == -9 and build["killed_before"]:
+                if build["mixed"]:
                     yield f"Seed {seed}, build {number}: the kill left {build['mixed']} half written."
                 continue
+            # A build with fewer changes can end before its kill. Then it must be as good as any other.
             right = expected(*([row for row in rows if row["load"] in read] for rows in (pages, moves)))
             if build["exit_status"] or build["digest"] != state_digest(right):
                 yield f"Seed {seed}, build {number}: another warehouse than the {len(read)} loads give."
             if build["failed_tests"] or build["tests"] < TESTS:
                 yield f"Seed {seed}, build {number}: dbt ran {build['tests']} tests, and {build['failed_tests']} failed."
+        if not any(build["killed_before"] for build in history["builds"]):
+            yield f"Seed {seed}: every build has survived."
         if history["same_keys"]:
             yield f"Seed {seed}: the full refresh changed the keys of {history['same_keys']}."
         if history["published"]:
@@ -533,7 +534,7 @@ def killed_builds_are_repaired_by_repeating_them(evidence):
         yield "Some changes were skipped."
     if False not in died or any(died[died.index(False):]) or any(
             kill["exit_status"] for kill, dead in zip(kills, died) if not dead):
-        yield "The kills did not reach the last change of the build."
+        yield "The kills did not reach the last change of the build. A project with more changes needs a larger KILLS."
     followed = {(kill["killed_before"] or "").split(" ")[0] for kill in kills}
     if not {"create", "alter", "delete", "insert", "drop", "COMMIT"} <= followed:
         yield "Some kinds of statements never were the next one."

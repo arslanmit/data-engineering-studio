@@ -46,11 +46,15 @@ def states(datasets):
     return found
 
 
-def calendar(files):
-    """Read the days that a project has chosen. A learner may need a longer calendar for a later award."""
-    text = files["dbt_project.yml"].decode("utf-8")
-    return tuple(date.fromisoformat(re.search(rf"^\s*calendar_{name}:\s*[\"']?([\d-]+)", text, re.MULTILINE)[1])
-                 for name in ("start", "end"))
+def calendar(files, usual):
+    """Read the days that a project has chosen. A learner may need a longer calendar for a later award.
+
+    A project that names its days in another way is judged by the usual ones.
+    """
+    text = re.sub("#.*", "", files["dbt_project.yml"].decode("utf-8"))
+    chosen = dict(re.findall(r"\bcalendar_(start|end)[\"']?\s*:\s*[\"']?(\d+-\d+-\d+)", text))
+    return tuple(date(*map(int, chosen[name].split("-"))) if name in chosen else day
+                 for name, day in zip(("start", "end"), usual))
 
 
 def last_states(datasets):
@@ -70,12 +74,12 @@ class WarehouseLab(Lab):
         """
         try:
             import duckdb
-            from warehouse.reconcile import judge
+            from warehouse.reconcile import CALENDAR, judge
         except ImportError:
             raise ValueError("Install requirements.txt to compare a warehouse with its source.") from None
         try:
             pages, moves = raw_rows(source, json.loads(source["parameters.json"]))
             files = {name: body.decode("utf-8", "replace") for name, body in source.items()}
-            return {**judge(*last_states(datasets), pages, moves, calendar(source)), "files": files}
+            return {**judge(*last_states(datasets), pages, moves, calendar(source, CALENDAR)), "files": files}
         except (KeyError, TypeError, ValueError, IndexError, RecursionError, duckdb.Error):
             return None

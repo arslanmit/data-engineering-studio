@@ -294,6 +294,14 @@ HARMLESS = {
     "has another table, which DuckDB builds with two statements": [
         ("models/points_by_team.sql", "", "{{ config(materialized='table') }}\npivot (select date_key, team, points from "
          "{{ ref('team_points') }}) on team using sum(points) group by date_key\n")],
+    "leaves a model out": [("models/unused.sql", "", "{{ config(enabled=false) }}\nselect 1 as one\n")],
+    "counts points with decimals": [
+        (AWARD, "    award.points,", "    cast(award.points as decimal(18, 2)) as points,"),
+        (TEAMS, "cast(sum(award.points) as bigint)", "cast(sum(award.points) as double)")],
+    "has fewer views, so a build can end before its kill": [
+        (VARIANT, "-- What the deliveries say", "{{ config(materialized='ephemeral') }}\n-- What the deliveries say"),
+        ("models/move_variant.sql", "select *, count(*)", "{{ config(materialized='ephemeral') }}\nselect *, count(*)")],
+    "lets dbt put a comment in front of each statement": [("dbt_project.yml", "query-comment: null\n", "")],
 }
 
 

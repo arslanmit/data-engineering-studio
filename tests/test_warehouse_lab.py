@@ -9,6 +9,8 @@ import sys
 import tempfile
 import threading
 import unittest
+from argparse import Namespace
+from datetime import date
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -26,6 +28,7 @@ from warehouse.lab import CHOICES, MOVES, SURPRISES, WarehouseLab, calendar, pro
 from warehouse.larger_feed import larger_input
 from warehouse.reconcile import CALENDAR, audit, expected, strayed
 from workspace_runner import container, runs
+from workspace_runner.__main__ import perform
 
 SAFE = {**dict.fromkeys(SURPRISES, True), "awards": "replace_players", "versions": "rebuild"}
 REQUEST = {"project": "rewards-warehouse", "cancel_after_rows": 0, **SAFE}
@@ -79,15 +82,22 @@ class LabTest(LabCase):
         with self.running():  # The recorded rows end in January, so a calendar until February misses 28 days.
             verdict = self.lab.run(REQUEST)["project"]["current"]["summary"]
         self.assertEqual(verdict["backfill"]["wrong"], ["dim_date"])
-        self.assertEqual(calendar(project_files()), CALENDAR)
+        nobody = (None, None)
+        self.assertEqual(calendar(project_files(), nobody), CALENDAR)
+        for text, days in {'"calendar_start": 2026-1-5\n  "calendar_end": \'2026-03-01\'': (date(2026, 1, 5), date(2026, 3, 1)),
+                           "vars: {calendar_end: 2026-03-01}  # calendar_start: 2025-01-01": (None, date(2026, 3, 1)),
+                           "vars: {first_day: 2026-01-01}": nobody}.items():
+            self.assertEqual(calendar({"dbt_project.yml": text.encode()}, nobody), days, text)
 
     def test_projects_get_the_limits_and_the_image_that_dbt_needs(self):
         project = self.lab.workspace.project("rewards-warehouse")
         self.assertEqual(project.limits, {"memory_mb": 512, "cpu_percent": 100, "pids": 64, "timeout_seconds": 120})
         self.assertIs(container.choose_runtime(project.files()), container.RUNTIMES["dbt"])
-        (project.path / "project.json").unlink()  # The message about a damaged file advises this.
-        self.assertEqual(self.lab.view()["projects"][0]["limits"], project.limits)
-        self.assertEqual(project.limits["memory_mb"], 512)
+        command = Namespace(root=self.lab.workspace.root, command="runs", project=project.id)
+        for reopen in (self.lab.view, functools.partial(perform, command)):
+            (project.path / "project.json").unlink()  # The message about a damaged file advises this.
+            reopen()
+            self.assertEqual(project.limits, self.lab.limits)
 
     def test_a_learner_can_add_models_and_tests(self):
         project = self.lab.workspace.project("rewards-warehouse")

@@ -303,7 +303,7 @@ class Project:
         except ValueError:
             config = None
         if not isinstance(config, dict) or "limits" not in config:
-            raise Damaged("project.json is unreadable. Correct it, or delete it to use the default limits.")
+            raise Damaged("project.json is unreadable. Correct it, or delete it to get the original limits back.")
         return config
 
     def lock(self):

@@ -42,6 +42,7 @@ TABLES = {
     "quarantine": f"event_id, player, points, {MOMENT.format('event_time')}, schema_version, source_partition",
     "team_points": "date_key::VARCHAR AS date_key, team, awards, players, points",
 }
+COMMENTS = re.compile(r"\A(?:\s|--[^\n]*|/\*.*?\*/)+", re.DOTALL)  # in front of a statement
 # What identifies a raw row.
 OFFERED = {"pages": "body", "moves": "concat_ws(' ', move_id, player, team)"}
 
@@ -49,6 +50,13 @@ OFFERED = {"pages": "body", "moves": "concat_ws(' ', move_id, player, team)"}
 def mark(text):
     """Shorten a text to a few characters that identify it."""
     return sha256(text.encode()).hexdigest()[:12]
+
+
+def plain(value):
+    """Return a number as JSON can hold it. Equal numbers must look equal, so 8.00 becomes 8."""
+    if isinstance(value, Decimal):
+        return int(value) if value == value.to_integral_value() else float(value)
+    return int(value) if isinstance(value, float) and value.is_integer() else value
 
 
 def apart(task, *arguments):
@@ -104,7 +112,8 @@ def dbt(say, project, variables, stop_before=None):
         # A model may send several statements at once. A crash can also fall between them.
         result = None
         for statement in duckdb.extract_statements(sql):
-            words = statement.query.split() or [statement.type.name]  # DuckDB makes statements without text out of a PIVOT.
+            # DuckDB makes statements without text out of a PIVOT.
+            words = COMMENTS.sub("", statement.query).split() or [statement.type.name]
             if words[0].lower() not in ("select", "begin") and next(changes) == stop_before:
                 say({"next": re.sub(r"\d{8,}", "", " ".join(words[:4]))})  # dbt puts the time into the names of temporary tables.
                 os.kill(os.getpid(), signal.SIGKILL)  # Nothing is flushed, closed or rolled back.
@@ -139,7 +148,7 @@ def look(say, path):
                 except duckdb.CatalogException:
                     continue  # The first build died before it had created this table.
                 names = [column[0] for column in cursor.description]
-                rows = [[float(value) if isinstance(value, Decimal) else value for value in row] for row in cursor.fetchall()]
+                rows = [map(plain, row) for row in cursor.fetchall()]
                 say([name, [dict(zip(names, row)) for row in rows]])
             views = {name for name, in db.execute("SELECT view_name FROM duckdb_views() WHERE schema_name = 'rewards'").fetchall()}
             say(["views", [name for name in TABLES if name in views]])
@@ -205,6 +214,15 @@ def test_results(build, results):
     return {"tests": len(tests), "failed_tests": sorted(name for name, result in tests.items() if result == "warn")}
 
 
+def copied(project):
+    """Copy a parsed project. This version of dbt cannot copy the list of disabled models and tests, and no build needs it."""
+    disabled, project.disabled = project.disabled, {}
+    try:
+        return project.deepcopy()
+    finally:
+        project.disabled = disabled
+
+
 def load_project():
     """Parse the project, then build an empty warehouse. Every later build inherits all that dbt has loaded for it.
 
@@ -217,7 +235,7 @@ def load_project():
         raise RuntimeError(f"dbt cannot read the project. {parsed.exception}")
     offer(None, "warehouse.duckdb", {name: [] for name in RAW})
     said = []
-    dbt(said.append, parsed.result.deepcopy(), {"first_load": 1, "last_load": 1, "build": 0, "full_refresh": False})
+    dbt(said.append, copied(parsed.result), {"first_load": 1, "last_load": 1, "build": 0, "full_refresh": False})
     finished("The build of an empty warehouse", 0, said)
     return parsed.result
 

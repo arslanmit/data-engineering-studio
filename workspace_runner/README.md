@@ -48,7 +48,7 @@ docker build --tag studio-dbt:1.11.7 workspace_runner/images/dbt
 
 Hidden files, `__pycache__` and editor backups such as `main.py~` never enter a run or a snapshot. Other names may contain letters, digits, dots, hyphens and underscores, with up to 128 characters per name, six levels and 200 characters for the whole path. A project can hold 64 files and 256 KB. A run can write 32 files, 10,000 rows, 1 MB in total and 64 KB per row.
 
-Each run gets 96 MB of memory, half a CPU, 32 processes and 20 seconds. One of the processes supervises the program and ends it if the host is gone. To change this for one project, edit `limits` in its `project.json`. The highest values are 512 MB, two CPUs, 64 processes and 120 seconds.
+Each run gets 96 MB of memory, half a CPU, 32 processes and 20 seconds. One of the processes supervises the program and ends it if the host is gone. To change this for one project, edit `limits` in its `project.json`. Delete the file to get the original limits back. The highest values are 512 MB, two CPUs, 64 processes and 120 seconds.
 
 ## How a run commits
 
