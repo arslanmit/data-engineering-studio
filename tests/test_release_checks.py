@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from release import acceptance as checks
 from release.lab import project_files
-from tests.release_support import LocalCase, record
+from tests.release_support import LocalCase, record, slow
 
 RELEASE, MAIN = "release.py", "main.py"
 INCOMPLETE, CHANGED = checks.incomplete_window_is_blocked, checks.changed_artifact_is_blocked
@@ -266,6 +266,7 @@ def assess(plan, files=None):
     return checks.assess(checks.unpack(record(plan, files)))
 
 
+@slow
 class ChecksTest(LocalCase):
     def test_the_program_passes_wherever_a_broken_one_is_noticed(self):
         plan = {"stories": [], "maps": [], "damages": []}

@@ -190,12 +190,40 @@ jobs:
       - name: Verify backfill, full refresh, history, keys and totals
         if: matrix.part == 'acceptance'
         run: python -m warehouse.acceptance --output "$RUNNER_TEMP/warehouse.json"
+      - name: Verify release windows, digests, crash recovery and restore
+        if: matrix.part == 'acceptance'
+        run: python -m release.acceptance --output "$RUNNER_TEMP/release.json"
       - name: Verify that the checks notice broken models
         if: matrix.part != 'acceptance'
         env:
           STUDIO_TEST_DBT: "1"
           STUDIO_TEST_PART: ${{ matrix.part }}
         run: python -m unittest discover -s tests -p test_warehouse_checks.py -v
+
+  gate:
+    name: Release gate, its broken programs and its page
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-ci.txt
+      - name: Verify that the release checks notice broken programs
+        env:
+          STUDIO_TEST_RELEASE: "1"
+        run: |
+          python -m unittest discover -s tests -p test_release_checks.py -v
+          python -m unittest discover -s tests -p test_release_lab.py -v
+      - name: Bundle browser DuckDB
+        run: npm ci --prefix browser_sql --ignore-scripts && npm --prefix browser_sql run build
+      - name: Install Chromium and Linux dependencies
+        run: python -m playwright install --with-deps chromium
+      - name: Verify the local release page in Chromium
+        run: python -m unittest discover -s tests -p release_smoke.py -v
 
   terraform:
     name: Terraform local lifecycle
@@ -213,7 +241,7 @@ jobs:
       - run: bash lakehouse/workspace/check.sh
 
   release:
-    needs: [test, airflow, scala, terraform, delta, warehouse]
+    needs: [test, airflow, scala, terraform, delta, warehouse, gate]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     permissions:
       contents: read

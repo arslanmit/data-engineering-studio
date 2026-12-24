@@ -20,7 +20,7 @@ from release.lab import CHOICES, ReleaseLab, project_files
 from release.project import release as program
 from release.reconcile import CHANGED, INCOMPLETE, MIXTURE, NOTHING, OTHER, TABLES, WINDOW_1, WINDOW_2, describe
 from scripts.build_site import release_page
-from tests.release_support import LocalCase, local, whole_evidence
+from tests.release_support import LocalCase, local, slow, whole_evidence
 from tests.workspace_support import ROOT, FakeDocker, complete, guest
 from warehouse.lab import read_lines
 from workspace_runner import runs
@@ -48,6 +48,7 @@ class LabCase(LocalCase):
             yield
 
 
+@slow
 class LabTest(LabCase):
     def test_a_choice_runs_and_is_judged_by_what_readers_saw(self):
         with self.running():
@@ -75,6 +76,7 @@ class LabTest(LabCase):
         self.assertEqual(result["errors"], {})
 
 
+@slow
 class ApiTest(LabCase):
     def setUp(self):
         super().setUp()
@@ -268,6 +270,7 @@ class ProgramTest(unittest.TestCase):
                                 artifact_check="approved_digest", report=lambda *_, **__: None)
 
 
+@slow
 class EvidenceTest(LocalCase):
     def setUp(self):
         super().setUp()

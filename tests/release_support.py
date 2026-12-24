@@ -2,6 +2,7 @@
 
 import functools
 import json
+import os
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -13,6 +14,8 @@ from tests.warehouse_support import pinned
 from tests.workspace_support import DONE, message, output, removed
 from warehouse.lab import read_lines
 from workspace_runner import container
+
+slow = unittest.skipUnless(os.environ.get("STUDIO_TEST_RELEASE") == "1", "Set STUDIO_TEST_RELEASE=1 to run releases")
 
 
 def warehouse(on_line):
