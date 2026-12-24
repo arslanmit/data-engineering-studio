@@ -1,9 +1,14 @@
-"""Break the warehouse project in many ways, and require the acceptance check that is meant to notice."""
+"""Break the warehouse project in many ways, and require the acceptance check that is meant to notice.
+
+STUDIO_TEST_PART=2/3 judges the second third of the projects, so that several machines can share the work.
+"""
 
 import functools
 import json
+import os
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
 
 from tests.warehouse_support import LocalCase, dbt_python, needs_dbt
 from tests.workspace_support import ROOT
@@ -292,6 +297,12 @@ HARMLESS = {
 }
 
 
+def shared(names):
+    """Return the names that this machine has to judge."""
+    part, parts = map(int, os.environ.get("STUDIO_TEST_PART", "1/1").split("/"))
+    return list(names)[part - 1::parts]
+
+
 def edited(edits):
     """Replace a text that a file contains once, or add a file that the project does not have."""
     files = project_files()
@@ -306,6 +317,15 @@ def edited(edits):
 
 
 class EditTest(unittest.TestCase):
+    def test_the_parts_share_all_projects(self):
+        parts = []
+        for part in ("1/3", "2/3", "3/3"):
+            with patch.dict(os.environ, {"STUDIO_TEST_PART": part}):
+                parts += shared(BROKEN)
+        self.assertEqual(sorted(parts), sorted(BROKEN))
+        used = [plan for plan in (DESIGN, MERGE, WITHDRAWN, HISTORY, KILLS, REPEAT, BLOCKED, INGESTION)]
+        self.assertEqual([name for name, (_, plan, _) in BROKEN.items() if not any(plan is chosen for chosen in used)], [])
+
     def test_every_edit_still_fits_the_project(self):
         for name, edits in {**{name: edits for name, (edits, _, _) in BROKEN.items()}, **HARMLESS}.items():
             with self.subTest(program=name):
@@ -331,12 +351,12 @@ class BrokenProgramTest(LocalCase):
             return [problem for problem in found if problem not in self.problems(json.dumps(plan))[check.__name__]]
 
         with ThreadPoolExecutor(4) as pool:
-            for name, problems in zip(names, pool.map(judge, names)):
+            for name, problems in zip(names, pool.map(judge, names), strict=True):
                 with self.subTest(program=name):
                     self.assertTrue(problems, "The check did not notice.")
 
     def named(self, *plans):
-        return [name for name, (_, plan, _) in BROKEN.items() if any(plan is chosen for chosen in plans)]
+        return shared(name for name, (_, plan, _) in BROKEN.items() if any(plan is chosen for chosen in plans))
 
     def test_the_real_project_passes_the_same_checks(self):
         found = self.problems(json.dumps({**REPEAT, **HISTORY, **BLOCKED, **INGESTION}))
@@ -346,8 +366,9 @@ class BrokenProgramTest(LocalCase):
         def judge(name):
             return checks.assess(self.record(HISTORY, edited(HARMLESS[name])))
 
+        names = shared(HARMLESS)
         with ThreadPoolExecutor(4) as pool:
-            for name, found in zip(HARMLESS, pool.map(judge, HARMLESS)):
+            for name, found in zip(names, pool.map(judge, names), strict=True):
                 with self.subTest(project=name):
                     self.assertEqual({name: problems for name, problems in found.items() if problems}, {})
 
