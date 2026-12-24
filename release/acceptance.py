@@ -511,20 +511,23 @@ def main():
     arguments = parser.parse_args()
     started = time.monotonic()
     runs.identity()
-    with tempfile.TemporaryDirectory(prefix="studio-release-") as root:
-        try:
+    try:
+        with tempfile.TemporaryDirectory(prefix="studio-release-") as root:
             evidence = record(root)
-        except RuntimeError as error:
-            sys.exit(f"The check could not finish. {error}")
-    unpacked = unpack(evidence)
-    problems = assess(unpacked)
+        unpacked = unpack(evidence)
+        problems = assess(unpacked)
+        if not any(problems.values()):
+            validate_evidence(evidence)
+    except (RuntimeError, ValueError) as error:
+        sys.exit(f"The check could not finish. {error}")
+    except (LookupError, TypeError) as error:
+        sys.exit(f"The check could not finish, because a run published something else. {type(error).__name__}: {error}")
     for name, found in problems.items():
         print(f"{'FAIL' if found else 'PASS'}  {name}", flush=True)
         for problem in found[:3]:
             print(f"      {problem}", file=sys.stderr, flush=True)
     if any(problems.values()):
         sys.exit(1)
-    validate_evidence(evidence)
     points = [point for run in unpacked["maps"] for point in run["datasets"]["crash_map"]]
     deaths = Counter(point["half"] is None for point in points)
     print(f"Verified {sum(map(len, PLAN.values()))} recorded runs in {time.monotonic() - started:.1f} s. "

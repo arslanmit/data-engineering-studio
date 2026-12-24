@@ -1,0 +1,325 @@
+"""Check the release exercise, the rules of its program and the evidence that the acceptance check records."""
+
+import contextlib
+import io
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from release import acceptance
+from release.lab import CHOICES, ReleaseLab, project_files
+from release.project import release as program
+from release.reconcile import CHANGED, INCOMPLETE, MIXTURE, NOTHING, OTHER, TABLES, WINDOW_1, WINDOW_2, describe
+from tests.release_support import LocalCase, local, whole_evidence
+from tests.workspace_support import ROOT, FakeDocker, complete, guest
+from warehouse.lab import read_lines
+from workspace_runner import runs
+
+REQUEST = {"project": "rewards-release", "cancel_after_rows": 0, "missing_loads": True, "changed_artifact": True,
+           "crash": True, **acceptance.SAFE}
+EVIDENCE = ROOT / "docs/evidence/release.json"
+
+
+def built(step):
+    rows = [row for row in read_lines(project_files()[acceptance.TABLE_ROWS]) if row["step"] == step]
+    return {name: [row["row"] for row in rows if row["table"] == name] for name in TABLES}
+
+
+class LabTest(LocalCase):
+    def setUp(self):
+        super().setUp()
+        self.lab = ReleaseLab(Path(self.enterContext(tempfile.TemporaryDirectory())).resolve())
+
+    @contextlib.contextmanager
+    def running(self, runner=local):
+        real = runs.execute
+        with patch("workspace_runner.runs.execute", lambda project, **options: real(project, runner=runner, **options)):
+            yield
+
+    def test_a_choice_runs_and_is_judged_by_what_readers_saw(self):
+        with self.running():
+            safe = self.lab.run(REQUEST)["project"]
+            unsafe = self.lab.run({**REQUEST, "window_check": "last_load", "switch": "copy",
+                                   "restore": "repeat_build"})["project"]
+        summary = safe["current"]["summary"]
+        self.assertEqual((summary["wrong_steps"], summary["restored"], safe["errors"]), ([], True, {}))
+        self.assertEqual(set(summary["files"]), set(project_files()))
+        self.assertEqual({step["view"] for step in summary["steps"]}, {NOTHING, WINDOW_1, WINDOW_2})
+        summary = unsafe["current"]["summary"]
+        self.assertFalse(summary["restored"])
+        self.assertLessEqual({INCOMPLETE, MIXTURE}, {step["view"] for step in summary["steps"]})
+
+    def test_only_listed_choices_are_accepted(self):
+        for change in ({"switch": "link"}, {"restore": None}, {"crash": 1}, {"project": "rewards-a"},
+                       {"mode": "crash_map"}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.lab.run({**REQUEST, **change})
+
+    def test_output_of_another_program_has_no_verdict(self):
+        with self.running(guest(complete(rows=[{"team": 1, "total": 2}]))):
+            result = self.lab.run(REQUEST)["project"]
+        self.assertIsNone(result["current"]["summary"])
+        self.assertEqual(result["errors"], {})
+
+
+class NamesTest(unittest.TestCase):
+    """The names of what readers saw decide every check."""
+
+    def test_whole_builds_have_the_name_of_their_window(self):
+        self.assertEqual([describe(built(step)) for step in range(1, 5)], [WINDOW_1, INCOMPLETE, WINDOW_2, WINDOW_2])
+        self.assertEqual(describe({}), NOTHING)
+
+    def test_other_contents_are_told_apart(self):
+        first, second = built(1), built(3)
+        award, *others = second["fct_award"]
+        for name, tables, wanted in (
+            ("changed points", {**second, "fct_award": [{**award, "points": 99}, *others]}, CHANGED),
+            ("new awards beside old totals", {**second, "team_points": first["team_points"]}, MIXTURE),
+            ("a table that is missing", {name: rows for name, rows in first.items() if name != "team_points"}, MIXTURE),
+            ("half a line", {**first, "dim_date": [*first["dim_date"][:3], {"unreadable": '{"date'}]}, MIXTURE),
+            ("a lost award", {**second, "fct_award": others}, MIXTURE),
+            ("a key without a player", {**second, "fct_award": [{**award, "player_key": "x"}, *others]}, MIXTURE),
+            ("an invented award", {**second, "fct_award": [{**award, "event_id": "Z"}]}, OTHER),
+            ("rows of another kind", {**second, "fct_award": [{"total": 1}]}, OTHER),
+        ):
+            with self.subTest(contents=name):
+                self.assertEqual(describe(tables), wanted)
+
+
+class ProgramTest(unittest.TestCase):
+    """What no recorded run shows, because the warehouse always sends tables that fit together."""
+
+    def setUp(self):
+        self.store = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.note, *_ = read_lines(project_files()[acceptance.NOTES])
+        self.pages = read_lines(project_files()[acceptance.PAGES])[:4]
+
+    def prepare(self, tables):
+        return program.prepare(self.store, note=self.note, arrived=self.pages, tables=tables,
+                               window_check="source_note", report=lambda *_, **__: None)
+
+    def publish(self, artifact):
+        program.publish(self.store, artifact=artifact, artifact_check="approved_digest", switch="pointer",
+                        report=lambda *_, **__: None)
+
+    def test_tables_that_contradict_each_other_are_not_approved(self):
+        tables = built(1)
+        awards = tables["fct_award"]
+        for change in ({"fct_award": [awards[0], *awards]}, {"team_points": []}, {"dim_player": []}):
+            with self.subTest(change=list(change)), self.assertRaisesRegex(program.Refused, "tests of window 1 failed"):
+                self.prepare({**tables, **change})
+        self.assertEqual([*(self.store / "approved").iterdir()], [])
+
+    def test_an_artifact_that_nobody_approved_is_refused(self):
+        artifact = self.prepare(built(1))
+        (self.store / "approved" / f"{artifact}.json").unlink()
+        with self.assertRaisesRegex(program.Refused, "Nobody has approved"):
+            self.publish(artifact)
+
+    def test_an_edited_ledger_does_not_help(self):
+        artifact = self.prepare(built(1))
+        folder, ledger = self.store / "artifacts" / artifact, self.store / "approved" / f"{artifact}.json"
+        (folder / "quarantine.jsonl").write_bytes(b"{}\n")
+        changed = json.loads(ledger.read_bytes())
+        changed["files"]["quarantine.jsonl"] = {"sha256": program.digest(b"{}\n"), "rows": 1}
+        ledger.write_bytes(program.canonical(changed))
+        (folder / "manifest.json").write_bytes(program.canonical(changed))
+        with self.assertRaisesRegex(program.Refused, "has changed: manifest.json"):
+            self.publish(artifact)
+
+    def test_an_additional_file_is_a_change_and_packaging_removes_it(self):
+        artifact = self.prepare(built(1))
+        (self.store / "artifacts" / artifact / "notes.txt").write_text("x")
+        with self.assertRaisesRegex(program.Refused, "notes.txt"):
+            self.publish(artifact)
+        self.assertEqual(self.prepare(built(1)), artifact)
+        self.publish(artifact)
+
+    def test_the_first_release_has_nothing_to_go_back_to(self):
+        self.publish(self.prepare(built(1)))
+        for release, reason in ((1, "no release before"), (7, "not the current one")):
+            with self.assertRaisesRegex(program.Refused, reason):
+                program.restore(self.store, withdraw=release, tables={}, restore="kept_artifact", switch="pointer",
+                                artifact_check="approved_digest", report=lambda *_, **__: None)
+
+
+class EvidenceTest(LocalCase):
+    def setUp(self):
+        super().setUp()
+        self.evidence = json.loads(whole_evidence())
+
+    def changed(self, change):
+        """Change a copy and seal it again, so that the digest of the whole file cannot be what notices."""
+        evidence = json.loads(json.dumps(acceptance.unpack(self.evidence)))
+        change(evidence)
+        return acceptance.sealed(acceptance.pack(evidence))
+
+    @unittest.skipUnless(EVIDENCE.exists(), "The evidence of real containers is not published yet")
+    def test_published_evidence_is_complete_and_current(self):
+        evidence = json.loads(EVIDENCE.read_text())
+        acceptance.validate_evidence(evidence)
+        self.assertNotRegex(json.dumps(evidence), r"/Users/|/home/|/Volumes/|/private/|/var/|/tmp/")
+
+    def test_a_complete_recording_passes(self):
+        acceptance.validate_evidence(self.evidence)
+        self.assertNotRegex(json.dumps(self.evidence), r"/Users/|/home/|/Volumes/|/private/|/var/|/tmp/")
+        self.assertEqual({*self.evidence["designs"][0]["request"]} - {"mode"}, {*CHOICES} - {*acceptance.FAULTS})
+        self.assertEqual(acceptance.sealed(acceptance.pack(acceptance.unpack(self.evidence))), self.evidence)
+
+    # Ways to find a part of the evidence. The first story has every fault, the first crash map switches a pointer.
+
+    def step(self, evidence, phase, command=None, story=0, place=-1):
+        return [step for step in evidence["stories"][story]["datasets"]["seen"]
+                if step["phase"] == phase and command in (None, step["command"])][place]
+
+    def entry(self, evidence, event, story=0, **facts):
+        return next(entry for entry in evidence["stories"][story]["datasets"]["timeline"]
+                    if entry["event"] == event and facts.items() <= entry.items())
+
+    def point(self, evidence, switch=0, **facts):
+        points = evidence["maps"][switch]["datasets"]["crash_map"]
+        return next(point for point in points if facts.items() <= point.items())
+
+    def test_each_observation_matters_to_a_check(self):
+        rows = lambda e, story=0: e["stories"][story]["datasets"]
+        first = lambda e: self.step(e, "window_1", "publish")
+        end = {"phase": "restore", "change": "end"}
+        half = lambda e: next(point for point in e["maps"][0]["datasets"]["crash_map"] if point["half"])
+        refusal = lambda e, phase: self.entry(e, "refused", phase=phase)
+        built = lambda e: e["warehouse"][0]["datasets"]["builds"][3]
+
+        def harmless(evidence):
+            seen = evidence["designs"][8]["datasets"]["seen"]
+            for step in seen:
+                if step["phase"] == "window_2_early":
+                    step.update(content=seen[1]["content"])
+
+        changes = {
+            "accepted incomplete window": ("incomplete", lambda e: self.step(e, "window_2_early").update(status=0)),
+            "refusal without the loads": ("incomplete", lambda e: refusal(e, "window_2_early").update(reason="No.")),
+            "refusal with a wrong load": ("incomplete", lambda e: self.entry(e, "refused", story=1).update(
+                reason="Changed loads: 7.")),
+            "released incomplete window": ("incomplete", lambda e: self.step(e, "window_2_early").update(release=2)),
+            "harmless last load": ("incomplete", harmless),
+            "accepted changed artifact": ("changed_artifact", lambda e: self.step(
+                e, "window_2", "publish", place=0).update(status=0)),
+            "nobody changed it": ("changed_artifact", lambda e: self.entry(e, "changed").update(event="looked")),
+            "refusal without the file": ("changed_artifact", lambda e: refusal(e, "window_2").update(reason="No.")),
+            "changed points that readers saw": ("served", lambda e: [
+                row["row"].update(points=99) for row in rows(e)["contents"]
+                if row["table"] == "fct_award" and row["row"]["event_id"] == "E"]),
+            "lost row": ("served", lambda e: rows(e)["contents"].pop()),
+            "pointer to another window": ("served", lambda e: self.step(e, "window_2").update(window=1)),
+            "other bytes after the restore": ("previous", lambda e: self.step(
+                e, "restore")["files"].update(dim_date="0")),
+            "old number after the restore": ("previous", lambda e: self.step(e, "restore").update(release=1)),
+            "failed restore": ("previous", lambda e: self.step(e, "restore").update(status=3)),
+            "missing kill": ("every_kill", lambda e: e["maps"][0]["datasets"]["crash_map"].pop(9)),
+            "missing end of the map": ("every_kill", lambda e: e["maps"][0]["datasets"]["crash_map"].pop()),
+            "process that survived": ("every_kill", lambda e: self.point(e, number=2).update(status=0)),
+            "kill at another place": ("every_kill", lambda e: self.point(e, number=2).update(
+                killed_before=["open", []])),
+            "whole file after half a write": ("every_kill", lambda e: half(e).update(bytes=9999)),
+            "nothing after a kill": ("every_kill", lambda e: self.point(
+                e, phase="restore")["killed"].update(release=None)),
+            "file left behind": ("every_kill", lambda e: self.point(e, **end).update(leftovers=["staging/x"])),
+            "repeat that changes files": ("every_kill", lambda e: self.point(e, **end).update(repeated_changes=1)),
+            "toggled restore": ("every_kill", lambda e: self.point(e, **end)["successor"].update(release=4)),
+            "failed successor": ("every_kill", lambda e: self.point(e, **end)["successor"].update(status=1)),
+            "copy without a mixture": ("every_kill", lambda e: [
+                point["killed"].update(content=point["successor"]["content"])
+                for point in e["maps"][1]["datasets"]["crash_map"] if point["command"] == "publish"]),
+            "missing case": ("every_choice", lambda e: e["designs"][3]["datasets"].update(
+                seen=[step for step in e["designs"][3]["datasets"]["seen"] if step["case"] != 5])),
+            "survived crash": ("every_choice", lambda e: next(step for step in e["designs"][0]["datasets"]["seen"]
+                                                              if step["status"] == -9).update(status=0)),
+            "additional step": ("every_choice", lambda e: rows(e)["seen"].append(
+                {**self.step(e, "restore_again"), "step": 99})),
+            "changed file in a repeat": ("repeated", lambda e: rows(e)["timeline"].append(
+                {**self.entry(e, "change"), "step": self.step(e, "restore_again")["step"]})),
+            "new release in a repeat": ("repeated", lambda e: self.step(e, "window_2_again").update(release=3)),
+            "restored changed artifact": ("changed_previous", lambda e: self.step(
+                e, "restore", story=2).update(status=0)),
+            "changed previous artifact that readers saw": ("changed_previous", lambda e: self.step(
+                e, "restore_again", story=2).update(content=first(e)["content"])),
+            "other row in the warehouse": ("artifacts_come", lambda e: e["warehouse"][0]["datasets"]["states"].pop()),
+            "failed test in the warehouse": ("artifacts_come", lambda e: built(e).update(failed_tests=["x"])),
+            "other builds in the warehouse": ("artifacts_come", lambda e: built(e).update(last_load=8)),
+        }
+        self.assertEqual({next(check.__name__ for check in acceptance.CHECKS if check.__name__.startswith(name))
+                          for name, _ in changes.values()}, {check.__name__ for check in acceptance.CHECKS})
+        for name, (check, change) in changes.items():
+            with self.subTest(change=name):
+                problems = acceptance.assess(acceptance.unpack(self.changed(change)))
+                failed = [name for name, found in problems.items() if found]
+                self.assertTrue(any(name.startswith(check) for name in failed), failed)
+
+    def test_the_words_of_the_program_do_not_count(self):
+        def invent(evidence):
+            for run in [*evidence["designs"], *evidence["maps"], *evidence["stories"]]:
+                run["datasets"]["timeline"] = [
+                    {**entry, "event": "refused", "reason": "loads 1, 2"} if entry["actor"] == "release" else entry
+                    for entry in run["datasets"]["timeline"]]
+
+        problems = acceptance.assess(acceptance.unpack(self.changed(invent)))
+        self.assertEqual({name: found for name, found in problems.items() if found}, {})
+
+    def test_records_that_do_not_fit_together_block_the_build(self):
+        record = lambda e, name="designs", number=0: e[name][number]["attempt"]["manifest"]
+        other = "sha256:" + "0" * 64
+
+        def swap(evidence):
+            first, second = evidence["designs"][0], evidence["designs"][5]
+            first["attempt"], second["attempt"] = second["attempt"], first["attempt"]
+
+        changes = {
+            "missing design": lambda e: e["designs"].pop(), "missing map": lambda e: e["maps"].pop(),
+            "another request": lambda e: e["stories"][1]["request"].update(changed_load=False),
+            "older checks": lambda e: e["host"].update(code=other),
+            "another runner": lambda e: record(e)["code"].update(runner_digest=other),
+            "another program": lambda e: record(e, "maps")["code"].update(digest=other),
+            "another image": lambda e: record(e)["dependencies"].update(image=f"python@{other}"),
+            "another dbt": lambda e: record(e, "warehouse")["dependencies"]["packages"].update({"dbt-core": "0"}),
+            "another warehouse": lambda e: record(e, "warehouse")["code"].update(digest=other),
+            "leftover container": lambda e: e["maps"][0]["attempt"]["cleanup"].update(container_removed=False),
+            "swapped runs": swap,
+            "one run for two requests": lambda e: record(e).update(run_id=record(e, number=1)["run_id"]),
+            "another seed": lambda e: record(e).update(seed=7),
+            "another output": lambda e: record(e)["output"].update(digest=other),
+            "changed words of the program": lambda e: self.entry(e, "released").update(release=5),
+        }
+        for name, change in changes.items():
+            with self.subTest(change=name), self.assertRaises(ValueError):
+                acceptance.validate_evidence(self.changed(change))
+        self.evidence["rows"].append({})
+        with self.assertRaisesRegex(ValueError, "edited"):
+            acceptance.validate_evidence(self.evidence)
+
+    def test_failed_checks_are_named_and_write_no_evidence(self):
+        target = Path(self.enterContext(tempfile.TemporaryDirectory())) / "evidence.json"
+        evidence = self.changed(lambda e: self.step(e, "restore", story=2).update(status=0))
+        out, err = io.StringIO(), io.StringIO()
+        with (patch.object(acceptance, "record", return_value=evidence),
+              patch.object(sys, "argv", ["acceptance", "--output", str(target)]),
+              contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as stop):
+            acceptance.main()
+        self.assertEqual(stop.exception.code, 1)
+        self.assertIn("FAIL  changed_previous_artifact_is_refused", out.getvalue())
+        self.assertIn("The changed artifact was not refused by name: status 0", err.getvalue())
+        self.assertFalse(target.exists())
+
+    def test_unusable_engine_is_named_by_the_check(self):
+        docker = FakeDocker(self, create_error="No such image")
+        result = subprocess.run([sys.executable, "-m", "release.acceptance"], cwd=ROOT, timeout=300,
+                                env=docker.environment, capture_output=True, text=True)
+        self.assertEqual((result.returncode, result.stdout), (1, ""))
+        self.assertIn("The check could not finish.", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
