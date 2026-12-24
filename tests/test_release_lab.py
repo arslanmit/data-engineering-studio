@@ -1,19 +1,25 @@
 """Check the release exercise, the rules of its program and the evidence that the acceptance check records."""
 
 import contextlib
+import functools
 import io
 import json
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+from http.client import HTTPConnection
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
+from lakehouse.runner.server import LABS, NotebookHandler, open_lab
 from release import acceptance
 from release.lab import CHOICES, ReleaseLab, project_files
 from release.project import release as program
 from release.reconcile import CHANGED, INCOMPLETE, MIXTURE, NOTHING, OTHER, TABLES, WINDOW_1, WINDOW_2, describe
+from scripts.build_site import release_page
 from tests.release_support import LocalCase, local, whole_evidence
 from tests.workspace_support import ROOT, FakeDocker, complete, guest
 from warehouse.lab import read_lines
@@ -29,10 +35,11 @@ def built(step):
     return {name: [row["row"] for row in rows if row["table"] == name] for name in TABLES}
 
 
-class LabTest(LocalCase):
+class LabCase(LocalCase):
     def setUp(self):
         super().setUp()
-        self.lab = ReleaseLab(Path(self.enterContext(tempfile.TemporaryDirectory())).resolve())
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.lab = ReleaseLab(self.root)
 
     @contextlib.contextmanager
     def running(self, runner=local):
@@ -40,6 +47,8 @@ class LabTest(LocalCase):
         with patch("workspace_runner.runs.execute", lambda project, **options: real(project, runner=runner, **options)):
             yield
 
+
+class LabTest(LabCase):
     def test_a_choice_runs_and_is_judged_by_what_readers_saw(self):
         with self.running():
             safe = self.lab.run(REQUEST)["project"]
@@ -66,6 +75,47 @@ class LabTest(LocalCase):
         self.assertEqual(result["errors"], {})
 
 
+class ApiTest(LabCase):
+    def setUp(self):
+        super().setUp()
+
+        class Quiet(NotebookHandler):
+            def log_message(self, format_string, *args):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(self.root)))
+        self.addCleanup(self.server.server_close)
+        self.server.labs = {name: open_lab(self.root, name) for name in LABS}
+        worker = threading.Thread(target=self.server.serve_forever, daemon=True)
+        worker.start()
+        self.addCleanup(worker.join, 5)
+        self.addCleanup(self.server.shutdown)
+
+    def call(self, method, path, payload=None):
+        host = f"127.0.0.1:{self.server.server_port}"
+        connection = HTTPConnection(host, timeout=600)  # A run needs its time on a busy computer.
+        try:
+            connection.request(method, path, None if payload is None else json.dumps(payload),
+                               {"Content-Type": "application/json", "Origin": f"http://{host}"})
+            response = connection.getresponse()
+            return response.status, json.loads(response.read())
+        finally:
+            connection.close()
+
+    def test_the_exercise_answers_below_its_own_name(self):
+        with self.running():
+            status, result = self.call("POST", "/api/release/run", REQUEST)
+        summary = result["project"]["current"]["summary"]
+        self.assertEqual((status, summary["wrong_steps"], summary["restored"]), (200, [], True))
+        status, view = self.call("GET", "/api/release")
+        self.assertEqual((status, [project["id"] for project in view["projects"]]), (200, ["rewards-release"]))
+        self.assertEqual(self.call("GET", "/api/release/progress"), (200, {"active": None}))
+        self.assertEqual(self.call("POST", "/api/release/cancel", {}), (200, {"cancelled": False}))
+        self.assertEqual(self.call("POST", "/api/release/run", {**REQUEST, "crash": "yes"})[0], 400)
+        for name in ("ingestion", "warehouse", "workspace"):  # The other exercises still answer.
+            self.assertEqual(self.call("GET", f"/api/{name}")[0], 200)
+
+
 class RefusalTest(unittest.TestCase):
     def test_only_named_loads_count(self):
         for reason, loads in (
@@ -79,6 +129,25 @@ class RefusalTest(unittest.TestCase):
         ):
             with self.subTest(reason=reason):
                 self.assertEqual(acceptance.named_loads(reason), loads)
+
+
+@unittest.skipUnless(EVIDENCE.exists(), "The evidence of real containers is not published yet")
+class PageTest(unittest.TestCase):
+    def test_the_page_names_what_readers_saw_in_every_recorded_run(self):
+        page = release_page()
+        evidence = acceptance.unpack(page["evidence"])
+        self.assertEqual([len(cases) for cases in page["summaries"]["designs"]], [8] * 16)
+        told = iter(acceptance.stories(evidence))
+        for summary in [*(case for cases in page["summaries"]["designs"] for case in cases),
+                        *page["summaries"]["stories"]]:
+            story = next(told)
+            self.assertEqual([page["views"][view] for view in summary["views"]], [step["view"] for step in story.steps])
+            self.assertEqual(summary["wrong_steps"],
+                             [step["step"] for step in story.steps if step["view"] not in page["whole"]])
+        self.assertIsNone(next(told, None))
+        for run, views in zip(evidence["maps"], page["summaries"]["maps"], strict=True):
+            self.assertEqual([[page["views"][view] for view in point] for point in views],
+                             [point["views"] for point in acceptance.crash_points(run)])
 
 
 class NamesTest(unittest.TestCase):

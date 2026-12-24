@@ -28,7 +28,7 @@ TIMEOUT_SECONDS = 150
 SLOT = threading.Lock()
 # Exercises that keep projects in the workspace. Each one has a page of its own and answers below /api/<name>.
 LABS = {"ingestion": ("ingestion.lab", "IngestionLab"), "warehouse": ("warehouse.lab", "WarehouseLab"),
-        "workspace": ("workspace_runner.lab", "Lab")}
+        "release": ("release.lab", "ReleaseLab"), "workspace": ("workspace_runner.lab", "Lab")}
 LAB_READS = {f"/api/{name}{path}": (name, action) for name in LABS
              for path, action in (("", "view"), ("/progress", "progress"))}
 LAB_ACTIONS = {f"/api/{name}/{action}": (name, action) for name in LABS for action in ("run", "restore", "cancel")}
