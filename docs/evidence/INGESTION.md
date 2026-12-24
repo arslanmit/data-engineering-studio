@@ -2,7 +2,7 @@
 
 [Replay the evidence](https://arslanmit.github.io/data-engineering-studio/ingestion.html) · [Recorded JSON](ingestion.json) · [Design and guarantee](../../ingestion/README.md)
 
-Status: passed on 2026-12-23 (UTC). The stage reviewer, Codex, reproduced the acceptance check and passed `40b3793`. Another reviewer passed the final code at `8d7f2c6`, because Codex had reached its usage limit. The check also passes on GitHub Actions.
+Status: passed on 2026-12-23 (UTC). The stage reviewer, Codex, reproduced the acceptance check and passed `40b3793`. Another reviewer passed the final code at `8d7f2c6`, because Codex had reached its usage limit. Codex also passed a [later change of one rule](#change-after-s3). The check also passes on GitHub Actions.
 
 ## Acceptance check
 
@@ -10,19 +10,19 @@ Status: passed on 2026-12-23 (UTC). The stage reviewer, Codex, reproduced the ac
 .venv/bin/python -m ingestion.acceptance
 ```
 
-[Install the requirements and pull the pinned image](../../ingestion/README.md#run-it) first. The command performs 96 runs in real containers with original synthetic data and a temporary directory. It took 44 seconds here. The runs used the pinned Python 3.12 image on a local arm64 Docker engine with 96 MB of memory and half a CPU per run. The crash maps used two CPUs.
+[Install the requirements and pull the pinned image](../../ingestion/README.md#run-it) first. The command performs 96 runs in real containers with original synthetic data and a temporary directory. It took 43 seconds here. The runs used the pinned Python 3.12 image on a local arm64 Docker engine with 96 MB of memory and half a CPU per run. The crash maps used two CPUs.
 
 | Requirement | How it is tested | Observed |
 | --- | --- | --- |
 | All three faults in one run | The service refuses the first request with HTTP 429 and sends one page twice. The supervisor kills the worker with `SIGKILL` between the last page and its cursor | Events A, B and C once each: 3 awards, 2 players and 25 points. Saving the cursor after the data and saving both in one transaction gave the same result |
-| HTTP 429 | Compare the refusal with the next request on the clock of the service, in 37 runs. Python's HTTP client confirms that the refusal arrived | The worker came back after 1.02 to 1.03 seconds when it was asked to wait one, and after 2.02 seconds when it was asked to wait two |
+| HTTP 429 | Compare the refusal with the next request on the clock of the service, in 37 runs. Python's HTTP client confirms that the refusal arrived | The worker came back after 1.023 to 1.133 seconds when it was asked to wait one, and after 2.025 seconds when it was asked to wait two |
 | Repeated page | Compare the SHA-256 of the pages that the service sent with the pages that the database kept | One page arrived for two places in the feed. It was kept for both and counted once |
 | Crash before the cursor update | Read the exit status, the last statement that SQLite announced and a copy of the database | The worker died from signal 9 before `INSERT INTO saved_cursor`. Its successor asked for the last page again |
 | Crash before any statement | Kill a new worker before its first SQL statement, another one before its second, and so on. Compare awards, contradictions, pages and cursor with the states that the design allows. Then let a successor finish. Two of the 14 maps contradict an event after its award was saved | 604 kills, and 353 of them left a half-written file. With the event ID, both safe designs ended like a full pass after all 278 kills. Saving the cursor first lost an event after 33 of 94 |
 | Unsafe designs | Run all 72 combinations of faults, cursor order and key. Compare each result with a prediction on paper | 20 were right and 52 were wrong, each in the predicted way |
 | Next sync | One delivery appears after the first sync | The second sync asked only for that delivery and saved the cursor behind it |
 | Kept input | DuckDB on the host runs the same `increment.sql` over the kept pages of each run | Each of the 72 replays gave the digest that its own run had published |
-| Larger feed | Six runs with up to 361 deliveries of 300 events. Some IDs differ only in case, one total needs more than 32 bits, and 12 events have contradictory versions. The service answers 429 and 503, cuts answers off, sends the previous or an older page and stays down for six requests. In four runs, 42 workers in all die at random moments | 288 awards and 24 quarantined versions, equal to a full pass over the feed. No worker came back earlier than asked, and no commit wrote more than 62 rows |
+| Larger feed | Six runs with up to 361 deliveries of 300 events. Some IDs differ only in case, one total needs more than 32 bits, and 12 events have contradictory versions. The service answers 429 and 503, cuts answers off, sends the previous or an older page and stays down for six requests. In four runs, 40 workers in all die at random moments | 288 awards and 24 quarantined versions, equal to a full pass over the feed. No worker came back earlier than asked, and no commit wrote more than 62 rows |
 | Failed sync | The service stays down behind the first page | The sync gave up after six failed answers in a row. The run failed, and readers still saw the last complete snapshot |
 
 The checks do not use the worker's own log. [How the check judges](../../ingestion/README.md#how-the-check-judges) lists the witnesses.
@@ -33,12 +33,12 @@ These times come from the recorded run with all three faults and the cursor afte
 
 | Moment | Seconds |
 | --- | --- |
-| First failure, the kill | 1.092 |
-| Detection, the supervisor reads the exit status | 1.093 |
-| Restart of the next worker | 1.095 |
-| Recovery, that worker has reached the end of the feed | 1.104 |
+| First failure, the kill | 1.050 |
+| Detection, the supervisor reads the exit status | 1.052 |
+| Restart of the next worker | 1.055 |
+| Recovery, that worker has reached the end of the feed | 1.064 |
 
-The host confirmed the published result 2.29 seconds after the run had started. In all 36 combinations with a crash, a successor had finished 7 to 71 milliseconds after the kill. The feed holds four deliveries, so these times say nothing about a larger one.
+The host confirmed the published result 1.96 seconds after the run had started. In all 36 combinations with a crash, a successor had finished 8 to 69 milliseconds after the kill. The feed holds four deliveries, so these times say nothing about a larger one.
 
 ## Review outcome
 
@@ -56,7 +56,7 @@ All of them are fixed, and tests cover the fixes. The second pass stopped early 
 
 The reviewers found no wrong result of the safe designs. Among other things, they tried 85 larger runs with 828 kills, 173 histories with up to three workers at once and 1,975 kills, and an answer that ends after each of its bytes. They did this before the last changes to the worker. For the final code, 112 larger runs with random kills passed, half of them on busy cores.
 
-`tests/test_ingestion_checks.py` repeats 64 broken programs without Docker, and the matching check must notice each of them. It also requires that harmless changes pass, for example SQLite's write-ahead mode, shorter pauses, a lost connection and a worker whose log is silent or invented.
+`tests/test_ingestion_checks.py` repeats 64 broken programs without Docker, and the matching check must notice each of them. It also requires that harmless changes pass, for example SQLite's write-ahead mode, shorter pauses, a slow disk, a lost connection and a worker whose log is silent or invented.
 
 ### Stage review by Codex
 
@@ -79,7 +79,17 @@ It passed the stage. In a fresh clone with a new environment and real containers
 
 ### Change in S3
 
-S3 builds its [warehouse](WAREHOUSE.md) from the pages that this stage publishes. The ingestion has not changed since `8d7f2c6`. Its evidence was recorded again at `567b81a`, because the runner of the workspace can now choose between two images and holds larger projects. All ten checks passed, and the times above come from this record.
+S3 builds its [warehouse](WAREHOUSE.md) from the pages that this stage publishes. The ingestion has not changed since `8d7f2c6`. Its evidence was recorded again at `567b81a`, because the runner of the workspace can now choose between two images and holds larger projects. All ten checks passed.
+
+### Change after S3
+
+The first CI run of `main` after S3 stopped the release at a correct program. `test_another_correct_program_passes_as_well` gives the worker shorter pauses, and the check said that it hardly paused after failed answers. The check had compared the average pause with the usual gap between two requests. A slow disk makes that gap longer, but not the pause. With every commit slowed down by 15 milliseconds, the old rule even rejected the program of this stage.
+
+`23ae0dd` asks for a fixed minimum instead, 20 milliseconds on average. The service reads its clock before it answers, so a delay can only add to a measured pause. The worker of this stage pauses for 72 milliseconds on average, and the correct variant with half the pauses for 37. A worker without pauses reached up to 8.4 milliseconds while 32 busy processes shared 8 cores. The test now also slows down every commit, so the old rule fails in every run and not only on a slow computer. The program of this stage has not changed.
+
+The evidence was recorded again at `23ae0dd`, from a clean clone with its own environment. All ten checks passed, and the times above come from this record. On the same Mac, 310 Python tests, 95 in Chromium and 58 in Node ran without a failure. Nine of the Python tests need dbt and were skipped there, but GitHub Actions runs them.
+
+Codex CLI 0.172.0 reviewed the change with its evidence at `d9106f9` on 2026-12-24 and passed it. It repeated the acceptance check with real containers, and all ten checks passed. In its own experiments, a worker with half the pauses passed, and one with a quarter of them failed. It could not produce a delay that shortens a measured pause. Its three findings do not block the stage, and two of them are older than this change. They are listed under [Open gaps](#open-gaps).
 
 ## Handoff
 
@@ -114,7 +124,9 @@ These results belong to the final code of this change. The Python suite and the 
 
 ## Open gaps
 
-- Codex has not seen the changes after `40b3793`. They concern the acceptance check, the page and the documents. In the worker, they concern the error for a page that nobody can read and comments at the end of a SQL file.
+- Of the changes after `40b3793`, Codex has reviewed only the pause rule. The others concern the acceptance check, the page and the documents. In the worker, they concern the error for a page that nobody can read and comments at the end of a SQL file.
+- On a computer so slow that a worker needs 20 milliseconds to come back, the check would not notice a missing pause. Codex showed this with a service that held back failed answers for 25 milliseconds.
+- Two older rules can still reject a correct program on an extremely slow computer. Codex delayed the start of every worker by half a second, and the random kills then hit fewer than three places in the feed. In 64 runs with a start delayed by 25 to 200 milliseconds, the check passed, but some of them reached only the three places that it requires. It also held back a refusal for more than five seconds, and the worker had given up on it by then. No run on GitHub Actions has failed for either reason so far.
 - Every run starts with an empty database in the memory of its container. A later run does not continue from an earlier snapshot.
 - Power loss, a lost container and a full disk are untested. The checks kill processes, and the operating system keeps everything that a killed process has written.
 - The database is SQLite. Other databases commit in the same order but have not been tested.

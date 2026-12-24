@@ -146,6 +146,8 @@ These results belong to the final code of this change. The Python suite and the 
 | `python -m lakehouse.runner.smoke`, the notebook with real Spark cells | 10 passed |
 | GitHub Actions on Ubuntu 24.04, which runs all of the above except the local page with real containers | The acceptance check, all broken projects, and the Python and Chromium suites passed at `76b6468`. The [pull request](https://github.com/arslanmit/data-engineering-studio/pull/5) shows the results of the last commit |
 
+One rule of the [ingestion check](INGESTION.md#change-after-s3) changed after the merge. This stage uses the same module, so its evidence was recorded again at `23ae0dd`, from a clean clone with its own environment. All 13 checks passed. Apart from the code revision, times, random values, the ID of a rebuilt image and the digests that depend on them, the runs do not differ from the record of `f80ba72`. Nothing in `warehouse/` has changed.
+
 ## Open gaps
 
 - Every run starts with an empty database in the memory of its container. Within a run, the database outlives each build. A later run does not continue from an earlier snapshot.

@@ -207,6 +207,14 @@ class EvidenceTest(unittest.TestCase):
                 failed = [name for name, problems in acceptance.assess(self.changed(change)).items() if problems]
                 self.assertTrue(any(name.startswith(check) for name in failed), failed)
 
+    def test_pauses_last_twenty_milliseconds_on_average(self):
+        for missing in (0, 1):
+            with self.subTest(missing=missing):
+                evidence = self.changed(lambda e: e["storms"][0].update(
+                    pause_ms=20 * e["storms"][0]["pauses"] - missing))
+                problems = [*acceptance.larger_feed_survives_random_kills(evidence)]
+                self.assertEqual(len(problems), missing, problems)
+
     def test_a_replay_that_stops_is_a_result_as_well(self):
         body = json.dumps({"deliveries": [{**FEED[0], "points": 2**40}]})
         self.assertIn("DuckDB stopped: Conversion Error", acceptance.replayed((body,), "event_id"))
