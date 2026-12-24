@@ -14,7 +14,7 @@ docker build --tag studio-dbt:1.11.7 workspace_runner/images/dbt
 .venv/bin/python -m release.acceptance
 ```
 
-The last command starts 23 containers, prints nine checks and exits with status 1 if one of them fails. The dbt container runs first and alone. After it, at most four small containers run at the same time. Add `--output <file>` to keep the evidence.
+The last command starts 24 containers, prints nine checks and exits with status 1 if one of them fails. The dbt container runs first and alone. After it, at most four small containers run at the same time. Add `--output <file>` to keep the evidence.
 
 This stage has no page and no CI job yet.
 
@@ -29,10 +29,12 @@ Window 1 holds loads 1 to 4, and window 2 holds loads 5 to 8. The source closes 
 | Test the tables, and copy the manifest into a ledger apart from the artifact. | `approve()` |
 | Read every byte of the artifact again, directly before the switch. | `check_artifact()` |
 | Compare the number of the current release with the one that the command replaces. | `publish()` |
-| Replace the pointer, one small JSON file with the release number, the window, the digest and the previous release. | `switch_to()` |
+| Replace the pointer, one small JSON file with the release number, the window, the digest, the previous release, the release that it withdrew and a seal. | `switch_to()` |
+| Refuse a pointer that does not fit its seal, the digest of its other fields. Only a missing file means an empty store. | `read_pointer()` |
 | Check the kept artifact of the previous release, and point to it again under a new release number. | `restore()` |
 | Play the source, change an artifact, kill processes, and read what is served after every command. | [`project/main.py`](project/main.py) |
 | Work out what each window must serve, and name what the readers saw. | [`reconcile.py`](reconcile.py) |
+| Perform the project again in memory, to work out every row that it must have recorded. | [`replay.py`](replay.py) |
 
 `input/raw_pages.jsonl` is the same file as in the warehouse stage. `input/tables.jsonl` holds the tables after four builds of its project: loads 1 to 4, load 8 alone, loads 4 to 7, and loads 1 to 4 again. The check repeats these builds and compares the result with the file.
 
@@ -53,18 +55,21 @@ Window 1 holds loads 1 to 4, and window 2 holds loads 5 to 8. The source closes 
 
 The mode `story` plays one combination of faults. `every_fault` plays all eight for one design. `crash_map` kills a command before each of its changes to the file system, in the middle of each file that it writes, and at its very end. It does the same while a changed artifact is packaged again and readers use it.
 
-The mode `every_damage` belongs to the check. It changes one thing after another: each table without its manifest, the manifest alone, a lost file, an additional folder, the ledger, and a table together with its manifest. It does so before the release, while the artifact is served, before a restore and after it. The mode also tries to release tables that contradict each other, repeats old commands too late, and releases window 2 again after the restore.
+The mode `every_damage` belongs to the check. It changes one thing after another: each table without its manifest, the manifest alone, each file that gets lost, an additional folder or file, the ledger, and each table together with a fitting manifest. It does so before the release, while the artifact is served, before a restore and after it. It also damages the pointer: JSON `null`, an empty file, half a file, one field missing, or one field changed under the old seal. It expects a refusal each time, and then puts the old bytes back. The mode also tries to release tables that contradict each other, repeats old commands too late, releases window 2 again after the restore, and withdraws one restored release after another.
+
+The mode `every_load` belongs to the check too. It closes both windows with each of their loads alone, once missing and once cut off. The program must refuse each case, name that load, and leave no artifact, no entry in the ledger and no change under `served/`. The complete window must pass afterwards.
 
 Two more parameters belong to single runs of the check. `changed_load` lets load 6 arrive cut off. It is meant for `source_note`: the tables do not show what a warehouse would make of such a page. `changed_previous` changes the previous artifact before the restore.
 
 ## What the guarantee needs
 
 - The note of the source is right. If the source forgets a load in its note, nobody notices.
+- Nobody changes an artifact between its check and the switch. The program cannot prevent it, unless it gets a user account of its own and nobody else may write into the store.
 - One file system holds staging, artifacts and pointer, because only then is a rename a single step.
 - Readers read the pointer once, and take all tables from the artifact that it names.
 - Only one process releases at a time. There is no lock.
 - Nobody deletes artifacts. The program keeps all of them, so also those of the current and the previous release.
-- Every release names the number of the release that it replaces, and a repeat uses the same number. A repeat that comes after another release or a restore is refused, so it cannot take the readers back. To release a withdrawn window again on purpose, name the current number.
+- Every release names the number of the release that it replaces, and a repeat uses the same number. A repeat that comes after another release or a restore is refused, or changes nothing if the readers already see that artifact. So it cannot take the readers back. To release a withdrawn window again on purpose, name the current number.
 - The number of the bad release goes with every restore. A repeated restore can then see that the work is done, and does not bring the bad release back.
 
 If a restored release is withdrawn as well, the release before it returns, which is the one that was withdrawn first.
@@ -74,30 +79,33 @@ If a restored release is withdrawn as well, the release before it returns, which
 | Dataset | Content |
 | --- | --- |
 | `timeline` | What each actor did: the supervisor, the source, the file system, the person who changes an artifact, and the program in its own words |
-| `seen` | What a reader found after each command: the digest of the content, the digest of each table, and the pointer |
-| `contents` | The rows behind each digest. A table without rows has one entry without a row |
-| `crash_map` | For each kill, the change, what the reader saw after the kill, after the successor and after another repeat, and the files left behind |
+| `seen` | What a reader found after each command: the digest of the content, the digest and the number of lines of each table, and the pointer |
+| `contents` | Every line behind each digest, also one that is no row. A table without lines has no entry here, and `seen` names it with 0 lines |
+| `crash_map` | For each kill, the change, what the reader saw after the kill, after the successor and after another repeat, how each command ended, and the files left behind |
 
 ## How the check judges
 
-The checks do not count what the program says about itself. The only words of the program that matter are those of a refusal, which must name the missing loads by their numbers, or the changed file or the ledger. A count such as "3 of 4 loads" and the range of the whole window do not count as names. A command that is refused must not touch the served files before, and an incomplete window must leave no artifact and no entry in the ledger. The witnesses are:
+The checks do not count what the program says about itself. The only words of the program that matter are the names in a refusal. `Refused` takes a text for people and a list of names: the numbers of the loads that are missing or have changed, the names of the changed files, `"ledger"` or `"pointer"`. The supervisor records them, and the checks compare them with what is really wrong. Nobody judges the text. A command that is refused must not touch the served files before, and an incomplete window must leave no artifact and no entry in the ledger. The witnesses are:
 
-- A reader in a process of its own, which knows only the pointer and the place of the tables.
+- A reader in a process of its own, which knows only the pointer and the place of the tables. It publishes every line that it reads, and a line that is no JSON object makes the content "something else".
 - Python's audit hook. It is installed before the program is loaded, and announces every change of the file system before it happens. It also sends the SIGKILL.
 - The operating system. For a kill in the middle of a write, the supervisor limits the size of files. The system writes half of the bytes and ends the process with SIGXFSZ, so nothing in the program can clean up.
 - The supervisor, which sees how each process ended and which files it left.
 - The host, which works out the tables of each window from the raw pages and moves in plain Python.
 
-The predictions for all 128 combinations are written from the description above and not from the program. No check compares a measured time. A program may choose new names in `staging/` in every process. All other names must stay the same, or the kills cannot be compared with a run without kills. `tests/test_release_checks.py` breaks the program and the supervisor in many ways, and requires the matching check to notice. It also changes the program in harmless ways, for example with a slow disk, and every check must still pass.
+The predictions for all 128 combinations are written from the description above and not from the program. No check compares a measured time. A program may choose new names in `staging/` in every process, and rename files there. All other names must stay the same, or the kills cannot be compared with a run without kills. `tests/test_release_checks.py` breaks the program and the supervisor in many ways, and requires the matching check to notice. It also changes the program in harmless ways, for example with a slow disk, and every check must still pass.
+
+Published evidence belongs to one known program. So `validate_evidence()` performs `main.py` and `release.py` again, with a dictionary in the place of the disk, and compares every recorded row: the digests of tables, contents, manifests and artifacts, each pointer, each change of a file, and the end of each command and each repeat. This needs no container and takes about two seconds. The replay is no witness, because it cannot show that a real system behaves like this.
 
 ## Limits
 
 - Power loss is not tested. The program uses `fsync` for files and folders, but no check would notice if it did not.
 - The audit hook sees what Python does. A program that starts another program or calls the system directly could hide a change.
-- A digest is no signature. Whoever can write into the ledger can approve anything, if the artifact gets the fitting name.
+- A digest is no signature. Whoever can write into the ledger can approve anything, if the artifact gets the fitting name. Whoever can write the pointer can also compute a fitting seal.
 - The artifact is checked before the switch and not after it. A later change to a served artifact shows only when the same release or restore is repeated, which is then refused. Packaging the window again repairs the artifact. With the unsafe `copy`, nobody looks at the served copies again.
 - A damaged pointer is refused and not repaired, because nothing else says which release was the current one.
-- `approve()` asks only three questions about the tables, and the check tries one bad set of tables for each. The 15 tests of the warehouse stage ran when `input/tables.jsonl` was built.
+- `approve()` asks only three questions about the tables, and the check tries four bad sets of tables. The 15 tests of the warehouse stage ran when `input/tables.jsonl` was built.
+- Nothing can work out when a run took place, its random number, or the versions that its container reported. The evidence is trusted for them.
 - The note covers the pages of the deliveries. It does not cover the moves that arrive with them.
 - Old artifacts are never removed, so the store grows with every release.
 
@@ -108,4 +116,4 @@ After a change here, in `warehouse/`, in `ingestion/` or in `workspace_runner/`,
 | Tests | Cover |
 | --- | --- |
 | `tests/test_release_checks.py` | The checks against broken and harmless programs, without Docker |
-| `tests/test_release_lab.py` | The exercise, rules of the program that no run shows, and changed evidence |
+| `tests/test_release_lab.py` | The exercise, rules of the program that no run shows, and an edit of every kind of field in the evidence |

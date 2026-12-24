@@ -13,6 +13,7 @@ from warehouse.reconcile import differences, expected, lines, resolve
 FIRST, SECOND, LATE = range(1, 5), range(5, 9), range(5, 8)  # the loads of both windows, and those that come late
 NOTHING, WINDOW_1, INCOMPLETE, WINDOW_2 = "nothing", "window 1", "incomplete window 2", "window 2"
 CHANGED, MIXTURE, OTHER = "a changed artifact", "a mixture of two releases", "something else"
+MOMENTS = ("killed", "successor", "repeated")  # when somebody reads in a crash map
 # What a row of a table says when its keys and its points may have any value.
 FREE = {"dim_player": ("player_key",), "fct_award": ("player_key", "points", "team", "valid_from")}
 
@@ -35,7 +36,9 @@ def describe(tables):
     """Name the contents that a reader saw."""
     if not tables:
         return NOTHING
-    if tables.keys() == set(TABLES) and not any("unreadable" in row for rows in tables.values() for row in rows):
+    if not all(isinstance(row, dict) and "unreadable" not in row for rows in tables.values() for row in rows):
+        return OTHER  # A line that is no row belongs to no release, whatever stands beside it.
+    if tables.keys() == set(TABLES):
         try:
             state = resolve(tables)
             for name, right in windows().items():
@@ -45,11 +48,11 @@ def describe(tables):
                 return CHANGED
         except (KeyError, TypeError):
             return OTHER
-    # Every row that can be read must come from one of the releases.
+    # Every row must come from one of the releases.
     for name, rows in tables.items():
         free = FREE.get(name, ())
         known = {line for right in windows().values() for line in lines(right[name], free)}
-        if not known.issuperset(lines([row for row in rows if "unreadable" not in row], free)):
+        if not known.issuperset(lines(rows, free)):
             return OTHER
     return MIXTURE
 
@@ -70,10 +73,12 @@ def judge(seen, contents):
 
 
 def contents_of(datasets):
-    """Collect the tables behind each digest. A table that was not there stays away, unlike a table without rows."""
-    found = {}
+    """Collect the tables behind each digest.
+
+    The readers name the lines of each table that they found, so a table without rows is there and a lost one is not.
+    """
+    looks = [*datasets["seen"], *(point[moment] for point in datasets.get("crash_map", ()) for moment in MOMENTS)]
+    found = {look["content"]: {table: [] for table in look["lines"]} for look in looks}
     for entry in datasets["contents"]:
-        rows = found.setdefault(entry["content"], {}).setdefault(entry["table"], [])
-        if entry["row"] is not None:
-            rows.append(entry["row"])
+        found.setdefault(entry["content"], {}).setdefault(entry["table"], []).append(entry["row"])
     return found

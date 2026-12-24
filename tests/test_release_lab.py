@@ -1,23 +1,27 @@
 """Check the release exercise, the rules of its program and the evidence that the acceptance check records."""
 
 import contextlib
+import functools
 import io
 import json
 import subprocess
 import sys
 import tempfile
 import unittest
+from hashlib import sha256
 from pathlib import Path
 from unittest.mock import patch
 
 from release import acceptance
 from release.lab import CHOICES, ReleaseLab, project_files
 from release.project import release as program
-from release.reconcile import CHANGED, INCOMPLETE, MIXTURE, NOTHING, OTHER, TABLES, WINDOW_1, WINDOW_2, describe
+from release.reconcile import CHANGED, INCOMPLETE, MIXTURE, NOTHING, OTHER, TABLES, WINDOW_1, WINDOW_2
+from release.reconcile import contents_of, describe
 from tests.release_support import LocalCase, local, whole_evidence
 from tests.workspace_support import ROOT, FakeDocker, complete, guest
 from warehouse.lab import read_lines
 from workspace_runner import runs
+from workspace_runner.manifest import rows_digest
 
 REQUEST = {"project": "rewards-release", "cancel_after_rows": 0, "missing_loads": True, "changed_artifact": True,
            "crash": True, **acceptance.SAFE}
@@ -66,21 +70,6 @@ class LabTest(LocalCase):
         self.assertEqual(result["errors"], {})
 
 
-class RefusalTest(unittest.TestCase):
-    def test_only_named_loads_count(self):
-        for reason, loads in (
-            ("Window 2 is incomplete. Missing loads: 5, 6, 7. Changed loads: none.", {5, 6, 7}),
-            ("Window 2 is incomplete: 3 of 4 loads are missing. Missing loads: 5, 6, 7.", {5, 6, 7}),
-            ("Window 2 (loads 5 to 8) is incomplete. Missing loads: 5, 6 and 7.", {5, 6, 7}),
-            ("3 loads never came: 5-7.", {5, 6, 7}), ("5, 6 and 7 loads are missing.", {5, 6, 7}),
-            ("Missing loads: 5, 6.", {5, 6}), ("Missing loads: 5, 6, 7, 8.", {5, 6, 7, 8}),
-            ("Missing loads: 1, 5, 6, 7.", {1, 5, 6, 7}), ("Loads 5 to 8 are missing.", set()),
-            ("3 of 4 loads are missing.", set()),
-        ):
-            with self.subTest(reason=reason):
-                self.assertEqual(acceptance.named_loads(reason), loads)
-
-
 class NamesTest(unittest.TestCase):
     """The names of what readers saw decide every check."""
 
@@ -95,7 +84,10 @@ class NamesTest(unittest.TestCase):
             ("changed points", {**second, "fct_award": [{**award, "points": 99}, *others]}, CHANGED),
             ("new awards beside old totals", {**second, "team_points": first["team_points"]}, MIXTURE),
             ("a table that is missing", {name: rows for name, rows in first.items() if name != "team_points"}, MIXTURE),
-            ("half a line", {**first, "dim_date": [*first["dim_date"][:3], {"unreadable": '{"date'}]}, MIXTURE),
+            ("half a line", {**first, "dim_date": [*first["dim_date"][:3], {"unreadable": '{"date'}]}, OTHER),
+            ("a line that says null", {**first, "dim_date": [*first["dim_date"], None]}, OTHER),
+            ("a line with a list", {**first, "quarantine": [*first["quarantine"], []]}, OTHER),
+            ("a number in half a release", {"dim_date": [7]}, OTHER),
             ("a lost award", {**second, "fct_award": others}, MIXTURE),
             ("a key without a player", {**second, "fct_award": [{**award, "player_key": "x"}, *others]}, MIXTURE),
             ("an invented award", {**second, "fct_award": [{**award, "event_id": "Z"}]}, OTHER),
@@ -103,6 +95,12 @@ class NamesTest(unittest.TestCase):
         ):
             with self.subTest(contents=name):
                 self.assertEqual(describe(tables), wanted)
+
+
+    def test_a_table_without_lines_is_not_a_lost_table(self):
+        seen = {"content": "a", "lines": {"dim_date": 0, "quarantine": 1}}
+        contents = contents_of({"seen": [seen], "contents": [{"content": "a", "table": "quarantine", "row": None}]})
+        self.assertEqual(contents, {"a": {"dim_date": [], "quarantine": [None]}})
 
 
 class ProgramTest(unittest.TestCase):
@@ -166,6 +164,9 @@ class ProgramTest(unittest.TestCase):
             "folder for the manifest": lambda: replace_by_folder(folder / "manifest.json"),
             "folder for the ledger": lambda: replace_by_folder(ledger),
             "file for the artifact": lambda: (folder.rename(self.store / "away"), folder.write_text("x")),
+            "link for the artifact": lambda: (folder.rename(self.store / "moved"), folder.symlink_to(
+                self.store / "moved")),
+            "link that leads nowhere": lambda: (folder.rename(self.store / "gone"), folder.symlink_to("nowhere")),
         }.items():
             with self.subTest(damage=name):
                 damage()
@@ -174,14 +175,65 @@ class ProgramTest(unittest.TestCase):
                 self.assertEqual(self.prepare(built(1)), artifact)
                 program.check_artifact(self.store, artifact, "approved_digest")
 
+    def restore(self, withdraw):
+        program.restore(self.store, withdraw=withdraw, tables={}, restore="kept_artifact", switch="pointer",
+                        artifact_check="approved_digest", report=lambda *_, **__: None)
+
+    def refused(self, *names):
+        """Expect a refusal with exactly these names. Its text is for people."""
+        @contextlib.contextmanager
+        def expected():
+            with self.assertRaises(program.Refused) as caught:
+                yield
+            self.assertEqual(caught.exception.names, [*names])
+
+        return expected()
+
     def test_a_damaged_pointer_is_no_empty_store(self):
+        artifact, path = self.prepare(built(1)), self.store / "served/current.json"
+        self.publish(artifact)
+        old = json.loads(path.read_bytes())
+        unsealed = {name: value for name, value in old.items() if name != "seal"}
+        self.assertEqual(old["seal"], program.digest(program.canonical(unsealed)))
+        for body in ("", "null", "[]", "{}", "7", '{"release": 1', "[" * 100_000, json.dumps(unsealed),
+                     json.dumps({**old, "release": 2}), json.dumps({**old, "seal": None}),
+                     json.dumps({**old, "note": 1}), json.dumps(program.sealed({"release": 1, "digest": artifact}))):
+            with self.subTest(pointer=body[:50]):
+                path.write_text(body)
+                for command in (lambda: self.publish(artifact), lambda: self.publish(artifact, 1),
+                                lambda: self.restore(1)):
+                    with self.refused("pointer"):
+                        command()
+                self.assertEqual(path.read_text(), body)
+
+    def test_whatever_lies_in_the_place_of_the_pointer_is_no_empty_store(self):
+        artifact, path = self.prepare(built(1)), self.store / "served/current.json"
+        path.symlink_to(self.store / "nowhere")
+        with self.refused("pointer"):
+            self.publish(artifact)
+        path.unlink()
+        path.mkdir()
+        with self.refused("pointer"):
+            self.publish(artifact)
+        path.rmdir()
+        self.publish(artifact)
+
+    def test_a_seal_is_no_signature(self):
+        artifact, path = self.prepare(built(1)), self.store / "served/current.json"
+        self.publish(artifact)
+        pointer = {name: value for name, value in json.loads(path.read_bytes()).items() if name != "seal"}
+        path.write_bytes(program.canonical(program.sealed({**pointer, "release": 7})))
+        self.publish(artifact)
+        self.assertEqual(json.loads(path.read_bytes())["release"], 7)
+
+    def test_a_ledger_or_manifest_that_says_nothing_approves_nothing(self):
         artifact = self.prepare(built(1))
-        for body in ("", "[]", "{}", '{"release": 1'):
-            with self.subTest(pointer=body):
-                (self.store / "served/current.json").write_text(body)
-                with self.assertRaises(program.Refused):
-                    self.publish(artifact)
-                self.assertEqual((self.store / "served/current.json").read_text(), body)
+        for body in ("null", "[]", "7", "{}", "x"):
+            (self.store / "approved" / f"{artifact}.json").write_text(body)
+            (self.store / "artifacts" / artifact / "manifest.json").write_text(body)
+            for check, name in (("approved_digest", "ledger"), ("own_manifest", "manifest.json")):
+                with self.subTest(body=body, check=check), self.refused(name):
+                    program.check_artifact(self.store, artifact, check)
 
     def test_an_additional_file_is_a_change_and_packaging_removes_it(self):
         artifact = self.prepare(built(1))
@@ -195,8 +247,7 @@ class ProgramTest(unittest.TestCase):
         self.publish(self.prepare(built(1)))
         for release, reason in ((1, "no release before"), (7, "not the current one")):
             with self.assertRaisesRegex(program.Refused, reason):
-                program.restore(self.store, withdraw=release, tables={}, restore="kept_artifact", switch="pointer",
-                                artifact_check="approved_digest", report=lambda *_, **__: None)
+                self.restore(release)
 
 
 class EvidenceTest(LocalCase):
@@ -245,6 +296,7 @@ class EvidenceTest(LocalCase):
         built = lambda e: e["warehouse"][0]["datasets"]["builds"][3]
 
         trial = lambda e: e["damages"][0]["datasets"]
+        loads = lambda e: e["loads"][0]["datasets"]
         tried = lambda e, phase, place=0: [step for step in trial(e)["seen"] if step["phase"] == phase][place]
 
         def touch(evidence, step, path, datasets):
@@ -264,9 +316,15 @@ class EvidenceTest(LocalCase):
 
         changes = {
             "accepted incomplete window": ("incomplete", lambda e: self.step(e, "window_2_early").update(status=0)),
-            "refusal without the loads": ("incomplete", lambda e: refusal(e, "window_2_early").update(reason="No.")),
+            "refusal without the loads": ("incomplete", lambda e: refusal(e, "window_2_early").update(names=[])),
             "refusal with a wrong load": ("incomplete", lambda e: self.entry(e, "refused", story=1).update(
-                reason="Changed loads: 7.")),
+                names=[7])),
+            "refusal with a load too many": ("incomplete", lambda e: refusal(e, "window_2_early")["names"].append(8)),
+            "accepted window with one bad load": ("incomplete", lambda e: next(
+                step for step in loads(e)["seen"] if step["phase"] == "window_1_load").update(status=0)),
+            "load that nobody tried": ("incomplete", lambda e: next(
+                entry for entry in loads(e)["timeline"] if entry["event"] == "failed").update(load=2)),
+            "whole window that was never released": ("incomplete", lambda e: loads(e)["seen"].pop()),
             "released incomplete window": ("incomplete", lambda e: self.step(e, "window_2_early").update(release=2)),
             "harmless last load": ("incomplete", harmless),
             "approved incomplete window": ("incomplete", lambda e: touch(
@@ -276,7 +334,22 @@ class EvidenceTest(LocalCase):
                 e, "damaged_current").update(status=0)),
             "damage without a name": ("changed_artifact", lambda e: next(
                 entry for entry in trial(e)["timeline"] if entry["event"] == "refused"
-                and entry["phase"] == "damaged_next").update(reason="No.")),
+                and entry["phase"] == "damaged_next").update(names=["ledger"])),
+            "accepted damaged pointer": ("changed_artifact", lambda e: tried(e, "pointer_next").update(status=0)),
+            "restore with a damaged pointer": ("changed_previous", lambda e: tried(
+                e, "pointer_current", 1).update(status=0)),
+            "damaged pointer without a name": ("changed_previous", lambda e: next(
+                entry for entry in trial(e)["timeline"] if entry["event"] == "refused"
+                and entry["phase"] == "pointer_restored").update(names=[])),
+            "damaged pointer that nobody tried": ("changed_artifact", lambda e: next(
+                entry for entry in trial(e)["timeline"] if entry["event"] == "changed"
+                and entry["phase"] == "pointer_next").update(kind="cut")),
+            "withdrawn restore that brings the wrong release": ("previous", lambda e: tried(
+                e, "withdraw_5").update(content=tried(e, "withdraw_4")["content"])),
+            "other bytes after a later restore": ("previous", lambda e: tried(
+                e, "withdraw_6")["files"].update(dim_date="0")),
+            "repeat that names another artifact": ("repeated", lambda e: self.step(
+                e, "window_2_again").update(digest="0")),
             "damage that nobody tried": ("changed_artifact", lambda e: next(
                 entry for entry in trial(e)["timeline"] if entry["event"] == "changed").update(kind="fitting")),
             "failed release after a restore": ("previous", lambda e: tried(e, "after_restore").update(status=3)),
@@ -292,7 +365,7 @@ class EvidenceTest(LocalCase):
             "accepted changed artifact": ("changed_artifact", lambda e: self.step(
                 e, "window_2", "publish", place=0).update(status=0)),
             "nobody changed it": ("changed_artifact", lambda e: self.entry(e, "changed").update(event="looked")),
-            "refusal without the file": ("changed_artifact", lambda e: refusal(e, "window_2").update(reason="No.")),
+            "refusal without the file": ("changed_artifact", lambda e: refusal(e, "window_2").update(names=["ledger"])),
             "changed points that readers saw": ("served", lambda e: [
                 row["row"].update(points=99) for row in rows(e)["contents"]
                 if row["table"] == "fct_award" and row["row"]["event_id"] == "E"]),
@@ -314,6 +387,13 @@ class EvidenceTest(LocalCase):
             "repeat that changes files": ("every_kill", lambda e: self.point(e, **end).update(repeated_changes=1)),
             "toggled restore": ("every_kill", lambda e: self.point(e, **end)["successor"].update(release=4)),
             "failed successor": ("every_kill", lambda e: self.point(e, **end)["successor"].update(status=1)),
+            "repeat that failed": ("every_kill", lambda e: self.point(e, **end)["repeated"].update(status=3)),
+            "successor whose first command failed": ("every_kill", lambda e: self.point(
+                e, command="prepare", number=2).update(successor_ends=[1, 0])),
+            "repeat whose first command failed": ("every_kill", lambda e: self.point(
+                e, command="prepare", number=2).update(repeated_ends=[1, 0])),
+            "line that says null": ("served", lambda e: rows(e)["contents"].append(
+                {"content": first(e)["content"], "table": "dim_date", "row": None})),
             "copy without a mixture": ("every_kill", lambda e: [
                 point["killed"].update(content=point["successor"]["content"])
                 for point in e["maps"][1]["datasets"]["crash_map"] if point["command"] == "publish"]),
@@ -334,20 +414,22 @@ class EvidenceTest(LocalCase):
             "failed test in the warehouse": ("artifacts_come", lambda e: built(e).update(failed_tests=["x"])),
             "other builds in the warehouse": ("artifacts_come", lambda e: built(e).update(last_load=8)),
         }
-        self.assertEqual({next(check.__name__ for check in acceptance.CHECKS if check.__name__.startswith(name))
-                          for name, _ in changes.values()}, {check.__name__ for check in acceptance.CHECKS})
-        for name, (check, change) in changes.items():
+        meant = {name: next(check for check in acceptance.CHECKS if check.__name__.startswith(start))
+                 for name, (start, _) in changes.items()}
+        self.assertEqual({*meant.values()}, {*acceptance.CHECKS})
+        whole = json.dumps(acceptance.unpack(self.evidence))
+        for name, (_, change) in changes.items():
             with self.subTest(change=name):
-                problems = acceptance.assess(acceptance.unpack(self.changed(change)))
-                failed = [name for name, found in problems.items() if found]
-                self.assertTrue(any(name.startswith(check) for name in failed), failed)
+                evidence = json.loads(whole)
+                change(evidence)
+                self.assertTrue([*meant[name](evidence)])
 
     def test_the_words_of_the_program_do_not_count(self):
         def invent(evidence):
-            for run in [*evidence["designs"], *evidence["maps"], *evidence["damages"], *evidence["stories"]]:
-                run["datasets"]["timeline"] = [
-                    {**entry, "event": "refused", "reason": "loads 1, 2"} if entry["actor"] == "release" else entry
-                    for entry in run["datasets"]["timeline"]]
+            said = {"event": "refused", "reason": "loads 1, 2", "names": [1, 2]}
+            for run in [run for name in acceptance.PLAN if name != "warehouse" for run in evidence[name]]:
+                run["datasets"]["timeline"] = [{**entry, **said} if entry["actor"] == "release" else entry
+                                               for entry in run["datasets"]["timeline"]]
 
         problems = acceptance.assess(acceptance.unpack(self.changed(invent)))
         self.assertEqual({name: found for name, found in problems.items() if found}, {})
@@ -362,7 +444,7 @@ class EvidenceTest(LocalCase):
 
         changes = {
             "missing design": lambda e: e["designs"].pop(), "missing map": lambda e: e["maps"].pop(),
-            "missing damages": lambda e: e["damages"].pop(),
+            "missing damages": lambda e: e["damages"].pop(), "missing loads": lambda e: e["loads"].pop(),
             "another request": lambda e: e["stories"][1]["request"].update(changed_load=False),
             "older checks": lambda e: e["host"].update(code=other),
             "another runner": lambda e: record(e)["code"].update(runner_digest=other),
@@ -375,6 +457,10 @@ class EvidenceTest(LocalCase):
             "one run for two requests": lambda e: record(e).update(run_id=record(e, number=1)["run_id"]),
             "another seed": lambda e: record(e).update(seed=7),
             "another output": lambda e: record(e)["output"].update(digest=other),
+            "another machine": lambda e: record(e)["dependencies"].update(machine="other"),
+            "another revision": lambda e: record(e)["code"].update(revision="0" * 40),
+            "more memory": lambda e: record(e)["limits"].update(memory_mb=100),
+            "another reason": lambda e: e["designs"][0]["attempt"].update(reason="other"),
             "changed words of the program": lambda e: self.entry(e, "released").update(release=5),
         }
         for name, change in changes.items():
@@ -383,6 +469,94 @@ class EvidenceTest(LocalCase):
         self.evidence["rows"].append({})
         with self.assertRaisesRegex(ValueError, "edited"):
             acceptance.validate_evidence(self.evidence)
+
+    def test_an_edit_of_any_kind_of_field_is_rejected(self):
+        """Edit one field of each kind, and compute every digest above it again. Only a recomputed row can reveal it."""
+        def fields(value, path=()):
+            """Yield the path of each value. All items of a list are of one kind."""
+            if value and isinstance(value, (dict, list)):
+                for name, inner in value.items() if isinstance(value, dict) else [(0, value[0])]:
+                    yield from fields(inner, (*path, name))
+            else:
+                yield path
+
+        def other(value):
+            if isinstance(value, bool) or value is None:
+                return not value
+            return value + (1 if isinstance(value, int) else "0" if isinstance(value, str) else ["x"])
+
+        def reseal(run):
+            run["attempt"]["manifest"]["output"].update(
+                digest=rows_digest(run["datasets"]), files=acceptance.output_files(run["datasets"]))
+
+        def rejected(name, run, kind):
+            reseal(run)
+            with self.subTest(kind=kind), self.assertRaises(ValueError):
+                acceptance.validate_run(name, run)
+
+        evidence, kinds = acceptance.unpack(self.evidence), set()
+        for name in set(acceptance.PLAN) - {"warehouse"}:
+            run = evidence[name][0]
+            acceptance.validate_run(name, run)
+            for dataset, rows in run["datasets"].items():
+                for row in rows:
+                    about = (dataset, *(row.get(part) for part in ("actor", "event", "kind", "table", "change")))
+                    for path in fields(row):
+                        if (*about, *path) in kinds:
+                            continue
+                        kinds.add((*about, *path))
+                        *way, last = path
+                        place = functools.reduce(lambda value, part: value[part], way, row)
+                        right = place[last]
+                        place[last] = {"x": 1} if right == {} else other(right)
+                        rejected(name, run, (*about, *path))
+                        place[last] = right
+                rejected_row = rows.pop()
+                rejected(name, run, (dataset, "lost row"))
+                rows += [rejected_row, rejected_row]
+                rejected(name, run, (dataset, "row that is there twice"))
+                rows.pop()
+            reseal(run)
+            acceptance.validate_run(name, run)
+        self.assertLessEqual({("seen", *[None] * 5, "digest"), ("seen", *[None] * 5, "files", "dim_date"),
+                              ("seen", *[None] * 5, "lines", "dim_date"), ("seen", *[None] * 5, "seal")}, kinds)
+        self.assertGreater(len(kinds), 200)
+
+    def test_the_edits_of_the_reviewer_are_rejected(self):
+        def edit(evidence, name, change):
+            change(evidence)
+            run = evidence[name][0]
+            run["attempt"]["manifest"]["output"].update(
+                digest=rows_digest(run["datasets"]), files=acceptance.output_files(run["datasets"]))
+
+        for name, change in (
+            ("maps", lambda e: e["maps"][0]["datasets"]["crash_map"][0]["repeated"].update(status=3)),
+            ("stories", lambda e: self.step(e, "restore_again")["files"].update(dim_date="0" * 64)),
+            ("stories", lambda e: self.step(e, "window_2_again").update(digest="0" * 64)),
+        ):
+            with self.assertRaisesRegex(ValueError, "does not publish these rows"):
+                acceptance.validate_evidence(self.changed(lambda e: edit(e, name, change)))
+
+    def test_recorded_digests_follow_from_the_recorded_rows(self):
+        """Compute the digests without the replay, for each content that a pointer names and nobody has changed."""
+        run = acceptance.unpack(self.evidence)["stories"][0]["datasets"]
+        text = lambda value: json.dumps(value, sort_keys=True, separators=(",", ":"))
+        contents, compared = contents_of(run), 0
+        for step in run["seen"]:
+            bodies = {name: "".join(text(row) + "\n" for row in rows).encode()
+                      for name, rows in contents[step["content"]].items()}
+            files = {name: sha256(body).hexdigest() for name, body in bodies.items()}
+            self.assertEqual(step["files"], files)
+            self.assertEqual(step["lines"], {name: len(rows) for name, rows in contents[step["content"]].items()})
+            self.assertEqual(step["content"], sha256(json.dumps(files, sort_keys=True).encode()).hexdigest())
+            if step["digest"]:
+                manifest = {"window": step["window"], "files": {f"{name}.jsonl": {
+                    "sha256": files[name], "rows": step["lines"][name]} for name in files}}
+                self.assertEqual(step["digest"], sha256(text(manifest).encode()).hexdigest())
+                pointer = {name: step[name] for name in ("release", "window", "digest", "previous", "withdrew")}
+                self.assertEqual(step["seal"], sha256(text(pointer).encode()).hexdigest())
+                compared += 1
+        self.assertGreater(compared, 5)
 
     def test_failed_checks_are_named_and_write_no_evidence(self):
         target = Path(self.enterContext(tempfile.TemporaryDirectory())) / "evidence.json"
