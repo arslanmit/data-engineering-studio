@@ -137,13 +137,11 @@ def read_pointer(store):
 def read_ledger(store, name):
     """Return the approved manifest. The name of the artifact is its digest, so an edited ledger does not fit."""
     path = store / "approved" / f"{name}.json"
-    try:
-        manifest = read_json(path)
-    except Refused:
-        manifest = "damaged"
-    if manifest is not None and digest(canonical(manifest)) != name:
+    if not (path.exists() or path.is_symlink()):
+        return None
+    if not is_plain(path) or digest(path.read_bytes()) != name:
         raise Refused(f"The ledger of the artifact {name[:12]} has changed.", ["ledger"])
-    return manifest
+    return read_json(path)
 
 
 # Window

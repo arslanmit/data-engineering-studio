@@ -7,14 +7,27 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from release import acceptance
-from release.rebuild import rebuilt
+from release import acceptance, recorded
+from release.reconcile import TABLES
 from tests.ingestion_support import local as local_python
 from tests.warehouse_support import pinned
 from tests.workspace_support import DONE, message, output, removed
 from workspace_runner import container
 
 slow = unittest.skipUnless(os.environ.get("STUDIO_TEST_RELEASE") == "1", "Set STUDIO_TEST_RELEASE=1 to run releases")
+
+
+@functools.cache
+def rebuilt():
+    """Return rows that dbt could have published. Each build signs all of its rows here."""
+    files = acceptance.project_files()
+    states = [{name: recorded.ordered(name, [
+        {**row["row"], **({"build": step} if name in ("dim_player", "fct_award") else {})}
+        for row in acceptance.read_lines(files[acceptance.TABLE_ROWS]) if (row["step"], row["table"]) == (step, name)])
+        for name in TABLES} for step in range(1, len(recorded.WAREHOUSE_BUILDS) + 1)]
+    rows = [{"step": step, "table": name, "row": row} for step, state in enumerate(states, 1) for name in TABLES
+            for row in state[name]]
+    return {"builds": [*recorded.reports(states)], "states": rows, **states[-1]}
 
 
 def warehouse(on_line):

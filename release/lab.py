@@ -22,19 +22,24 @@ class ReleaseLab(Lab):
     def summary(self, source, datasets):
         """Name what the readers saw at each step, and add the program, because it can be edited.
 
+        A step is wrong if its tables are not those of one whole window, or if its pointer does not fit them.
         Return None if the program publishes something else.
         """
         try:
             import duckdb  # noqa: F401  The warehouse stage needs it.
-            from release.reconcile import NOTHING, WINDOW_1, WINDOW_2, contents_of, judge
+            from release.reconcile import NOTHING, WINDOW_1, WINDOW_2, contents_of, judge, pointers_fit
         except ImportError:
             raise ValueError("Install requirements.txt to compare a release with its source.") from None
         try:
             views = judge(datasets["seen"], contents_of(datasets))
-            steps = [{**{name: step[name] for name in ("step", "phase", "command", "status", "release")}, "view": view}
-                     for step, view in zip(datasets["seen"], views)]
-            wrong = [step["step"] for step in steps if step["view"] not in (NOTHING, WINDOW_1, WINDOW_2)]
-            restored = bool(steps) and steps[-1]["phase"].startswith("restore") and steps[-1]["view"] == WINDOW_1
+            steps = [{**{name: step[name] for name in ("step", "phase", "command", "status", "release")}, "view": view,
+                      "pointer_fits": fits} for step, view, fits in zip(
+                          datasets["seen"], views, pointers_fit(datasets["seen"], views, datasets))]
+            wrong = [step["step"] for step in steps
+                     if step["view"] not in (NOTHING, WINDOW_1, WINDOW_2) or not step["pointer_fits"]]
+            back = [step for step in steps if step["phase"].startswith("restore")]
+            restored = bool(back) and steps[-1] is back[-1] and steps[-1]["view"] == WINDOW_1 and all(
+                step["pointer_fits"] for step in back)
             files = {name: body.decode("utf-8", "replace") for name, body in source.items()}
             return {"steps": steps, "wrong_steps": wrong, "restored": restored, "files": files}
         except (KeyError, TypeError, ValueError, AttributeError, RecursionError):

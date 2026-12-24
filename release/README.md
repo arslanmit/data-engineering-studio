@@ -34,8 +34,7 @@ Window 1 holds loads 1 to 4, and window 2 holds loads 5 to 8. The source closes 
 | Check the kept artifact of the previous release, and point to it again under a new release number. | `restore()` |
 | Play the source, change an artifact, kill processes, and read what is served after every command. | [`project/main.py`](project/main.py) |
 | Work out what each window must serve, and name what the readers saw. | [`reconcile.py`](reconcile.py) |
-| Perform the project again in memory, to work out every row that it must have recorded. | [`replay.py`](replay.py) |
-| Work out every row that the dbt run must have recorded. | [`rebuild.py`](rebuild.py) |
+| Work out which recorded rows follow from others, for the releases and for the dbt run. | [`recorded.py`](recorded.py) |
 
 `input/raw_pages.jsonl` is the same file as in the warehouse stage. `input/tables.jsonl` holds the tables after four builds of its project: loads 1 to 4, load 8 alone, loads 4 to 7, and loads 1 to 4 again. The check repeats these builds and compares the result with the file.
 
@@ -56,7 +55,7 @@ Window 1 holds loads 1 to 4, and window 2 holds loads 5 to 8. The source closes 
 
 The mode `story` plays one combination of faults. `every_fault` plays all eight for one design. `crash_map` kills a command before each of its changes to the file system, in the middle of each file that it writes, and at its very end. It does the same while a changed artifact is packaged again and readers use it. The map goes on after the first restore: window 2 is released again, and two releases are withdrawn.
 
-The other modes belong to the check. `every_damage` changes one thing after another: each table without its manifest, the manifest alone, each file that gets lost, an additional folder or file, the ledger, the ledger together with a changed table that fits it, and each table together with a fitting manifest. It does so before the release, while the artifact is served, and before a restore. It also damages the pointer: JSON `null`, an empty file, half a file, one field missing, or one field changed under the old seal. It expects a refusal each time, and then puts the old bytes back. For both windows, it tries to release seven sets of tables that contradict each other. It also names wrong releases in `publish()` and `restore()`: older ones, some that have never been there, and none.
+The other modes belong to the check. `every_damage` changes one thing after another: each table without its manifest, the manifest alone, each file that gets lost, an additional folder or file, the ledger, the ledger together with a changed table that fits it, and each table together with a fitting manifest. It also changes bytes without changing a row: CRLF at the end of the lines, a last line without its end, another order of the keys, an additional space, an empty line at the end, and a manifest or an entry in the ledger that is written in another way. It does so before the release, while the artifact is served, and before a restore. It also damages the pointer: JSON `null`, an empty file, half a file, one field missing, or one field changed under the old seal. It expects a refusal each time, and then puts the old bytes back. For both windows, it tries to release seven sets of tables that contradict each other. It also names wrong releases in `publish()` and `restore()`: older ones, some that have never been there, and none.
 
 `every_return` begins with a restore. It damages the restored artifact and the pointer in the same ways, repeats old commands too late, releases window 2 again, and withdraws one restored release after another. Before each of these switches, it damages the artifact that is about to return.
 
@@ -82,23 +81,26 @@ If a restored release is withdrawn as well, the release before it returns, which
 | Dataset | Content |
 | --- | --- |
 | `timeline` | What each actor did: the supervisor, the source, the file system, the person who changes an artifact, the scheduler that names a wrong release, and the program in its own words |
-| `seen` | What a reader found after each command: the digest of the content, the digest and the number of lines of each table, and the pointer |
-| `contents` | Every line behind each digest, also one that is no row. A table without lines has no entry here, and `seen` names it with 0 lines |
+| `seen` | What a reader found after each command: the digest of the content, the digest and the number of lines of each table, the pointer, and the digests of the manifest and of the entry in the ledger that belong to it |
+| `texts` | Each pointer, each manifest and each entry in the ledger, byte for byte as the reader read it, with its digest |
+| `contents` | Every line behind each digest, also one that is no row. If a line is not written like all others, `text` holds it as the reader read it. A table without lines has no entry here, and `seen` names it with 0 lines |
 | `crash_map` | For each kill, the change, what the reader saw after the kill, after the successor and after another repeat, how each command ended, and the files left behind |
 
 ## How the check judges
 
 The checks do not count what the program says about itself. The only words of the program that matter are the names in a refusal. `Refused` takes a text for people and a list of names: the numbers of the loads that are missing or have changed, the names of the changed files, `"ledger"` or `"pointer"`. The supervisor records them, and the checks compare them with what is really wrong. Nobody judges the text. A command that is refused must not touch the served files before, and an incomplete window must leave no artifact and no entry in the ledger. The witnesses are:
 
-- A reader in a process of its own, which knows only the pointer and the place of the tables. It publishes every line that it reads, and a line that is no JSON object makes the content "something else".
+- A reader in a process of its own, which knows only the pointer and the place of the tables. It publishes every line that it reads, and a line that is no JSON object makes the content "something else". It also publishes the manifest as it read it, and the host compares its window, digests and numbers of rows with what the reader found.
 - Python's audit hook. It is installed before the program is loaded, and announces every change of the file system before it happens. It also sends the SIGKILL.
 - The operating system. For a kill in the middle of a write, the supervisor limits the size of files. The system writes half of the bytes and ends the process with SIGXFSZ, so nothing in the program can clean up.
 - The supervisor, which sees how each process ended and which files it left.
-- The host, which works out the tables of each window from the raw pages and moves in plain Python.
+- The host, which works out the tables of each window from the raw pages and moves in plain Python. It also requires that the key of each award belongs to the version of the same player that was valid at the time of the award.
 
-The predictions for all 128 combinations are written from the description above and not from the program. No check compares a measured time. A program may choose new names in `staging/` in every process, and rename files there. It may also make its files read-only. All other names must stay the same, or the kills cannot be compared with a run without kills. `tests/test_release_checks.py` breaks the program and the supervisor in many ways, and requires the matching check to notice. It also changes the program in harmless ways, for example with a slow disk, and every check must still pass.
+The predictions for all 128 combinations and for the single runs are written from the description above and not from the program. No check compares a measured time. A program may choose new names in `staging/` in every process, and rename files there. It may also make its files read-only. All other names must stay the same, or the kills cannot be compared with a run without kills. `tests/test_release_checks.py` breaks the program and the supervisor in many ways, and requires the matching check to notice. It also changes the program in harmless ways, for example with a slow disk, and every check must still pass.
 
-Published evidence belongs to one known program. So `validate_evidence()` performs `main.py` and `release.py` again, with a dictionary in the place of the disk, and compares every recorded row: the digests of tables, contents, manifests and artifacts, each pointer, each change of a file, and the end of each command and each repeat. For the dbt run, it works out from the raw pages and moves what each build has read, found, signed and published. It compares the files that the rows make, so `true` is not 1, and it refuses unknown fields and rows that no run refers to. This needs no container and takes a few seconds. The replay is no witness, because it cannot show that a real system behaves like this.
+Before evidence is published, `validate_evidence()` works out what follows from the recorded rows, and refuses the evidence if anything differs. That is the digest and the number of lines of each table, the digest of each content, the manifest and the name of each artifact, the ledger and the seal of each pointer that a reader saw, the output files and the output digest of every run, and the plan with its requests and limits. It also compares the notes of the supervisor and the source with the commands that ran, repeats all nine checks, and requires that all runs name one revision and the images that the project pins. It never performs the program again, so it also accepts a correct program that works in another way. It compares what JSON says, so `true` is not 1, and it refuses unknown fields and rows that no run refers to. This needs no container and takes a few seconds.
+
+Nothing in the evidence can confirm the texts and the order of the timeline, the names and sizes of the files that a process announced or left behind, the times, the random numbers, and the versions that a container reported, so the evidence is trusted for them. The seal of the evidence shows an accident, such as a bad merge. It is no signature: whoever edits everything that belongs together and computes the digests again is not noticed.
 
 ## Limits
 
@@ -108,7 +110,7 @@ Published evidence belongs to one known program. So `validate_evidence()` perfor
 - The artifact is checked before the switch and not after it. A later change to a served artifact shows only when the same release or restore is repeated, which is then refused. Packaging the window again repairs the artifact. With the unsafe `copy`, nobody looks at the served copies again.
 - A damaged pointer is refused and not repaired, because nothing else says which release was the current one.
 - `approve()` asks only three questions about the tables, and the check tries seven bad sets of tables for each window. The 15 tests of the warehouse stage ran when `input/tables.jsonl` was built.
-- Nothing can work out when a run took place, its random number, or the versions that its container reported. The evidence is trusted for them, and for the order in which a dbt build read its pages and moves.
+- The dbt image is built on each computer, so the evidence can name only its tag and its ID. The check compares the tag and the packages, but not the ID.
 - The checks try many cases, but not all. For example, an edited page has other points and nothing else, and at most seven releases follow each other. A program that treats other cases in another way passes.
 - The supervisor changes files in the folders of artifacts. A program that makes these folders read-only cannot be judged.
 - The note covers the pages of the deliveries. It does not cover the moves that arrive with them.
@@ -121,6 +123,6 @@ After a change here, in `warehouse/`, in `ingestion/` or in `workspace_runner/`,
 | Tests | Cover |
 | --- | --- |
 | `tests/test_release_checks.py` | The checks against broken and harmless programs, without Docker. Set `STUDIO_TEST_RELEASE=1` |
-| `tests/test_release_lab.py` | The exercise, rules of the program that no run shows, and an edit of every kind of field in the evidence. The slow part needs the same variable |
+| `tests/test_release_lab.py` | The exercise, rules of the program that no run shows, and an edit of every kind of field that can be worked out. The slow part needs the same variable |
 | `tests/test_release_story.mjs` | The scenes, the verdicts, the crash map and the digests of the page, compared with the program |
 | `tests/release_smoke.py` | The local page in Chromium. Build the browser bundle first |

@@ -5,6 +5,7 @@ import unittest.mock
 from concurrent.futures import ThreadPoolExecutor
 
 from release import acceptance as checks
+from release import recorded
 from release.lab import project_files
 from tests.release_support import LocalCase, record, slow
 
@@ -26,7 +27,7 @@ PARALLEL = 6  # programs beside each other, each with one request
 CUT, EARLIER, PLAIN = story(changed_load=True), story(changed_previous=True), story()
 OWN_CHECKS = [  # Edits that leave only the comparison of the files with a manifest.
     ('    if check == "approved_digest" and digest(own) != name:\n', "    if False:\n"),
-    ("    if manifest is not None and digest(canonical(manifest)) != name:\n", "    if False:\n")]
+    ("    if not is_plain(path) or digest(path.read_bytes()) != name:\n", "    if False:\n")]
 ACCEPTED = 'read_json(folder / MANIFEST) if check == "own_manifest" else read_ledger(store, name)'
 OWN = "read_json(folder / MANIFEST)"
 LOAD_NAMES = "'none'}.\", missing + changed)"
@@ -57,7 +58,8 @@ CHECK = "    window, files = check_artifact(store, name, artifact_check)\n"
 STAGED = '    staged = store / "staging" / name\n'
 PREPARE = "    store = open_store(folder)\n    name, manifest"
 
-NO_POINTER = "    if not (path.exists() or path.is_symlink()):\n        return None\n"
+NO_POINTER = ('    path = store / "served" / POINTER\n'
+              "    if not (path.exists() or path.is_symlink()):\n        return None\n")
 UNSEALED = '        raise Refused(f"The pointer {POINTER} has changed.", ["pointer"])\n'
 SEAL = '\n            or pointer != sealed({name: value for name, value in pointer.items() if name != "seal"})'
 DESCRIBED = "    manifest = describe(window, files)\n"
@@ -67,6 +69,27 @@ TESTED = "    if problems := test(tables):\n"
 KILLED = ("        killed, last = run.seen[-1], ([entry for entry in changes if entry[\"number\"] == number] or "
           "changes)[-1]\n")
 NULL = '    files["dim_date.jsonl"] += b"null\\n"\n'
+
+READ = "files = {path.name: path.read_bytes() for path in paths if is_plain(path)}"
+PACKAGED = '    files = {f"{name}.jsonl": b"".join(sorted('
+CROSSED = """    versions = tables["dim_player"]
+    found = {(version["team"], version["valid_from"]): version["player_key"] for version in versions}
+    begun = {version["player_key"]: (version["team"], version["valid_from"]) for version in versions}
+    tables = {**tables, "fct_award": [{**award, "player_key": found[begun[award["player_key"]]]}
+                                      for award in tables["fct_award"]]}
+"""
+ONE_KEY = """    used = {award["player_key"] for award in tables["fct_award"]}
+    tables = {**tables, "dim_player": [version if version["player_key"] in used else {**version, "player_key": "x"}
+                                       for version in tables["dim_player"]]}
+"""
+
+
+def tidied(way, old=READ):
+    """Let the program tidy up what it reads, before it compares the bytes."""
+    check = "def check_artifact("
+    return [(RELEASE, old, old.replace("path.read_bytes()", "tidy(path.read_bytes())")), (RELEASE, check, (
+        f"def tidy(body):\n    try:\n        return {way}\n    except ValueError:\n        return body\n\n\n{check}"))]
+
 
 # Each entry: what the program does wrong, the edits, the part of the plan that shows it and the check that must notice.
 BROKEN = {
@@ -186,8 +209,7 @@ BROKEN = {
         DAMAGED, CHANGED),
     "does not look for additional folders": ([(RELEASE, "changed = strange |", "changed = set() |")], DAMAGED, CHANGED),
     "stumbles over a damaged ledger": (
-        [(RELEASE, "    except Refused:\n        manifest = \"damaged\"\n",
-          "    except Refused:\n        raise ValueError from None\n")], DAMAGED, CHANGED),
+        [(RELEASE, 'raise Refused(f"The ledger of', 'raise ValueError(f"The ledger of')], DAMAGED, CHANGED),
     "does not repair the ledger": (
         [(RELEASE, "    if not holds(ledger, canonical(manifest)):\n", "    if not ledger.exists():\n")],
         DAMAGED, CHANGED),
@@ -335,6 +357,31 @@ BROKEN = {
     "changes the mode of a file before it writes it in place": (
         [(RELEASE, OPENED, OPENED + "        os.fchmod(file.fileno(), 0o644)\n"),
          (RELEASE, SWITCH, '    write(store / "served" / POINTER, canonical(sealed(pointer)))\n')], POINTER, KILLS),
+    "reads CRLF as LF": (tidied(r'body.replace(b"\r\n", b"\n")'), DAMAGED, CHANGED),
+    "does not miss the end of the last line": (
+        tidied(r'body + b"\n" if b"\n" in body and not body.endswith(b"\n") else body'), DAMAGED, CHANGED),
+    "does not care about the order of the keys": (tidied(
+        r'b"".join(same if sorted(same := canonical(json.loads(line)) + b"\n") == sorted(line) else line '
+        r'for line in body.splitlines(True))'), DAMAGED, CHANGED),
+    "does not care about spaces": (tidied('body.replace(b", ", b",")'), DAMAGED, CHANGED),
+    "overlooks an empty line": (
+        tidied(r'b"" if body == b"\n" else body.replace(b"\n\n", b"\n")'), DAMAGED, CHANGED),
+    "accepts a manifest that is written in another way": (
+        tidied("""canonical(json.loads(body)) if b'"files"' in body else body"""), DAMAGED, CHANGED),
+    "accepts a ledger that is written in another way": (
+        tidied("canonical(json.loads(body))", "digest(path.read_bytes()) != name"), DAMAGED, CHANGED),
+    "gives an award the key of another player": ([(RELEASE, PACKAGED, CROSSED + PACKAGED)], PLAIN, SERVED),
+    "gives two versions one key": ([(RELEASE, PACKAGED, ONE_KEY + PACKAGED)], PLAIN, SERVED),
+    "adds a column to the players": (
+        [(RELEASE, ROWS, 'sorted(canonical({**row, **({"rank": 1} if "valid_to" in row else {})}) + b"\\n"')],
+        PLAIN, SERVED),
+    "adds the number of a build to the awards": (
+        [(RELEASE, ROWS, 'sorted(canonical({**row, **({"build": 1} if "player_key" in row else {})}) + b"\\n"')],
+        PLAIN, SERVED),
+    "counts a row in an empty table": (
+        [(RELEASE, "len(body.splitlines())", r'len(body.rstrip(b"\n").split(b"\n"))')], PLAIN, SERVED),
+    "seals the pointer with another digest": (
+        [(RELEASE, '"seal": digest(canonical(pointer))', '"seal": digest(canonical([pointer]))')], PLAIN, SERVED),
 }
 HARMLESS = {
     "a slow disk": [(RELEASE, "        file.write(body)\n",
@@ -344,6 +391,9 @@ HARMLESS = {
                          "        write(staged / file, body)\n        os.chmod(staged / file, 0o444)\n")],
     "files that get their mode while they are open": [
         (RELEASE, OPENED, OPENED + "        os.fchmod(file.fileno(), 0o644)\n")],
+    "a write that cleans up after itself": [(
+        RELEASE, "    write(staged, body)\n    if path.is_dir()", "    try:\n        write(staged, body)\n"
+        "    except BaseException:\n        staged.unlink(missing_ok=True)\n        raise\n    if path.is_dir()")],
     "small writes": [(RELEASE, "        file.write(body)\n", "        for start in range(0, len(body), 100):\n"
                       "            file.write(body[start:start + 100])\n            file.flush()\n")],
     "no words of its own": [(RELEASE, PREPARE, "    report = lambda *_, **__: None\n" + PREPARE)],
@@ -392,9 +442,15 @@ def edited(edits):
 
 
 def assess(programs):
-    """Perform the plan of each program, and return what each check finds. Every request runs on its own."""
+    """Perform the plan of each program, and return what each check finds. Every request runs on its own.
+
+    "unfounded" holds the rows of a correct program that validate_evidence() would refuse.
+    """
     def judge(name, request, files):
-        return checks.assess(checks.unpack(record({name: [request]}, files)))
+        evidence = checks.unpack(record({name: [request]}, files))
+        run = evidence[name][0]
+        unfounded = [*recorded.unfounded(checks.settings_of(request), run["datasets"])] if name != "warehouse" else []
+        return {**checks.assess(evidence), "unfounded": unfounded}
 
     with ThreadPoolExecutor(PARALLEL) as pool:
         started = {program: [pool.submit(judge, name, request, files) for name, requests in plan.items()
@@ -402,8 +458,8 @@ def assess(programs):
     for program, parts in started.items():
         errors = [error for part in parts if (error := part.exception())]
         found = [part.result() for part in parts if not part.exception()]
-        yield program, errors, {check.__name__: [problem for problems in found for problem in problems[check.__name__]]
-                                for check in checks.CHECKS}
+        yield program, errors, {name: [problem for problems in found for problem in problems[name]]
+                                for name in (*(check.__name__ for check in checks.CHECKS), "unfounded")}
 
 
 @slow
@@ -417,7 +473,7 @@ class ChecksTest(LocalCase):
             self.assertEqual((errors, [*filter(None, problems.values())]), ([], []))
 
     def test_every_broken_program_is_noticed_by_its_check(self):
-        self.assertGreaterEqual(len(BROKEN), 95)
+        self.assertGreaterEqual(len(BROKEN), 108)
         programs = {name: (plan, edited(edits)) for name, (edits, plan, _) in BROKEN.items()}
         for name, errors, problems in assess(programs):
             with self.subTest(program=name):

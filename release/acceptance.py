@@ -14,6 +14,7 @@ import functools
 import itertools
 import json
 import queue
+import re
 import sys
 import tempfile
 import time
@@ -24,9 +25,9 @@ from pathlib import Path
 
 from release import lab
 from release.lab import DESIGNS, FAULTS
-from release.rebuild import TABLE_ROWS, WAREHOUSE_BUILDS, differences
-from release.reconcile import CHANGED, INCOMPLETE, MIXTURE, MOMENTS, NOTHING, WINDOW_1, WINDOW_2, contents_of, judge
-from release.replay import replay
+from release.reconcile import CHANGED, INCOMPLETE, MIXTURE, MOMENTS, NOTHING, POINTER_FIELDS, WINDOW_1, WINDOW_2
+from release.reconcile import contents_of, described, files_in, follows, judge, texts_of
+from release.recorded import REFUSED, WAREHOUSE_BUILDS, differ, unbuilt, unfounded
 from warehouse import acceptance as warehouse
 from warehouse.lab import LIMITS, PAGES, TABLES, read_lines, states
 from workspace_runner import container, runs
@@ -54,9 +55,8 @@ PLAN = {
 }
 PARALLEL = 4
 MAP_LIMITS = {**DEFAULT_LIMITS, "cpu_percent": 200, "timeout_seconds": 120}
-# SIGKILL from the supervisor, SIGXFSZ from the system in the middle of a write, and the refusal of the program
-KILLED, CUT_OFF, REFUSED = -9, -25, 3
-BUILDS, NOTES = "input/builds.jsonl", "input/windows.jsonl"
+KILLED, CUT_OFF = -9, -25  # SIGKILL from the supervisor, and SIGXFSZ from the system in the middle of a write
+BUILDS, NOTES, TABLE_ROWS = "input/builds.jsonl", "input/windows.jsonl", "input/tables.jsonl"
 PHASES = {"window_1": ("prepare", "publish"), "window_2": ("prepare", "publish"), "repair": ("prepare", "publish"),
           "restore": ("restore",), "after_restore": ("publish",), "withdraw_4": ("restore",),
           "withdraw_5": ("restore",)}
@@ -65,8 +65,9 @@ TABLE_FILES = [f"{name}.jsonl" for name in ("dim_player", "dim_date", "fct_award
 DAMAGES = [*((file.removesuffix(".jsonl"), file) for file in TABLE_FILES), ("manifest", "manifest.json"),
            *(("lost", file) for file in (*TABLE_FILES, "manifest.json")), ("folder", "notes"),
            ("additional", "notes.txt"), ("lost", "ledger"), ("ledger", "ledger"), ("edited", "ledger"),
-           *(("fitting", file) for file in TABLE_FILES)]
-POINTER_FIELDS = ("release", "window", "digest", "previous", "withdrew")
+           *(("fitting", file) for file in TABLE_FILES), ("crlf", "fct_award.jsonl"), ("unended", "dim_player.jsonl"),
+           ("reordered", "team_points.jsonl"), ("spaced", "dim_date.jsonl"), ("empty line", "quarantine.jsonl"),
+           ("rewritten", "manifest.json"), ("rewritten", "ledger")]
 POINTER_DAMAGES = [("null", None), ("empty", None), ("cut", None),
                    *(("missing", name) for name in (*POINTER_FIELDS, "seal")),
                    *(("changed", name) for name in POINTER_FIELDS)]
@@ -79,7 +80,7 @@ WRONG_NUMBERS = {"wrong_first": ((0, 1, 9), (None, 0, 1)), "wrong_next": ((None,
 # How the four loads of a window arrive: in all combinations, and each load alone without its last byte.
 TRIALS = [*itertools.product(("whole", "missing", "edited"), repeat=4),
           *(tuple("cut" if place == cut else "whole" for place in range(4)) for cut in range(4))][1:]
-SHOWN = ("content", *POINTER_FIELDS)  # what a command that changes nothing must leave as it was
+SHOWN = ("content", "manifest", "ledger", *POINTER_FIELDS)  # what a command that changes nothing must leave as it was
 NO_FILES = sha256(b"{}").hexdigest()  # the content that a reader reports for an empty store
 # What no manifest of this stage names: its checks, and the checks and tables of the older stages that they ask.
 HOST_DIGEST = files_digest({"older stages": warehouse.HOST_DIGEST, **{
@@ -205,8 +206,8 @@ def sealed(evidence):
 class Story:
     """One release story: what the readers saw after each command, and what the supervisor noted."""
 
-    def __init__(self, request, seen, views, timeline):
-        self.request, self.timeline = {**SETTINGS, **request}, timeline
+    def __init__(self, request, seen, views, timeline, datasets):
+        self.request, self.timeline, self.datasets = {**SETTINGS, **request}, timeline, datasets
         self.steps = [{**step, "view": view} for step, view in zip(seen, views)]
         unsafe = [self.request[name] for name in DESIGNS if self.request[name] != SAFE[name]]
         faults = [name for name, value in self.request.items() if value is True]
@@ -254,7 +255,7 @@ def stories(evidence, **wanted):
             chosen = [(step, view) for step, view in zip(seen, views) if step.get("case") == case]
             faults = CASES[case - 1] if case else {}
             found.append(Story({**run["request"], **faults}, *zip(*chosen), [
-                entry for entry in timeline if entry.get("case") == case]))
+                entry for entry in timeline if entry.get("case") == case], run["datasets"]))
     return [story for story in found if wanted.items() <= story.request.items()]
 
 
@@ -262,7 +263,8 @@ def told(evidence, name):
     """Return the runs that tell one long story each."""
     for run in evidence[name]:
         seen = run["datasets"]["seen"]
-        yield Story(run["request"], seen, judge(seen, contents_of(run["datasets"])), witnessed(run["datasets"]))
+        yield Story(run["request"], seen, judge(seen, contents_of(run["datasets"])), witnessed(run["datasets"]),
+                    run["datasets"])
 
 
 def long_stories(evidence):
@@ -433,13 +435,9 @@ def previous_artifact_is_restored(evidence):
 def misled(story):
     """Require that each new pointer names the release before it, and the one that it withdraws."""
     for step in story.steps:
-        before = story.before(step)
-        if step["phase"].startswith("pointer_") or step["release"] == before["release"]:
-            continue
-        previous = {name: before[name] for name in ("release", "window", "digest")} if before["release"] else None
-        withdrew = before["release"] if step["command"] == "restore" else None
-        if (step["previous"], step["withdrew"]) != (previous, withdrew):
-            yield f"{story.name}: after step {step['step']} the pointer names a wrong previous or withdrawn release."
+        if not step["phase"].startswith("pointer_") and not follows(
+                step, story.before(step), step["command"], step["status"], story.request["restore"] == "kept_artifact"):
+            yield f"{story.name}: after step {step['step']} the pointer does not follow from the release before it."
 
 
 def served_output_reconciles(evidence):
@@ -452,7 +450,9 @@ def served_output_reconciles(evidence):
                 yield f"{story.name}: step {step['step']} shows {step['view']} as window {step['window']}."
         if [view for view, _ in itertools.groupby(step["view"] for step in story.steps)][:3] != [*whole]:
             yield f"{story.name}: the readers did not see both windows one after the other."
-    for story in [*long_stories(evidence)]:
+    for story in [*stories(evidence), *long_stories(evidence)]:
+        yield from mislabelled(story)
+    for story in long_stories(evidence):
         for step in story.steps:
             if (not step["phase"].startswith("pointer_") and step["view"] in whole
                     and step["window"] != whole[step["view"]]):
@@ -468,6 +468,24 @@ def served_output_reconciles(evidence):
                     yield f"{phase}: tables with {kind} were approved."
 
 
+def mislabelled(story):
+    """Require that manifest, ledger and seal say what the reader found, whenever a command has done its work."""
+    files, texts = files_in(story.datasets), texts_of(story.datasets)
+    for step in story.steps:
+        if step["status"] or step["release"] is None or step["phase"].startswith("pointer_"):
+            continue
+        name = f"{story.name}: after step {step['step']}"
+        if not described(step, files, texts):
+            yield f"{name} the manifest names another window, digest or number of rows than the reader found."
+        tampered = story.request["changed_artifact"] and story.request["artifact_check"] == "own_manifest"
+        if step["ledger"] != step["digest"] or step["manifest"] != step["digest"] and not tampered:
+            yield f"{name} the name of the artifact is not the digest of its manifest and of its entry in the ledger."
+        pointer = json.loads(texts[step["pointer"]])
+        others = canonical({name: value for name, value in pointer.items() if name != "seal"})
+        if step["seal"] != sha256(others.encode()).hexdigest():
+            yield f"{name} the seal of the pointer is not the digest of its other fields."
+
+
 def every_kill_leaves_one_whole_release(evidence):
     ends = {"window_1": ((NOTHING, None), (WINDOW_1, 1)), "window_2": ((WINDOW_1, 1), (WINDOW_2, 2)),
             "repair": ((None, 2), (WINDOW_2, 2)), "restore": ((WINDOW_2, 2), (WINDOW_1, 3)),
@@ -475,6 +493,7 @@ def every_kill_leaves_one_whole_release(evidence):
             "withdraw_5": ((WINDOW_1, 5), (WINDOW_2, 6))}
     for run in evidence["maps"]:
         switch, points, timeline = run["request"]["switch"], crash_points(run), witnessed(run["datasets"])
+        files, texts = files_in(run["datasets"]), texts_of(run["datasets"])
         steps = [(step["phase"], step["command"]) for step in run["datasets"]["seen"] if step["status"] == 0]
         # Readers of copies notice neither the change of an artifact nor its repair.
         if steps != [(phase, command) for phase, commands in PHASES.items() for command in commands
@@ -499,6 +518,10 @@ def every_kill_leaves_one_whole_release(evidence):
                     yield f"{kill} came after the end of the command, but the readers saw {killed[0]}."
                 if successor != new or point["successor"]["status"]:
                     yield f"{kill} ended with {successor[0]} as release {successor[1]} after the successor."
+                look = point["successor"]
+                if look["digest"] and (not described(look, files, texts)
+                                       or not look["digest"] == look["manifest"] == look["ledger"]):
+                    yield f"{kill} ended with a manifest or a ledger that does not fit the tables."
                 if any(point["successor_ends"]) or len(point["successor_ends"]) != len(ends_of(phase, command)):
                     yield f"{kill}: the successor's commands ended with {point['successor_ends']}."
                 if (point["repeated"] != point["successor"] or point["repeated_changes"]
@@ -552,7 +575,7 @@ def gaps(name, points, calm):
         change, paths = point["killed_before"]
         if (change, places(paths)) != (point["change"], places(point["paths"])):
             yield f"{name}: a kill hit {point['killed_before']} instead of change {point['number']}."
-        if point["half"] is not None and point["bytes"] != point["half"]:
+        if point["bytes"] != (point["half"] or 0):
             yield f"{name}: the kill in change {point['number']} left {point['bytes']} bytes on the disk."
     # Whatever the program calls its files, it must write each table, and make the release visible. It may use one name
     # in staging again and again.
@@ -577,7 +600,7 @@ def predicted(request):
     then("window_1", "publish", view=WINDOW_1, release=1)
     then("window_1_again", "prepare")
     then("window_1_again", "publish")
-    if request["missing_loads"]:
+    if request["missing_loads"] or request["changed_load"]:
         if request["window_check"] == "source_note":
             then("window_2_early", "prepare", REFUSED)
         else:
@@ -594,6 +617,10 @@ def predicted(request):
     served = CHANGED if request["changed_artifact"] and not noticed else WINDOW_2
     then("window_2", "publish", view=served, release=number + 1)
     then("window_2_again", "publish")
+    if request["changed_previous"]:
+        then("restore", "restore", REFUSED)
+        then("restore_again", "restore", REFUSED)
+        return story
     then("restore", "restore", view=before if request["restore"] == "kept_artifact" else WINDOW_2, release=number + 2)
     then("restore_again", "restore")
     return story
@@ -603,7 +630,7 @@ def every_choice_ends_as_predicted(evidence):
     for run in evidence["designs"]:
         if [step["case"] for step in run["datasets"]["seen"] if step["step"] == 1] != [*range(1, len(CASES) + 1)]:
             yield f"{run['request']}: the run did not combine the faults in all ways."
-    for story in stories(evidence, changed_load=False, changed_previous=False):
+    for story in stories(evidence):
         found = [tuple(map(step.get, ("phase", "command", "status", "view", "release"))) for step in story.steps]
         for number, (step, right) in enumerate(itertools.zip_longest(found, predicted(story.request)), 1):
             if step != right:
@@ -693,8 +720,8 @@ def artifacts_come_from_the_warehouse(evidence):
             yield "A build did not pass all tests of the warehouse."
         if tables_file(run["datasets"]) != project_files()[TABLE_ROWS]:
             yield f"The warehouse built other rows than {TABLE_ROWS} holds."
-        if names := differences(run["datasets"]):
-            yield f"The raw pages and moves lead to other rows in {', '.join(names)}."
+        if names := [*unbuilt(run["datasets"])]:
+            yield f"The rows of the builds do not follow from each other: {', '.join(names)}."
     pages = read_lines(project_files()[PAGES])
     notes = [{"window": window, "loads": [{"load": page["load"], "sha256": sha256(page["body"].encode()).hexdigest()}
                                           for page in pages if page["load"] in loads]}
@@ -728,22 +755,10 @@ def output_files(datasets):
             for name, body in bodies.items()}
 
 
-@functools.cache
-def replayed_files(settings):
-    """Return the files that the program publishes. Their digests tell 1 from true and from 1.0, and Python does not."""
-    return output_files(replay(json.loads(settings)))
-
-
-def differ(value, other):
-    """Compare what JSON says. For Python, 1 equals true and 1.0."""
-    return canonical(value) != canonical(other)
-
-
 def validate_run(name, entry):
-    """Reject a run that is not what its request, the current files and the known program make of it.
+    """Reject a run that does not belong to its request and the current files, or whose rows do not fit together.
 
-    The evidence belongs to one known program. So the host performs it again in memory, and compares every row. Return
-    the ID of the run and the facts that all runs of one recording share.
+    Return its ID, the name of its project, the revision, and what its container reported about itself.
     """
     if entry.keys() != {"request", "attempt", "datasets"} or entry["attempt"].keys() != {"manifest", *TOLD}:
         raise ValueError(f"A recorded run has other fields than a run has: {entry.get('request')}")
@@ -752,21 +767,31 @@ def validate_run(name, entry):
     if ((manifest["code"]["runner_digest"], manifest["code"]["digest"], manifest["input"]["files"])
             != (runs.RUNNER_DIGEST, code, data)
             or dbt and warehouse.installed_packages(manifest) != warehouse.locked_packages()
-            or not dbt and manifest["dependencies"]["image"] != container.IMAGE):
+            or not is_pinned(manifest["dependencies"]["image"], dbt)):
         raise ValueError(f"Release evidence describes older code, input or runtime. Record it again: {RECORD}")
     if differ(entry["attempt"]["cleanup"], TIDY):
         raise ValueError("A recorded release run was not cleaned up")
     settings = (warehouse.settings_of if dbt else settings_of)(request)
-    if (differ({"seed": manifest["seed"], **manifest["parameters"]}, settings) or entry["attempt"]["reason"] is not None
+    seed = settings.pop("seed")
+    if (differ([manifest["seed"], manifest["parameters"]], [seed, settings]) or entry["attempt"]["reason"] is not None
             or manifest["status"] != "succeeded" or differ(manifest["limits"], limits_of(name, request))):
         raise ValueError(f"A manifest does not belong to its request: {request}")
-    if differ([rows_digest(entry["datasets"]), files := output_files(entry["datasets"])],
+    if differ([rows_digest(entry["datasets"]), output_files(entry["datasets"])],
               [manifest["output"]["digest"], manifest["output"]["files"]]):
         raise ValueError(f"Recorded rows were changed: {request}")
-    if not dbt and files != replayed_files(canonical(settings)):
-        raise ValueError(f"The recorded program does not publish these rows: {request}")
-    return manifest["run_id"], canonical([manifest["code"]["revision"], manifest["code"]["dirty"],
-                                          None if dbt else manifest["dependencies"]])
+    try:
+        problem = None if dbt else next(unfounded(settings, entry["datasets"]), None)
+    except (LookupError, TypeError, AttributeError) as error:
+        problem = f"{type(error).__name__}: {error}"
+    if problem:
+        raise ValueError(f"Recorded rows do not follow from each other: {request}. {problem}")
+    return (manifest["run_id"], manifest["project_id"], canonical([manifest["code"][name] for name in (
+        "revision", "dirty")]), canonical(manifest["dependencies"]))
+
+
+def is_pinned(image, dbt):
+    """The dbt image is built from a recipe and a lock file, so only its name is known. Its ID differs each time."""
+    return re.fullmatch(re.escape(container.DBT) + "@sha256:[0-9a-f]{64}", image) if dbt else image == container.IMAGE
 
 
 def validate_evidence(evidence):
@@ -784,10 +809,11 @@ def validate_evidence(evidence):
     recorded, evidence = evidence, unpack(evidence)
     if differ(sealed(pack(evidence)), recorded):
         raise ValueError("The release evidence holds rows that no run refers to, or refers to them in another way")
-    run_ids, origins = zip(*(validate_run(name, entry) for name in PLAN for entry in evidence[name]))
-    if len({*run_ids}) != len(run_ids):
+    run_ids, projects, revisions, containers = zip(*(
+        validate_run(name, entry) for name in PLAN for entry in evidence[name]))
+    if len({*run_ids}) != len(run_ids) or {*projects} != {f"release-{number}" for number in range(len(projects))}:
         raise ValueError("One recorded run stands for several requests")
-    if len({*origins}) != 2:  # that of the warehouse, and one for all other runs
+    if len({*revisions}) != 1 or len({*containers}) != 2:  # that of the warehouse, and one for all other runs
         raise ValueError("The recorded runs do not come from one recording")
     for name, problems in assess(evidence).items():
         if problems:

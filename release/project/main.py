@@ -29,15 +29,29 @@ TABLES = ("dim_player", "dim_date", "fct_award", "quarantine", "team_points")
 FAULTS = ("missing_loads", "changed_artifact", "crash")
 # What somebody changes in an artifact, one after another, and the name of what has changed: each table without its
 # manifest, the manifest alone, each file that gets lost, something additional, the ledger, the ledger together with a
-# changed table that fits it, and each table together with a fitting manifest.
+# changed table that fits it, each table together with a fitting manifest, and the same rows in other bytes.
 FILES = [f"{name}.jsonl" for name in TABLES]
 DAMAGES = [*zip(TABLES, FILES), ("manifest", "manifest.json"), *(("lost", file) for file in (*FILES, "manifest.json")),
            ("folder", "notes"), ("additional", "notes.txt"), ("lost", "ledger"), ("ledger", "ledger"),
-           ("edited", "ledger"), *(("fitting", file) for file in FILES)]
+           ("edited", "ledger"), *(("fitting", file) for file in FILES), ("crlf", "fct_award.jsonl"),
+           ("unended", "dim_player.jsonl"), ("reordered", "team_points.jsonl"), ("spaced", "dim_date.jsonl"),
+           ("empty line", "quarantine.jsonl"), ("rewritten", "manifest.json"), ("rewritten", "ledger")]
 # What somebody does to the pointer. A changed field keeps the old seal. Without a field, the seal fits the others.
 FIELDS = ("release", "window", "digest", "previous", "withdrew")
 POINTER_DAMAGES = [("null", None), ("empty", None), ("cut", None),
                    *(("missing", name) for name in (*FIELDS, "seal")), *(("changed", name) for name in FIELDS)]
+
+
+def turned(body):
+    """Write the keys of each row in the opposite order."""
+    rows = [dict(reversed(json.loads(line).items())) for line in body.splitlines()]
+    return b"".join(json.dumps(row, separators=(",", ":")).encode() + b"\n" for row in rows)
+
+
+# Other bytes that say the same.
+BYTES = {"crlf": lambda body: body.replace(b"\n", b"\r\n"), "unended": lambda body: body[:-1], "reordered": turned,
+         "spaced": lambda body: body.replace(b",", b", ", 1), "empty line": lambda body: body + b"\n",
+         "rewritten": lambda body: json.dumps(json.loads(body), indent=1).encode()}
 
 
 def with_total(tables, awards, points):
@@ -228,16 +242,25 @@ def ask_reader(*question):
 
 def look(say, folder, switch):
     """Read what is served, as a reader does who knows only the pointer and the place of the tables."""
-    store, problem, tables = Path(folder), None, {}
+    store, problem, tables, texts = Path(folder), None, {}, {}
+
+    def text_of(path):
+        """Keep a file as it is, byte for byte. Return its digest, or None if it is not there."""
+        if not path.is_file():
+            return None
+        body = path.read_bytes()
+        texts[sha256(body).hexdigest()] = body.decode("latin-1")
+        return sha256(body).hexdigest()
+
+    current = text_of(store / "served" / "current.json")
     try:
-        pointer = json.loads((store / "served" / "current.json").read_bytes())
-    except FileNotFoundError:
-        pointer = {}
-    except ValueError:
+        pointer = json.loads(texts[current]) if current else {}
+    except (ValueError, RecursionError):
         pointer = None
     if not isinstance(pointer, dict) or not isinstance(pointer.get("digest", ""), str):
         pointer, problem = {}, "The pointer cannot be read."
-    place = store / "served" if switch == "copy" else store / "artifacts" / pointer.get("digest", "none")
+    artifact = pointer.get("digest", "none")
+    place = store / "served" if switch == "copy" else store / "artifacts" / artifact
     for name in TABLES:
         if (place / f"{name}.jsonl").is_file():
             tables[name] = (place / f"{name}.jsonl").read_bytes()
@@ -245,20 +268,28 @@ def look(say, folder, switch):
     content = sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
     # The number of lines tells an empty table from one that is not there.
     say({"content": content, "files": files, "lines": {name: len(body.splitlines()) for name, body in tables.items()},
-         "problem": problem, **{name: pointer.get(name) for name in (*FIELDS, "seal")}})
-    say([{"content": content, "table": name, "row": readable(line)}
-         for name, body in tables.items() for line in body.splitlines()])
+         "problem": problem, "pointer": current,
+         "manifest": text_of(store / "artifacts" / artifact / "manifest.json"),
+         "ledger": text_of(store / "approved" / f"{artifact}.json"),
+         **{name: pointer.get(name) for name in (*FIELDS, "seal")}})
+    say([{"content": content, "table": name, **readable(line)}
+         for name, body in tables.items() for line in body.splitlines(keepends=True)])
+    say(texts)
 
 
 def readable(line):
-    """Return what a line says, whatever that is. The host decides whether it is a row."""
+    """Return what a line says, whatever that is. The host decides whether it is a row.
+
+    If the row is not written as this stage writes it, add the text of the line with its end. So every byte is known.
+    """
     def refuse(name):
         raise ValueError(f"{name} is not JSON.")
 
     try:
-        return json.loads(line, parse_constant=refuse)
-    except (ValueError, RecursionError):
-        return {"unreadable": line.decode("ascii", "backslashreplace")}  # A write was cut off here, for example.
+        row = json.loads(line, parse_constant=refuse)
+    except (ValueError, RecursionError):  # A write was cut off here, for example.
+        row = {"unreadable": line.splitlines()[0].decode("ascii", "backslashreplace")}
+    return {"row": row, **({} if canonical(row) + b"\n" == line else {"text": line.decode("latin-1")})}
 
 
 def copy_folder(old, new):
@@ -269,7 +300,7 @@ def copy_folder(old, new):
 class Store:
     """One folder with everything that the release program keeps, and the notes about what happened to it."""
 
-    contents = {}  # the rows of everything that a reader has ever seen
+    contents, texts = {}, {}  # the rows, pointers and manifests that a reader has ever seen
 
     def __init__(self, folder, case=None):
         self.folder, self.facts = str(Path(folder).resolve()), {"case": case} if case else {}
@@ -280,7 +311,8 @@ class Store:
                               "actor": actor, "event": event, **facts})
 
     def look(self):
-        seen, rows = ask_reader(self.folder, parameters["switch"])
+        seen, rows, texts = ask_reader(self.folder, parameters["switch"])
+        self.texts.update(texts)
         self.contents.setdefault(seen["content"], rows)
         return seen
 
@@ -384,6 +416,8 @@ class Store:
             path.unlink(missing_ok=True)
         elif kind == "folder":
             path.mkdir(exist_ok=True)
+        elif kind in BYTES:
+            put(path, BYTES[kind](body))
         elif kind in TABLES:
             first, *others = body.splitlines() or [b"{}"]
             put(path, b"".join(
@@ -673,7 +707,8 @@ def kill_once(begin, before, phase, rest, artifact, number, half, finished):
 
 
 def facts(seen):
-    return {name: seen[name] for name in ("status", "content", "lines", "problem", *FIELDS)}
+    return {name: seen[name] for name in (
+        "status", "content", "lines", "problem", "pointer", "manifest", "ledger", *FIELDS)}
 
 
 def main():
@@ -694,7 +729,13 @@ def main():
                 story(runs[0], {name: parameters[name] for name in FAULTS})
     write_rows("timeline/part-00000.jsonl", (entry for run in runs for entry in run.timeline))
     write_rows("seen/part-00000.jsonl", (seen for run in runs for seen in run.seen))
-    write_rows("contents/part-00000.jsonl", (row for rows in Store.contents.values() for row in rows))
+    # Somebody also looked while a switch was rehearsed. Publish only what the rows above and below refer to.
+    looks = [*(seen for run in runs for seen in run.seen),
+             *(point[moment] for point in points or () for moment in ("killed", "successor", "repeated"))]
+    write_rows("contents/part-00000.jsonl", (
+        row for name in sorted({look["content"] for look in looks}) for row in Store.contents[name]))
+    named = {look[name] for look in looks for name in ("pointer", "manifest", "ledger")} - {None}
+    write_rows("texts/part-00000.jsonl", ({"digest": name, "text": Store.texts[name]} for name in sorted(named)))
     if points is not None:
         write_rows("crash_map/part-00000.jsonl", points)
 
