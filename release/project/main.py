@@ -403,6 +403,9 @@ class Store:
                       if any(path.split("/")[0] == "served" for path in entry["paths"])]
         return served[len(served) // 2] if served else None
 
+    def has_all_files(self, artifact):
+        return all(Path(self.folder, "artifacts", artifact, file).is_file() for file in (*FILES, "manifest.json"))
+
     def tamper(self, artifact, file="fct_award.jsonl", ledger=False):
         """Change one row of a table, and write a fitting manifest beside it or into the ledger.
 
@@ -549,10 +552,11 @@ def damages(run, phase, artifact, command, prepare):
     """After each change, try the command, and package the artifact again."""
     run.phase = phase
     for kind, file in DAMAGES:
+        if not run.has_all_files(artifact):
+            return  # The program could not repair it, and nobody can change a file that is missing.
         run.damage(artifact, kind, file)
         command()
-        if run.prepare(*prepare)[1] != artifact:
-            return  # The program could not repair it, and a missing file cannot be changed again.
+        run.prepare(*prepare)
 
 
 def pointers(run, phase, *commands):
