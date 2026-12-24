@@ -135,8 +135,9 @@ def unsigned(before, after, number):
     def content(row):
         return canonical({name: value for name, value in row.items() if name != "build"})
 
-    return [name for name in ("dim_player", "fct_award") if any(
-        row["build"] != number and content(row) not in set(map(content, before[name])) for row in after[name])]
+    earlier = {name: set(map(content, before[name])) for name in ("dim_player", "fct_award")}
+    return [name for name, known in earlier.items() if any(
+        row["build"] != number and content(row) not in known for row in after[name])]
 
 
 def marks(pages, moves):

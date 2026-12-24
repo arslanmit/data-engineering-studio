@@ -18,11 +18,13 @@ import duckdb
 
 from ingestion.reconcile import deliveries
 from lakehouse.runner.server import LABS, NotebookHandler, open_lab
+from tests.test_warehouse_reconcile import keyed
 from tests.warehouse_support import LocalCase, file_of, recorded
 from tests.workspace_support import ROOT, FakeDocker, complete, guest
 from warehouse import acceptance
 from warehouse.lab import CHOICES, MOVES, SURPRISES, WarehouseLab, project_files, questions, raw_rows
-from warehouse.reconcile import audit, strayed
+from warehouse.larger_feed import larger_input
+from warehouse.reconcile import audit, expected, strayed
 from workspace_runner import container, runs
 
 SAFE = {**dict.fromkeys(SURPRISES, True), "awards": "replace_players", "versions": "rebuild"}
@@ -173,6 +175,13 @@ class QuestionTest(unittest.TestCase):
                 self.assertEqual(sum(row[2] for row in teams), sum(row["points"] for row in tables[1]["fct_award"]))
             noticed = [count + bool(answer) for count, answer in zip(noticed, (holds, follow, moved, fit, totals))]
         self.assertTrue(all(noticed), noticed)
+
+    def test_they_blame_nothing_in_the_right_tables_of_a_larger_feed(self):
+        """Its moves and events contradict themselves in every field, and such an ID counts for nothing."""
+        for request in acceptance.PLAN["histories"]:
+            pages, moves = larger_input(request["seed"])
+            right = keyed(expected(pages, moves))
+            self.assertEqual(self.ask(right, right, pages, moves)[:5], [[]] * 5, request)
 
     def test_a_difference_in_any_field_is_a_contradiction(self):
         _, _, tables, _ = next(acceptance.cases(acceptance.unpack(load_evidence()), **SAFE))

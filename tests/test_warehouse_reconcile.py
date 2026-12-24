@@ -123,14 +123,25 @@ class AuditTest(unittest.TestCase):
                 self.assertEqual(failing_tests(state, self.pages, self.moves), sorted(tests))
                 self.assertTrue(differences(self.right, state))
 
-    def test_an_empty_value_is_named_and_does_not_stop_the_check(self):
-        for table, question in {"dim_player": "versions", "fct_award": "keys", "team_points": "totals"}.items():
+    def test_an_empty_value_is_found_by_the_question_that_needs_it(self):
+        questions = {"dim_player": {"versions"}, "fct_award": {"keys"}, "team_points": {"totals"}}
+        # An award without points has the right keys. Without its player, it is also missing in the total of that player.
+        # The number of the build, the day and the team concern no question here. The comparison of all rows finds them.
+        special = {("fct_award", "points"): {"totals"}, ("fct_award", "player"): {"keys", "totals"},
+                   **{(table, "build"): set() for table in ("dim_player", "fct_award")},
+                   **{("team_points", column): set() for column in ("date_key", "team", "players")}}
+        for table, question in questions.items():
             for column in self.right[table][0]:
                 with self.subTest(table=table, column=column):
                     state = self.changed(lambda state, *_: state[table][0].update({column: None}))
                     found = judge(state, self.right, self.pages, self.moves)["backfill"]
-                    self.assertTrue(found[question], found)
+                    named = {name for name in ("versions", "keys", "totals") if found[name]}
+                    if table == "dim_player" and column != "build":  # Its awards may point to nothing now.
+                        named -= {"keys"}
+                    self.assertEqual(named, special.get((table, column), question), found)
                     self.assertNotIn(None, found["versions"] + found["keys"] + found["totals"])
+                    if not named and column != "build":
+                        self.assertTrue(found["wrong"])
 
     def test_keys_and_build_numbers_may_have_any_value(self):
         state = keyed(expected(self.pages, self.moves), build=9)
