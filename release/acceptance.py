@@ -277,15 +277,15 @@ def long_stories(evidence):
 def withstood(story, phase, command, release, view):
     """Require that every change of an artifact is refused by name, and that packaging again repairs it."""
     changes, steps = story.events("changed", actor="somebody", phase=phase), story.phase(phase)
-    if [(change["kind"], change["file"]) for change in changes] != DAMAGES:
-        yield f"{phase}: nobody changed the artifact in all ways."
-        return
     found = [(step["command"], step["status"], step["release"]) for step in steps]
     wanted = [(command, REFUSED, release), ("prepare", 0, release)] * len(DAMAGES)
     for number, (step, right) in enumerate(itertools.zip_longest(found, wanted)):
         if step != right:
             yield f"{phase}: with the change {DAMAGES[min(number, len(wanted) - 1) // 2]}, {step} is not {right}."
             return
+    if [(change["kind"], change["file"]) for change in changes] != DAMAGES:
+        yield f"{phase}: nobody changed the artifact in all ways."
+        return
     for (kind, name), refused, repaired in zip(DAMAGES, steps[::2], steps[1::2]):
         wrong = {*TABLE_FILES, "manifest.json"} if name == "artifact" else {name}
         if story.named(refused) != wrong | ({"manifest.json"} if kind == "fitting" else set()):

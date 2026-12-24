@@ -152,8 +152,8 @@ def follows(look, before, command, status, kept=True):
 def misfits(seen, views, datasets):
     """Say for each step of a story what is wrong with its pointer, or None.
 
-    "window": it names another window than that of the tables. "manifest": the manifest of its artifact does not describe
-    them. "order": the command should have left another pointer.
+    "window": it names another window than that of the tables. "manifest": the manifest of its artifact does not
+    describe them. "order": the command should have left another pointer.
     """
     files, texts, before = files_in(datasets), texts_of(datasets), EMPTY
     for step, view in zip(seen, views):

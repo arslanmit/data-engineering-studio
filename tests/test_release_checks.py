@@ -368,6 +368,9 @@ BROKEN = {
     "repairs only what lies behind a link": (
         [(RELEASE, "    if folder.is_dir() and not folder.is_symlink():\n", "    if folder.is_dir():\n")],
         DAMAGED, CHANGED),
+    "cannot remove a folder from an artifact": (
+        [(RELEASE, "    if path.is_dir() and not path.is_symlink():\n        for inner in",
+          "    if False:\n        for inner in")], DAMAGED, CHANGED),
     "cannot replace a folder by a file": (
         [(RELEASE, "        remove(path)  # No file can take the place of a folder.\n", "        pass\n")],
         DAMAGED, CHANGED),
@@ -486,7 +489,7 @@ class ChecksTest(LocalCase):
             self.assertEqual((errors, [*filter(None, problems.values())]), ([], []))
 
     def test_every_broken_program_is_noticed_by_its_check(self):
-        self.assertGreaterEqual(len(BROKEN), 116)
+        self.assertGreaterEqual(len(BROKEN), 117)
         programs = {name: (plan, edited(edits)) for name, (edits, plan, _) in BROKEN.items()}
         for name, errors, problems in assess(programs):
             with self.subTest(program=name):

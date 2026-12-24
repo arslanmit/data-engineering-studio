@@ -551,7 +551,8 @@ def damages(run, phase, artifact, command, prepare):
     for kind, file in DAMAGES:
         run.damage(artifact, kind, file)
         command()
-        run.prepare(*prepare)
+        if run.prepare(*prepare)[1] != artifact:
+            return  # The program could not repair it, and a missing file cannot be changed again.
 
 
 def pointers(run, phase, *commands):
