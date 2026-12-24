@@ -96,7 +96,7 @@ fi`,
       {
         name: 'Run parallel checks',
         edge: 'Workflow run and commit',
-        detail: 'Python and Chromium, Airflow Bronze scheduling, Scala contract and replay, Terraform lifecycle and isolated Spark/Delta replay each report a result. The shown Python command is one check within the full suite.',
+        detail: 'Python and Chromium, Airflow Bronze scheduling, Scala contract and replay, Terraform lifecycle, isolated Spark/Delta replay and the dbt warehouse backfill each report a result. The shown Python command is one check within the full suite.',
         code: `      - name: Verify data pipeline and simulation
         run: python -m unittest discover -s tests -v`,
         file: '.github/workflows/ci.yml',
@@ -106,14 +106,14 @@ fi`,
       },
       {
         name: 'Evaluate the release gate',
-        edge: 'Four check conclusions',
-        detail: 'The release job depends on all five checks and is eligible only for the main branch outside a pull request event. It delegates publication to the reusable Pages workflow.',
+        edge: 'Six check conclusions',
+        detail: 'The release job depends on all six checks and is eligible only for the main branch outside a pull request event. It delegates publication to the reusable Pages workflow.',
         code: `  release:
-    needs: [test, airflow, scala, terraform, delta]
+    needs: [test, airflow, scala, terraform, delta, warehouse]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'`,
         file: '.github/workflows/ci.yml',
         evidence: 'The recorded failure rehearsal skipped release and left the successful public revision in place.',
-        failure: 'A pull request passes all five checks but has a skipped release job.',
+        failure: 'A pull request passes all six checks but has a skipped release job.',
         action: 'Confirm the workflow event and branch. Merge through review to trigger the gated release from main.',
       },
       {

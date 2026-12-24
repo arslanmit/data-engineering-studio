@@ -20,9 +20,9 @@ const cases = {
     ['Retry', [['Committed offset',2],['Sales',2],['Revenue','$9.98']], 'Replaying purchase A against the in-memory business key keeps revenue stable. This models a partition without a broker.']
   ]],
   ci: ['Can this revision reach Pages?', '.github/workflows/ci.yml', [
-    ['All checks pass', [['Branch','main'],['Test jobs','5 passed'],['Release','Eligible']], 'A push to main can proceed to build. Confirm the deployed revision separately.'],
-    ['Scala fails', [['Branch','main'],['Scala','Failed'],['Release','Blocked']], 'The release requires all five jobs. Fix the contract failure and rerun the checks before deploying.'],
-    ['Pull request', [['Trigger','PR'],['Test jobs','5 passed'],['Release','Skipped']], 'The release condition excludes pull requests, even when verification succeeds.']
+    ['All checks pass', [['Branch','main'],['Test jobs','6 passed'],['Release','Eligible']], 'A push to main can proceed to build. Confirm the deployed revision separately.'],
+    ['Scala fails', [['Branch','main'],['Scala','Failed'],['Release','Blocked']], 'The release requires all six jobs. Fix the contract failure and rerun the checks before deploying.'],
+    ['Pull request', [['Trigger','PR'],['Test jobs','6 passed'],['Release','Skipped']], 'The release condition excludes pull requests, even when verification succeeds.']
   ]]
 };
 
@@ -71,7 +71,7 @@ function scenario(id) {
         const checks = make('ul','');
         checks.className = 'checks';
         checks.setAttribute('aria-label','Parallel jobs in this scenario');
-        for (const job of ['Python & Chromium','Airflow','Scala','Terraform','Spark / Delta']) {
+        for (const job of ['Python & Chromium','Airflow','Scala','Terraform','Spark / Delta','dbt warehouse']) {
           const failed = job === 'Scala' && label === 'Scala fails';
           const check = make('li',job);
           check.append(make('strong',failed ? 'Failed' : 'Passed'));

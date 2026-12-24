@@ -1,0 +1,38 @@
+:root{--fox:#f47230;--owl:#257de0;--elk:#00b894;--unknown:#a9b4af;--surface:#fffefa;--ink:#13332f}
+#loads{list-style:none;padding:0 0 2px;margin:0 0 18px;display:flex;gap:6px;overflow-x:auto}
+#loads li{flex:1 0 84px;min-width:0;padding:6px 8px;border-radius:8px;border:2px solid #cdd6cd;font-size:.8em;line-height:1.35;overflow-wrap:anywhere}
+#loads b{font-size:1em}
+#loads span{display:block}
+#loads .now{border-color:#10534b;background:#e3f0ea}
+#loads .read{border-color:#8eaea3}
+#loads .skipped{border:2px dashed #a55008;background:#fdf3e2}
+#picture{table-layout:fixed;min-width:560px}
+#picture td,#picture th{border:0;background:none;padding:0;height:36px;font-size:.88em}
+#picture thead th{height:auto;padding-bottom:6px;font-weight:400;color:#48605b;border-bottom:1px solid #d2ded9;text-align:left;line-height:1.3}
+#picture tbody th{font-weight:600;line-height:1.25;overflow-wrap:anywhere;padding-right:8px}
+#picture th:first-child{width:9.5em}
+#picture tbody th small{display:block;font-weight:400;letter-spacing:0;color:#48605b}
+#picture tr.next>*{border-top:1px solid #d2ded9}
+#picture td{position:relative}
+#picture i{position:absolute;left:0;right:0;top:calc(50% - 5px);height:10px;background:var(--team)}
+#picture i.first{border-radius:5px 0 0 5px;left:2px}
+#picture i.last{border-radius:0 5px 5px 0;right:2px}
+#picture i.first.last{border-radius:5px}
+.award{position:relative;display:inline-block;min-width:44px;margin:2px 3px 2px 0;padding:1px 7px;border-radius:999px;border:2px solid var(--ink);background:var(--surface);color:var(--ink);font-size:1em;font-weight:700;line-height:1.35;text-align:center;box-shadow:0 0 0 2px var(--surface)}
+.award.fresh{background:var(--ink);color:#fff}
+.award.wrong{background:#fff;color:#8c2d14;border:2px dashed #b43e21}
+.award.aside{background:#fdf3e2;color:#7a3c05;border:2px dotted #a55008}
+#legend{list-style:none;display:flex;flex-wrap:wrap;gap:4px 18px;padding:0;margin:12px 0 0;font-size:.85em;color:#48605b;align-items:center}
+#legend li{display:flex;align-items:center;gap:6px}
+#legend i{width:22px;height:10px;border-radius:5px;background:var(--team)}
+#legend .award{margin:0;font-size:.95em}
+#totals td:not(:last-child),#totals th:not(:first-child){font-variant-numeric:tabular-nums}
+.bad{background:#ffeae0;font-weight:700}
+.good{background:#e8f5ef}
+#kills .new{background:#e8f5ef;font-weight:700}
+#answers td{min-width:180px}
+#found td,#found th{white-space:nowrap}
+@media(max-width:760px){
+ #picture th:first-child{width:6.6em}
+ #loads li{flex-basis:96px}
+}

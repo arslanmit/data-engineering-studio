@@ -28,13 +28,13 @@ const terraform = (frames) => timeline(
   frames
 );
 function ci(frames) {
-  return timeline(['Trigger', 'Python and Chromium', 'Scala', 'Airflow, Terraform and Delta', 'Pages'], frames)
+  return timeline(['Trigger', 'Python and Chromium', 'Scala', 'Airflow, Terraform, Delta and dbt', 'Pages'], frames)
     .map(state => {
-      const combined = state.lanes[3][1].replace(/^Both /, '');
+      const combined = state.lanes[3][1].replace(/^All /, '');
       const status = combined[0].toUpperCase() + combined.slice(1);
       return {
         ...state,
-        jobs: [...state.lanes.slice(1, 3), ['Airflow', status], ['Terraform', status], ['Spark / Delta', status]]
+        jobs: [...state.lanes.slice(1, 3), ['Airflow', status], ['Terraform', status], ['Spark / Delta', status], ['dbt warehouse', status]]
       };
     });
 }
@@ -107,21 +107,21 @@ const ciTrigger = frame(
   [0], 0
 );
 const ciRunning = frame(
-  'Run the five required jobs in parallel',
-  'Python and Chromium, Scala, Airflow, Terraform and Delta each report a result. The last three jobs share a diagram lane.',
-  ['Push to main', 'Running', 'Running', 'Both running', 'Waiting on checks'],
+  'Run the six required jobs in parallel',
+  'Python and Chromium, Scala, Airflow, Terraform, Delta and the dbt warehouse each report a result. The last four jobs share a diagram lane.',
+  ['Push to main', 'Running', 'Running', 'All running', 'Waiting on checks'],
   [1, 2, 3], 1
 );
 const ciBuild = frame(
   'Build the Pages artifact',
-  'All five checks passed for this main revision. The Pages workflow builds the static files and writes the commit SHA to revision.txt.',
-  ['Push to main', 'Passed', 'Passed', 'Both passed', 'Artifact ready'],
+  'All six checks passed for this main revision. The Pages workflow builds the static files and writes the commit SHA to revision.txt.',
+  ['Push to main', 'Passed', 'Passed', 'All passed', 'Artifact ready'],
   [4], 3
 );
 const ciPublish = frame(
   'Publish and verify the revision',
   'After publishing, compare the live revision.txt value to the expected commit SHA.',
-  ['Push to main', 'Passed', 'Passed', 'Both passed', 'SHA matched'],
+  ['Push to main', 'Passed', 'Passed', 'All passed', 'SHA matched'],
   [4], 4
 );
 
@@ -227,15 +227,15 @@ export const scenarios = {
   ci: {
     title: 'Parallel checks and release gates',
     fault: 'Scala check fails',
-    question: 'Should Pages build when Scala fails and the other three checks pass?',
+    question: 'Should Pages build when Scala fails and all other checks pass?',
     normal: ci([ciTrigger, ciRunning, ciBuild, ciPublish]),
     incident: ci([
       ciTrigger,
       ciRunning,
       frame('The release gate blocks the revision', 'The Scala contract check fails. Its result prevents the dependent release job from starting even though the other jobs passed.',
-        ['Push to main', 'Passed', 'Failed', 'Both passed', 'Skipped'], [2, 4], 2, {stop: true}),
+        ['Push to main', 'Passed', 'Failed', 'All passed', 'Skipped'], [2, 4], 2, {stop: true}),
       frame('Verify a new revision', 'Correct the expected Scala behavior and push a new revision. The workflow checks it again before evaluating the release gate.',
-        ['New push to main', 'Rechecking', 'Rechecking', 'Both rechecking', 'Waiting on checks'], [0, 1, 2, 3], 1),
+        ['New push to main', 'Rechecking', 'Rechecking', 'All rechecking', 'Waiting on checks'], [0, 1, 2, 3], 1),
       ciBuild,
       ciPublish
     ])

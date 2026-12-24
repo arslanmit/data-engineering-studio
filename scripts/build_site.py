@@ -13,6 +13,7 @@ FILES = (
     "delivery.html", "delivery.js", "delivery.css", "release-flow.js", "release-flow.css",
     "workspace.html", "workspace.js", "workspace.css",
     "ingestion.html", "ingestion.js", "ingestion-story.js", "ingestion.css",
+    "warehouse.html", "warehouse.js", "warehouse-story.js", "warehouse.css",
     "session.js", "execution.html", "execution.js", "execution.css",
     "notebook.html", "notebook.js", "notebook.css", "spark-dag.js", "spark-dag.css",
     "lakehouse.html", "lakehouse.css", "lakehouse.js",
@@ -28,6 +29,24 @@ FILES = (
     "learn.html", "learn.css", "learn.js", "curriculum.js", "topics.js", "labs.js", "capstone.js",
 )
 FIXTURE = ROOT / "pipeline" / "purchase_deliveries.jsonl"
+
+
+def warehouse_page():
+    """Collect what the warehouse page shows: the evidence, the raw rows, the questions and the source."""
+    from warehouse import acceptance, lab
+
+    files = {f"project/{name}": body.decode("utf-8") for name, body in lab.project_files().items()}
+    shown = sorted((name for name in files if name.endswith((".sql", ".yml", ".py"))), key=lambda name: (
+        "/models/" not in name, "/designs/" not in name, name))
+    recorded = json.loads((ROOT / "docs/evidence/warehouse.json").read_text(encoding="utf-8"))
+    return {
+        "evidence": acceptance.validate_evidence(recorded), "questions": lab.questions(),
+        "checks": {check.__name__: label for check, label in acceptance.CHECKS.items()},
+        "surprises": lab.SURPRISES, "designs": lab.DECISIONS,
+        "pages": lab.read_lines(files[f"project/{lab.PAGES}"]), "moves": lab.read_lines(files[f"project/{lab.MOVES}"]),
+        "sources": {**{name: files[name] for name in shown},
+                    **{name: (ROOT / "warehouse" / name).read_text(encoding="utf-8") for name in ("reconcile.py", "acceptance.py")}},
+    }
 
 
 def build(output):
@@ -80,6 +99,7 @@ def build(output):
             "project/increment.sql", "project/worker.py", "project/schema.sql", "project/service.py", "project/main.py",
             "reconcile.py", "acceptance.py")},
     }), encoding="utf-8")
+    (output / "warehouse.json").write_text(json.dumps(warehouse_page()), encoding="utf-8")
     from scripts.analytics_assets import ASSETS, payload
     (output / "vendor").mkdir()
     (output / "analytics.json").write_bytes(payload())
