@@ -568,6 +568,7 @@ def facts(seen):
 def main():
     mode, points = parameters["mode"], None
     reader()
+    program()  # Compile it before the first process needs it.
     if mode == "every_fault":
         runs = list(every_fault())
     else:

@@ -402,9 +402,23 @@ def previous_artifact_is_restored(evidence):
                 yield f"{phase}: {found} is not release {release} with {view}."
             elif [step["files"] for step in story.phase(phase)] != bytes_of[view]:
                 yield f"{phase}: the bytes differ from those of the first release of {view}."
+    for story in [*stories(evidence), *told(evidence, "damages"), *told(evidence, "loads")]:
+        yield from misled(story)
     for story in stories(evidence, restore="repeat_build"):
         if [step["view"] for step in story.phase("restore")] != [WINDOW_2]:
             yield f"{story.name}: repeating the old build did no harm, so the fault does not show."
+
+
+def misled(story):
+    """Require that each new pointer names the release before it, and the one that it withdraws."""
+    for step in story.steps:
+        before = story.before(step)
+        if step["phase"].startswith("pointer_") or step["release"] == before["release"]:
+            continue
+        previous = {name: before[name] for name in ("release", "window", "digest")} if before["release"] else None
+        withdrew = before["release"] if step["command"] == "restore" else None
+        if (step["previous"], step["withdrew"]) != (previous, withdrew):
+            yield f"{story.name}: after step {step['step']} the pointer names a wrong previous or withdrawn release."
 
 
 def served_output_reconciles(evidence):
@@ -417,6 +431,11 @@ def served_output_reconciles(evidence):
                 yield f"{story.name}: step {step['step']} shows {step['view']} as window {step['window']}."
         if [view for view, _ in itertools.groupby(step["view"] for step in story.steps)][:3] != [*whole]:
             yield f"{story.name}: the readers did not see both windows one after the other."
+    for story in [*told(evidence, "damages"), *told(evidence, "loads")]:
+        for step in story.steps:
+            if (not step["phase"].startswith("pointer_") and step["view"] in whole
+                    and step["window"] != whole[step["view"]]):
+                yield f"{step['phase']}: step {step['step']} shows {step['view']} as window {step['window']}."
     for story in told(evidence, "damages"):
         steps = story.phase("contradiction")
         if ([entry["kind"] for entry in story.events("contradicted", actor="somebody")] != CONTRADICTIONS

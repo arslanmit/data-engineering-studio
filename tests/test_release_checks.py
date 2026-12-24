@@ -273,6 +273,12 @@ BROKEN = {
         [(RELEASE, CLOSE, CLOSE + "    late = len([*Path(folder).glob('artifacts/*')]) > "
           "len([*Path(folder).glob('approved/*')])\n"),
          (RELEASE, APPROVED, APPROVED + "    if late:\n        raise ValueError\n")], POINTER, KILLS),
+    "names a wrong window as the previous one": (
+        [(RELEASE, 'entry(current), "withdrew"', '{**entry(current), "window": 7} if current else None, "withdrew"')],
+        PLAIN, RESTORED),
+    "names the wrong window after a second restore": (
+        [(RELEASE, '"window": window, "digest": name,',
+          '"window": 1 if withdrew and current["withdrew"] else window, "digest": name,')], DAMAGED, SERVED),
     "leaves the pointer alone": ([(MAIN, "        path.write_bytes(new)\n", "")], DAMAGED, CHANGED),
     "tries only one load of each window": (
         [(MAIN, '        for load in NOTES[window]["loads"]:\n', '        for load in NOTES[window]["loads"][:1]:\n')],
