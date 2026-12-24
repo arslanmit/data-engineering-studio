@@ -1,4 +1,4 @@
-import {FAULTS,DESIGNS,TASKS,list,short,recorded,published,original,tell,verdict,designMap,crashMap} from './release-story.js';
+import {FAULTS,BEYOND,DESIGNS,TASKS,list,short,recorded,recordedStories,published,original,beyond,tell,verdict,designMap,crashMap} from './release-story.js';
 import {MANIFEST,canonical,digest,describe,artifact,ownManifest,approvedDigest} from './release-digest.js';
 import {cause} from './warehouse-story.js';
 
@@ -96,7 +96,9 @@ function result(){
   const found=verdict(run), right=found.startsWith('✓');
   text('verdict',found+(!guess?'':right===(guess==='right')?' You predicted this.':` You predicted: ${PREDICTIONS[guess]}.`));
   const known=CHOICES.every(name=>typeof run.request[name]==='boolean'||page.choices[name]?.includes(run.request[name]));
-  const fits=known&&original(run,recorded(page,run.request));
+  const told=known&&recorded(page,run.request), same=known&&original(run,told), others=same?beyond(run,told):[], fits=same&&!others.length;
+  text('changed',others.length?`The comparison of the designs is left out, because no recorded combination has ${list(others)}.`:
+    'This run used a changed project or other input. The verdict above still holds, but the comparison of the designs does not apply.');
   el('changed').hidden=fits;
   el('explained').hidden=!fits;
   if(!fits)return;
@@ -117,7 +119,7 @@ function open(record,predicted=''){
   run=record;
   told=scenes;
   guess=predicted;
-  text('shown',`Faults: ${list(FAULTS.filter(name=>run.request[name]===true))||'none'} · Design: ${Object.keys(DESIGNS).map(name=>run.request[name]).join(', ')}`);
+  text('shown',`${local&&!run.files?'Recorded story · ':''}Faults: ${list([...FAULTS,...BEYOND].filter(name=>run.request[name]===true))||'none'} · Design: ${Object.keys(DESIGNS).map(name=>run.request[name]).join(', ')}`);
   Object.assign(el('step'),{max:told.length,disabled:false});
   el('scene').hidden=false;
   result();
@@ -262,7 +264,8 @@ function finished(project){
 /* The old story stays usable during a local run, so the sign of the run has a place of its own. */
 function wait(active){
   busy=active;
-  el('run').setAttribute('aria-disabled',active); // A disabled button would drop the focus.
+  // A disabled button would drop the focus.
+  for(const button of [el('run'),...el('more').querySelectorAll('button')])button.setAttribute('aria-disabled',active);
   text('run',active&&local?'Running…':'Run');
   text('running',run?'A run is active. Everything below is from the run before it.':'A run is active.');
   el('running').hidden=!active||!local;
@@ -288,6 +291,9 @@ el('controls').onsubmit=event=>{
   present(local?'The program is running in a new container.':'',async()=>
     local?finished((await api('/run',{project:'rewards-release',cancel_after_rows:0,...request})).project):recorded(page,request),elements.prediction.value);
 };
+for(const button of el('more').querySelectorAll('button'))button.onclick=()=>{
+  if(!busy)present('',async()=>recordedStories(page).find(({request})=>request[button.dataset.fault]));
+};
 /* A reload does not stop a run. Wait for its end, then show what it published. */
 async function resumed(){
   while((await api('/progress')).active)await new Promise(resolve=>setTimeout(resolve,500));
@@ -309,7 +315,7 @@ async function start(){
   el('file').replaceChildren(...Object.keys(sources).map(name=>new Option(name,name)),
     ...Object.entries({timeline:'Events of this run',seen:'What readers found',manifest:'Run manifest',...(local&&{log:'Program log'})}).map(([value,label])=>new Option(label,value)));
   source();
-  el('run').disabled=false;
+  for(const button of [el('run'),...el('more').querySelectorAll('button')])button.disabled=false;
   if(local)restore(state.projects[0]);
   if(state?.active)present('A run is still active. Its result will appear here.',resumed);
 }

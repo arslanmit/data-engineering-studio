@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process';
 import {existsSync} from 'node:fs';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
-import {FAULTS,DESIGNS,TASKS,tell,verdict,recorded,recordedStories,published,original,designMap,crashMap} from '../site/release-story.js';
+import {FAULTS,DESIGNS,TASKS,tell,verdict,recorded,recordedStories,published,original,beyond,designMap,crashMap} from '../site/release-story.js';
 import {TABLES,MANIFEST,canonical,digest,describe,artifact,ownManifest,approvedDigest} from '../site/release-digest.js';
 
 const root=fileURLToPath(new URL('..',import.meta.url)), local=root+'.venv/bin/python';
@@ -98,6 +98,63 @@ test('the recorded stories beyond the combinations can be told',()=>{
   assert.match(verdict(cut),/^✓/);
   assert.equal(complete(previous,'changed previous artifact').at(-1).restore,'refused');
   assert.match(verdict(previous),/^✓ .*refused to go back/);
+});
+
+test('a pointer that does not fit the tables is never called right',()=>{
+  // The host marks the step, although its tables are whole.
+  const unfit=(step,look)=>run=>{
+    const at=run.summary.steps.findIndex(entry=>entry.step===step);
+    run.summary.steps[at].pointer_fits=false;
+    run.summary.wrong_steps.push(step);
+    run.summary.restored=at<run.summary.steps.length-1;
+    Object.assign(run.datasets.seen[at],look);
+  };
+  for(const [change,wanted] of [
+    [{window:2,digest:'0'.repeat(64)},'The pointer names window 2, but the tables are those of window 1.'],
+    [{digest:'0'.repeat(64)},'The pointer names window 1, but with another digest than that of its tables.'],
+    [{release:null,digest:null,window:null},'No pointer names the tables of window 1.']]){
+    const run=structuredClone(recorded(page,{...all,...page.safe})), last=run.datasets.seen.at(-2).step;
+    unfit(last,change)(run);
+    const scene=find(complete(run,wanted),last);
+    assert.equal(verdict(run),'✗ '+wanted);
+    assert.ok(scene.told.includes(wanted),scene.told);
+    assert.deepEqual([scene.title,scene.reader.wrong,scene.reader.after],[change.release===null?'The command releases nothing':'The pointer does not fit the tables',true,'window 1, but the pointer does not fit']);
+    unfit(run.datasets.seen.at(-1).step,change)(run); // Then the last look is wrong as well.
+    assert.equal(verdict(run),'✗ '+wanted);
+    assert.match(tell(run).at(-1).told,/Readers still see window 1, but the pointer does not fit\.$/);
+  }
+});
+
+test('the verdict needs the windows in their order',()=>{
+  const run=structuredClone(recorded(page,{...calm,...page.safe}));
+  for(const [index,step] of run.summary.steps.entries())step.view=index?'window 1':'window 2';
+  assert.equal(verdict(run),'✗ Readers saw only whole windows, but in another order: window 2, window 1.');
+});
+
+test('a refusal is read from its names, and from its text only without them',()=>{
+  const told=(story,change)=>{
+    const run=structuredClone(recordedStories(page)[story]);
+    for(const entry of run.datasets.timeline.filter(({event})=>event==='refused'))change(entry);
+    return complete(run,'refusal').filter(({status})=>status===3)[0];
+  };
+  const changed=scene=>scene.loads.filter(({state})=>state==='changed').map(({load})=>load);
+  assert.deepEqual(changed(told(1,entry=>{entry.reason='Load 6 did not match the source note.';})),[6]);
+  assert.deepEqual(changed(told(1,entry=>{entry.reason='Changed loads: 5.';})),[6]);
+  assert.deepEqual(changed(told(1,entry=>{delete entry.names;})),[6]);
+  const early=told(0,entry=>{entry.reason='Some loads are not here. Changed loads: 8.';});
+  assert.deepEqual([changed(early),early.loads.filter(({state})=>state==='missing').map(({load})=>load)],[[],[5,6,7]]);
+  // The names also tell of a change that nobody announced.
+  const run=structuredClone(recorded(page,{...calm,changed_artifact:true,...page.safe}));
+  run.datasets.timeline=run.datasets.timeline.filter(({actor})=>actor!=='somebody');
+  run.datasets.timeline.find(({event})=>event==='refused').reason='No.';
+  const refused=complete(run,'names').find(({status})=>status===3);
+  assert.deepEqual([refused.title,refused.artifacts[1].changed],['The changed artifact is refused',['fct_award.jsonl','manifest.json']]);
+});
+
+test('a run with a fault beyond the combinations is not compared with them',()=>{
+  const told=run=>beyond(run,recorded(page,run.request));
+  assert.deepEqual(recordedStories(page).map(told),[[],['changed_load'],['changed_previous']]);
+  assert.ok(choices.every(request=>!told(recorded(page,request)).length));
 });
 
 test('all designs are compared under the same faults',()=>{
