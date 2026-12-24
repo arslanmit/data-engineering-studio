@@ -105,7 +105,7 @@ class WarehousePage(LocalCase):
 
     def test_a_missing_image_is_named(self):
         def missing(runtime):
-            raise ValueError(f"The image {runtime.image} is not available. Build it with: {runtime.build}")
+            raise ValueError(f"Nobody has built the image {runtime.image} yet. Build it with: {runtime.build}")
 
         self.open()
         with patch("workspace_runner.container.pin", missing):

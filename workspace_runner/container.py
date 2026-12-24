@@ -83,7 +83,8 @@ def pin(runtime):
         require_local_docker()
         identity = _docker("image", "inspect", "--format", "{{.Id}}", runtime.image, timeout=20).strip()
     except (OSError, subprocess.SubprocessError):
-        raise ValueError(f"The image {runtime.image} is not available. Build it with: {runtime.build}") from None
+        raise ValueError(f"Docker is not running, or nobody has built the image {runtime.image} yet. "
+                         f"Build it with: {runtime.build}") from None
     return identity, f"{runtime.image}@{identity}"
 
 
