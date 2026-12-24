@@ -5,14 +5,13 @@ import json
 import tempfile
 import threading
 import unittest
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
 from playwright.sync_api import expect, sync_playwright
 
 from ingestion.lab import IngestionLab
-from lakehouse.runner.server import NotebookHandler
+from lakehouse.runner.server import LocalServer, NotebookHandler
 from scripts.build_site import build
 from tests.ingestion_support import FEED, LocalCase, local
 from tests.workspace_support import complete, guest
@@ -40,7 +39,7 @@ class IngestionPage(LocalCase):
         self.enterContext(patch("workspace_runner.runs.execute", lambda project, **options: real(
             project, runner=lambda *arguments: self.runner(*arguments), **options)))
         self.lab = IngestionLab(self.enterContext(tempfile.TemporaryDirectory()))
-        self.server = ThreadingHTTPServer(
+        self.server = LocalServer(
             ("127.0.0.1", 0), functools.partial(QuietNotebook, directory=str(self.site.resolve())))
         self.addCleanup(self.server.server_close)
         self.server.labs = {"ingestion": (self.lab, None)}

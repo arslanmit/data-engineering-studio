@@ -5,13 +5,12 @@ import json
 import tempfile
 import threading
 import unittest
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
 from playwright.sync_api import expect, sync_playwright
 
-from lakehouse.runner.server import NotebookHandler
+from lakehouse.runner.server import LocalServer, NotebookHandler
 from scripts.build_site import build
 from tests.warehouse_support import LocalCase, file_of, recorded
 from tests.workspace_support import WIDE_TEXT, complete, guest
@@ -41,7 +40,7 @@ class WarehousePage(LocalCase):
             project, runner=lambda *arguments: self.runner(*arguments), **options)))
         self.lab = WarehouseLab(self.enterContext(tempfile.TemporaryDirectory()))
         self.project = self.lab.workspace.project("rewards-warehouse")
-        self.server = ThreadingHTTPServer(
+        self.server = LocalServer(
             ("127.0.0.1", 0), functools.partial(QuietNotebook, directory=str(self.site.resolve())))
         self.addCleanup(self.server.server_close)
         self.server.labs = {"warehouse": (self.lab, None)}

@@ -14,6 +14,10 @@ from scripts.build_site import build
 SLUG = "data-engineering-studio"
 
 
+class Server(ThreadingHTTPServer):
+    request_queue_size = 64  # A page opens many connections at once. A short queue loses some, and the page then hangs.
+
+
 class QuietHandler(SimpleHTTPRequestHandler):
     def log_message(self, format_string, *args):
         pass
@@ -24,7 +28,7 @@ class AcademySmoke(unittest.TestCase):
     def setUpClass(cls):
         root = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
         build(root / SLUG)
-        server = ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=root))
+        server = Server(("127.0.0.1", 0), partial(QuietHandler, directory=root))
         cls.addClassCleanup(server.server_close)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
