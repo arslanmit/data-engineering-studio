@@ -87,7 +87,7 @@ The final models also passed 40 further histories of the same kind, with 586 bui
 
 ### Automated reviews on GitHub
 
-Codex reviewed `ff50230` when the pull request was opened and had no finding. Graphify showed ten findings for the same revision. One was right, a docstring that promised too much. Three describe limits of the unsafe design `close_current`, which its comment and the README now name. The other six misread the code, for example the lock file, whose diff was shortened. GitHub Actions found a broken project that was only broken on macOS, because it relied on the order of a hash table.
+Codex reviewed `ff50230` when the pull request was opened and had no finding. Graphify showed ten findings for the same revision. One was right, a docstring that promised too much. Three describe limits of the unsafe design `close_current`, which its comment and the README now name. The other six misread the code, for example the lock file, whose diff was shortened. Its review of `cd5757c` had two more. One misread `news`. The other is right: the check builds the same set again for each row, which costs about a second. This waits for the next change of that file, because any change there makes the recorded evidence stale. GitHub Actions found a broken project that was only broken on macOS, because it relied on the order of a hash table.
 
 ## Handoff
 
@@ -110,13 +110,13 @@ These results belong to the final code of this change. The Python suite and the 
 
 | Check | Result |
 | --- | --- |
-| `python -m warehouse.acceptance`, from a clean clone with its own environment and an image built without a cache | 13 of 13 passed, 22 runs recorded |
-| `python -m ingestion.acceptance` and `python -m workspace_runner.acceptance`, from the same clone | 10 of 10 and 9 of 9 passed, 95 runs and 24 choices recorded |
+| `python -m warehouse.acceptance`, from a clean clone of `0dc9962` with its own environment. The image had been built without a cache | 13 of 13 passed, 22 runs recorded |
+| `python -m ingestion.acceptance` and `python -m workspace_runner.acceptance`, from a clean clone of `e617674`. Their code has not changed since | 10 of 10 and 9 of 9 passed, 95 runs and 24 choices recorded |
 | `STUDIO_TEST_DOCKER=1 STUDIO_TEST_DBT=1 python -m unittest discover -s tests` | 301 passed |
 | `site_smoke.py`, the public pages in Chromium | 26 passed |
 | `warehouse_smoke.py`, `ingestion_smoke.py` and `workspace_smoke.py`, the local pages in Chromium | 10, 13 and 11 passed |
 | `browser_smoke.py`, `academy_smoke.py` and `consent_smoke.py` | 21, 13 and 1 passed |
-| The local page with the real runner and real containers, three designs | The page showed the expected verdict after 5 to 7 seconds each |
+| The local page with the real runner and real containers, three designs | The page showed the expected verdict after 4 to 7 seconds each |
 | `node --test` for page logic and planning formulas | 51 passed |
 | `bash analytics_dbt/check.sh`, the older dbt project | Passed |
 | `python -m lakehouse.runner.smoke`, the notebook with real Spark cells | 10 passed |
