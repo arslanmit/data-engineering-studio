@@ -11,8 +11,9 @@ export const list=names=>names.length<2?names.join():names.slice(0,-1).join(', '
 export const deliveries=pages=>pages.flatMap(({load,body})=>JSON.parse(body).deliveries.map(row=>({load,...row})));
 const DAYS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 export const clock=time=>(time||'').slice(11,16);
-export const day=time=>time?`${DAYS[Number(time.slice(5,7))-1]} ${Number(time.slice(8,10))}`:'no day';
+export const day=time=>!time?'no day':/^\d{4}-\d\d-\d\d/.test(time)?`${DAYS[Number(time.slice(5,7))-1]} ${Number(time.slice(8,10))}`:String(time);
 const span=loads=>{ // [4,5,6,7,9] reads "loads 4 to 7 and 9"
+  if(!loads.length)return 'no load';
   const parts=[];
   for(const load of loads){
     const last=parts.at(-1);
@@ -85,6 +86,8 @@ const teams=awards=>{
   for(const {event_id,team} of awards)(found[event_id]??=[]).push(team??'no team');
   return found;
 };
+const amounts=(awards,id)=>unique(awards.filter(({event_id})=>event_id===id).map(({points})=>String(points??'no'))).sort();
+const facts=awards=>JSON.stringify(awards.map(({event_id,player,points,event_time,date_key,team})=>[event_id,player,points,event_time,date_key,team].join(' ')).sort());
 function changes(before,now){
   const old=teams(before.awards), fresh=teams(now.awards), said=[];
   const names=unique([...Object.keys(old),...Object.keys(fresh)]).sort();
@@ -96,8 +99,10 @@ function changes(before,now){
     if(fresh[id].length>old[id].length)said.push(`${id} is now stored ${fresh[id].length===2?'twice':fresh[id].length+' times'}.`);
     else if(gained.length&&lost.length)said.push(`${id} now counts for ${list(gained)}, not for ${list(lost)}.`);
     else if(fresh[id].length<old[id].length)said.push(`${id} is now stored only ${fresh[id].length===1?'once':fresh[id].length+' times'}.`);
+    const was=amounts(before.awards,id), is=amounts(now.awards,id);
+    if(String(was)!==String(is))said.push(`${id} now has ${list(is)} points, not ${list(was)}.`);
   }
-  return said.join(' ')||'No stored award changes.';
+  return said.join(' ')||(facts(before.awards)===facts(now.awards)?'No stored award changes.':'Stored awards have other values now.');
 }
 function complaints({awards,missing,broken}){
   const said=[], stays=unique(awards.filter(({contradicted})=>contradicted).map(({event_id})=>event_id));
@@ -157,15 +162,17 @@ export function steps({builds,states,request},{pages,moves}){
     read[build.database]=new Set([...(build.full_refresh?[]:earlier),...range]);
     const now=read[build.database], seen=inspect(states[index],pages.filter(({load})=>now.has(load)),moves.filter(({load})=>now.has(load)));
     const skipped=loads.filter(load=>load<Math.max(...now)&&!now.has(load)), again=range.filter(load=>earlier.includes(load)), fresh=range.filter(load=>!earlier.includes(load));
+    const who=build.database==='backfill'?'The backfill':`Build ${build.build}`;
     const said=!known?[build.database==='refresh'?`A full refresh reads ${span(range)} into an empty database.`:`Build ${build.build} reads ${span(range)} into an empty database. It stores ${counted(seen.awards.map(({event_id})=>event_id))||'no award'}.`]:
-      [again.length?fresh.length?`The backfill comes back for ${span(fresh)} and reads ${span(again)} again.`:`The backfill reads ${span(again)} again.`:
-        skipped.length&&range[0]>newest?`The scheduler has skipped ${span(skipped)}. Build ${build.build} reads ${span(range)}.`:`Build ${build.build} reads ${span(range)}.`,changes(before[build.database],seen)];
+      [again.length?fresh.length?`${who} comes back for ${span(fresh)} and reads ${span(again)} again.`:`${who} reads ${span(again)} again.`:
+        skipped.length&&range[0]>newest?`The scheduler has skipped ${span(skipped)}. Build ${build.build} reads ${span(range)}.`:`Build ${build.build} reads ${span(range)}.`,changes(before[build.database].seen,seen)];
     if(known){
-      const written=states[index].fct_award.filter(row=>row.build===build.build).map(({player})=>player), quiet=unique(states[index].fct_award.map(({player})=>player)).filter(player=>!written.includes(player));
+      const held=(state,player)=>JSON.stringify(state.fct_award.filter(row=>row.player===player));
+      const quiet=unique(states[index].fct_award.map(({player})=>player)).filter(player=>held(states[index],player)===held(before[build.database].state,player));
       if(quiet.length)said.push(`It leaves the awards of ${players(quiet)} untouched.`);
     }
     said.push(complaints(seen));
-    before[build.database]=seen;
+    before[build.database]={seen,state:states[index]};
     const place=time=>columns.indexOf(time), sent=new Map(deliveries(pages.filter(({load})=>now.has(load))).map(row=>[row.event_id,row]));
     return {build,told:said.filter(Boolean).join(' '),columns,rows:rows(states[index],seen,columns,build.build),
       missing:seen.missing.map(id=>({id,points:sent.get(id).points,column:place(sent.get(id).event_time)})),
@@ -246,27 +253,55 @@ const COLUMNS={dim_player:['player_key','player','team','valid_from','valid_to',
   fct_award:['event_id','player_key','date_key','player','points','event_time','build'],quarantine:['event_id','player','points','event_time','schema_version','source_partition'],
   team_points:['date_key','team','awards','players','points'],delivery:['load','event_id','player','points','event_time','ingested_at','schema_version','source_partition'],
   move:['load','move_id','player','team','moved_at','ingested_at']};
+/* The type of a column, if its values fit. A changed model can store halves instead of whole numbers, or days in another
+   form, and the box must show what is there. */
+const SHAPES={DATE:/^\d{4}-\d\d-\d\d$/,TIMESTAMP:/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/};
+function fitting(column,rows){
+  const type=TYPES[column]||'VARCHAR', values=rows.map(row=>row[column]).filter(value=>value!==null&&value!==undefined);
+  if(type==='VARCHAR'||SHAPES[type])return values.every(value=>!SHAPES[type]||SHAPES[type].test(value))?type:'VARCHAR';
+  return !values.every(value=>typeof value==='number')?'VARCHAR':values.every(Number.isInteger)?type:'DOUBLE';
+}
 export function script({builds,states,pages,moves}){
   const literal=(value,type)=>value===null||value===undefined?'NULL':type==='TIMESTAMP'?`TIMESTAMP '${value.replace('T',' ').replace('Z','')}'`:typeof value==='number'?String(value):`'${String(value).replaceAll("'","''")}'`;
   const fill=(schema,name,rows)=>{
-    // A changed model can store halves where whole numbers belong. The box must not round them.
-    const type=column=>rows.some(row=>typeof row[column]==='number'&&!Number.isInteger(row[column]))?'DOUBLE':TYPES[column]||'VARCHAR';
-    const columns=COLUMNS[name], found=[`CREATE TABLE ${schema}.${name} (${columns.map(column=>`${column} ${type(column)}`).join(', ')})`];
-    if(rows.length)found.push(`INSERT INTO ${schema}.${name} VALUES ${rows.map(row=>`(${columns.map(column=>literal(row[column],TYPES[column])).join(', ')})`).join(', ')}`);
+    const columns=COLUMNS[name], types=columns.map(column=>fitting(column,rows)), found=[`CREATE TABLE ${schema}.${name} (${columns.map((column,index)=>`${column} ${types[index]}`).join(', ')})`];
+    if(rows.length)found.push(`INSERT INTO ${schema}.${name} VALUES ${rows.map(row=>`(${columns.map((column,index)=>literal(row[column],types[index])).join(', ')})`).join(', ')}`);
     return found;
   };
   const [backfill,refresh]=last(builds).map(index=>states[index]);
   return ['CREATE SCHEMA ingestion',...fill('ingestion','delivery',deliveries(pages)),...fill('ingestion','move',moves),
     ...Object.entries({backfill,refresh}).flatMap(([name,state])=>[`CREATE SCHEMA ${name}`,...Object.entries(state).flatMap(([table,rows])=>fill(name,table,rows))])];
 }
-/* Blank out the comments and the last semicolon, so that a query can stand inside another one. Quoted text stays as it is,
-   and every line stays where it was, because DuckDB names the line of an error. */
-const QUOTED=`'(?:[^']|'')*'|"(?:[^"]|"")*"`;
+/* A piece of SQL: quoted text in each form that DuckDB knows, a comment to the end of its line, the start of a longer one, or a character. */
+const PIECE=/\b[eE]'(?:[^'\\]|''|\\[^])*'|'(?:[^']|'')*'|"(?:[^"]|"")*"|\$(|[A-Za-z_]\w*)\$[^]*?\$\1\$|--[^\n\r]*|\/\*|[^]/y;
+/* A long comment can hold others, so no pattern finds its end. Return 0 if it never ends. */
+function closed(sql,at){
+  const edge=/\/\*|\*\//g;
+  edge.lastIndex=at;
+  for(let depth=0,found;(found=edge.exec(sql));){
+    depth+=found[0]==='/*'?1:-1;
+    if(!depth)return edge.lastIndex;
+  }
+  return 0;
+}
+/* Blank out the comments and cut off the last semicolon, so that a query can stand inside another one. Quoted text stays
+   as it is, and every line stays where it was, because DuckDB names the line of an error. */
 export function single(sql){
-  const query=sql.replace(new RegExp(`(${QUOTED})|--.*|/\\*[\\s\\S]*?\\*/`,'g'),(found,quoted)=>quoted??found.replace(/[^\n]/g,' ')).replace(/\s*;?\s*$/,'');
-  const words=query.replace(new RegExp(QUOTED,'g'),'""');
-  if(!/^[(\s]*(select|with|from|values)\b/i.test(words)||words.includes(';'))throw Error('Use one SELECT or WITH statement.');
-  return query;
+  let query='', words='';
+  for(let at=0;at<sql.length;){
+    PIECE.lastIndex=at;
+    const [found]=PIECE.exec(sql), end=found==='/*'?closed(sql,at):0, piece=end?sql.slice(at,end):found, comment=end||found.startsWith('--');
+    query+=comment?piece.replace(/[^\n]/g,' '):piece;
+    words+=comment?' ':piece.length>1?'""':piece;
+    at+=piece.length;
+  }
+  const cut=text=>{
+    let size=text.length;
+    while(size&&/[\s;]/.test(text[size-1]))size--;
+    return text.slice(0,size);
+  };
+  if(!/^[(\s]*(select|with|from|values)\b/i.test(words)||cut(words).includes(';'))throw Error('Use one SELECT or WITH statement.');
+  return cut(query);
 }
 /* The first error in a log names the cause. dbt puts the reason on the line below. */
 export const cause=log=>{

@@ -143,9 +143,7 @@ function open(record){
   text('shown',['Awards: '+chosen('awards').toLowerCase(),'Versions: '+chosen('versions').toLowerCase()].join(' · '));
   Object.assign(el('step'),{max:told.length,disabled:false});
   el('ask').disabled=false;
-  asking++; // Drop the answer to a question about another run.
-  text('answered','The tables of the run above are ready.');
-  el('found').replaceChildren();
+  forget();
   result();
   // Show the file that the chosen design uses, unless the learner has picked another one.
   const {awards,versions}=page.designs;
@@ -155,7 +153,13 @@ function open(record){
 }
 
 /* Questions in the browser */
+function forget(){
+  asking++; // Drop the answer to a question about another run, or to another question.
+  el('found').replaceChildren();
+  if(run)text('answered','The tables of the run above are ready.');
+}
 function reset(){
+  forget();
   el('sql').value=page.questions[el('question').value];
   loaded=el('sql').value;
 }

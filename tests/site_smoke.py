@@ -394,6 +394,8 @@ class SiteSmoke(unittest.TestCase):
         expect(ask).to_be_focused()
         expect(found).to_contain_text("2026-01-05 10:01:00")
         page.select_option("#question", names[2])
+        expect(found).to_be_empty()
+        expect(answered).to_have_text("The tables of the run above are ready.")
         ask.click()
         expect(answered).to_have_text("2 rows.", timeout=30_000)  # Both moves of that day are lost.
         page.select_option("#question", names[1])

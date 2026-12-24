@@ -95,6 +95,36 @@ test('added and reordered builds keep their columns and their story',()=>{
   assert.deepEqual([points(early),answers(early)],[points(run),answers(run)]);
 });
 
+test('the story follows a program that a learner has changed',()=>{
+  const calm={...all,late_award:false,late_move:false,awards:'merge'}, told=(request,change)=>{
+    const run=structuredClone(load(request));
+    change(run);
+    return steps(run,run).map(({told})=>told);
+  };
+  // A merge that also deletes withdrawn awards.
+  const repaired=told(calm,({states})=>{states[2].fct_award=states[2].fct_award.filter(({event_id})=>event_id!=='C');})[2];
+  assert.match(repaired,/C is gone, because its deliveries contradict each other\. It leaves the awards of players 2 and 7 untouched\./);
+  // The latest delivery wins.
+  const changed=told(calm,({states})=>{for(const state of states.slice(1,3))state.fct_award.find(({event_id})=>event_id==='C').points=90;});
+  assert.match(changed[1],/C now has 90 points, not 9\./);
+  assert.doesNotMatch(changed.join(),/No stored award changes\..*C now/);
+  assert.match(told(calm,({states})=>{states[2].fct_award=states[2].fct_award.map((row,index)=>index?row:{...row,event_time:'2026-01-05T08:00:01Z'});})[2],/Stored awards have other values now\./);
+  // A build that comes back for a load that has never arrived, and a second one in the other database.
+  assert.match(told(calm,({builds})=>{Object.assign(builds[2],{first_load:5,last_load:5});})[2],/^Build 3 reads no load\./);
+  assert.match(told(calm,({builds,states})=>{builds.push({...builds[3],build:5});states.push(states[3]);})[4],/^Build 5 reads loads 1 to 4, 6 and 8 again\./);
+});
+
+test('the box holds whatever a changed model stores',()=>{
+  const run=structuredClone(load(all));
+  for(const state of run.states)for(const table of ['dim_date','fct_award','team_points'])for(const row of state[table])row.date_key=row.date_key.replaceAll('-','');
+  run.states[2].dim_player[0].player='two';
+  const made=name=>script(run).find(line=>line.startsWith(`CREATE TABLE ${name} `));
+  assert.match(made('backfill.fct_award'),/date_key VARCHAR, player INTEGER/);
+  assert.match(made('backfill.dim_player'),/player VARCHAR/);
+  assert.match(made('refresh.dim_player'),/player INTEGER.*valid_from TIMESTAMP/);
+  assert.deepEqual([...new Set(points(run).rows.map(({date_key})=>day(date_key)))],['Jan 4','Jan 5','20260104','20260105']);
+});
+
 test('each combination of right and wrong builds has a name of its own',()=>{
   const calm={wrong:[],versions:[],keys:[],totals:[]}, wrong={...calm,wrong:['fct_award']}, asked={...calm,keys:['E']};
   assert.deepEqual([[calm,calm],[wrong,calm],[calm,wrong],[wrong,wrong],[asked,asked]].map(([backfill,refresh])=>outcome({backfill,refresh})),['right','backfill','refresh','both','both']);
@@ -185,10 +215,12 @@ test('one query is accepted however it is written, and nothing else',()=>{
     '/* a note; */ SELECT 1':'SELECT 1','SELECT 1; -- done;':'SELECT 1',"-- mine\n\nselect ';' as sign ;\n":"select ';' as sign",
     '(SELECT 1) UNION ALL SELECT 2':'(SELECT 1) UNION ALL SELECT 2','from backfill.dim_date':'from backfill.dim_date','VALUES (1)':'VALUES (1)',
     [`WITH "a;b" AS (SELECT '-- no note, it''s /* text */') FROM "a;b"`]:`WITH "a;b" AS (SELECT '-- no note, it''s /* text */') FROM "a;b"`,
-    'SELECT 7 -- seven; or eight\n+ 1':'SELECT 7 \n+ 1'}))assert.equal(single(sql).trim().replace(/ +/g,' '),query,sql);
+    'SELECT 7 -- seven; or eight\n+ 1':'SELECT 7 \n+ 1','SELECT 1;;':'SELECT 1','/* a; /* b */ c; */ SELECT 1':'SELECT 1',
+    'SELECT $$a; b -- c$$':'SELECT $$a; b -- c$$',"SELECT $a$ ' ; $$ $a$ -- d":"SELECT $a$ ' ; $$ $a$","SELECT E'it\\'s; /* fine'":"SELECT E'it\\'s; /* fine'"}))assert.equal(single(sql).trim().replace(/ +/g,' '),query,sql);
   // Every line stays where it was, because DuckDB names the line of an error.
   assert.equal(single('/* a\n b */\n-- c\n\nSELECT x').split('\n').indexOf('SELECT x'),4);
-  for(const sql of ['','-- only a note','SELECT 1; SELECT 2','DROP TABLE backfill.fct_award',';','selection'])assert.throws(()=>single(sql),/^Error: Use one SELECT or WITH statement\.$/,sql);
+  assert.equal(single('/*'+'x\n'.repeat(1e5)+'*/ SELECT 1'+' '.repeat(1e5)).trim(),'SELECT 1'); // A slow pattern would freeze the page.
+  for(const sql of ['','-- only a note','/* SELECT 1',"SELECT 'a' /* ' */ ; SELECT 2",'SELECT $$a$$; SELECT 2','SELECT 1; SELECT 2','DROP TABLE backfill.fct_award',';','selection'])assert.throws(()=>single(sql),/^Error: Use one SELECT or WITH statement\.$/,sql);
 });
 
 test('the cause of a failure is the first error in the log',()=>{
