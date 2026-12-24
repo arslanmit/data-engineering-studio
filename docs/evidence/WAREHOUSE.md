@@ -2,7 +2,7 @@
 
 [Replay the evidence](https://arslanmit.github.io/data-engineering-studio/warehouse.html) · [Recorded JSON](warehouse.json) · [Models and guarantee](../../warehouse/README.md)
 
-Status: in review. Codex, the stage reviewer, failed `1610ba0` and passed `0dc9962`. Later fixes changed the check, the supervisor, the page and the workspace, so Codex reproduces the acceptance check for the final code at `f80ba72` once more.
+Status: passed on 2026-12-24 (UTC). The stage reviewer, Codex, reproduced the acceptance check for the final code at `f80ba72` and passed it. The check also passes on GitHub Actions.
 
 ## Acceptance check
 
@@ -58,7 +58,7 @@ Codex CLI 0.172.0 with `gpt-6.3-astra` reviewed the stage on 2026-12-24. Claude 
 | --- | --- |
 | `1610ba0` | Fail, with one finding that blocks the stage and three that do not |
 | `0dc9962` | Pass, with one finding that does not block it |
-| `f80ba72` | Open |
+| `f80ba72`, the final code | Pass, with four findings that do not block it |
 
 In the first review, all 13 checks passed, and so did the nine of S1 and the ten of S2. The verdicts of the 96 choices, the tables after the 54 kill attempts and the digests of the larger feeds were the recorded ones. With its own program and its own data, Codex then found a wrong result:
 
@@ -68,6 +68,15 @@ In the first review, all 13 checks passed, and so did the nine of S1 and the ten
 - The README said that the cost of a build does not grow with the whole warehouse. Only what it writes for the players does not.
 
 In the second review, all 13 checks passed again, and Codex found no difference between its run and the recorded one. It tried further borders, such as both ends of the calendar, two moves in one moment and contradictions between players. The safe design was right every time. Its remaining finding concerns the question whether versions and moves fit. The question does not notice a version that is split at a move into the same team, or a player who appears nowhere in the source. Neither gives a point to a wrong team, and the acceptance check notices both, because it also compares every table with the calculation.
+
+In the third review, Codex ran the check twice, once with an image that it had built itself. All 13 checks passed both times, and nothing differed from the recorded verdicts, output digests, kill attempts and larger feeds. It counted the kills and the untouched rows on its own, and it found that the check rejects a missing kill, a break between two builds and missing tests. Its findings:
+
+- The check of the row order compares two lists of raw rows, but it does not ask whether both are complete. Evidence from which somebody has removed one of them would pass. Codex compared all four recorded builds itself: each had the same rows in another order.
+- The page looks for `calendar_end` in the text of `dbt_project.yml`. A sentence with an older date in another variable can mislead it, and the page then calls a right calendar wrong. The acceptance check does not use this.
+- One of the 66 kill attempts must come after the last change, so 65 changes fit, not 66. The check also expects the keywords of dbt in their present spelling.
+- One sentence on the page forgot that build 4 reads moves too.
+
+The README and the sentence on the page are corrected. The others are open gaps, because each change of the check would need new evidence and a new review.
 
 ### Attacks by other agents
 
@@ -90,7 +99,7 @@ Two more agents then attacked only what had changed since the second review. The
 - A long comment froze the page for seconds, because its pattern needed eight times longer for twice the text. The story also denied changes that a learner's own design had made.
 - The command line gave a project smaller limits than the page did after its settings had been deleted.
 
-All of them are fixed or, where the project has a limit, named in the README. The recorded evidence and the third review belong to the code with these fixes.
+All of them are fixed or, where the project has a limit, named in the README. The recorded evidence of this stage and the third review belong to the code with these fixes.
 
 ### Experiments of the owner
 
@@ -135,7 +144,7 @@ These results belong to the final code of this change. The Python suite and the 
 | `node --test` for page logic and planning formulas | 58 passed |
 | `bash analytics_dbt/check.sh`, the older dbt project | Passed |
 | `python -m lakehouse.runner.smoke`, the notebook with real Spark cells | 10 passed |
-| GitHub Actions on Ubuntu 24.04, which runs all of the above except the local page with real containers | Runs on the pull request |
+| GitHub Actions on Ubuntu 24.04, which runs all of the above except the local page with real containers | The acceptance check, all broken projects, and the Python and Chromium suites passed at `76b6468`. The [pull request](https://github.com/arslanmit/data-engineering-studio/pull/5) shows the results of the last commit |
 
 ## Open gaps
 
@@ -146,6 +155,7 @@ These results belong to the final code of this change. The Python suite and the 
 - The moves of the players are a second synthetic source. No earlier stage ingests them, so nothing checks their way into the warehouse.
 - A source that changes a load after it has arrived, or that deletes an award without a new event, is not covered. [What the guarantee needs](../../warehouse/README.md#what-the-guarantee-needs) lists every assumption.
 - The questions on the page and the tests of the dbt project do not notice every superfluous row, as the second review shows. Only the comparison with a full refresh or a calculation does.
+- The third review names three small gaps in the check and on the page: incomplete evidence about the order of the rows, a misleading text beside the calendar, and dbt keywords in another spelling. None of them concerns the recorded runs.
 - The check says that a design is right, not that it is cheap. The feeds are too small to compare the cost of a build.
 - Outside GitHub Actions, the acceptance check has only run on macOS with Docker Desktop.
 - The recorded manifests name the commit that holds the code. The evidence itself was added in the next commit.

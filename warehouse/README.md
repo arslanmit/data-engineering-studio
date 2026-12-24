@@ -115,7 +115,7 @@ The check never asks dbt whether a warehouse is right. It has other witnesses:
 
 ## Change it
 
-The page shows its evidence beside this source, so a test and the site build reject evidence of other code. A build may only touch players with news, so the check also rejects a design that writes everything again. It kills a build before each of up to 66 changes. A project with more of them, for example with four more views, needs a larger `KILLS` in `acceptance.py`. After a change here, in `ingestion/` or in `workspace_runner/`, record the evidence again:
+The page shows its evidence beside this source, so a test and the site build reject evidence of other code. A build may only touch players with news, so the check also rejects a design that writes everything again. It also kills a build before each of its changes. One of the 66 attempts must come after the last change, so up to 65 changes fit. A project with more of them, for example with four more views, needs a larger `KILLS` in `acceptance.py`. After a change here, in `ingestion/` or in `workspace_runner/`, record the evidence again:
 
 ```sh
 .venv/bin/python -m warehouse.acceptance --output docs/evidence/warehouse.json

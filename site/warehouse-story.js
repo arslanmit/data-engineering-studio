@@ -194,7 +194,7 @@ export function decisions({request:{late_award,contradiction,late_move,awards,ve
   }, intervals={
     rebuild:`All versions of a player are derived again from all moves, in the order in which they happened. ${late_move?'The late move lands in the right place and splits an old version.':'A late move would land in the right place.'} The end does not belong to a version, so B counts only for Owl, the team that player 7 joined in that very moment.`,
     close_current:late_move?'The late move closes the current version at 9:00, before that version has even begun, and opens a new one that overlaps the version of Fox. This way of working expects that moves arrive in order.':
-      'Build 1 found an empty database and derived all versions from all moves. No later build of this run brought a move, so nothing was closed or opened, and this run does not test the design. A late move would break the versions.',
+      'Builds 1 and 4 found an empty database and derived all versions from all moves. The builds between them brought no move, so nothing was closed or opened, and this run does not test the design. A late move would break the versions.',
     end_included:`B was earned in the very moment in which player 7 changed the team. With BETWEEN it belongs to the old and to the new version, so it counts twice. The full refresh makes the same mistake, so a comparison of the two builds does not show it. The keys and the totals do.`,
   };
   return [['Awards: '+AWARDS[awards].toLowerCase(),consequences[awards]],['Versions: '+VERSIONS[versions].toLowerCase(),intervals[versions]]];
