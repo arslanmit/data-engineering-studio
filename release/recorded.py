@@ -26,6 +26,7 @@ LOOK = {"content", "lines", "problem", "pointer", "manifest", "ledger", *POINTER
 SEEN = LOOK | {"step", "phase", "command", "status", "files", "seal"}
 POINT = {"phase", "command", "number", "half", "change", "paths", "status", "killed_before", "bytes", "killed", "left",
          "successor", "leftovers", "repeated", "repeated_changes", "successor_ends", "repeated_ends"}
+MAPS = ("crash_map", "error_map")  # the modes that end a command at each of its changes
 MOMENTS = ("killed", "successor", "repeated")
 # The builds behind input/tables.jsonl. The last one repeats window 1 in a warehouse that already holds everything.
 WAREHOUSE_BUILDS = [("backfill", first, last, False) for first, last in ((1, 4), (8, 8), (4, 7), (1, 4))]
@@ -57,7 +58,7 @@ def short(digest):
 
 def unfounded(settings, datasets):
     """Yield a sentence for each recorded row of a release run that does not follow from the others."""
-    wanted = {"timeline", "seen", "contents", "texts", *(["crash_map"] if settings["mode"] == "crash_map" else [])}
+    wanted = {"timeline", "seen", "contents", "texts", *(["crash_map"] if settings["mode"] in MAPS else [])}
     if datasets.keys() != wanted:
         yield f"The run published {sorted(datasets)}."
         return
@@ -139,7 +140,9 @@ def outcomes(phase, command):
     """Return how a command of a long story may end. The checks judge the commands of the other stories."""
     if phase.startswith("late_") or phase.startswith("withdraw_") and phase.endswith("_again"):
         return 0, REFUSED
-    refused = phase.startswith(("contradiction", "wrong_", "pointer_")) or phase.endswith("_load")
+    if phase.endswith("_load"):  # An unsafe check accepts most of these windows.
+        return 0, REFUSED
+    refused = phase.startswith(("contradiction", "wrong_", "pointer_"))
     return (REFUSED,) if refused or phase.startswith("damaged_") and command != "prepare" else (0,)
 
 
@@ -200,7 +203,8 @@ def unsaid(settings, case, seen, timeline, contents):
         yield "The source noted something else."
     changed = settings["changed_artifact"] if case is None else case % 4 in (3, 0)  # The second fault of three.
     award = ["fitting", "fct_award.jsonl"]
-    wanted = {"crash_map": [["team_points", "team_points.jsonl"], award] if settings["switch"] == "pointer" else [],
+    repaired = [["team_points", "team_points.jsonl"], award] if settings["switch"] == "pointer" else []
+    wanted = {**dict.fromkeys(MAPS, repaired),
               "story": [award] * (changed + settings["changed_previous"]), "every_fault": [award] * changed}
     if differ(changes, wanted.get(settings["mode"], changes)):  # The checks count those of the long stories.
         yield "Somebody changed something else."

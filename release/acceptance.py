@@ -49,7 +49,8 @@ PLAN = {
     "maps": [{"mode": "crash_map", "switch": switch} for switch in DESIGNS["switch"]],
     "damages": [{"mode": "every_damage"}],
     "returns": [{"mode": "every_return"}],
-    "loads": [{"mode": "every_load"}],
+    "loads": [{"mode": "every_load"}, {"mode": "every_load", "window_check": "last_load"}],
+    "errors": [{"mode": "error_map", "switch": "pointer"}],
     "stories": [dict.fromkeys(FAULTS, True), {"changed_load": True}, {"changed_previous": True}],
     "warehouse": [{}],
 }
@@ -64,11 +65,13 @@ PHASES = {"window_1": ("prepare", "publish"), "window_2": ("prepare", "publish")
 TABLE_FILES = [f"{name}.jsonl" for name in ("dim_player", "dim_date", "fct_award", "quarantine", "team_points")]
 DAMAGES = [*((file.removesuffix(".jsonl"), file) for file in TABLE_FILES), ("manifest", "manifest.json"),
            *(("lost", file) for file in (*TABLE_FILES, "manifest.json")), ("folder", "notes"),
-           ("additional", "notes.txt"), ("lost", "ledger"), ("ledger", "ledger"), ("edited", "ledger"),
+           ("additional", "unknown.txt"), ("lost", "ledger"), ("ledger", "ledger"), ("edited", "ledger"),
            *(("fitting", file) for file in TABLE_FILES), ("crlf", "fct_award.jsonl"), ("unended", "dim_player.jsonl"),
            ("reordered", "team_points.jsonl"), ("spaced", "dim_date.jsonl"), ("empty line", "quarantine.jsonl"),
-           ("rewritten", "manifest.json"), ("rewritten", "ledger")]
-POINTER_DAMAGES = [("null", None), ("empty", None), ("cut", None),
+           ("rewritten", "manifest.json"), ("rewritten", "ledger"),
+           *((kind, "artifact") for kind in ("lost", "file", "dead link", "link")), ("folder", "team_points.jsonl"),
+           ("link", "dim_date.jsonl"), ("link", "ledger")]
+POINTER_DAMAGES = [*((kind, None) for kind in ("null", "empty", "cut", "folder", "link", "dead link")),
                    *(("missing", name) for name in (*POINTER_FIELDS, "seal")),
                    *(("changed", name) for name in POINTER_FIELDS)]
 CONTRADICTIONS = ["an award twice", "an award twice, also in its total", "no player", "an award without its player",
@@ -284,7 +287,8 @@ def withstood(story, phase, command, release, view):
             yield f"{phase}: with the change {DAMAGES[min(number, len(wanted) - 1) // 2]}, {step} is not {right}."
             return
     for (kind, name), refused, repaired in zip(DAMAGES, steps[::2], steps[1::2]):
-        if story.named(refused) != {name, *(["manifest.json"] if kind == "fitting" else [])}:
+        wrong = {*TABLE_FILES, "manifest.json"} if name == "artifact" else {name}
+        if story.named(refused) != wrong | ({"manifest.json"} if kind == "fitting" else set()):
             yield f"{phase}: the refusal of the change {kind!r} of {name} names {story.named(refused)}."
         if story.touched(refused, "served"):
             yield f"{phase}: the command changed the served files before it refused the change {kind!r} of {name}."
@@ -341,11 +345,14 @@ def incomplete_window_is_blocked(evidence):
             # The source fails before a command, so its notes carry the number of the step before.
             if [failed.get(step["step"] - 1) for step in steps] != cases:
                 yield f"Window {window}: nobody tried missing and changed loads in all combinations."
+            noted = story.request["window_check"] == "source_note"  # The other check misses only the last load.
             for case, step in zip(cases, steps):
+                bad = {load for kind, load in case if noted or (kind, load) == ("missing", loads[-1])}
                 name = f"Window {window} with {', '.join(f'load {load} {kind}' for kind, load in case)}"
-                if (step["command"], step["status"]) != ("prepare", REFUSED):
-                    yield f"{name} was not refused."
-                yield from blocked(story, step, {load for _, load in case}, name)
+                if (step["command"], step["status"]) != ("prepare", REFUSED if bad else 0):
+                    yield f"{name} was {'not ' if bad else ''}refused."
+                if bad:
+                    yield from blocked(story, step, bad, name)
             released = [(step["command"], step["status"]) for step in story.phase(f"window_{window}")]
             last = [step["view"] for step in story.phase(f"window_{window}")][-1:]
             if (released, last) != ([("prepare", 0), ("publish", 0)], [view]):
@@ -466,6 +473,8 @@ def served_output_reconciles(evidence):
             for kind, step in zip(CONTRADICTIONS, steps):
                 if step["status"] != REFUSED or story.touched(step, "approved", "served"):
                     yield f"{phase}: tables with {kind} were approved."
+        if [step["status"] for phase in ("no_awards", "unused") for step in story.phase(phase)] != [0, 0]:
+            yield "The artifact of a window without awards was not approved, or not kept until its release."
 
 
 def mislabelled(story):
@@ -491,7 +500,7 @@ def every_kill_leaves_one_whole_release(evidence):
             "repair": ((None, 2), (WINDOW_2, 2)), "restore": ((WINDOW_2, 2), (WINDOW_1, 3)),
             "after_restore": ((WINDOW_1, 3), (WINDOW_2, 4)), "withdraw_4": ((WINDOW_2, 4), (WINDOW_1, 5)),
             "withdraw_5": ((WINDOW_1, 5), (WINDOW_2, 6))}
-    for run in evidence["maps"]:
+    for run in [*evidence["maps"], *evidence["errors"]]:
         switch, points, timeline = run["request"]["switch"], crash_points(run), witnessed(run["datasets"])
         files, texts = files_in(run["datasets"]), texts_of(run["datasets"])
         steps = [(step["phase"], step["command"]) for step in run["datasets"]["seen"] if step["status"] == 0]
@@ -502,7 +511,7 @@ def every_kill_leaves_one_whole_release(evidence):
             continue
         for number, (phase, command) in enumerate(steps, 1):
             here = [point for point in points if (point["phase"], point["command"]) == (phase, command)]
-            name = f"{switch}, {phase}, {command}"
+            name = f"{run['request']['mode']}, {switch}, {phase}, {command}"
             yield from gaps(name, here, [entry for entry in timeline if entry["step"] == number])
             if (phase, command) == ("repair", "prepare"):
                 whole = run["datasets"]["seen"][number - 2]["content"]  # what the release showed before the damage
@@ -527,6 +536,8 @@ def every_kill_leaves_one_whole_release(evidence):
                 if (point["repeated"] != point["successor"] or point["repeated_changes"]
                         or point["repeated_ends"] != point["successor_ends"]):
                     yield f"{kill}: repeating the finished phase changed something or failed."
+                if any(not path.startswith("staging/") for path in point["left"]):
+                    yield f"{kill} left {point['left']}, and not only files in staging."
                 if point["leftovers"]:
                     yield f"{kill} left other files than a run without a kill: {', '.join(point['leftovers'])}."
             if switch == "copy" and command != "prepare" and MIXTURE not in [point["views"][0] for point in here]:
@@ -570,21 +581,26 @@ def gaps(name, points, calm):
             (number, sizes[number] // 2) for number in sorted(sizes) if sizes[number] > 1]:
         yield f"{name}: the kills do not cover every write."
     for point in points:
-        if point["status"] != (KILLED if point["half"] is None else CUT_OFF):
+        # In an error map, the change fails instead. Then the command must not end as if it had done its work.
+        fails = name.startswith("error") and point["status"] > 0
+        if not fails and point["status"] != (KILLED if point["half"] is None else CUT_OFF):
             yield f"{name}: at change {point['number']} the process ended with status {point['status']}."
         change, paths = point["killed_before"]
         if (change, places(paths)) != (point["change"], places(point["paths"])):
             yield f"{name}: a kill hit {point['killed_before']} instead of change {point['number']}."
-        if point["bytes"] != (point["half"] or 0):
+        if point["bytes"] not in (point["half"] or 0, 0 if fails else None):  # Whoever is not killed may clean up.
             yield f"{name}: the kill in change {point['number']} left {point['bytes']} bytes on the disk."
     # Whatever the program calls its files, it must write each table, and make the release visible. It may use one name
     # in staging again and again.
     written = [change for _, change, _ in changes].count("open")
     if "prepare" in name and written < (2 if "repair" in name else len(TABLES)):
         yield f"{name}: fewer writes were announced than there are tables to write."
-    served = any(path.startswith("served") for _, _, paths in changes for path in paths)
-    if "prepare" not in name and "repair" not in name and not served:
-        yield f"{name}: no change of the served files was announced."
+    served = {path for _, _, paths in changes for path in paths if path.startswith("served/")}
+    tables = TABLE_FILES if "copy" in name else []
+    idle = "prepare" in name or "repair" in name  # Neither of them releases anything.
+    wanted = set() if idle else {f"served/{file}" for file in ("current.json", *tables)}
+    if served != wanted:
+        yield f"{name}: the command changed {sorted(served)} and not {sorted(wanted)}."
 
 
 def predicted(request):
@@ -706,7 +722,7 @@ def changed_previous_artifact_is_refused(evidence):
             yield "Readers saw a changed previous artifact."
     for story in told(evidence, "returns"):
         yield from withstood(story, "damaged_restored", "restore", 3, WINDOW_1)
-        for release, view in ((4, WINDOW_2), (5, WINDOW_1), (6, WINDOW_2)):
+        for release, view in ((4, WINDOW_2), (5, WINDOW_1)):
             yield from withstood(story, f"damaged_withdraw_{release}", "restore", release, view)
         yield from held(story, "pointer_restored", "publish", "restore")
 

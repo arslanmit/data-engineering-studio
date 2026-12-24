@@ -4,6 +4,7 @@ Original synthetic data only. This program plays the source, the scheduler, some
 readers. The tables come from input/tables.jsonl, which holds what the warehouse stage has built from the same loads.
 """
 
+import errno
 import fcntl
 import functools
 import gc
@@ -29,16 +30,21 @@ TABLES = ("dim_player", "dim_date", "fct_award", "quarantine", "team_points")
 FAULTS = ("missing_loads", "changed_artifact", "crash")
 # What somebody changes in an artifact, one after another, and the name of what has changed: each table without its
 # manifest, the manifest alone, each file that gets lost, something additional, the ledger, the ledger together with a
-# changed table that fits it, each table together with a fitting manifest, and the same rows in other bytes.
+# changed table that fits it, each table together with a fitting manifest, the same rows in other bytes, and a folder or
+# a link in the place of a file or of the whole artifact. If packaging leaves something as it is, the next refusal names
+# it as well.
 FILES = [f"{name}.jsonl" for name in TABLES]
 DAMAGES = [*zip(TABLES, FILES), ("manifest", "manifest.json"), *(("lost", file) for file in (*FILES, "manifest.json")),
-           ("folder", "notes"), ("additional", "notes.txt"), ("lost", "ledger"), ("ledger", "ledger"),
+           ("folder", "notes"), ("additional", "unknown.txt"), ("lost", "ledger"), ("ledger", "ledger"),
            ("edited", "ledger"), *(("fitting", file) for file in FILES), ("crlf", "fct_award.jsonl"),
            ("unended", "dim_player.jsonl"), ("reordered", "team_points.jsonl"), ("spaced", "dim_date.jsonl"),
-           ("empty line", "quarantine.jsonl"), ("rewritten", "manifest.json"), ("rewritten", "ledger")]
+           ("empty line", "quarantine.jsonl"), ("rewritten", "manifest.json"), ("rewritten", "ledger"),
+           *((kind, "artifact") for kind in ("lost", "file", "dead link", "link")), ("folder", "team_points.jsonl"),
+           ("link", "dim_date.jsonl"), ("link", "ledger")]
 # What somebody does to the pointer. A changed field keeps the old seal. Without a field, the seal fits the others.
 FIELDS = ("release", "window", "digest", "previous", "withdrew")
-POINTER_DAMAGES = [("null", None), ("empty", None), ("cut", None),
+PLACES = ("lost", "folder", "link", "dead link")  # what somebody does to a place, whatever the file there says
+POINTER_DAMAGES = [*((kind, None) for kind in ("null", "empty", "cut", *PLACES[1:])),
                    *(("missing", name) for name in (*FIELDS, "seal")), *(("changed", name) for name in FIELDS)]
 
 
@@ -64,7 +70,7 @@ def with_total(tables, awards, points):
 CONTRADICTIONS = {
     "an award twice": lambda tables: {"fct_award": [tables["fct_award"][0], *tables["fct_award"]]},
     "an award twice, also in its total": lambda tables: {
-        "fct_award": [tables["fct_award"][0], *tables["fct_award"]],
+        "fct_award": [*tables["fct_award"], tables["fct_award"][0]],
         **with_total(tables, 1, tables["fct_award"][0]["points"])},
     "no player": lambda tables: {"dim_player": []},
     "an award without its player": lambda tables: {"dim_player": [
@@ -147,18 +153,26 @@ def path_of(target):
 
 
 def put(path, body):
-    """Put a new file in the place of an old one. The old one may be read-only."""
-    path.unlink(missing_ok=True)
+    """Put a new file in the place of an old one. The old one may be read-only, a link or a folder."""
+    clear(path)
     path.write_bytes(body)
+
+
+def clear(path):
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path)
+    else:
+        path.unlink(missing_ok=True)
 
 
 def watch(say, folder, stop, half):
     """Let Python announce each change of the file system before it happens, and kill the process before one of them.
 
     With half, the process may still open the file. The system then ends it when half of the bytes are on the disk.
+    In an error map, nobody kills the process. The change or the write fails instead, as on a full disk.
     Return a function that ends the watch.
     """
-    numbers, opened = itertools.count(1), []
+    numbers, opened, fails = itertools.count(1), [], parameters["mode"] == "error_map"
 
     def finished():
         """Tell the size of the last file, which is complete before the next change."""
@@ -174,8 +188,10 @@ def watch(say, folder, stop, half):
         names = [short(os.path.relpath(path, folder)) for path in paths]
         say(("file system", "change", {"number": number, "change": event, "paths": names}))
         if number == stop and half:
-            signal.signal(signal.SIGXFSZ, signal.SIG_DFL)
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN if fails else signal.SIG_DFL)
             resource.setrlimit(resource.RLIMIT_FSIZE, (half, resource.getrlimit(resource.RLIMIT_FSIZE)[1]))
+        elif number == stop and fails:
+            raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
         elif number == stop:
             os.kill(os.getpid(), signal.SIGKILL)  # Nothing is flushed, closed or cleaned up.
         elif event == "open":
@@ -209,11 +225,15 @@ def perform(say, folder, command, arguments, stop, half):
     try:
         result = getattr(release, command)(
             folder, report=lambda event, **facts: say(("release", event, facts)), **arguments)
+        say(("result", result, {}))
+        end()
     except release.Refused as refusal:
         say(("supervisor", "refused", {"reason": str(refusal), "names": list(refusal.names)}))
         sys.exit(REFUSED)
-    say(("result", result, {}))
-    end()
+    except OSError:
+        if parameters["mode"] != "error_map":
+            raise
+        sys.exit(1)  # The program has reported the failed change, so nobody needs its traceback.
 
 
 @functools.cache
@@ -353,9 +373,13 @@ class Store:
     # The commands with their arguments
 
     def prepare(self, window, loads, kinds=None, tables=None, **kill):
-        arrived = [page(load, (kinds or {}).get(load, "whole")) for load in sorted(loads)]
+        """Close a window. The last load arrives first, and a repeat gets its rows in another order."""
+        arrived = [page(load, (kinds or {}).get(load, "whole")) for load in sorted(loads, reverse=True)]
+        tables = tables or built(BUILDS[frozenset(loads)])
+        if self.phase.endswith("_again"):
+            tables = {name: rows[::-1] for name, rows in tables.items()}
         return self.run("prepare", note=NOTES[window], arrived=arrived, window_check=parameters["window_check"],
-                        tables=tables or built(BUILDS[frozenset(loads)]), **kill)
+                        tables=tables, **kill)
 
     def publish(self, artifact, after, **kill):
         return self.run("publish", artifact=artifact, after=after, artifact_check=parameters["artifact_check"],
@@ -408,14 +432,12 @@ class Store:
             return self.tamper(artifact, file)
         if kind == "edited":
             return self.tamper(artifact, ledger=True)
-        path = Path(self.folder, "artifacts", artifact, file)
-        if file == "ledger":
-            path = Path(self.folder, "approved", f"{artifact}.json")
+        folder = Path(self.folder, "artifacts", artifact)
+        ledger = Path(self.folder, "approved", f"{artifact}.json")
+        path = {"artifact": folder, "ledger": ledger}.get(file, folder / file)
         body = path.read_bytes() if path.is_file() else b""
-        if kind == "lost":
-            path.unlink(missing_ok=True)
-        elif kind == "folder":
-            path.mkdir(exist_ok=True)
+        if kind in PLACES:
+            self.misplace(path, kind)
         elif kind in BYTES:
             put(path, BYTES[kind](body))
         elif kind in TABLES:
@@ -423,8 +445,20 @@ class Store:
             put(path, b"".join(
                 line + b"\n" for line in (canonical({**json.loads(first), "changed": True}), *others)))
         else:
-            put(path, body[:50])  # An additional file is empty.
+            put(path, body[:50] + b"\xff")  # No text ends like this.
         self.note("somebody", "changed", kind=kind, artifact=artifact[:12], file=file)
+
+    def misplace(self, path, kind):
+        """Take away what is there, or put a folder or a link in its place. A link may lead to the old bytes."""
+        aside = Path(self.folder, "aside", str(self.step))  # A program may have left an older link as it was.
+        aside.parent.mkdir(exist_ok=True)
+        if kind == "link" and path.exists():
+            path.rename(aside)
+        clear(path)
+        if kind == "folder":
+            path.mkdir()
+        elif kind != "lost":
+            path.symlink_to(aside)
 
     @contextmanager
     def damaged_pointer(self, kind, field):
@@ -441,8 +475,11 @@ class Store:
                 "release": pointer["release"] + 1, "window": 3 - pointer["window"], "digest": "0" * 64,
                 "previous": itself, "withdrew": None if pointer.get("withdrew") else pointer["release"]}[field]})
         else:
-            new = {"null": b"null", "empty": b"", "cut": old[:len(old) // 2]}[kind]
-        put(path, new)
+            new = {"null": b"null", "empty": b"", "cut": old[:len(old) // 2] + b"\xff"}.get(kind)
+        if new is None:
+            self.misplace(path, kind)
+        else:
+            put(path, new)
         self.note("somebody", "changed", kind=kind, file="pointer", field=field)
         yield
         put(path, old)
@@ -546,9 +583,12 @@ OLD, NEW = (1, FIRST), (2, FIRST | SECOND)
 def every_damage(run):
     """Damage artifacts and the pointer in many ways before and while they are served, and before a restore.
 
-    Also package tables that contradict each other, and name wrong releases.
+    Also package tables that contradict each other, a window without awards, and name wrong releases.
     """
     contradictions(run, "contradiction", *OLD)
+    empty = {**built(BUILDS[frozenset(FIRST)]), "fct_award": [], "team_points": []}
+    run.phase = "no_awards"
+    _, unused = run.prepare(*OLD, tables=empty)
     run.phase = "window_1_prepared"
     _, first = run.prepare(*OLD)
     if first:
@@ -558,7 +598,7 @@ def every_damage(run):
     contradictions(run, "contradiction_next", *NEW)
     run.phase = "window_2_prepared"
     _, second = run.prepare(*NEW)
-    if not (first and second and run.seen[-1]["release"]):
+    if not (first and second and unused and run.seen[-1]["release"]):
         return
     damages(run, "damaged_next", second, lambda: run.publish(second, after=1), NEW)
     pointers(run, "pointer_next", lambda: run.publish(second, after=1), lambda: run.publish(second, after=None))
@@ -569,6 +609,7 @@ def every_damage(run):
     wrong_numbers(run, "wrong_current", first, (None, 1, 3, 9), (None, 1, 3, 9))
     once(run, "late_release", run.publish, first, None)
     damages(run, "damaged_previous", first, lambda: run.restore(2), OLD)
+    once(run, "unused", run.publish, unused, 2)  # Nobody has released it yet, but the program keeps all artifacts.
 
 
 def every_return(run):
@@ -593,7 +634,8 @@ def every_return(run):
     once(run, "late_restore", run.restore, 2)
     # Release 5 shows window 1 again. Whoever withdraws a restored release gets the one that was withdrawn before it.
     for release, artifact, again in ((4, first, OLD), (5, second, NEW), (6, first, OLD)):
-        damages(run, f"damaged_withdraw_{release}", artifact, functools.partial(run.restore, release), again)
+        if release < 6:  # Both windows have returned by then, and a run may write only a limited number of bytes.
+            damages(run, f"damaged_withdraw_{release}", artifact, functools.partial(run.restore, release), again)
         once(run, f"withdraw_{release}", run.restore, release)
         once(run, f"withdraw_{release}_again", run.restore, release)
     once(run, "late_withdraw", run.restore, 5)
@@ -721,7 +763,7 @@ def main():
     else:
         with tempfile.TemporaryDirectory() as folder:
             runs = [Store(folder)]
-            if mode == "crash_map":
+            if mode in ("crash_map", "error_map"):
                 points = list(crash_map(runs[0]))
             elif mode in LONG_STORIES:
                 LONG_STORIES[mode](runs[0])

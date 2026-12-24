@@ -312,9 +312,10 @@ class ProgramTest(unittest.TestCase):
 
     def test_a_ledger_or_manifest_that_says_nothing_approves_nothing(self):
         artifact = self.prepare(built(1))
-        for body in ("null", "[]", "7", "{}", "x"):
-            (self.store / "approved" / f"{artifact}.json").write_text(body)
-            (self.store / "artifacts" / artifact / "manifest.json").write_text(body)
+        for body in ("null", "[]", "7", "{}", "x", None):
+            for path in (self.store / "approved" / f"{artifact}.json",
+                         self.store / "artifacts" / artifact / "manifest.json"):
+                path.unlink() if body is None else path.write_text(body)
             for check, name in (("approved_digest", "ledger"), ("own_manifest", "manifest.json")):
                 with self.subTest(body=body, check=check), self.refused(name):
                     program.check_artifact(self.store, artifact, check)
