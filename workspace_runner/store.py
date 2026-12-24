@@ -28,7 +28,7 @@ from workspace_runner.manifest import (
 )
 
 STORE_VERSION = 1
-MAX_FILES = 32
+MAX_FILES = 64
 MAX_SOURCE_BYTES = 262_144
 DEFAULT_LIMITS = {"memory_mb": 96, "cpu_percent": 50, "pids": 32, "timeout_seconds": 20}
 FOLDERS = ("staging", "snapshots", "runs")
@@ -237,7 +237,7 @@ class Workspace:
             if os.path.lexists(path):
                 if self._is_project(path):
                     if exist_ok:
-                        return self.project(project_id)
+                        return self.project(project_id, limits)
                     raise ValueError(f"Project already exists: {project_id}")
                 if not exist_ok or path.is_symlink() or not path.is_dir():
                     raise ValueError(f"{project_id} exists but is not a project folder. Rename or delete it.")
@@ -260,7 +260,8 @@ class Workspace:
             sync_directory(path.parent)
         return Project(self, path)
 
-    def project(self, project_id):
+    def project(self, project_id, limits=None):
+        """Open a project. If somebody has deleted its settings, write them again with these limits."""
         path = self._path(project_id)
         if not self._is_project(path):
             raise ValueError(f"Unknown project: {project_id}")
@@ -268,7 +269,7 @@ class Workspace:
             # Users may delete old snapshots or records together with their folder.
             (path / name).mkdir(exist_ok=True)
         if not (path / "project.json").exists():
-            write_atomic(path / "project.json", self._new_settings(project_id, DEFAULT_LIMITS), path / "staging")
+            write_atomic(path / "project.json", self._new_settings(project_id, limits or DEFAULT_LIMITS), path / "staging")
         return Project(self, path)
 
     @staticmethod
