@@ -40,9 +40,9 @@ function loads(entries){
     return item;
   }));
 }
-function bead({id,points,wrong,fresh},name){
+function bead({id,points,wrong,uncovered,fresh},name){
   const kind=name||(wrong?'wrong':fresh?'fresh':'');
-  return Object.assign(make('span',`${id} ${points}`,'award '+kind),{title:`Award ${id}, ${points} points. ${{wrong:'It must not be here.',fresh:'This build wrote it.',aside:'It does not count.',missing:'It should count.'}[kind]||'An earlier build wrote it.'}`});
+  return Object.assign(make('span',`${id} ${points}`,'award '+kind),{title:`Award ${id}, ${points} points. ${{wrong:uncovered?'Its version does not cover this moment.':'It must not be here.',fresh:'This build wrote it.',aside:'It does not count.',missing:'It should count.'}[kind]||'An earlier build wrote it.'}`});
 }
 function picture({columns,rows,missing,quarantine}){
   const head=make('tr');
@@ -91,7 +91,7 @@ function legend(){
     mark.style.setProperty('--team',color(team));
     item.append(mark,'valid in '+team);
     return item;
-  }),...[['fresh','written by this build'],['','left as it was'],['wrong','must not be here, or is missing'],['aside','set aside']].map(([kind,meaning])=>{
+  }),...[['fresh','written by this build'],['','left as it was'],['wrong','does not belong here, or is missing'],['aside','set aside']].map(([kind,meaning])=>{
     const item=make('li');
     item.append(make('span','A 8','award '+kind),meaning);
     return item;
@@ -169,8 +169,9 @@ el('ask').onclick=async()=>{
   text('answered','Loading DuckDB and asking…');
   try{
     const {execute}=await import('./duck-engine.js');
+    if(turn!==asking)return; // A second click can overtake the first one while the engine loads.
     // Text looks the same in every browser. DuckDB would send a moment as a number.
-    answer=await execute(script(run),`SELECT COLUMNS(*)::VARCHAR FROM (\n${query}\n)`,false,200);
+    answer=await execute(script(run),`SELECT COLUMNS(*)::VARCHAR FROM (${query}\n)`,false,200);
     said=answer.rows.length?`${answer.rows.length} row${answer.rows.length>1?'s':''}.`:'No row.';
   }catch(error){said='DuckDB stopped: '+error.message;}
   if(turn!==asking)return;

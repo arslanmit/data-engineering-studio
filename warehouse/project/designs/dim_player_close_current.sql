@@ -2,8 +2,9 @@
 -- depends_on: {{ ref('stg_move') }}
 
 {% if is_incremental() %}
--- Close the current version of a player who moves, and open the next one. This expects that moves arrive in order, one for
--- each player and build, and only for players that the table already knows.
+-- Close the current version of a player who moves, and open the next one. This expects that moves arrive in order and only
+-- once, that none of them is contradicted later, and that a build brings one move at most for each player. It also expects
+-- that the table already knows every player who moves or gets an award.
 with arrived as (
     select player, team, moved_at
     from {{ ref('move_variant') }}

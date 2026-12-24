@@ -59,6 +59,8 @@ test('explanations claim only what the run observed',()=>{
     if(said.includes('Only the tests notice'))assert.ok(run.builds[2].failed_tests.includes('awards_match_the_deliveries'),name);
     assert.equal(said.includes('it counts twice'),found.includes('B ×2'),name);
     assert.equal(said.includes('overlaps the version of Fox'),found.includes('broken versions'),name);
+    assert.equal(said.includes('nothing was closed or opened'),request.versions==='close_current'&&run.states.slice(1,3).every(({dim_player},index)=>dim_player.every(({build})=>build<index+2)),name);
+    assert.equal(/selects no row for it/.test(said),request.awards==='newer'&&found.includes('C stays'),name);
     if(/cannot show the gap|so nothing is missing/.test(said)&&request.versions==='rebuild')assert.equal(outcome(run.verdict),'right',name);
   }
 });
@@ -81,6 +83,39 @@ test('an award without a version and a version that ends before it starts are sh
   assert.deepEqual(shown.filter(({team})=>team===null).map(({player,awards})=>[player,awards.map(({id,wrong})=>id+wrong)]),[[7,['Atrue']]]);
   assert.deepEqual(shown.filter(({broken})=>broken).map(({team,awards})=>[team,awards.map(({id,wrong})=>id+wrong)]),[['Owl',['Btrue']]]);
   assert.deepEqual(faults(seen),['A for no team','broken versions']);
+});
+
+test('added and reordered builds keep their columns and their story',()=>{
+  const run=load({...all,awards:'merge'}), order=[0,1,2,3,2], more={...run,builds:order.map(index=>run.builds[index]),states:order.map(index=>run.states[index])};
+  assert.deepEqual(points(more),points(run));
+  assert.deepEqual(answers(more),answers(run));
+  assert.deepEqual(script(more),script(run));
+  assert.match(steps(more,more)[4].told,/ No stored award changes\. /);
+  const first=[3,0,1,2], early={...run,builds:first.map(index=>run.builds[index]),states:first.map(index=>run.states[index])};
+  assert.deepEqual([points(early),answers(early)],[points(run),answers(run)]);
+});
+
+test('each combination of right and wrong builds has a name of its own',()=>{
+  const calm={wrong:[],versions:[],keys:[],totals:[]}, wrong={...calm,wrong:['fct_award']}, asked={...calm,keys:['E']};
+  assert.deepEqual([[calm,calm],[wrong,calm],[calm,wrong],[wrong,wrong],[asked,asked]].map(([backfill,refresh])=>outcome({backfill,refresh})),['right','backfill','refresh','both','both']);
+});
+
+test('an award keeps its place in the picture and its points in the box, whatever a changed model stores',()=>{
+  const run=structuredClone(load(all));
+  run.states[2].fct_award[0].event_time=null;
+  run.states[2].quarantine[0].event_time=null;
+  run.states[2].fct_award[1].points=4.5;
+  const step=steps(run,run)[2], places=[...step.rows.flatMap(({awards})=>awards),...step.quarantine].map(({column})=>column);
+  assert.equal(step.columns.at(-1),null);
+  assert.ok(places.every(column=>column>=0&&column<step.columns.length));
+  assert.ok(script(run).some(line=>line.startsWith('CREATE TABLE backfill.fct_award ')&&line.includes('points DOUBLE')));
+  assert.ok(script(run).some(line=>line.startsWith('CREATE TABLE refresh.fct_award ')&&line.includes('points BIGINT')));
+});
+
+test('an award whose version does not cover it is not called superfluous',()=>{
+  const run=load({...all,awards:'merge',versions:'close_current'}), award=steps(run,run)[2].rows.flatMap(({awards})=>awards).find(({id})=>id==='B');
+  assert.deepEqual([award.wrong,award.uncovered],[true,true]);
+  assert.ok(choices.every(request=>{const run=load(request);return steps(run,run).every(({rows})=>rows.every(({awards,broken})=>awards.every(({uncovered})=>!uncovered||broken)));}));
 });
 
 test('empty values of a changed program are shown and stop nothing',()=>{
@@ -150,7 +185,9 @@ test('one query is accepted however it is written, and nothing else',()=>{
     '/* a note; */ SELECT 1':'SELECT 1','SELECT 1; -- done;':'SELECT 1',"-- mine\n\nselect ';' as sign ;\n":"select ';' as sign",
     '(SELECT 1) UNION ALL SELECT 2':'(SELECT 1) UNION ALL SELECT 2','from backfill.dim_date':'from backfill.dim_date','VALUES (1)':'VALUES (1)',
     [`WITH "a;b" AS (SELECT '-- no note, it''s /* text */') FROM "a;b"`]:`WITH "a;b" AS (SELECT '-- no note, it''s /* text */') FROM "a;b"`,
-    'SELECT 7 -- seven\n+ 1':'SELECT 7  \n+ 1'}))assert.equal(single(sql),query,sql);
+    'SELECT 7 -- seven; or eight\n+ 1':'SELECT 7 \n+ 1'}))assert.equal(single(sql).trim().replace(/ +/g,' '),query,sql);
+  // Every line stays where it was, because DuckDB names the line of an error.
+  assert.equal(single('/* a\n b */\n-- c\n\nSELECT x').split('\n').indexOf('SELECT x'),4);
   for(const sql of ['','-- only a note','SELECT 1; SELECT 2','DROP TABLE backfill.fct_award',';','selection'])assert.throws(()=>single(sql),/^Error: Use one SELECT or WITH statement\.$/,sql);
 });
 

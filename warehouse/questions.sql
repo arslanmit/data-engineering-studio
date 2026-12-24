@@ -18,7 +18,9 @@ FROM (
     FROM backfill.dim_player
     WINDOW versions AS (PARTITION BY player ORDER BY valid_from)
 )
-WHERE valid_from <> expected_from OR valid_to <> expected_to OR valid_from >= valid_to
+WHERE (valid_from < valid_to) IS NOT TRUE
+   OR valid_from IS DISTINCT FROM expected_from
+   OR valid_to IS DISTINCT FROM expected_to
 ORDER BY ALL
 
 -- name: Where do the versions not follow the moves?
@@ -47,8 +49,7 @@ SELECT award.event_id, award.event_time, version.team, version.valid_from, versi
 FROM backfill.fct_award AS award
 LEFT JOIN backfill.dim_player AS version USING (player_key)
 WHERE version.player IS DISTINCT FROM award.player
-   OR award.event_time < version.valid_from
-   OR award.event_time >= version.valid_to
+   OR (award.event_time >= version.valid_from AND award.event_time < version.valid_to) IS NOT TRUE
 ORDER BY ALL
 
 -- name: Which players have other points than their deliveries give?

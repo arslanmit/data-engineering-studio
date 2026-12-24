@@ -2,8 +2,11 @@
 export const SURPRISES=['late_award','contradiction','late_move'];
 export const AWARDS={replace_players:'Replace players with news',merge:'Merge delivered awards',newer:'Append newer awards',append:'Append delivered awards'};
 export const VERSIONS={rebuild:'Built from all moves',close_current:'Current one closed',end_included:'End included'};
-export const OUTCOMES={right:'Both builds are right',backfill:'Only the full refresh is right',both:'Both builds are wrong'};
-export const outcome=({backfill,refresh})=>refresh.wrong.length?'both':backfill.wrong.length?'backfill':'right';
+export const OUTCOMES={right:'Both builds are right',backfill:'Only the full refresh is right',refresh:'Only the backfill is right',both:'Both builds are wrong'};
+const bad=({wrong,versions,keys,totals})=>[wrong,versions,keys,totals].some(found=>found.length);
+export const outcome=({backfill,refresh})=>bad(refresh)?bad(backfill)?'both':'refresh':bad(backfill)?'backfill':'right';
+/* Where the last build of the backfilled database and of the full refresh stand. A learner may add or reorder builds. */
+const last=builds=>['backfill','refresh'].map(name=>builds.findLastIndex(({database})=>database===name));
 export const list=names=>names.length<2?names.join():names.slice(0,-1).join(', ')+' and '+names.at(-1);
 export const deliveries=pages=>pages.flatMap(({load,body})=>JSON.parse(body).deliveries.map(row=>({load,...row})));
 const DAYS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -108,8 +111,8 @@ function complaints({awards,missing,broken}){
 
 /* The columns of the picture. Each one stands for a moment, so the distances are not to scale. */
 export function moments(pages,moves,states){
-  const times=[...deliveries(pages).map(row=>row.event_time),...states.flatMap(state=>state.fct_award.map(row=>row.event_time).filter(Boolean))].sort();
-  if(!times.length)return [];
+  const times=[...deliveries(pages),...states.flatMap(({fct_award,quarantine})=>[...fct_award,...quarantine])].map(row=>row.event_time??null).sort();
+  if(!times[0])return times.slice(0,1);
   const earliest=new Date(Date.parse(times[0])-864e5).toISOString().slice(0,19)+'Z';
   return [...new Set([...times,...moves.map(row=>row.moved_at).filter(time=>time>=earliest)])].sort();
 }
@@ -120,7 +123,8 @@ export function rows(state,seen,columns,build){
   const lost=[...new Set(seen.awards.filter(award=>!found.some(({key})=>key===award.player_key)).map(({player})=>player))];
   found.push(...lost.map(player=>({player,team:null,from:0,to:0,key:null})));
   return found.map(row=>({...row,awards:seen.awards.filter(award=>row.key===null?!found.some(({key})=>key===award.player_key)&&award.player===row.player:award.player_key===row.key)
-    .map(({event_id,points,event_time,misplaced,outside,again,contradicted,build:written})=>({id:event_id,points,column:place(event_time),wrong:misplaced||outside||again||contradicted,fresh:written===build}))}))
+    .map(({event_id,points,event_time,misplaced,outside,again,contradicted,build:written})=>({id:event_id,points,column:place(event_time),
+      wrong:misplaced||outside||again||contradicted,uncovered:outside&&!misplaced&&!again&&!contradicted,fresh:written===build}))}))
     // A version that ended before the first moment matters only if an award points to it.
     .filter(({to,awards,broken})=>to>0||awards.length||broken)
     .sort((a,b)=>a.player-b.player||(a.start<b.start?-1:1));
@@ -146,8 +150,7 @@ export function contents(pages,moves){
 }
 
 export function steps({builds,states,request},{pages,moves}){
-  const read={}, columns=moments(pages,moves,states), loads=pages.map(({load})=>load);
-  let before;
+  const read={}, before={}, columns=moments(pages,moves,states), loads=pages.map(({load})=>load);
   return builds.map((build,index)=>{
     const range=loads.filter(load=>load>=build.first_load&&load<=build.last_load), known=read[build.database];
     const earlier=known?[...known]:[], newest=Math.max(0,...earlier);
@@ -156,13 +159,13 @@ export function steps({builds,states,request},{pages,moves}){
     const skipped=loads.filter(load=>load<Math.max(...now)&&!now.has(load)), again=range.filter(load=>earlier.includes(load)), fresh=range.filter(load=>!earlier.includes(load));
     const said=!known?[build.database==='refresh'?`A full refresh reads ${span(range)} into an empty database.`:`Build ${build.build} reads ${span(range)} into an empty database. It stores ${counted(seen.awards.map(({event_id})=>event_id))||'no award'}.`]:
       [again.length?fresh.length?`The backfill comes back for ${span(fresh)} and reads ${span(again)} again.`:`The backfill reads ${span(again)} again.`:
-        skipped.length&&range[0]>newest?`The scheduler has skipped ${span(skipped)}. Build ${build.build} reads ${span(range)}.`:`Build ${build.build} reads ${span(range)}.`,changes(before,seen)];
+        skipped.length&&range[0]>newest?`The scheduler has skipped ${span(skipped)}. Build ${build.build} reads ${span(range)}.`:`Build ${build.build} reads ${span(range)}.`,changes(before[build.database],seen)];
     if(known){
       const written=states[index].fct_award.filter(row=>row.build===build.build).map(({player})=>player), quiet=unique(states[index].fct_award.map(({player})=>player)).filter(player=>!written.includes(player));
       if(quiet.length)said.push(`It leaves the awards of ${players(quiet)} untouched.`);
     }
     said.push(complaints(seen));
-    before=seen;
+    before[build.database]=seen;
     const place=time=>columns.indexOf(time), sent=new Map(deliveries(pages.filter(({load})=>now.has(load))).map(row=>[row.event_id,row]));
     return {build,told:said.filter(Boolean).join(' '),columns,rows:rows(states[index],seen,columns,build.build),
       missing:seen.missing.map(id=>({id,points:sent.get(id).points,column:place(sent.get(id).event_time)})),
@@ -178,13 +181,13 @@ export function decisions({request:{late_award,contradiction,late_move,awards,ve
     merge:'A merge updates and inserts. It never deletes, and it only looks at delivered awards.'+(contradiction?' C has lost its right to be there, so the model returns no row for it, and the stored row stays.':'')+
       (late_move?' A was not delivered again, so nobody asked again for the version that it belongs to.':'')+(contradiction||late_move?'':' Here nothing had to be removed or looked up again, so this run cannot show the gap.'),
     newer:'The build asks only for awards that are newer than the newest stored one, E at 10:08.'+(late_award?' D is from the day before. No later build will ask for it. The build itself reports no error. Only the tests notice.':'')+
-      (contradiction?' The second delivery of C is as old as the first, so C stays.':'')+(late_move?' The late move concerns only old awards, so they keep their old team.':'')+
+      (contradiction?' C contradicts itself by now, so the build selects no row for it. It only appends, so C stays.':'')+(late_move?' The late move concerns only old awards, so they keep their old team.':'')+
       (late_award||contradiction||late_move?'':' Every award of this run came in order, so nothing is missing. The next late one will be.'),
     append:'The backfill reads load 4 a second time, as every retry does. '+(contradiction?'C contradicts itself by now, so it is not appended again, but the first copy stays.':'So C is stored twice.')+(late_move?' Nobody asks again for the version of A, so it keeps its old team.':''),
   }, intervals={
     rebuild:`All versions of a player are derived again from all moves, in the order in which they happened. ${late_move?'The late move lands in the right place and splits an old version.':'A late move would land in the right place.'} The end does not belong to a version, so B counts only for Owl, the team that player 7 joined in that very moment.`,
     close_current:late_move?'The late move closes the current version at 9:00, before that version has even begun, and opens a new one that overlaps the version of Fox. This way of working expects that moves arrive in order.':
-      'Every move of this run arrived in order, so it was enough to close the current version and to open the next one. A late move would break the versions.',
+      'Build 1 found an empty database and derived all versions from all moves. No later build of this run brought a move, so nothing was closed or opened, and this run does not test the design. A late move would break the versions.',
     end_included:`B was earned in the very moment in which player 7 changed the team. With BETWEEN it belongs to the old and to the new version, so it counts twice. The full refresh makes the same mistake, so a comparison of the two builds does not show it. The keys and the totals do.`,
   };
   return [['Awards: '+AWARDS[awards].toLowerCase(),consequences[awards]],['Versions: '+VERSIONS[versions].toLowerCase(),intervals[versions]]];
@@ -196,8 +199,8 @@ export function original({attempt:{manifest:run}},{attempt:{manifest:told}}){
 }
 
 /* The points of each team and day: on paper, after the backfill and after the full refresh. */
-export function points({verdict,states}){
-  const columns=[verdict.expected,...states.slice(-2).map(state=>state.team_points)], found=new Map();
+export function points({verdict,states,builds}){
+  const columns=[verdict.expected,...last(builds).map(index=>states[index].team_points)], found=new Map();
   columns.forEach((rows,index)=>rows.forEach(({date_key,team,points})=>{
     const key=date_key+' '+team;
     if(!found.has(key))found.set(key,{date_key,team,points:[0,0,0]});
@@ -210,7 +213,7 @@ export function points({verdict,states}){
 /* What the questions of the check say about the last two builds. */
 export function answers({verdict:{differ,backfill,refresh},builds}){
   const ask=(question,name,good)=>[question,...[backfill,refresh].map(found=>found[name].length?{ok:false,text:list(found[name].map(value=>typeof value==='number'?'player '+value:value==='teams'?'the sum of all teams':value))}:{ok:true,text:good})];
-  const tests=builds.slice(-2).map(({failed_tests})=>failed_tests.length?{ok:false,text:failed_tests.join(', ')}:{ok:true,text:'all passed'});
+  const tests=last(builds).map(index=>builds[index].failed_tests).map(failed_tests=>failed_tests.length?{ok:false,text:failed_tests.join(', ')}:{ok:true,text:'all passed'});
   return [['Does the backfill end like the full refresh?',differ.length?{ok:false,text:`other rows in ${list(differ)}`}:{ok:true,text:'the same rows'},null],
     ask('Do the versions of each player follow each other and the moves?','versions','no gap, no overlap, no lost move'),
     ask('Does every award fit its keys?','keys','all of them'),
@@ -246,18 +249,21 @@ const COLUMNS={dim_player:['player_key','player','team','valid_from','valid_to',
 export function script({builds,states,pages,moves}){
   const literal=(value,type)=>value===null||value===undefined?'NULL':type==='TIMESTAMP'?`TIMESTAMP '${value.replace('T',' ').replace('Z','')}'`:typeof value==='number'?String(value):`'${String(value).replaceAll("'","''")}'`;
   const fill=(schema,name,rows)=>{
-    const columns=COLUMNS[name], found=[`CREATE TABLE ${schema}.${name} (${columns.map(column=>`${column} ${TYPES[column]||'VARCHAR'}`).join(', ')})`];
+    // A changed model can store halves where whole numbers belong. The box must not round them.
+    const type=column=>rows.some(row=>typeof row[column]==='number'&&!Number.isInteger(row[column]))?'DOUBLE':TYPES[column]||'VARCHAR';
+    const columns=COLUMNS[name], found=[`CREATE TABLE ${schema}.${name} (${columns.map(column=>`${column} ${type(column)}`).join(', ')})`];
     if(rows.length)found.push(`INSERT INTO ${schema}.${name} VALUES ${rows.map(row=>`(${columns.map(column=>literal(row[column],TYPES[column])).join(', ')})`).join(', ')}`);
     return found;
   };
-  const last=database=>states[builds.findLastIndex(build=>build.database===database)];
+  const [backfill,refresh]=last(builds).map(index=>states[index]);
   return ['CREATE SCHEMA ingestion',...fill('ingestion','delivery',deliveries(pages)),...fill('ingestion','move',moves),
-    ...['backfill','refresh'].flatMap(name=>[`CREATE SCHEMA ${name}`,...Object.entries(last(name)).flatMap(([table,rows])=>fill(name,table,rows))])];
+    ...Object.entries({backfill,refresh}).flatMap(([name,state])=>[`CREATE SCHEMA ${name}`,...Object.entries(state).flatMap(([table,rows])=>fill(name,table,rows))])];
 }
-/* Take the comments and the last semicolon away, so that a query can stand inside another one. Quoted text stays as it is. */
+/* Blank out the comments and the last semicolon, so that a query can stand inside another one. Quoted text stays as it is,
+   and every line stays where it was, because DuckDB names the line of an error. */
 const QUOTED=`'(?:[^']|'')*'|"(?:[^"]|"")*"`;
 export function single(sql){
-  const query=sql.replace(new RegExp(`(${QUOTED})|--.*|/\\*[\\s\\S]*?\\*/`,'g'),(_,quoted)=>quoted??' ').trim().replace(/\s*;$/,'');
+  const query=sql.replace(new RegExp(`(${QUOTED})|--.*|/\\*[\\s\\S]*?\\*/`,'g'),(found,quoted)=>quoted??found.replace(/[^\n]/g,' ')).replace(/\s*;?\s*$/,'');
   const words=query.replace(new RegExp(QUOTED,'g'),'""');
   if(!/^[(\s]*(select|with|from|values)\b/i.test(words)||words.includes(';'))throw Error('Use one SELECT or WITH statement.');
   return query;

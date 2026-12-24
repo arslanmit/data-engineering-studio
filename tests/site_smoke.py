@@ -400,6 +400,7 @@ class SiteSmoke(unittest.TestCase):
         for query, answer in (("-- mine\nSELECT team FROM backfill.dim_player WHERE player = 5;", "2 rows."),
                               ("/* mine */ SELECT ';' AS sign; -- done", "1 row."),
                               ("SELECT nothing FROM refresh.fct_award", 'Referenced column "nothing" not found'),
+                              ("/* mine */\nSELECT points,\n  nothing\nFROM refresh.fct_award", "LINE 3:"),
                               ("DROP TABLE refresh.fct_award", "Use one SELECT or WITH statement."),
                               ("SELECT 1; SELECT 2", "Use one SELECT or WITH statement.")):
             page.fill("#sql", query)

@@ -18,7 +18,7 @@ The last command starts 23 containers, prints 13 checks and exits with status 1 
 
 To choose surprises and designs yourself, build the site, start the [local runner](../lakehouse/runner/README.md) and open `/warehouse.html`. The [public page](https://arslanmit.github.io/data-engineering-studio/warehouse.html) replays the same choices from recorded runs.
 
-The page creates the project `rewards-warehouse`. Edit its files in `.workspaces/projects/rewards-warehouse/source/`, for example `models/dim_player.sql`, and run it again on the page or with `.venv/bin/python -m workspace_runner run rewards-warehouse`. The project keeps its own copy of the program. Delete its folder to start again with the current one.
+The page creates the project `rewards-warehouse`. Edit its files in `.workspaces/projects/rewards-warehouse/source/`, for example `models/dim_player.sql`, and run it again on the page or with `.venv/bin/python -m workspace_runner run rewards-warehouse`. The project keeps its own copy of the program. Delete its folder to start again with the current one. dbt reads the models and their configuration once in a run, so a configuration cannot depend on `first_load`, `last_load` or `build`.
 
 ## What happens in a run
 
@@ -71,7 +71,7 @@ An increment has to find every row that its loads can change, and it has to remo
 | The versions of a player | What goes wrong |
 | --- | --- |
 | Built again from all moves | Nothing |
-| Current one closed, next one opened | A late move closes a version before it has begun, and the new version overlaps an old one. Two moves of a player in one build, or the first move of a new player, leave wrong versions too |
+| Current one closed, next one opened | A late move closes a version before it has begun, and the new version overlaps an old one. A late move into the current team is lost. Two moves of a player in one build or in one moment, a move that is read again after a newer one, a move that a later load contradicts, and the first award or move of a new player leave wrong or missing versions too |
 | Built again, but matched with `BETWEEN` | An award in the moment of a move belongs to both versions and counts twice. The full refresh makes the same mistake, so both builds agree |
 
 The last row is the reason why comparing the two builds is not enough. The intervals, the keys and the totals need their own questions.
@@ -81,7 +81,7 @@ Other tools of dbt solve other problems. A [snapshot](https://docs.getdbt.com/do
 ## What the guarantee needs
 
 - A load never changes. If a source corrects a page, the correction needs a new load.
-- A build that dies is repeated with the same loads before anybody trusts the tables. Every table is either old or new after a kill, but the tables do not fit each other.
+- A build that dies is repeated with the same loads, and a full refresh as a full refresh, before anybody trusts the tables. Every table is either old or new after a kill, but the tables do not fit each other.
 - One build runs at a time.
 - All tables are built together. After you add a model or drop a table, start with a full refresh. The tests of the project compare the tables only with each other, so they can miss a staging table that has lost rows.
 - An event and a move keep their ID, and a repeated delivery changes only `ingested_at`. If an ID arrives with two contents, none of them counts. `quarantine` shows such awards, and `move_variant` such moves.
@@ -107,14 +107,15 @@ The check never asks dbt whether a warehouse is right. It has other witnesses:
 - The [ingestion stage](../ingestion/README.md) reads the same deliveries again. It publishes the input of this stage byte for byte, and it counts awards and points with its own SQL.
 - [`reconcile.py`](reconcile.py) works out the right tables in plain Python.
 - The [supervisor](project/main.py) fills the raw tables, runs each build in a process of its own and reads the tables with its own queries. All SQL of dbt passes through it, one statement at a time, so it can kill a build before any change, also between a deletion and the insertion that belongs to it.
+- Each build says what it has found in its database, so a repair has to start from what a kill has left.
 - [Larger feeds](larger_feed.py) are built in a wild order. Every load that a build must not read is replaced by a decoy, and the rows of players without news must keep the number of the build that wrote them.
 - A design that is known to be wrong must fail exactly as predicted on paper. The tests of the dbt project must fail in these cases and in no other, and none of them may be missing.
 
-`tests/test_warehouse_checks.py` breaks the project in 76 ways and requires the matching check to notice. It also builds the same tables in other correct ways, and every check must still pass then.
+`tests/test_warehouse_checks.py` breaks the project in 88 ways and requires the matching check to notice. It also builds the same tables in other correct ways, and every check must still pass then.
 
 ## Change it
 
-The page shows its evidence beside this source, so a test and the site build reject evidence of other code. A build may only touch players with news, so the check also rejects a design that writes everything again. After a change here or in `workspace_runner/`, record the evidence again:
+The page shows its evidence beside this source, so a test and the site build reject evidence of other code. A build may only touch players with news, so the check also rejects a design that writes everything again. After a change here, in `ingestion/` or in `workspace_runner/`, record the evidence again:
 
 ```sh
 .venv/bin/python -m warehouse.acceptance --output docs/evidence/warehouse.json

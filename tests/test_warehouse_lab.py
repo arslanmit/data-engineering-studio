@@ -22,9 +22,9 @@ from tests.test_warehouse_reconcile import keyed
 from tests.warehouse_support import LocalCase, file_of, recorded
 from tests.workspace_support import ROOT, FakeDocker, complete, guest
 from warehouse import acceptance
-from warehouse.lab import CHOICES, MOVES, SURPRISES, WarehouseLab, project_files, questions, raw_rows
+from warehouse.lab import CHOICES, MOVES, SURPRISES, WarehouseLab, calendar, project_files, questions, raw_rows
 from warehouse.larger_feed import larger_input
-from warehouse.reconcile import audit, expected, strayed
+from warehouse.reconcile import CALENDAR, audit, expected, strayed
 from workspace_runner import container, runs
 
 SAFE = {**dict.fromkeys(SURPRISES, True), "awards": "replace_players", "versions": "rebuild"}
@@ -71,10 +71,31 @@ class LabTest(LabCase):
         self.assertEqual((verdict["differ"], verdict["backfill"]["wrong"]), ([], ["dim_player", "fct_award", "team_points"]))
         self.assertIn("Yak", {row["team"] for row in verdict["expected"]})
 
+    def test_a_project_is_judged_by_its_own_calendar(self):
+        project = self.lab.workspace.project("rewards-warehouse")
+        settings = project.read("dbt_project.yml")
+        self.assertIn(b'calendar_end: "2026-02-01"', settings)
+        project.write("dbt_project.yml", settings.replace(b'calendar_end: "2026-02-01"', b"calendar_end: 2026-03-01"))
+        with self.running():  # The recorded rows end in January, so a calendar until February misses 28 days.
+            verdict = self.lab.run(REQUEST)["project"]["current"]["summary"]
+        self.assertEqual(verdict["backfill"]["wrong"], ["dim_date"])
+        self.assertEqual(calendar(project_files()), CALENDAR)
+
     def test_projects_get_the_limits_and_the_image_that_dbt_needs(self):
         project = self.lab.workspace.project("rewards-warehouse")
         self.assertEqual(project.limits, {"memory_mb": 512, "cpu_percent": 100, "pids": 64, "timeout_seconds": 120})
         self.assertIs(container.choose_runtime(project.files()), container.RUNTIMES["dbt"])
+        (project.path / "project.json").unlink()  # The message about a damaged file advises this.
+        self.assertEqual(self.lab.view()["projects"][0]["limits"], project.limits)
+        self.assertEqual(project.limits["memory_mb"], 512)
+
+    def test_a_learner_can_add_models_and_tests(self):
+        project = self.lab.workspace.project("rewards-warehouse")
+        for number in range(8):
+            project.write(f"models/own_{number}.sql", b"select 1 as one\n")
+            project.write(f"tests/own_{number}.sql", b"select 1 where false\n")
+        with self.running():
+            self.assertEqual(self.lab.run(REQUEST)["project"]["errors"], {})
 
     def test_only_listed_choices_are_accepted(self):
         for change in ({"awards": "insert"}, {"versions": None}, {"late_move": 1}, {"project": "rewards-a"}, {"mode": "story"}):
@@ -182,6 +203,18 @@ class QuestionTest(unittest.TestCase):
             pages, moves = larger_input(request["seed"])
             right = keyed(expected(pages, moves))
             self.assertEqual(self.ask(right, right, pages, moves)[:5], [[]] * 5, request)
+
+    def test_a_version_without_an_end_is_no_blind_spot(self):
+        pages, moves = raw_rows(project_files(), SAFE)
+        right = keyed(expected(pages, moves))
+        state = json.loads(json.dumps(right))
+        for version in state["dim_player"]:
+            if version["team"] == "Owl":
+                version["valid_to"] = None
+        _, follow, _, fit, _, _ = self.ask(state, right, pages, moves)
+        found = audit(state, pages, moves)
+        self.assertEqual(({row[0] for row in follow}, sorted(row[0] for row in fit)), (set(found["versions"]), found["keys"]))
+        self.assertEqual((found["versions"], found["keys"]), ([2, 5, 7], ["B", "D", "E"]))
 
     def test_a_difference_in_any_field_is_a_contradiction(self):
         _, _, tables, _ = next(acceptance.cases(acceptance.unpack(load_evidence()), **SAFE))
