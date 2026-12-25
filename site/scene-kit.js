@@ -32,7 +32,8 @@ const MARKS = {ok: 'M-5 0l4 4 7-8', stop: 'M-4-4l8 8m0-8l-8 8', wait: 'M0-5V0l3 
 
 /** One event. The letter says which one it is, the tone and the mark say how it is doing. */
 export function bead(key, x, y, label = '', tone = 'ok', {r = 13, mark} = {}) {
-  const sign = mark ? node('g', {transform: `translate(${round(r * .8)} ${round(-r * .8)})`}, node('circle', {r: 8, class: 'b-card'}) + line(MARKS[mark], mark)) : '';
+  const out = Math.max(r * .8, 11); // Beside the letter, also on a small bead.
+  const sign = mark ? node('g', {transform: `translate(${round(out)} ${round(-out)})`}, node('circle', {r: 8, class: 'b-card'}) + line(MARKS[mark], mark)) : '';
   const letter = label === '' ? '' : node('text', {y: 4.6, class: 't t-b' + (['ghost', 'sun', 'rest'].includes(tone) ? '' : ' t-w'), 'text-anchor': 'middle'}, escape(label));
   return place(key, x, y, node('circle', {r, class: 'b-' + tone}) + letter + sign);
 }
@@ -97,7 +98,9 @@ const lives = new WeakMap(); // One picture in each place. A new one ends the ol
  * Shows a scene in an element.
  * scene: {id, source, ask, choices, right, start, play?, controls?, covered?, draw(state, view), tell(state, view)}
  * covered: the label of the drawing before the guess, if the label of the scene would give the answer away
+ * lab, fromLab, toLab: the same choice in the lab below, see lab-scene.js and learn.js
  * options: {data, state, level, onOpen, onState}. The level is that of the heading, one below the heading above the picture.
+ * onState(state, byHand): byHand is true after a choice, and not while the picture opens or plays.
  */
 export function show(mount, scene, {data, state: given = {}, level = 2, onOpen, onState} = {}) {
   const number = ++frames, life = new AbortController(), {signal} = life;
@@ -234,7 +237,7 @@ export function show(mount, scene, {data, state: given = {}, level = 2, onOpen, 
             buttons();
           }
           tell();
-          onState?.(state);
+          onState?.(state, true);
         };
         const settle = () => {
           takenOver = false;
@@ -276,6 +279,7 @@ export function show(mount, scene, {data, state: given = {}, level = 2, onOpen, 
 
   function pause() {
     stop();
+    onState?.(state);
     render();
   }
 
@@ -285,6 +289,7 @@ export function show(mount, scene, {data, state: given = {}, level = 2, onOpen, 
     const {key, from, to, pace} = scene.play, last = value(to);
     if (calm()) {
       state = {...state, [key]: last};
+      onState?.(state);
       return render();
     }
     state = {...state, [key]: value(from)};
@@ -337,8 +342,8 @@ export function show(mount, scene, {data, state: given = {}, level = 2, onOpen, 
     fresh = false;
     state = {...state, ...patch};
     // Whoever types while the picture still plays sees its end, not the moment at which it was cut off.
-    if (timer !== null && !replay) state = {...state, [scene.play.key]: value(scene.play.to)};
-    onState?.(state);
+    if (timer !== null && !replay && !(scene.play.key in patch)) state = {...state, [scene.play.key]: value(scene.play.to)};
+    onState?.(state, true);
     if (replay && opened) play();
     else {
       stop();
@@ -371,5 +376,5 @@ export function show(mount, scene, {data, state: given = {}, level = 2, onOpen, 
     onState?.(state);
   }
   render();
-  return {set, get state() { return state; }, get open() { return opened; }, reveal: open};
+  return {set, get state() { return state; }, get open() { return opened; }, get playing() { return timer !== null; }};
 }

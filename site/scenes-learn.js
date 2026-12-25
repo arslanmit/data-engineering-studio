@@ -252,8 +252,10 @@ const buckets = {
       const names = new Set(group.rows.map(row => row.id));
       if (strategy === 'amount' && names.size > 1) svg += text(x + room / 2, y - 7, t('two sales in one!', 'iki satış birleşti!'), 's stop', 'middle');
       group.rows.forEach((row, inside) => {
-        const again = rows.findIndex(([id]) => id === row.id) !== row.index, across = Math.min(38, (room - 34) / Math.max(1, group.rows.length - 1));
-        svg += bead('row' + row.index, x + room / 2 + (inside - (group.rows.length - 1) / 2) * across, y + high / 2, row.id, TONES[row.id], {r: small ? 13 : 16, mark: again ? 'wait' : undefined});
+        // As many beads side by side as fit, the others in a second row.
+        const again = rows.findIndex(([id]) => id === row.id) !== row.index, r = small ? 12 : 16, many = group.rows.length, columns = many * (2 * r + 2) <= room - 4 ? many : Math.ceil(many / 2);
+        const across = Math.min(38, (room - 2 * r - 4) / Math.max(1, columns - 1)), down = Math.floor(inside / columns) - (Math.ceil(many / columns) - 1) / 2;
+        svg += bead('row' + row.index, x + room / 2 + (inside % columns - (columns - 1) / 2) * across, y + high / 2 + down * (2 * r + 6), row.id, TONES[row.id], {r, mark: again ? 'wait' : undefined});
       });
     });
     const by = y + high + 62, scale = (width - (small ? 0 : 150)) / Math.max(1800, 1), from = small ? 0 : 76;
@@ -496,16 +498,16 @@ const known = {
   toLab: ({minute}) => ({decision: time(minute)}),
   draw({minute}, {small, width, open}) {
     const left = small ? 8 : 90, scale = (width - left - 12) / 60, x = value => left + value * scale, top = 50, gap = 64;
-    let svg = '';
+    let svg = '', words = ''; // The words come last, so that the line of the moment does not cross them.
     for (let tick = 0; tick <= 60; tick += small ? 20 : 10) svg += line(`M${x(tick)} ${top - 12}V${top + 2 * gap}`, 'hair') + text(x(tick), top + 2 * gap + 17, tick === 60 ? '11:00' : time(tick), 's', tick === 60 ? 'end' : tick ? 'middle' : 'start');
     FEATURES.forEach((feature, index) => {
       const y = top + index * gap + 14, end = Math.min(60, feature.event + FRESH), active = open && knownAt(minute).level === feature.level && !knownAt(minute).why;
       svg += text(small ? left : 0, small ? y - 6 : y + 17, t(`Level ${feature.level}`, `Seviye ${feature.level}`), active ? 'b ok' : 'b');
       svg += box(x(feature.event), y, (feature.known - feature.event) * scale, 24, 'free', 5) + (end > feature.known ? box(x(feature.known), y, (end - feature.known) * scale, 24, active ? 'ok' : 'rest', 5) : '');
-      svg += text(x(feature.event) + (small && !index ? 74 : 2), y - 6, t(`happened ${time(feature.event)}`, `oldu ${time(feature.event)}`), 's halo') + text(x(feature.known) + (index ? 0 : 2), y + 39, t(`known ${time(feature.known)}`, `biliniyor ${time(feature.known)}`), 's halo', index && small ? 'middle' : 'start');
+      words += text(x(feature.event) + (small && !index ? 74 : 2), y - 6, t(`happened ${time(feature.event)}`, `oldu ${time(feature.event)}`), 's halo') + text(x(feature.known) + (index ? 0 : 2), y + 39, t(`known ${time(feature.known)}`, `biliniyor ${time(feature.known)}`), 's halo', index && small ? 'middle' : 'start');
     });
     const aside = within(x(minute), 25, width) - x(minute);
-    svg += place('now', x(minute), top - 16, line(`M0 0V${2 * gap + 16}`, 'stop') + box(aside - 25, -22, 50, 22, 'ink', 6) + text(aside, -6, time(minute), 'b w', 'middle'));
+    svg += place('now', x(minute), top - 16, line(`M0 0V${2 * gap + 16}`, 'stop') + box(aside - 25, -22, 50, 22, 'ink', 6) + text(aside, -6, time(minute), 'b w', 'middle')) + words;
     const state = knownAt(minute);
     return {svg, height: top + 2 * gap + 24, label: t(`At ${time(minute)} ${state.why ? 'no usable value is known' : `level ${state.level} is known`}. Hollow bars show the time between an event and its arrival.`,
       `${time(minute)} anında ${state.why ? 'kullanılabilir bir değer yok' : `seviye ${state.level} biliniyor`}. İçi boş çubuklar, olay ile ulaşması arasındaki süreyi gösterir.`)};
@@ -608,7 +610,7 @@ const jobs = {
       const bad = failed.includes(job);
       return line(`M${left} ${middle}C${left + 26} ${middle} ${left + 8} ${y(index)} ${left + 34} ${y(index)}H${right - 26}C${right} ${y(index)} ${right - 14} ${middle} ${right + 6} ${middle}`, 'hair') +
         box(left + 30, y(index) - 11, small ? 118 : 190, 22, bad ? 'bad' : 'good', 11) + text(left + 44, y(index) + 4.5, small && job === 'test' ? 'Python' : JOB_NAMES[job], bad ? 's stop' : 's') +
-        text(left + (small ? 136 : 208), y(index) + 5, bad ? '✗' : '✓', bad ? 'b stop' : 'b ok', 'middle');
+        text(left + (small ? 139 : 208), y(index) + 5, bad ? '✗' : '✓', bad ? 'b stop' : 'b ok', 'middle');
     }).join('');
     const gate = small ? 200 : 400, site = small ? 240 : 470;
     svg += place('commit', left - (small ? 12 : 30), middle, `<circle class="b-sun" r="13"/>`) + (small ? '' : text(left - 30, middle + 32, t('change', 'değişiklik'), 's', 'middle'));
@@ -678,7 +680,7 @@ const lamps = {
       const x = (index + .5) * width / 5 - (small ? 6 : 0);
       svg += line(`M${x} ${row}H${x + width / 5}`, open && run.gates[gate] ? 'ok' : 'rest');
       svg += open ? lamp(x, row, run.gates[gate], small ? 13 : 16) : `<circle class="b-free" cx="${x}" cy="${row}" r="${small ? 13 : 16}"/>`;
-      svg += lines(x, row + (small ? 32 : 36), words, small ? 62 : 118, open && !run.gates[gate] ? 's stop' : 's', 'middle', 13);
+      svg += lines(x, row + (small ? 32 : 36), words, small ? 62 : 118, open && !run.gates[gate] ? 's stop' : 's', 'middle', 15);
     });
     const x = 4.5 * width / 5;
     svg += box(x - (small ? 32 : 54), row - 26, small ? 64 : 108, 52, open ? (run.release ? 'good' : 'bad') : 'card', 10) + text(x, row - 3, 'KPI', 'b', 'middle') +

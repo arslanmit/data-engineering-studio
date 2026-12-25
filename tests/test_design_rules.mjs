@@ -232,6 +232,12 @@ test('a picture and its lab hold the same choices', () => {
     assert.ok(scene.fromLab && scene.toLab, `${name}: only one of the two follows the other`);
     for (const now of statesOf(scene)) assert.deepEqual({...now, ...scene.fromLab(scene.toLab(now))}, now, `${name}: the lab understands something else`);
   }
+  // On the page of a lab the picture names the control that makes the same choice.
+  for (const [name, scene] of Object.entries(scenes)) for (const [key, place] of Object.entries(scene.lab ?? {})) {
+    const {page} = stops.find(stop => stop.scene === name), [, id] = place.match(/^#([\w-]+)/) ?? [], [, group] = place.match(/\[name=(\w+)\]/) ?? [];
+    assert.ok(key in scene.start && call(scene.controls, openedState(scene), {data: dataOf(scene)}).some(control => control.key === key), `${name}: the picture has no control for ${key}`);
+    assert.ok(pages[page].includes(id ? `id="${id}"` : `name="${group}"`), `${page}: ${place} is missing`);
+  }
 });
 
 test('the numbers in the questions are the numbers of the project', async () => {

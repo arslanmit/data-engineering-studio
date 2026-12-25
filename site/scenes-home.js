@@ -44,8 +44,10 @@ const receipts = {
       const slot = groups.findIndex(group => group.members.includes(index)), inside = groups[slot].members.indexOf(index), again = inside > 0;
       const swallowed = again && rule === 'amount' && row.transaction_id !== groups[slot].first.transaction_id;
       const counted = index < step, [wx, wy] = waiting(index), r = small ? 14 : 17;
-      const x = counted ? slotX(slot) + room / 2 + (again ? (small ? 17 : 26) * inside / (groups[slot].members.length - 1) : groups[slot].members.length > 1 && step > groups[slot].members[1] ? -(small ? 14 : 20) : 0) : wx;
-      svg += bead('delivery' + index, x, counted ? top + (again ? 32 : 40) : wy, row.transaction_id, counted && again ? 'ghost' : TONES[row.transaction_id], {r: counted && again ? r - 3 : r, mark: swallowed && counted ? 'stop' : undefined});
+      const x = counted ? slotX(slot) + room / 2 + (again ? (small ? 17 : 26) : groups[slot].members.length > 1 && step > groups[slot].members[1] ? -(small ? 14 : 20) : 0) : wx;
+      // Two repeats stand below each other. The one that gets lost by mistake must not hide behind the other.
+      const y = !counted ? wy : !again ? top + 40 : groups[slot].members.length > 2 ? top + (inside === 1 ? 24 : 56) : top + 32;
+      svg += bead('delivery' + index, x, y, row.transaction_id, counted && again ? 'ghost' : TONES[row.transaction_id], {r: counted && again ? r - 3 : r, mark: swallowed && counted ? 'stop' : undefined});
       if (!small && !counted) svg += text(wx + 26, wy + 5, money(row.cents), 's');
     });
     const truth = 998, scale = (small ? 84 : 106) / 1497, base = small ? top + high : 142, mx = small ? 262 : 540, wide = small ? 40 : 52;

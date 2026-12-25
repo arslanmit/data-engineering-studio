@@ -237,7 +237,7 @@ const late = {
   id: 'late', recorded: true, source: 'recorded',
   ask: t('The file of 11:00 is whole and undamaged. After it was written, one more event for 11:00 arrives in the source. Which check notices?', '11:00 dosyası eksiksiz ve sağlam. O yazıldıktan sonra kaynağa 11:00’e ait bir olay daha geliyor. Bunu hangi kontrol fark eder?'),
   choices: [t('The checksum of the file', 'Dosyanın sağlama toplamı'), t('The comparison with the source', 'Kaynakla karşılaştırma'), t('None, it is lost', 'Hiçbiri, kaybolur')], right: 1,
-  start: {fault: 'late', step: 1}, after: {step: 2}, play: {key: 'step', from: 0, to: 2, pace: 1000},
+  start: {fault: 'late', step: 1}, lab: {fault: 'input[name=scenario]'}, after: {step: 2}, play: {key: 'step', from: 0, to: 2, pace: 1000},
   controls: [{kind: 'pick', key: 'fault', label: t('Fault', 'Hata'), options: FAULTS}, {kind: 'slide', key: 'step', label: t('Moment', 'An'), min: 0, max: 3}],
   draw({fault, step}, {small, width, data, open}) {
     const run = data[fault], room = small ? 98 : 176, mid = small ? 104 : 226, hours = ['11:00', '12:00'], gateX = small ? 214 : 470, repaired = step === 3;
@@ -381,7 +381,7 @@ const versions = {
   id: 'versions', source: 'example',
   ask: t('A player buys twice in January and moves from the US to Germany on 1 February. Which country do the January sales belong to?', 'Bir oyuncu ocakta iki kez satın alıyor ve 1 Şubat’ta ABD’den Almanya’ya taşınıyor. Ocak satışları hangi ülkeye yazılır?'),
   choices: [t('Germany, he lives there now', 'Almanya, artık orada yaşıyor'), t('The US, as on that day', 'ABD, o günkü ülke'), t('Half and half', 'Yarı yarıya')], right: 1,
-  start: {type: 2},
+  start: {type: 2}, lab: {type: '#join'},
   controls: [{kind: 'pick', key: 'type', label: t('Join with', 'Birleştir'), options: [[1, t('today’s profile, Type 1', 'bugünkü profil, Tip 1')], [2, t('profile of that day, Type 2', 'o günkü profil, Tip 2')]]}],
   draw({type}, {small, width, open}) {
     const x = day => 4 + day * (width - 8) / 46, y = 44, totals = {US: 0, DE: 0}, tower = {US: small ? 60 : 200, DE: small ? 230 : 430}, base = 246, counts = {US: 0, DE: 0};
@@ -447,7 +447,7 @@ const signals = {
   ask: t('The queue is empty in every second. Is the pipeline healthy?', 'Kuyruk her saniye boş. Veri hattı sağlıklı mı?'),
   choices: [t('Yes, nothing is waiting', 'Evet, bekleyen yok'), t('Not certain, the data may be getting old', 'Belli değil, veri eskiyor olabilir'), t('Yes, the consumer is fast enough', 'Evet, tüketici yeterince hızlı')], right: 1,
   covered: t('No event waits in any of the 8 seconds. The age of the data and the arriving events are covered.', '8 saniyenin hiçbirinde bekleyen olay yok. Verinin yaşı ve gelen olaylar henüz kapalı.'),
-  start: {scenario: 'stale_source', second: 5}, play: {key: 'second', from: 0, to: 5, pace: 620},
+  start: {scenario: 'stale_source', second: 5}, lab: {scenario: '#scenario', second: '#time-step'}, play: {key: 'second', from: 0, to: 5, pace: 620},
   controls: [{kind: 'pick', key: 'scenario', label: t('Incident', 'Olay'), options: SIGNALS}, {kind: 'slide', key: 'second', label: t('Second', 'Saniye'), min: 0, max: 7}],
   draw({scenario, second}, {small, width, data, open}) {
     const {timeline} = data.simulations[scenario], limits = data.thresholds, left = small ? 0 : 150, cell = (width - left - (small ? 0 : 66)) / timeline.length;
@@ -494,7 +494,7 @@ const outage = {
   choices: [t('None, the copy has them all', 'Hiçbiri, hepsi kopyada'), t('Those of the last 3 minutes', 'Son 3 dakikadakiler'), t('Those of the last 20 minutes', 'Son 20 dakikadakiler')], right: 1,
   covered: t(`A time line with the failure. The copy was ${presets.liveops.inputs.replicationLagMinutes} minutes behind, and the platform is back after ${presets.liveops.inputs.restoreMinutes} minutes. It is covered what is lost.`,
     `Çökmeyi gösteren bir zaman çizgisi. Kopya ${presets.liveops.inputs.replicationLagMinutes} dakika gerideydi, platform ${presets.liveops.inputs.restoreMinutes} dakika sonra geri geldi. Neyin kaybolduğu henüz gizli.`),
-  start: {plan: 'liveops'},
+  start: {plan: 'liveops'}, lab: {plan: '#preset'},
   controls: [{kind: 'pick', key: 'plan', label: t('Scenario', 'Senaryo'), options: PLANS}],
   draw({plan}, {small, width, open}) {
     // The same scale for every plan. Otherwise 3 minutes and 10 minutes would look alike.
@@ -584,7 +584,7 @@ const topics = {
   id: 'topics', source: 'yours',
   ask: t('There are 13 topics. How many of them does a round of 30 minutes ask if you change nothing?', '13 konu var. Hiçbir şeyi değiştirmezsen 30 dakikalık bir tur bunların kaçını sorar?'),
   choices: [t('13', '13'), t('8', '8'), t('5', '5')], right: 2,
-  start: {minutes: 30},
+  start: {minutes: 30}, lab: {minutes: '#times button'},
   controls: [{kind: 'pick', key: 'minutes', label: t('Round', 'Tur'), options: Object.keys(ASKED).map(minutes => [Number(minutes), t(`${minutes} min`, `${minutes} dk`)])}],
   draw({minutes}, {small, width, open}) {
     const columns = small ? 2 : 5, gap = 8, room = (width - (columns - 1) * gap) / columns, high = 44, done = practised();
@@ -724,7 +724,7 @@ const gate = {
     let svg = '';
     PATH.forEach((name, index) => {
       const reached = open && index <= at, blocked = open && arrived && !fine && index > 1, look = blocked ? 'free' : reached ? (index === 1 && arrived && !fine ? 'bad' : 'good') : 'card';
-      if (small) svg += box(52, 6 + index * 50, width - 54, 38, look, 9) + text(66, 30 + index * 50, `${index + 1}. `, 'b') + text(86, 30 + index * 50, name, blocked ? 's' : '') + (index < 4 ? line(`M${width / 2 + 26} ${45 + index * 50}V${55 + index * 50}`, blocked || index === 1 && open && arrived && !fine ? 'rest' : 'soft') : '');
+      if (small) svg += box(52, 6 + index * 50, width - 54, 38, look, 9) + text(66, 30 + index * 50, `${index + 1}.`, 'b') + text(86, 30 + index * 50, name, blocked ? 's' : '') + (index < 4 ? line(`M${width / 2 + 26} ${45 + index * 50}V${55 + index * 50}`, blocked || index === 1 && open && arrived && !fine ? 'rest' : 'soft') : '');
       else {
         const x = index * 130;
         svg += box(x, 58, 114, 56, look, 10) + text(x + 57, 80, index + 1, 'b', 'middle') + text(x + 57, 101, name, 's', 'middle') + (index < 4 ? arrow(x + 116, 86, x + 128, 86, blocked || index === 1 && open && arrived && !fine ? 'rest' : 'soft') : '');

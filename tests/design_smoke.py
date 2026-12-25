@@ -64,10 +64,16 @@ EVERY_STATE = """async source => {
     for (const [name, scene] of Object.entries(scenes)) for (const width of [640, 330]) for (const now of statesOf(scene, pictures[name])) {
       const {svg, height} = scene.draw(now, {open: true, answer: 0, right: true, data: scene.recorded ? pictures[name] : undefined, width, small: width < 480, playing: false});
       stage.setAttribute('viewBox', `0 0 ${width} ${Math.ceil(height)}`);
-      stage.style.cssText = `width: ${width}px; max-width: none`;
+      stage.style.cssText = `position: fixed; z-index: 99; top: 20px; left: 20px; margin: 0; width: ${width}px; max-width: none`;
       stage.innerHTML = svg;
       drawn++;
-      (ROOM)(stage, (rule, broken) => { if (broken && !found.has(name + width + rule)) found.set(name + width + rule, `${name} ${language} ${width} ${JSON.stringify(now)}: ${rule}`); });
+      const say = (rule, broken) => { if (broken && !found.has(name + width + rule)) found.set(name + width + rule, `${name} ${language} ${width} ${JSON.stringify(now)}: ${rule}`); };
+      (ROOM)(stage, say);
+      // A shape on top of a word hides it. A line may cross something out.
+      for (const part of stage.querySelectorAll('text')) if (part.textContent.trim()) {
+        const r = part.getBoundingClientRect(), top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        say(`"${part.textContent}" lies under a shape`, top !== part && top?.tagName !== 'text' && !top?.matches('[class^="l-"]'));
+      }
     }
   }
   stage.remove();
@@ -166,7 +172,7 @@ class DesignSmoke(unittest.TestCase):
         self.every_stop((320, 390))
 
     def test_words_have_room_in_every_state(self):
-        page = self.visitor(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
+        page = self.visitor(viewport={"width": 1280, "height": 1300}, reduced_motion="reduce")
         page.goto(self.url + "streaming.html")
         expect(page.locator(".sc-choice").first).to_be_visible()
         page.evaluate(STRETCH)
@@ -367,6 +373,61 @@ class DesignSmoke(unittest.TestCase):
         expect(page.locator("#own")).to_be_visible()
         expect(page.locator("#metrics")).to_be_hidden()
         self.assertEqual(page.locator("#deliveries input:checked").count(), 0)
+        self.assertEqual(page.errors, [])
+
+    def test_a_lab_and_its_picture_make_the_same_choice(self):
+        page = self.visitor(viewport={"width": 1100, "height": 1000}, reduced_motion="reduce")
+        chosen = """place => {
+          const found = [...document.querySelectorAll(place)];
+          return (found.length > 1 ? found.find(part => part.checked || part.getAttribute('aria-pressed') === 'true') : found[0]).value;
+        }"""
+        label = lambda: page.locator(".sc-pic").get_attribute("aria-label")
+        # Page, control of the lab, its value for the question, another value, its name in the picture, and a word that the lab then shows.
+        for name, place, asked, other, choice, words in (
+            ("architecture", "#preset", "liveops", "launch", "New launch", ("#goal", "launch")),
+            ("operations", "#scenario", "stale_source", "slow_consumer", "Consumer slows down", ("#root-cause", "consumer")),
+            ("modeling", "#join", "2", "1", "today’s profile, Type 1", ("#answer", "DE")),
+            ("reliability", "input[name=scenario]", "late", "corrupt", "Damaged file", ("#feedback", "Replay the selected scenario")),
+            ("interview", "#times button", "30", "60", "60 min", ("#schedule", "9 topics")),
+        ):
+            with self.subTest(page=name):
+                def in_lab(value):
+                    part = page.locator(f'{place}[value="{value}"]' if name in ("reliability", "interview") else place)
+                    part.click() if name == "interview" else part.check() if name == "reliability" else part.select_option(value)
+
+                page.goto(f"{self.url}{name}.html")
+                expect(page.locator(".sc-choice").first).to_be_visible()
+                expect(page.locator(place).first).to_be_visible()
+                closed = label()
+                in_lab(other)
+                page.wait_for_timeout(50)
+                self.assertEqual(label(), closed, "the closed picture stays with its question")
+                page.locator(".sc-choice").first.click()
+                self.assertEqual(page.evaluate(chosen, place), asked)
+                before = label()
+                in_lab(other)
+                expect(page.locator(".sc-tools").get_by_role("button", name=choice, exact=True)).to_have_attribute("aria-pressed", "true")
+                self.assertNotEqual(label(), before)
+                in_lab(asked)
+                expect(page.locator(".sc-tools").get_by_role("button", name=choice, exact=True)).to_have_attribute("aria-pressed", "false")
+                page.locator(".sc-tools").get_by_role("button", name=choice, exact=True).click()
+                self.assertEqual(page.evaluate(chosen, place), other)
+                expect(page.locator(words[0])).to_contain_text(re.compile(words[1], re.I))
+        page.goto(self.url + "operations.html")
+        page.locator("#timeline button").nth(3).click()  # A returning visitor finds the picture open.
+        expect(page.locator(".sc-pic")).to_have_attribute("aria-label", re.compile("^Second 3:"))
+        page.get_by_role("slider", name="Second", exact=True).fill("6")
+        self.assertEqual(page.locator("#time-step").input_value(), "6")
+        expect(page.locator("#time-label")).to_have_text("t+6s")
+        # An answer keeps the numbers that somebody has typed. A choice in the picture is a new scenario.
+        page.evaluate("localStorage.clear()")
+        page.goto(self.url + "architecture.html")
+        page.locator("#inputs summary").filter(has_text="Recovery").click()
+        page.locator("#replicationLagMinutes").fill("7")
+        page.locator(".sc-choice").first.click()
+        self.assertEqual((page.locator("#replicationLagMinutes").input_value(), page.locator("#preset").input_value()), ("7", "global"))
+        page.locator(".sc-tools").get_by_role("button", name="New launch").click()
+        self.assertEqual(page.locator("#preset").input_value(), "launch")
         self.assertEqual(page.errors, [])
 
     def test_the_question_of_a_new_day_is_covered_on_an_open_page(self):
