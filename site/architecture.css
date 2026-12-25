@@ -51,7 +51,7 @@ summary{padding:5px 0}details[open] summary{margin-bottom:12px}
 #explain{border-top:1px solid #49706c;margin-top:18px;padding-top:14px;color:#d7ede7}
 #links{display:flex;gap:8px 14px;flex-wrap:wrap}
 dl{margin:10px 0}dl div{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding:7px 0;font-size:.93rem}
-dd{margin:0;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+dd{flex:none;max-width:62%;margin:0;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
 #error:not(:empty){background:#fce0cf;color:#762500;padding:14px;border-radius:10px}
 pre{padding:18px;background:#102f30;color:#ceffe7;border-radius:12px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 .challenge{max-width:850px;margin:auto;padding:clamp(16px,4vw,48px)}
@@ -63,10 +63,13 @@ pre{padding:18px;background:#102f30;color:#ceffe7;border-radius:12px;overflow:au
 @media(max-width:900px){.workspace{grid-template-columns:1fr}.intro{margin-top:20px}}
 @media(max-width:620px){.cards{grid-template-columns:1fr}.line{flex-direction:column}.line button{width:100%;font-size:.95rem}nav button{font-size:.85rem;padding:8px}.choices label{flex-basis:100%}}
 
+/* Nine digits stay in one piece on the smallest phones. */
+@media(max-width:370px){.grid strong{font-size:.86rem}}
 .compare{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
 #difference{margin-top:14px;background:#e1f6eb}
-@media(max-width:600px){#deltas div{display:grid}#deltas dd{text-align:left}}
+@media(max-width:600px){#deltas div{display:grid}#deltas dd{max-width:none;text-align:left}}
 
 /* The orchestration control sits on the dark board but has a light surface. */
+.schedule button {flex:none}
 .schedule button[aria-pressed=false] {background:#fffefa;color:#103634}
 .schedule button[aria-pressed=false]:hover {background:var(--mint)}

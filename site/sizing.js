@@ -1,32 +1,34 @@
+const t = (en, tr) => ({ en, tr });
+
 /**
  * Planning model for an event platform. All inputs are scenario assumptions.
  * MB and GB are decimal. Executor memory is expressed in GiB.
  */
 export const fields = {
-  dau: { label: 'Daily active players', min: 1, max: 500_000_000, step: 1, unit: 'players' },
-  eventsPerPlayer: { label: 'Events per player per day', min: 1, max: 10_000, step: 1, unit: 'events' },
-  eventBytes: { label: 'Average serialized event size', min: 1, max: 1_000_000, step: 1, unit: 'bytes' },
-  peakMultiplier: { label: 'Peak-to-average traffic ratio', min: 1, max: 100, step: 'any', unit: '×' },
-  headroom: { label: 'Provisioning headroom', min: 1, max: 10, step: 'any', unit: '×' },
-  hotDays: { label: 'Hot lake retention', min: 0, max: 10_000, step: 1, unit: 'days' },
-  archiveDays: { label: 'Total lake retention', min: 0, max: 10_000, step: 1, unit: 'days' },
-  compressionRatio: { label: 'Lake stored bytes / raw bytes', min: 0.01, max: 1, step: 'any', unit: '×' },
-  kafkaRetentionHours: { label: 'Kafka retention', min: 1, max: 8_760, step: 1, unit: 'hours' },
-  replicationFactor: { label: 'Kafka replication factor', min: 1, max: 9, step: 1, unit: 'replicas' },
-  partitionMBps: { label: 'Assumed ingress per Kafka partition', min: 0.01, max: 1_000, step: 'any', unit: 'MB/s' },
-  partitionEventsPerSecond: { label: 'Assumed consumer rate per partition', min: 1, max: 10_000_000, step: 1, unit: 'events/s' },
-  sparkEventsPerCore: { label: 'Assumed Spark processing rate per core', min: 1, max: 10_000_000, step: 1, unit: 'events/s/core' },
-  coresPerExecutor: { label: 'Spark cores per executor', min: 1, max: 64, step: 1, unit: 'cores' },
-  gibPerExecutor: { label: 'Spark memory per executor', min: 1, max: 1_024, step: 'any', unit: 'GiB' },
-  computeHoursPerMonth: { label: 'Spark runtime per month', min: 0, max: 744, step: 'any', unit: 'hours' },
-  computeUsdPerCoreHour: { label: 'Illustrative compute rate', min: 0, max: 100, step: 'any', unit: 'USD/core-hour' },
-  hotUsdPerGBMonth: { label: 'Illustrative hot storage rate', min: 0, max: 100, step: 'any', unit: 'USD/GB-month' },
-  archiveUsdPerGBMonth: { label: 'Illustrative archive storage rate', min: 0, max: 100, step: 'any', unit: 'USD/GB-month' },
-  kafkaUsdPerGBMonth: { label: 'Illustrative Kafka disk rate', min: 0, max: 100, step: 'any', unit: 'USD/GB-month' },
-  targetRtoMinutes: { label: 'Recovery time objective', min: 0, max: 10_080, step: 'any', unit: 'minutes' },
-  restoreMinutes: { label: 'Assumed end-to-end restore time', min: 0, max: 10_080, step: 'any', unit: 'minutes' },
-  targetRpoMinutes: { label: 'Recovery point objective', min: 0, max: 10_080, step: 'any', unit: 'minutes' },
-  replicationLagMinutes: { label: 'Assumed recovery point lag', min: 0, max: 10_080, step: 'any', unit: 'minutes' },
+  dau: { label: t('Daily active players', 'Günlük aktif oyuncu'), min: 1, max: 500_000_000, step: 1, unit: t('players', 'kişi') },
+  eventsPerPlayer: { label: t('Events per player per day', 'Oyuncu başına günlük olay'), min: 1, max: 10_000, step: 1, unit: t('events', 'adet') },
+  eventBytes: { label: t('Average serialized event size', 'Serileştirilmiş olayın ortalama boyutu'), min: 1, max: 1_000_000, step: 1, unit: t('bytes', 'bayt') },
+  peakMultiplier: { label: t('Peak-to-average traffic ratio', 'Tepe trafiğin ortalamaya oranı'), min: 1, max: 100, step: 'any', unit: '×' },
+  headroom: { label: t('Provisioning headroom', 'Yedek kapasite payı'), min: 1, max: 10, step: 'any', unit: '×' },
+  hotDays: { label: t('Hot lake retention', 'Veri gölünde sıcak saklama süresi'), min: 0, max: 10_000, step: 1, unit: t('days', 'gün') },
+  archiveDays: { label: t('Total lake retention', 'Veri gölünde toplam saklama süresi'), min: 0, max: 10_000, step: 1, unit: t('days', 'gün') },
+  compressionRatio: { label: t('Lake stored bytes / raw bytes', 'Gölde saklanan bayt / ham bayt'), min: 0.01, max: 1, step: 'any', unit: '×' },
+  kafkaRetentionHours: { label: t('Kafka retention', 'Kafka saklama süresi'), min: 1, max: 8_760, step: 1, unit: t('hours', 'saat') },
+  replicationFactor: { label: t('Kafka replication factor', 'Kafka replikasyon faktörü'), min: 1, max: 9, step: 1, unit: t('replicas', 'kopya') },
+  partitionMBps: { label: t('Assumed ingress per Kafka partition', 'Kafka bölümü başına giriş varsayımı'), min: 0.01, max: 1_000, step: 'any', unit: t('MB/s', 'MB/sn') },
+  partitionEventsPerSecond: { label: t('Assumed consumer rate per partition', 'Bölüm başına tüketici hızı varsayımı'), min: 1, max: 10_000_000, step: 1, unit: t('events/s', 'olay/sn') },
+  sparkEventsPerCore: { label: t('Assumed Spark processing rate per core', 'Çekirdek başına Spark işleme hızı varsayımı'), min: 1, max: 10_000_000, step: 1, unit: t('events/s/core', 'olay/sn/çekirdek') },
+  coresPerExecutor: { label: t('Spark cores per executor', 'Executor başına Spark çekirdeği'), min: 1, max: 64, step: 1, unit: t('cores', 'adet') },
+  gibPerExecutor: { label: t('Spark memory per executor', 'Executor başına Spark belleği'), min: 1, max: 1_024, step: 'any', unit: 'GiB' },
+  computeHoursPerMonth: { label: t('Spark runtime per month', 'Spark’ın aylık çalışma süresi'), min: 0, max: 744, step: 'any', unit: t('hours', 'saat') },
+  computeUsdPerCoreHour: { label: t('Illustrative compute rate', 'Örnek işlem ücreti'), min: 0, max: 100, step: 'any', unit: t('USD/core-hour', 'USD/çekirdek-saat') },
+  hotUsdPerGBMonth: { label: t('Illustrative hot storage rate', 'Örnek sıcak saklama ücreti'), min: 0, max: 100, step: 'any', unit: t('USD/GB-month', 'USD/GB-ay') },
+  archiveUsdPerGBMonth: { label: t('Illustrative archive storage rate', 'Örnek arşiv saklama ücreti'), min: 0, max: 100, step: 'any', unit: t('USD/GB-month', 'USD/GB-ay') },
+  kafkaUsdPerGBMonth: { label: t('Illustrative Kafka disk rate', 'Örnek Kafka disk ücreti'), min: 0, max: 100, step: 'any', unit: t('USD/GB-month', 'USD/GB-ay') },
+  targetRtoMinutes: { label: t('Recovery time objective', 'Kurtarma süresi hedefi, RTO'), min: 0, max: 10_080, step: 'any', unit: t('minutes', 'dakika') },
+  restoreMinutes: { label: t('Assumed end-to-end restore time', 'Uçtan uca geri yükleme süresi varsayımı'), min: 0, max: 10_080, step: 'any', unit: t('minutes', 'dakika') },
+  targetRpoMinutes: { label: t('Recovery point objective', 'Kurtarma noktası hedefi, RPO'), min: 0, max: 10_080, step: 'any', unit: t('minutes', 'dakika') },
+  replicationLagMinutes: { label: t('Assumed recovery point lag', 'Kurtarma noktası gecikmesi varsayımı'), min: 0, max: 10_080, step: 'any', unit: t('minutes', 'dakika') },
 };
 
 const globalInputs = {
@@ -58,13 +60,15 @@ const globalInputs = {
 
 export const presets = {
   global: {
-    name: 'Global game telemetry',
-    description: 'Daily players generate product, economy and client reliability events across regions.',
+    name: t('Global game telemetry', 'Küresel oyun verisi'),
+    description: t('Daily players generate product, economy and client reliability events across regions.',
+      'Günlük oyuncular her bölgede ürün, ekonomi ve istemci güvenilirliği olayları üretiyor.'),
     inputs: { ...globalInputs },
   },
   launch: {
-    name: 'Regional launch',
-    description: 'A new title needs inexpensive daily reporting and a short recovery window for the launch dashboard.',
+    name: t('Regional launch', 'Bölgesel çıkış'),
+    description: t('A new title needs inexpensive daily reporting and a short recovery window for the launch dashboard.',
+      'Yeni bir oyun, ucuz bir günlük rapor ile çıkış panosu için kısa bir kurtarma süresi istiyor.'),
     inputs: {
       ...globalInputs, dau: 180_000, eventsPerPlayer: 24, peakMultiplier: 8, hotDays: 7,
       archiveDays: 90, computeHoursPerMonth: 120, targetRtoMinutes: 45, restoreMinutes: 75,
@@ -72,8 +76,9 @@ export const presets = {
     },
   },
   liveops: {
-    name: 'Live event and store sale',
-    description: 'A scheduled tournament and limited offer create a synchronized traffic spike and stricter recovery targets.',
+    name: t('Live event and store sale', 'Canlı etkinlik ve indirim'),
+    description: t('A scheduled tournament and limited offer create a synchronized traffic spike and stricter recovery targets.',
+      'Planlı bir turnuva ile kısa süreli bir teklif trafiği aynı anda yükseltiyor ve kurtarma hedeflerini sıkılaştırıyor.'),
     inputs: {
       ...globalInputs, dau: 3_000_000, eventsPerPlayer: 60, peakMultiplier: 20, headroom: 1.5,
       targetRtoMinutes: 10, restoreMinutes: 20, targetRpoMinutes: 1, replicationLagMinutes: 3,
@@ -84,6 +89,14 @@ export const presets = {
 const secondsPerDay = 86_400;
 const bytesPerMB = 1_000_000;
 const bytesPerGB = 1_000_000_000;
+
+/** Says in both languages why the model cannot compute with an input. */
+class InputError extends RangeError {
+  constructor(en, tr) {
+    super(en);
+    this.words = t(en, tr);
+  }
+}
 
 /**
  * Return steady-state storage, peak-load sizing, partial monthly cost and objective gaps.
@@ -99,12 +112,13 @@ export function calculate(input = {}) {
   for (const [key, { label, min, max, step }] of Object.entries(fields)) {
     const value = values[key];
     if (!Number.isFinite(value) || value < min || value > max || (step === 1 && !Number.isInteger(value))) {
-      const kind = step === 1 ? 'a whole number' : 'a finite number';
-      throw new RangeError(`${label} must be ${kind} between ${min} and ${max}.`);
+      const whole = step === 1, [least, most] = [min, max].map(limit => limit.toLocaleString('tr-TR'));
+      throw new InputError(`${label.en} must be ${whole ? 'a whole number' : 'a finite number'} between ${min} and ${max}.`,
+        `${label.tr}: ${least} ile ${most} arasında bir ${whole ? 'tam sayı' : 'sayı'} gir.`);
     }
   }
   if (values.hotDays > values.archiveDays) {
-    throw new RangeError('Hot lake retention must fit within total lake retention.');
+    throw new InputError('Hot lake retention must fit within total lake retention.', 'Sıcak saklama süresi toplam saklama süresini aşamaz.');
   }
 
   const dailyEvents = values.dau * values.eventsPerPlayer;

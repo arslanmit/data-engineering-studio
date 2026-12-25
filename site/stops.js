@@ -31,7 +31,7 @@ const mission = (id, station, scene, name, idea, href = './missions.html?mission
   ({id: 'mission-' + id, kind: 'mission', mission: id, station, scene, en: name, tr: name, idea, href});
 /** Buttons, results and generated texts of these labs exist in English only, and their strip says so. A new lab speaks both languages. */
 const ENGLISH = ['ingestion', 'simulator', 'streaming', 'resilience', 'execution', 'notebook', 'reliability', 'lakehouse', 'workspace', 'analytics', 'modeling',
-  'warehouse', 'delivery', 'release', 'technical', 'operations', 'architecture', 'whiteboard', 'interview', 'atlas'];
+  'warehouse', 'delivery', 'release', 'technical', 'operations', 'whiteboard', 'interview', 'atlas'];
 const lab = (page, station, scene, en, tr, idea) =>
   ({id: page, kind: 'lab', page, station, scene, en, tr, idea, href: `./${page}.html`, english: ENGLISH.includes(page)});
 

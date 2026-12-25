@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Architecture Studio · Ümit Arslan</title>
+<title data-tr="Mimari Stüdyosu · Ümit Arslan">Architecture Studio · Ümit Arslan</title>
 <link rel="stylesheet" href="./architecture.css">
 <link rel="stylesheet" href="./studio-look.css">
 <script type="module" src="./studio-shell.js"></script><script type="module" src="./lab-scene.js"></script>
@@ -13,49 +13,49 @@
 <header class="st-bar" id="studio-bar"><a class="st-name" href="./"><strong>Ümit Arslan</strong></a></header>
 <nav class="st-strip" id="studio-strip"></nav>
 <main>
-<div class="st-tools"><button id="present" aria-pressed="false">Presenter view</button></div>
-<div class="intro"><div><small>GAMING / SYSTEM DESIGN</small><h1 data-tr="Mimari Stüdyosu">Architecture Studio</h1></div>
-<nav aria-label="Workspace"><button data-view="design" aria-pressed="true">Design</button><button data-view="learn">Engineering notes</button><button data-view="quiz">Interview challenge</button></nav></div>
+<div class="st-tools"><button id="present" aria-pressed="false" data-tr="Sunum görünümü">Presenter view</button></div>
+<div class="intro"><div><small data-tr="OYUN / SİSTEM TASARIMI">GAMING / SYSTEM DESIGN</small><h1 data-tr="Mimari Stüdyosu">Architecture Studio</h1></div>
+<nav aria-label="Workspace" data-tr-aria-label="Çalışma alanı"><button data-view="design" aria-pressed="true" data-tr="Tasarım">Design</button><button data-view="learn" data-tr="Mühendislik notları">Engineering notes</button><button data-view="quiz" data-tr="Mülakat sınavı">Interview challenge</button></nav></div>
 <section id="design">
 <div class="st-scene"></div>
 <div class="workspace">
 <aside>
 <h2 data-tr="İş yükü varsayımları">Workload assumptions</h2>
-<label>Game scenario<select id="preset"></select></label>
+<label><span data-tr="Oyun senaryosu">Game scenario</span><select id="preset"></select></label>
 <p id="brief"></p>
 <form id="inputs"></form>
-<button id="reset">Reset scenario</button>
+<button id="reset" data-tr="Senaryoyu sıfırla">Reset scenario</button>
 </aside>
 <div class="canvas">
 <div class="choices">
-<label>Processing<select id="pattern"><option value="kappa">Kappa · Streaming</option><option value="lambda">Lambda · Dual path</option><option value="batch">Batch · Hourly</option></select></label>
-<label>Spark platform<select id="compute"><option value="native">Cloud default</option><option>Databricks</option></select></label>
-<label>Cloud design<select id="cloud"><option>AWS</option><option>GCP</option></select></label>
-<label>Analytics<select id="sink"><option>Snowflake</option><option>DuckDB</option></select></label>
+<label><span data-tr="İşleme">Processing</span><select id="pattern"><option value="kappa" data-tr="Kappa · Akış">Kappa · Streaming</option><option value="lambda" data-tr="Lambda · Çift yol">Lambda · Dual path</option><option value="batch" data-tr="Toplu · Saatlik">Batch · Hourly</option></select></label>
+<label><span data-tr="Spark platformu">Spark platform</span><select id="compute"><option value="native" data-tr="Bulutun sunduğu">Cloud default</option><option>Databricks</option></select></label>
+<label><span data-tr="Bulut tasarımı">Cloud design</span><select id="cloud"><option>AWS</option><option>GCP</option></select></label>
+<label><span data-tr="Analitik">Analytics</span><select id="sink"><option>Snowflake</option><option>DuckDB</option></select></label>
 </div>
-<div class="compare"><button id="pin">Save design for comparison</button><button id="clear" hidden>Clear comparison</button></div>
+<div class="compare"><button id="pin">Save design for comparison</button><button id="clear" hidden data-tr="Karşılaştırmayı sil">Clear comparison</button></div>
 <p id="error" role="alert"></p>
 <div id="output">
 <div class="board">
-<small>SIMULATED ARCHITECTURE / <span id="context"></span></small>
+<small><span data-tr="SİMÜLE EDİLEN MİMARİ">SIMULATED ARCHITECTURE</span> / <span id="context"></span></small>
 <h2 id="goal"></h2>
 <div id="kpis" class="grid"></div>
-<div id="flow" aria-label="Interactive data flow"></div>
+<div id="flow" aria-label="Interactive data flow" data-tr-aria-label="Etkileşimli veri akışı"></div>
 <div id="explain" aria-live="polite"></div>
 </div>
-<article id="difference" hidden><small>WHAT-IF / SAVED → CURRENT</small><h2 id="compare-title"></h2><dl id="deltas"></dl><p data-tr="Sen silene ya da sayfayı yenileyene kadar bu sekmede durur. Bütün sayılar hesaplamadır.">Saved in this tab until you clear or reload. All figures are modeled.</p></article>
+<article id="difference" hidden><small data-tr="YA ŞÖYLE OLSAYDI / SAKLANAN → ŞİMDİKİ">WHAT-IF / SAVED → CURRENT</small><h2 id="compare-title"></h2><dl id="deltas"></dl><p data-tr="Sen silene ya da sayfayı yenileyene kadar bu sekmede durur. Bütün sayılar hesaplamadır.">Saved in this tab until you clear or reload. All figures are modeled.</p></article>
 <div class="cards">
-<article><small>CAPACITY ESTIMATE</small><h2 data-tr="İşlem gücü ve saklama">Compute &amp; retention</h2><dl id="capacity"></dl></article>
-<article><small>ASSUMPTION CHECK</small><h2 data-tr="Kurtarma hedefleri">Recovery targets</h2><dl id="recovery"></dl><p id="decision"></p></article>
-<article><small>ILLUSTRATIVE USD / MONTH</small><h2 id="cost"></h2><dl id="prices"></dl><p id="exclusions"></p></article>
-<article><small>MEASURED / ISOLATED RUNNER</small><h2 data-tr="Ne test edildi?">What was tested?</h2><p id="evidence">Loading recorded evidence…</p><div id="links"></div></article>
+<article><small data-tr="KAPASİTE TAHMİNİ">CAPACITY ESTIMATE</small><h2 data-tr="İşlem gücü ve saklama">Compute &amp; retention</h2><dl id="capacity"></dl></article>
+<article><small data-tr="VARSAYIM KONTROLÜ">ASSUMPTION CHECK</small><h2 data-tr="Kurtarma hedefleri">Recovery targets</h2><dl id="recovery"></dl><p id="decision"></p></article>
+<article><small data-tr="ÖRNEK MALİYET / AYLIK USD">ILLUSTRATIVE USD / MONTH</small><h2 id="cost"></h2><dl id="prices"></dl><p id="exclusions"></p></article>
+<article><small data-tr="ÖLÇÜLDÜ / AYRI ORTAM">MEASURED / ISOLATED RUNNER</small><h2 data-tr="Ne test edildi?">What was tested?</h2><p id="evidence" data-tr="Kaydedilen kanıt yükleniyor…">Loading recorded evidence…</p><div id="links"></div></article>
 </div>
 <details><summary data-tr="Hesap yöntemi ve sınırları">Calculation methods and limits</summary><div id="math"></div><p data-tr="GB ondalık bayttır, Spark belleği GiB ile ölçülür. Sıkıştırma, saklanan verinin ham veriye oranıdır. Bunlar planlama varsayımlarıdır: kaynak ayırmadan önce seçtiğin iş yükünü ölç, kurtarma hedeflerini de süre tutarak geri yükleyerek doğrula.">GB uses decimal bytes. Spark memory uses GiB. Compression is a stored/raw fraction. These are planning assumptions. Benchmark the selected workload before allocating resources. Recovery targets must be verified with timed restores.</p></details>
 </div></div></div>
 </section>
 <section id="learn" hidden><h2 data-tr="Mühendislik kararları">Engineering decisions</h2><p data-tr="Bir konu seç; tasarımına, koduna ve neyden vazgeçildiğine bak. Bulut örnekleri açıklama amaçlıdır. Bu tarayıcıda hiçbir komut çalışmaz.">Choose a topic to inspect the design, code and trade-offs. Cloud examples are illustrative. No commands run in this browser.</p><div id="lessons"></div></section>
-<section id="quiz" hidden><article class="challenge"><small>INTERVIEW / TIMED PRACTICE</small><h2 data-tr="Tasarımını savun">Defend your design</h2><p data-tr="Her soru için 90 saniyen var. Geri bildirimi açmadan önce kararını sesli açıkla. Puanın yalnızca bu tarayıcı oturumunda durur.">Choose an answer within 90 seconds per question. Explain your trade-off aloud before revealing the feedback. Only this browser session holds your score.</p><button id="start">Start challenge</button><div id="question"></div><p id="feedback" role="status"></p></article></section>
+<section id="quiz" hidden><article class="challenge"><small data-tr="MÜLAKAT / SÜRELİ ALIŞTIRMA">INTERVIEW / TIMED PRACTICE</small><h2 data-tr="Tasarımını savun">Defend your design</h2><p data-tr="Her soru için 90 saniyen var. Geri bildirimi açmadan önce kararını sesli açıkla. Puanın yalnızca bu tarayıcı oturumunda durur.">Choose an answer within 90 seconds per question. Explain your trade-off aloud before revealing the feedback. Only this browser session holds your score.</p><button id="start" data-tr="Sınava başla">Start challenge</button><div id="question"></div><p id="feedback" role="status"></p></article></section>
 </main>
 <div class="st-next" id="studio-next" role="navigation"></div>
-<footer>Independent portfolio · Synthetic workloads · No cloud resources created</footer>
+<footer data-tr="Bağımsız portföy · Uydurma iş yükleri · Hiçbir bulut kaynağı oluşturulmaz">Independent portfolio · Synthetic workloads · No cloud resources created</footer>
 </body></html>

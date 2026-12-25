@@ -120,8 +120,54 @@ def answer(page, pattern, press, *answers):
 WITHOUT = ("without data", {"status": 503})
 
 
+def architecture(page):
+    expect(page.locator("#evidence")).to_contain_text("SIGKILL")
+    for summary in page.locator("#inputs summary").all():
+        summary.click()
+    yield "start"
+    for preset in ("launch", "liveops", "global"):
+        page.select_option("#preset", preset)
+        yield preset
+    page.click("#pin")
+    yield "saved"
+    for pattern in ("kappa", "lambda", "batch"):
+        page.select_option("#pattern", pattern)
+        for cloud, compute, sink in (("AWS", "native", "Snowflake"), ("GCP", "native", "DuckDB"), ("AWS", "Databricks", "DuckDB")):
+            for name, value in (("cloud", cloud), ("compute", compute), ("sink", sink)):
+                page.select_option("#" + name, value)
+            for step in each(page, "#flow button"):
+                yield f"{pattern} {cloud} {compute} {step}"
+    page.click("#clear")
+    yield "comparison closed"
+    for name, value in (("dau", "0"), ("dau", "1.5"), ("headroom", "0.5"), ("hotDays", "400")):
+        page.fill("#" + name, value)
+        expect(page.locator("#error")).not_to_be_empty()
+        yield f"{name} = {value}"
+        page.click("#reset")
+    page.click("#present")
+    yield "presenter view"
+    page.click("#present")
+    page.click('[data-view="learn"]')
+    yield "notes"
+    page.click('[data-view="quiz"]')
+    page.clock.install(time="2026-12-25T10:00:00Z")
+    page.clock.pause_at("2026-12-25T11:00:00Z")
+    page.click("#start")
+    yield "first question"
+    for number, right in enumerate((1, 2, 0, 1, 2, 0, 1, 2)):
+        if number == 2:
+            page.clock.fast_forward(91_000)
+        else:
+            page.locator("#question button").nth((right + number % 2) % 3).click()
+        yield f"answer {number}"
+        page.click("#next")
+        yield f"after answer {number}"
+    page.clock.resume()
+    yield from answer(page, "**/resilience.json", lambda: page.reload(wait_until="commit"), WITHOUT)
+
+
 # Every lab that is not on the list ENGLISH in site/stops.js.
-WALKS = {}
+WALKS = {"architecture": architecture}
 
 
 class TurkishSmoke(unittest.TestCase):

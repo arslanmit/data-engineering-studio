@@ -308,7 +308,7 @@ class DesignSmoke(unittest.TestCase):
         page.locator(".st-language").click()
         expect(page.locator(".sc-say")).to_have_attribute("data-tone", "right")
         page.goto(self.url + "architecture.html")
-        page.locator("#inputs summary").filter(has_text="Recovery").click()
+        page.locator("#inputs summary").filter(has_text="Kurtarma").click()
         page.locator("#replicationLagMinutes").fill("7")
         page.locator(".sc-choice").nth(1).click()
         page.locator("h1").click()
