@@ -194,13 +194,13 @@ def package(store, window, tables):
             if not holds(folder / file, body):
                 replace(store, folder / file, body)
         return name, manifest
-    if folder.exists() or folder.is_symlink():
-        remove(folder)  # It is a file or a link.
     staged = store / "staging" / name
     staged.mkdir()
     for file, body in files.items():
         write(staged / file, body)
     sync(staged)
+    if folder.exists() or folder.is_symlink():
+        remove(folder)  # It is a file or a link, and readers may have used it until now.
     os.replace(staged, folder)
     sync(folder.parent)
     return name, manifest

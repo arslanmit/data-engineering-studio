@@ -86,9 +86,10 @@ function tablesOf(contents,content){
   }
   return found;
 }
-/* The timeline belongs to steps. What the source or somebody does after a command has the number of that command. */
+/* The timeline belongs to steps. What the source or somebody does after a command has the number of that command.
+   The program may say anything in its own words, so nobody listens to them. */
 function eventsOf(timeline,step){
-  const here=timeline.filter(entry=>entry.step===step), outside=({actor})=>['source','somebody'].includes(actor);
+  const here=timeline.filter(entry=>entry.step===step&&entry.actor!=='release'), outside=({actor})=>['source','somebody'].includes(actor);
   return {command:here.filter(entry=>!outside(entry)),after:here.filter(outside)};
 }
 
@@ -119,7 +120,6 @@ export function tell(run){
   function follow(events,window){
     const found={changes:0,made:[],repaired:[],noted:[],last:null,packaged:false};
     for(const {event,change,paths} of events){
-      if(event==='packaged')found.packaged=true;
       if(event!=='change'||!Array.isArray(paths))continue;
       found.changes++;
       const path=String(paths.at(-1)??''), [place,name='',file]=path.split('/'), gone=['remove','rmdir'].includes(change);
@@ -200,7 +200,7 @@ export function tell(run){
   seen.forEach((look,index)=>{
     const {step,status}=look, command=String(look.command??'command'), phase=String(look.phase??''), {command:events,after}=eventsOf(timeline,step);
     const view=summary.steps[index].view, stuck=stays(summary.steps[index],bad), misfit=stuck?'':unfit(summary.steps[index],look), before=reader, old=pointer;
-    const window=events.find(({event})=>event==='packaged')?.window??Number(/window_(\d+)/.exec(phase)?.[1]??NaN);
+    const window=Number(/window_(\d+)/.exec(phase)?.[1]??NaN);
     const back=command==='restore';
     pointer=look.release===null||look.release===undefined?null:{release:look.release,window:look.window??null,digest:look.digest??null,
       short:look.digest?short(look.digest):null,previous:look.previous?{...look.previous,short:short(look.previous.digest)}:null,withdrew:look.withdrew??null};
@@ -212,7 +212,7 @@ export function tell(run){
     // The names are for programs, and the text is for people. Only a record without names needs its text.
     const names=refusals.length&&refusals.every(entry=>Array.isArray(entry.names))?refusals.flatMap(entry=>entry.names):null;
     const files=names?.filter(name=>typeof name==='string'&&!['ledger','pointer'].includes(name));
-    const same=reader.content===before.content&&pointer?.release===old?.release, quiet=status===0&&same&&!done.changes;
+    const same=(reader.content===before.content||before.content===null&&view===NOTHING)&&pointer?.release===old?.release, quiet=status===0&&same&&!done.changes;
     const state=status===0?'done':status===REFUSED?'refused':dead?'killed':'failed';
     const says=reason?`The program refuses: “${reason}”`:status===REFUSED?'The program refuses and gives no reason.':
       dead?`The process was killed${done.last?` just before it could change ${done.last}`:''}.`:`The command ended with status ${status} and without a refusal. The program log may say why.`;
@@ -238,7 +238,7 @@ export function tell(run){
     }
 
     if(command==='publish'||back){
-      const refused=back?artifacts.get(old?.previous?.short):[...artifacts.values()].findLast(entry=>entry.window===window);
+      const refused=back?artifacts.get((phase.endsWith('_again')&&(old?.withdrew??null)!==null?old:old?.previous)?.short):[...artifacts.values()].findLast(entry=>entry.window===window);
       for(const file of files??[])refused?.damaged.add(file);
     }
     const more={phase,command,status,reason}, name=Number.isNaN(window)?'The window':`Window ${window}`;

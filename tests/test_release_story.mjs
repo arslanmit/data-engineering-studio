@@ -172,6 +172,22 @@ test('the story follows what has happened and not what a command reports',()=>{
   };
   const of=(run,phase,command)=>run.datasets.seen.find(entry=>entry.phase===phase&&entry.command===command).step;
   let step;
+  // The program may call its own words as the supervisor calls its notes.
+  const loud=structuredClone(recorded(page,{...all,...page.safe})), quiet=tell(loud);
+  loud.datasets.timeline=loud.datasets.timeline.flatMap(entry=>entry.event!=='started'?[entry]:[entry,
+    {event:'change',change:'open',paths:['artifacts/x/dim_date.jsonl']},{event:'change',change:'rename',paths:['served/current.json']},
+    {event:'packaged',window:1},{event:'refused',reason:'Changed loads: 5, 8',names:[5,8]}].map(said=>said===entry?entry:{...entry,actor:'release',...said}));
+  assert.deepEqual(tell(loud),quiet);
+  // Not even the first command has done something only because it says so.
+  assert.equal(told(run=>{run.datasets.timeline=run.datasets.timeline.filter(entry=>entry.step!==1||entry.actor!=='file system');})
+    .find(({steps})=>steps.includes(1)).title,'The command changes nothing');
+  // A repeated restore reads the artifact that readers see already, so this is the one that has changed.
+  const shelf=told(run=>{
+    const at=run.summary.steps.length-1, {step}=run.summary.steps[at], names=['fct_award.jsonl','manifest.json'];
+    run.datasets.seen[at].status=run.summary.steps[at].status=3;
+    run.datasets.timeline.push({step,phase:'restore_again',actor:'supervisor',event:'refused',reason:'The artifact has changed.',names});
+  }).at(-1).artifacts;
+  assert.deepEqual(shelf.map(({window,changed})=>[window,changed]),[[1,['fct_award.jsonl','manifest.json']],[2,[]]]);
   // A release that never happened is no repeat.
   let scenes=told(run=>{
     step=of(run,'window_2','publish');
@@ -407,6 +423,7 @@ changes = {
     "no ledger": lambda folder, ledger: ledger.unlink(),
     "half a ledger": lambda folder, ledger: ledger.write_bytes(b'{"files'),
     "another ledger": lambda folder, ledger: ledger.write_bytes(b'{"window":2,"files":{}}'),
+    "a space after the ledger": lambda folder, ledger: ledger.write_bytes(ledger.read_bytes() + b" "),
 }
 found = []
 for change, apply in changes.items():
@@ -427,7 +444,7 @@ for change, apply in changes.items():
                       "files": {path.name: path.read_text() for path in folder.iterdir()},
                       "ledger": ledger.read_text() if ledger.exists() else None})
 print(json.dumps(found))`);
-  assert.equal(cases.length,11);
+  assert.equal(cases.length,12);
   const [{tables,files,name}]=cases, made=await artifact(2,tables);
   assert.deepEqual([made.name,made.files],[name,files]);
   assert.ok(MANIFEST in files);

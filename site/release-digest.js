@@ -74,7 +74,7 @@ export async function approvedDigest({name,files,ledger}){
   let accepted, fits=false;
   try{
     accepted=parse(ledger);
-    fits=accepted===null||await digest(canonical(accepted))===name;
+    fits=ledger===null||await digest(ledger)===name;
   }catch{/* A damaged ledger fits no name. */}
   if(!fits)return refused(`The ledger of the artifact ${short(name)} has changed.`,['ledger']);
   return compare(name,files,accepted,true);

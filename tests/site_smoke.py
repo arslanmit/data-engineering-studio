@@ -16,7 +16,7 @@ from playwright.sync_api import expect, sync_playwright
 from ingestion.acceptance import CHECKS as INGESTION_CHECKS
 from release.acceptance import CHECKS as RELEASE_CHECKS
 from scripts.build_site import build
-from tests.workspace_support import WIDE_TEXT
+from tests.workspace_support import ROOT, WIDE_TEXT
 from warehouse.acceptance import CHECKS as WAREHOUSE_CHECKS
 from warehouse.lab import questions
 from workspace_runner.acceptance import CHECKS
@@ -285,12 +285,12 @@ class SiteSmoke(unittest.TestCase):
 
     def test_a_slow_download_of_the_engine_is_no_failure(self):
         go, copy = threading.Semaphore(0), QuietHandler.copyfile
+        third = (ROOT / "site/vendor/duckdb-eh.wasm").stat().st_size // 3 + 1
 
         def slowly(handler, source, target):
             if not handler.path.endswith("duckdb-eh.wasm"):
                 return copy(handler, source, target)
             content = source.read()
-            third = len(content) // 3 + 1
             for start in range(0, len(content), third):
                 go.acquire(timeout=30)
                 time.sleep(0.05)  # DuckDB reports a part only if it comes at least 20 ms after the one before.
@@ -301,11 +301,11 @@ class SiteSmoke(unittest.TestCase):
         self.addCleanup(page.close)
         page.add_init_script("""{
             const Original = Worker;
-            window.heard = 0;
+            window.loaded = 0;
             window.Worker = class extends Original {
                 constructor(...options) {
                     super(...options);
-                    this.addEventListener('message', () => { window.heard += 1; });
+                    this.addEventListener('message', ({data}) => { window.loaded = data.data?.bytesLoaded ?? loaded; });
                 }
             };
         }""")
@@ -314,11 +314,11 @@ class SiteSmoke(unittest.TestCase):
         page.click("#run")
         with page.expect_request("**/duckdb-eh.wasm"):
             page.click("#merge")
-        for _ in range(3):  # One minute in all, but never 30 seconds without a new part.
-            heard = page.evaluate("heard")
+        for start in range(0, 3 * third, third):  # One minute in all, but never 30 seconds without a new part.
             page.clock.fast_forward(20_000)
             go.release()
-            page.wait_for_function("before => heard > before", arg=heard, timeout=10_000)
+            # A late message about the part before does not count, or the clock would jump twice for one part.
+            page.wait_for_function("start => loaded > start", arg=start, timeout=10_000)
         expect(page.locator("#merged")).to_have_text("✓ 4 pages gave A, B and C, each once.", timeout=30_000)
 
     def test_ingestion_merge_runs_in_the_browser(self):
