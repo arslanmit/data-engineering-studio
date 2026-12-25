@@ -28,7 +28,7 @@ A page without a stop, a stop without a picture and a picture without a question
 8. **Never rely on colour alone.** A state always has a sign, a word or a shape as well.
 9. **Tell it without the picture too.** The label of the drawing and the sentence below it carry the same content for people who do not see it. They follow every control. If the label would give the answer away before the guess, write another one as `covered`.
 10. **Draw twice.** A scene gets a width of 640 or 330. The small drawing is a layout of its own and not a shrunken one.
-11. **Keep picture and lab together.** If both offer the same choice, each follows the other: `fromLab` and `toLab`. Whatever shows the answer below a picture opens with it, and "Ask me again" covers both.
+11. **Keep picture and lab together.** If both offer the same choice, each follows the other: `fromLab` and `toLab`. In a lesson, in a mission and on the homepage the part below the picture belongs to the same question. It opens with the guess, and "Ask me again" covers both. The labs on their own pages stay open.
 
 ## Look
 
