@@ -158,12 +158,16 @@ class DesignSmoke(unittest.TestCase):
                             self.assertEqual(page.evaluate(LOOK_AT, opened), [])
                     with self.subTest(stop=stop["id"], language=language, opened=opened):
                         self.assertEqual(page.locator(".st-title").inner_text(), stop[language])
-                        if opened:
+                        if not opened:
+                            self.assertNotIn(stop["idea"][language], page.locator("body").inner_text())
+                        else:
                             self.assertEqual(page.locator('.sc-choice[data-verdict="right"]').count(), 1)
                             # The idea belongs to the learner after the guess, right or wrong.
                             self.assertIn(stop["idea"][language], page.locator(".st-idea").inner_text())
                     page.locator(".st-language").click()
+            page.locator(".sc-skip").click()  # "Ask me again" leaves the answer nowhere on the page.
             with self.subTest(stop=stop["id"]):
+                self.assertNotIn(stop["idea"][page.locator(".st-bar").get_attribute("lang")], page.locator("body").inner_text())
                 self.assertEqual(page.errors + page.evaluate("faults"), [])
             page.errors.clear()
 
@@ -392,9 +396,12 @@ class DesignSmoke(unittest.TestCase):
         page.locator("#deliveries input").first.check()
         page.get_by_role("button", name="Check my decision").click()
         expect(page.locator("#own")).to_contain_text("$9.98")
+        ideas = page.locator("#ideas-list li").count()
         page.get_by_role("button", name="Ask me again").click()
         expect(page.locator("#own")).to_be_hidden()
+        expect(page.locator("#ideas-list li")).to_have_count(ideas - 1)
         page.locator(".sc-choice").nth(1).click()
+        expect(page.locator("#ideas-list li")).to_have_count(ideas)
         expect(page.locator("#own")).to_be_visible()
         expect(page.locator("#metrics")).to_be_hidden()
         self.assertEqual(page.locator("#deliveries input:checked").count(), 0)

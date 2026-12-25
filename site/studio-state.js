@@ -84,8 +84,17 @@ export const guessed = scene => progress().guesses[scene];
 export const askedAgain = (scene, day = today(), {daily: kept, guesses} = progress()) =>
   kept.day === day && kept.scene === scene && Boolean(guesses[scene]) && guesses[scene].day !== day;
 
-/** The idea of a stop would give the answer away, so it shows only after a guess. */
-export const learned = stop => Boolean(guessed(stop.scene)) && !askedAgain(stop.scene);
+/* Pictures that ask once more on this page. The progress keeps their answers. */
+const covered = new Set();
+
+export function cover(scene, again) {
+  if (covered.has(scene) === again) return;
+  covered[again ? 'add' : 'delete'](scene);
+  tell('studio-progress');
+}
+
+/** The idea of a stop would give the answer away, so it shows only after a guess, and not while the picture asks again. */
+export const learned = stop => Boolean(guessed(stop.scene)) && !askedAgain(stop.scene) && !covered.has(stop.scene);
 
 /** A lesson is done after its challenge. Any other stop is done after a right guess at its picture. */
 export function state(stop, {visits, guesses} = progress(), academy = parsed(ACADEMY)) {

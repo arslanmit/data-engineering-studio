@@ -1,6 +1,6 @@
 // The frame of every picture: a question, a guess, the drawing, one sentence and the controls.
 // A scene holds only its texts and its drawing. See docs/DESIGN.md for the rules behind it.
-import {askedAgain, guess, guessed, language, onChange, say} from './studio-state.js';
+import {askedAgain, cover, guess, guessed, language, onChange, say} from './studio-state.js';
 import {evt, node} from './stop-art.js';
 
 const HTML = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'};
@@ -313,6 +313,7 @@ export function show(mount, scene, {data, state: given = {}, level = 2, onOpen, 
 
   function open() {
     opened = true;
+    cover(scene.id, false);
     if (scene.after) state = {...state, ...value(scene.after)};
     onOpen?.();
     onState?.(state);
@@ -326,6 +327,7 @@ export function show(mount, scene, {data, state: given = {}, level = 2, onOpen, 
     takenOver = false;
     answer = null;
     state = {...scene.start, ...given};
+    cover(scene.id, true);
     onState?.(state);
     render();
     choices.querySelector('button').focus();
@@ -373,6 +375,7 @@ export function show(mount, scene, {data, state: given = {}, level = 2, onOpen, 
   });
   if (opened && scene.after) state = {...state, ...value(scene.after)};
   if (opened) {
+    cover(scene.id, false);
     onOpen?.();
     onState?.(state);
   }
