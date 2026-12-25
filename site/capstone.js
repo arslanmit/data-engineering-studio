@@ -80,7 +80,7 @@ function textNode(tag, value) {
   return element;
 }
 
-export function renderCapstone(container, tr) {
+export function renderCapstone(container, tr, state = {}) {
   const words = tr ? copy.tr : copy.en;
   const previous = selectedControls.get(container) ?? {};
   const title = textNode('h3', words.title);
@@ -94,7 +94,7 @@ export function renderCapstone(container, tr) {
     const input = document.createElement('input');
     input.type = 'checkbox';
     input.name = key;
-    input.checked = previous[key] ?? true;
+    input.checked = state.off ? !state.off.includes(key) : previous[key] ?? true;
     label.prepend(input);
     controls.append(label);
     return [key, input];
@@ -107,6 +107,7 @@ export function renderCapstone(container, tr) {
   function update() {
     const choices = Object.fromEntries(keys.map(key => [key, inputs[key].checked]));
     selectedControls.set(container, choices);
+    state.off = keys.filter(key => !choices[key]);
     const incident = fixtures.incident[choices.invalid
       ? 'Balanced · quarantine · committed' : 'Balanced · discard · committed'];
     const traffic = fixtures.traffic[choices.lag ? '2 workers · balanced' : '1 workers · skewed'];

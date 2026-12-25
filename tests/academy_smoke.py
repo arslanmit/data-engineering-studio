@@ -39,6 +39,12 @@ class AcademySmoke(unittest.TestCase):
         cls.browser = playwright.chromium.launch()
         cls.addClassCleanup(cls.browser.close)
 
+    def guess(self, page):
+        """Answer the question of the picture. The lab with the numbers opens only then."""
+        expect(page.locator("#lab")).to_be_hidden()
+        page.locator("#picture .sc-choice").first.click()
+        expect(page.locator("#lab")).to_be_visible()
+
     def test_responsive_bilingual_and_operable_offline(self):
         for width in (320, 390, 768, 1366):
             with self.subTest(width=width):
@@ -115,6 +121,7 @@ class AcademySmoke(unittest.TestCase):
         page.clock.install()
         page.goto(self.url)
         page.locator("#levels button").nth(1).click()
+        self.guess(page)
         page.locator('#lab input[type=text]').fill('999')
         page.get_by_role("button", name="Check type").click()
         expect(page.locator("#lab output")).to_have_text("Right(999)")
@@ -124,11 +131,13 @@ class AcademySmoke(unittest.TestCase):
 
         page.locator('[data-id="terraform"]').click()
         expect(page.locator("#lab output")).to_contain_text("Remaining 600")
+        self.guess(page)
         page.locator("#lab select").first.select_option("2")
         page.locator("#lab select").last.select_option("balanced")
         expect(page.locator("#lab output")).to_contain_text("Target met")
         page.locator('[data-id="ci"]').click()
         expect(page.locator("#lab output")).to_contain_text("blocked")
+        self.guess(page)
         page.locator("#lab input").nth(2).check()
         expect(page.locator("#lab output")).to_contain_text("Ready")
         expect(page.locator('#lab a[href*="/actions/runs/"]')).to_have_count(2)
@@ -136,6 +145,7 @@ class AcademySmoke(unittest.TestCase):
         page.locator("#levels button").nth(1).click()
         expect(page.locator("#lab pre")).to_contain_text("pipeline.incident")
         expect(page.locator("#lab input")).to_have_count(8)
+        self.guess(page)
         page.locator('[name="missing"]').uncheck()
         expect(page.locator("#lab output")).to_have_text("KPI release blocked")
         page.get_by_role("button", name="Reset decisions").click()
@@ -218,6 +228,7 @@ class AcademySmoke(unittest.TestCase):
         context.set_offline(True)
         result = page.locator("#lab output")
         expect(result).to_contain_text("1497 cents")
+        self.guess(page)
         strategy = page.locator("#lab select").last
         strategy.select_option("amount")
         expect(result).to_contain_text("499 cents")
@@ -236,6 +247,7 @@ class AcademySmoke(unittest.TestCase):
         page.goto(self.url + "?lesson=stream")
         expect(page.locator("#lab li")).to_have_count(4)
         expect(page.locator("#lab output")).to_contain_text("Remaining 600")
+        self.guess(page)
         page.locator("#lab select").first.select_option("2")
         page.locator("#lab select").last.select_option("balanced")
         expect(page.locator("#lab output")).to_contain_text("Remaining 0")
@@ -252,6 +264,7 @@ class AcademySmoke(unittest.TestCase):
         lab = page.locator("#lab")
         expect(lab.locator("li")).to_have_count(4)
         expect(lab.locator("output")).to_have_text("Revenue report blocked.")
+        self.guess(page)
         lab.locator("select").last.select_option("restore")
         expect(lab.locator("output")).to_have_text("4 sales · 1696 cents")
         for source in ("unavailable", "mismatch"):
@@ -270,6 +283,7 @@ class AcademySmoke(unittest.TestCase):
         expect(lab.locator("output")).to_have_text(
             "Local 998 cents · Warehouse 998 cents · 2 transaction IDs differ"
         )
+        self.guess(page)
         lab.locator("select").select_option("cutoff")
         expect(lab.locator("output")).to_contain_text("Warehouse 499 cents")
         lab.locator("select").select_option("matched")
@@ -285,6 +299,7 @@ class AcademySmoke(unittest.TestCase):
         page.goto(self.url + "?lesson=growth")
         lab = page.locator("#lab")
         expect(lab.locator("output")).to_contain_text("ROAS 99.8%")
+        self.guess(page)
         lab.locator("select").last.select_option("raw")
         expect(lab.locator("output")).to_contain_text("ROAS 149.7%")
         lab.locator("select").first.select_option("0")
@@ -301,6 +316,7 @@ class AcademySmoke(unittest.TestCase):
         lab = page.locator("#lab")
         result = lab.locator("output")
         expect(result).to_have_text("Level 4 · Feature age 25 minutes")
+        self.guess(page)
         for time, expected in (
             ("10:02", "Feature unavailable"),
             ("10:40", "Feature is stale"),
@@ -319,7 +335,11 @@ class AcademySmoke(unittest.TestCase):
         page.goto(self.url + "?lesson=ai")
         lab = page.locator("#lab")
         expect(lab.locator("output")).to_contain_text("Allowed")
+        # The picture asks about the restricted table with an approval at hand. The lab shows the same case.
+        self.guess(page)
+        expect(lab.locator("output")).to_contain_text("Denied")
         lab.locator("select").first.select_option("publish")
+        lab.locator("select").last.select_option("pending")
         expect(lab.locator("output")).to_contain_text("Held")
         lab.locator("select").last.select_option("approved")
         expect(lab.locator("output")).to_contain_text("Allowed")
@@ -337,6 +357,7 @@ class AcademySmoke(unittest.TestCase):
         page.goto(self.url + "?lesson=docker")
         lab = page.locator("#lab")
         expect(lab.locator("output")).to_contain_text("Verify image provenance")
+        self.guess(page)
         lab.locator("select").first.select_option("digest")
         expect(lab.locator("output")).to_contain_text("cannot read schema v2")
         lab.locator("select").last.select_option("v1")

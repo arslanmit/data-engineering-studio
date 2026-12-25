@@ -1,14 +1,19 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en" class="studio"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Spark Performance Notebook · Ümit Arslan</title>
 <link rel="stylesheet" href="./lakehouse.css"><link rel="stylesheet" href="./notebook.css">
 <link rel="stylesheet" href="./spark-dag.css">
+<link rel="stylesheet" href="./studio-look.css">
+<script type="module" src="./studio-shell.js"></script><script type="module" src="./lab-scene.js"></script>
 <script type="module" src="./notebook.js"></script><script type="module" src="./spark-dag.js"></script>
+<header class="st-bar" id="studio-bar"><a class="st-name" href="./"><strong>Ümit Arslan</strong></a></header>
+<nav class="st-strip" id="studio-strip"></nav>
 <main>
-<header><a href="./index.html">← Studio</a><a href="./lakehouse.html">Lakehouse</a><a href="./execution.html">Spark Explorer ↗</a><a href="./workspace.html">Workspace ↗</a><a href="#dag">DAG</a><a href="#metrics">Benchmark</a><a href="#delta">Delta log</a><button id="present" aria-pressed="false">Presenter view</button></header>
+<div class="st-tools"><a href="./lakehouse.html">Lakehouse</a><a href="./execution.html">Spark Explorer ↗</a><a href="./workspace.html">Workspace ↗</a><a href="#dag">DAG</a><a href="#metrics">Benchmark</a><a href="#delta">Delta log</a><button id="present" aria-pressed="false">Presenter view</button></div>
 <small>SPARK / PERFORMANCE ENGINEERING</small>
-<h1>Where does the time go?</h1>
-<p>Run a cell, follow a shuffle and compare two physical plans for the same result.</p>
+<h1 data-tr="Zaman nereye gidiyor?">Where does the time go?</h1>
+<p data-tr="Bir hücre çalıştır, bir shuffle’ı izle ve aynı sonucu veren iki fiziksel planı karşılaştır.">Run a cell, follow a shuffle and compare two physical plans for the same result.</p>
+<div class="st-scene"></div>
 <section>
 <header><strong>01 / Notebook</strong><span id="runtime"></span></header>
 <p id="scope"></p>
@@ -18,7 +23,7 @@
 <input hidden type="file" id="file" accept=".ipynb">
 </div><p id="notice" role="status">Code only · no output or credentials required. Review imported code before running.</p>
 <div id="session"><strong>Shared SparkSession</strong>
-<p>Select up to six cells in order. Mix PySpark and Spark SQL, or select Scala cells together. Each run starts fresh. Only the selected batch shares state.</p>
+<p data-tr="Sırayla en çok altı hücre seç. PySpark ile Spark SQL’i karıştırabilir ya da Scala hücrelerini birlikte seçebilirsin. Her çalıştırma sıfırdan başlar. Durumu yalnızca seçtiğin hücreler paylaşır.">Select up to six cells in order. Mix PySpark and Spark SQL, or select Scala cells together. Each run starts fresh. Only the selected batch shares state.</p>
 <div class="row"><button id="demo">Append shared example</button><button id="shared">Run selected together</button></div>
 <pre id="batch" role="status" hidden></pre></div>
 <div id="cells"></div>
@@ -37,29 +42,31 @@
 <textarea id="answer" spellcheck="false" aria-label="SQL answer">SELECT * FROM events</textarea>
 <div class="row"><button id="start">Start challenge</button><button id="submit" disabled>Check answer</button></div>
 <p id="grade" role="status"></p>
-<details id="solution"><summary>Solution & reasoning</summary>
+<details id="solution"><summary data-tr="Çözüm ve gerekçesi">Solution & reasoning</summary>
 <pre id="example">SELECT player, SUM(points) AS total
 FROM events WHERE points &gt; 0
 GROUP BY player ORDER BY player</pre>
 <span id="reason">Filter before grouping to exclude negative awards. DISTINCT would drop repeated awards of equal value.</span></details>
 </section>
 <section id="debug"><header><strong>Debugging interview · Spark</strong><output id="remaining">5 min</output></header>
-<p>Fix awards(events). Sum positive points per player, retain repeated awards, exclude players without positive awards and sort by player. Return player and total. Both input columns are nullable integers.</p>
+<p data-tr="awards(events) işlevini düzelt. Her oyuncunun artı puanlarını topla, tekrar eden ödülleri koru, artı puanı olmayanları çıkar ve oyuncuya göre sırala. player ve total döndür. Giriş sütunları boş olabilen tam sayılardır.">Fix awards(events). Sum positive points per player, retain repeated awards, exclude players without positive awards and sort by player. Return player and total. Both input columns are nullable integers.</p>
 <div class="row"><select id="language" aria-label="Challenge language"><option value="pyspark">PySpark</option><option value="scala">Scala</option></select>
 <button id="begin">Start timer</button><button id="check" disabled>Run private tests</button></div>
 <textarea spellcheck="false" id="fix" aria-label="Spark debugging solution"></textarea>
 <p id="verdict" role="status"></p>
-<details id="reveal"><summary>Explain the bug and show a solution</summary><p>Duplicate awards may be genuine. Deduplicating equal rows loses points. Filter before grouping so zero-only players do not appear.</p><pre id="correct"></pre></details>
+<details id="reveal"><summary data-tr="Hatayı açıkla ve bir çözüm göster">Explain the bug and show a solution</summary><p data-tr="Aynı görünen ödüller gerçek olabilir. Eşit satırları teke indirmek puan kaybettirir. Yalnızca sıfırı olan oyuncular görünmesin diye gruplamadan önce filtrele.">Duplicate awards may be genuine. Deduplicating equal rows loses points. Filter before grouping so zero-only players do not appear.</p><pre id="correct"></pre></details>
 </section>
 <section id="dag"></section>
 <section id="metrics"><header><strong>04 / Recorded Spark benchmark</strong><label>Run <select id="trial"></select></label></header>
 <p id="machine">Loading measured evidence…</p>
 <div class="scroll"><table id="comparison"></table></div>
-<p>Three runs per plan after warm-up. The small player dimension fits in memory. Broadcasting it avoids shuffling the large event table but requires a copy on each executor. Task durations use nearest-rank percentiles. Peak execution memory is the largest task value, not JVM heap usage. Small task counts can yield equal P95 and P99.</p>
-<details><summary>Stage metrics and physical plans</summary><pre id="plans"></pre></details>
+<p data-tr="Isınmadan sonra plan başına üç koşu. Küçük oyuncu tablosu belleğe sığar. Onu herkese dağıtmak büyük olay tablosunu taşımaktan kurtarır, ama her executor’da bir kopya ister. Görev süreleri en yakın sıra yüzdeliğiyle hesaplanır. En yüksek yürütme belleği tek bir görevin değeridir, JVM yığını değil. Az görevde P95 ve P99 aynı çıkabilir.">Three runs per plan after warm-up. The small player dimension fits in memory. Broadcasting it avoids shuffling the large event table but requires a copy on each executor. Task durations use nearest-rank percentiles. Peak execution memory is the largest task value, not JVM heap usage. Small task counts can yield equal P95 and P99.</p>
+<details><summary data-tr="Aşama ölçümleri ve fiziksel planlar">Stage metrics and physical plans</summary><pre id="plans"></pre></details>
 </section>
 <section id="delta"><header><strong>05 / Recorded Delta transactions</strong><a href="./performance.json">Raw evidence ↗</a></header>
 <p id="files"></p><div class="row" id="versions"></div><p id="op"></p><pre id="transaction"></pre>
 </section>
 <footer>Local measurements · Synthetic data · No Databricks workspace or billing connection</footer>
-</main></html>
+</main>
+<div class="st-next" id="studio-next" role="navigation"></div>
+</html>

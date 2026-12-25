@@ -1,11 +1,7 @@
 import {execute, cancel} from './duck-engine.js';
+import {batches} from './lakehouse-batches.js';
 
 const el = id => document.getElementById(id);
-const batches = [
-  [[1,11,300],[2,12,500],[2,12,500],[3,11,-10]],
-  [[4,11,250,'web'],[1,11,300,'ios']],
-  [[5,12,200,'ios'],[6,13,400,'web']]
-];
 const lessons = {
   bronze:'Raw arrivals retain retries. Batch 2 adds channel. Earlier records read as NULL after this additive schema change.',
   silver:'Reject non-positive purchases. MERGE inserts only unseen event IDs. This assumes immutable purchases and a stable ID across retries.',

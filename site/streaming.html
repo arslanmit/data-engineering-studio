@@ -1,28 +1,26 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="studio">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Compare Kafka partition skew and Spark Structured Streaming recovery using an isolated Scala benchmark.">
   <title>Streaming Performance Lab · Data Engineering Studio</title>
   <link rel="stylesheet" href="./streaming.css">
+<link rel="stylesheet" href="./studio-look.css">
+<script type="module" src="./studio-shell.js"></script><script type="module" src="./lab-scene.js"></script>
   <script defer src="./streaming.js"></script>
 </head>
 <body>
   <a class="skip" href="#content">Skip to the lab</a>
-  <header class="shell site-header">
-    <a class="brand" href="./">Data Engineering Studio</a>
-    <nav aria-label="Studio labs">
-      <a href="./">Studio home</a>
-      <a href="./operations.html" id="operations-link">Operations Lab</a>
-    </nav>
-  </header>
+<header class="st-bar" id="studio-bar"><a class="st-name" href="./"><strong>Ümit Arslan</strong></a></header>
+<nav class="st-strip" id="studio-strip"></nav>
+<div class="st-tools st-apart"><a href="./operations.html" id="operations-link">Operations Lab</a></div>
   <main class="shell" id="content">
     <section class="hero" aria-labelledby="title">
       <div>
         <p class="eyebrow">Distributed streaming</p>
-        <h1 id="title">Streaming Performance Lab</h1>
-        <p class="lede">Follow synthetic events from a Scala producer to Kafka and Spark. Compare partition routing, inspect lag during recovery, and check whether the sink received every event.</p>
+        <h1 id="title" data-tr="Akış Performansı Laboratuvarı">Streaming Performance Lab</h1>
+        <p class="lede" data-tr="Uydurma olayları Scala üreticisinden Kafka’ya ve Spark’a kadar izle. Bölümlere dağıtımı karşılaştır, kurtarma sırasındaki gecikmeye bak ve hedefe her olayın ulaşıp ulaşmadığını denetle.">Follow synthetic events from a Scala producer to Kafka and Spark. Compare partition routing, inspect lag during recovery, and check whether the sink received every event.</p>
       </div>
       <ol class="pipeline" aria-label="Benchmark data flow">
         <li><span>Scala producer</span><small>Route events and record acknowledgements</small></li>
@@ -32,16 +30,17 @@
       </ol>
     </section>
 
+    <div class="st-scene"></div>
     <section class="panel" aria-labelledby="compare">
       <div class="section-title">
         <div>
           <p class="eyebrow">Recorded benchmark</p>
-          <h2 id="compare">Compare partition routing</h2>
+          <h2 id="compare" data-tr="Bölümlere dağıtımı karşılaştır">Compare partition routing</h2>
         </div>
         <label class="field" for="scenario">Routing strategy
           <select id="scenario" disabled>
-            <option value="baseline">Baseline · Skewed</option>
-            <option value="optimized">Optimized · Balanced</option>
+            <option value="baseline">Skewed</option>
+            <option value="optimized">Balanced</option>
           </select>
         </label>
       </div>
@@ -55,12 +54,12 @@
         </div>
         <div class="evidence-grid">
           <section class="subpanel" aria-labelledby="partition-heading">
-            <h3 id="partition-heading">Partition distribution</h3>
+            <h3 id="partition-heading" data-tr="Bölümlere dağılım">Partition distribution</h3>
             <p id="partition-skew"></p>
             <ol id="partition-chart" class="partition-chart"></ol>
           </section>
           <section class="subpanel" aria-labelledby="latency-heading">
-            <h3 id="latency-heading">Latency by stage</h3>
+            <h3 id="latency-heading" data-tr="Aşamalara göre gecikme">Latency by stage</h3>
             <table id="stage-latency">
               <caption>Milliseconds · 5 micro-batches for processing, 600 events for each other stage. With 5 samples, P95 and P99 both show the maximum.</caption>
               <thead><tr><th scope="col">Stage</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th></tr></thead>
@@ -69,7 +68,7 @@
           </section>
         </div>
         <p id="comparison" class="muted"></p>
-        <p class="muted">Throughput covers the post-restart drain and includes query startup time. Error rate divides missing and duplicate sink IDs by expected events. The isolated run must pass reconciliation to be published.</p>
+        <p class="muted" data-tr="Verim, yeniden başlamadan sonraki boşaltmayı kapsar ve sorgunun açılış süresini içerir. Hata oranı, hedefte eksik ve tekrar eden kimliklerin beklenen olay sayısına bölümüdür. Ayrı ortamdaki koşu, mutabakattan geçmeden yayımlanmaz.">Throughput covers the post-restart drain and includes query startup time. Error rate divides missing and duplicate sink IDs by expected events. The isolated run must pass reconciliation to be published.</p>
       </div>
     </section>
 
@@ -77,7 +76,7 @@
       <div class="section-title">
         <div>
           <p class="eyebrow">Recovery evidence</p>
-          <h2 id="recovery-title">Restart from checkpoint</h2>
+          <h2 id="recovery-title" data-tr="Kontrol noktasından yeniden başla">Restart from checkpoint</h2>
         </div>
         <label class="field" for="time-step">Recorded checkpoint
           <input type="range" id="time-step" min="0" max="0" value="0">
@@ -90,37 +89,37 @@
 
     <section class="panel" aria-labelledby="teach">
       <p class="eyebrow">Interview walkthrough</p>
-      <h2 id="teach">Explain what changed</h2>
+      <h2 id="teach" data-tr="Neyin değiştiğini açıkla">Explain what changed</h2>
       <div class="lesson-grid">
         <details>
-          <summary>Partition skew</summary>
-          <p>Compare the share of events in the busiest partition. A single hot partition can limit how much of the work Spark can parallelize. Check the stage percentiles and throughput to see whether that affected this run.</p>
+          <summary data-tr="Dengesiz bölümler">Partition skew</summary>
+          <p data-tr="En yoğun bölümün payına bak. Tek bir yoğun bölüm, Spark’ın işi ne kadar paralel yapabileceğini sınırlar. Bunun bu koşuyu etkileyip etkilemediğini aşama yüzdeliklerinden ve verimden anla.">Compare the share of events in the busiest partition. A single hot partition can limit how much of the work Spark can parallelize. Check the stage percentiles and throughput to see whether that affected this run.</p>
         </details>
         <details>
-          <summary>Consumer groups and checkpoints</summary>
-          <p>Kafka group lag compares log end offsets with committed group offsets. Spark resumes with its own checkpoint. Compare both forms of progress before diagnosing a restart.</p>
+          <summary data-tr="Tüketici grupları ve kontrol noktaları">Consumer groups and checkpoints</summary>
+          <p data-tr="Kafka grup gecikmesi, günlüğün sonunu grubun commit ettiği yerle karşılaştırır. Spark ise kendi kontrol noktasından devam eder. Bir yeniden başlamayı yorumlamadan önce ikisine de bak.">Kafka group lag compares log end offsets with committed group offsets. Spark resumes with its own checkpoint. Compare both forms of progress before diagnosing a restart.</p>
         </details>
         <details>
-          <summary>Backpressure and recovery</summary>
-          <p>The per-trigger offset cap bounds how much work each Spark micro-batch can start. A backlog can remain while the query is healthy. After the restart, verify the final offsets and unique sink event IDs.</p>
+          <summary data-tr="Geri basınç ve kurtarma">Backpressure and recovery</summary>
+          <p data-tr="Tetik başına offset sınırı, her mikro partinin ne kadar iş alacağını belirler. Sorgu sağlıklıyken de kuyruk kalabilir. Yeniden başladıktan sonra son offset’leri ve hedefteki tekil kimlikleri doğrula.">The per-trigger offset cap bounds how much work each Spark micro-batch can start. A backlog can remain while the query is healthy. After the restart, verify the final offsets and unique sink event IDs.</p>
         </details>
         <details>
-          <summary>Reading the benchmark</summary>
-          <p>Both cases use one isolated Kafka broker and Spark local[2] on the same runner. Baseline runs first, so the balanced case may benefit from a warmed JVM and Spark session. Treat the figures as evidence from this run. Repeat with reordered cases to estimate the effect of routing.</p>
+          <summary data-tr="Ölçümü okumak">Reading the benchmark</summary>
+          <p data-tr="İki durum da aynı makinede tek bir Kafka broker’ı ve Spark local[2] kullanır. Dengesiz durum önce çalışır, bu yüzden dengeli olan ısınmış bir JVM’den yararlanabilir. Sayıları yalnızca bu koşunun kanıtı say. Dağıtımın etkisini görmek için sırayı değiştirip tekrarla.">Both cases use one isolated Kafka broker and Spark local[2] on the same runner. Baseline runs first, so the balanced case may benefit from a warmed JVM and Spark session. Treat the figures as evidence from this run. Repeat with reordered cases to estimate the effect of routing.</p>
         </details>
       </div>
       <details class="code" id="code-source">
-        <summary>Inspect the Scala implementation</summary>
-        <h3>Compare routing across the same workload</h3>
+        <summary data-tr="Scala koduna bak">Inspect the Scala implementation</summary>
+        <h3 data-tr="Aynı iş yükünde dağıtımı karşılaştır">Compare routing across the same workload</h3>
         <pre><code>cases.set[JsonNode](&quot;baseline&quot;, runCase(admin, spark, workspace, events, cap, &quot;baseline&quot;, _ =&gt; 0))
 cases.set[JsonNode](&quot;optimized&quot;, runCase(admin, spark, workspace, events, cap, &quot;optimized&quot;, _ % Partitions))</code></pre>
-<h3>Bound micro-batch input</h3>
+<h3 data-tr="Mikro partinin girdisini sınırla">Bound micro-batch input</h3>
         <pre><code>val stream = spark.readStream.format(&quot;kafka&quot;)
       .option(&quot;kafka.bootstrap.servers&quot;, Broker)
       .option(&quot;subscribe&quot;, topic)
       .option(&quot;startingOffsets&quot;, &quot;earliest&quot;)
       .option(&quot;maxOffsetsPerTrigger&quot;, cap.toString)</code></pre>
-<h3>Write Parquet using a durable checkpoint</h3>
+<h3 data-tr="Kalıcı kontrol noktasıyla Parquet yaz">Write Parquet using a durable checkpoint</h3>
         <pre><code>val query = stream.writeStream
       .format(&quot;parquet&quot;)
       .outputMode(&quot;append&quot;)
@@ -132,6 +131,7 @@ cases.set[JsonNode](&quot;optimized&quot;, runCase(admin, spark, workspace, even
       </details>
     </section>
   </main>
+<div class="st-next" id="studio-next" role="navigation"></div>
   <footer class="shell footer">
     <a href="https://github.com/arslanmit/data-engineering-studio">Data Engineering Studio source</a>
     <a href="https://github.com/arslanmit/data-engineering-studio/actions/runs/50518525504">Benchmark run</a>

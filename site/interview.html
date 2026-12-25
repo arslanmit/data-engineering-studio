@@ -1,25 +1,30 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en" class="studio"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Technical Interview Center · Ümit Arslan</title>
 <link rel="stylesheet" href="./interview.css">
+<link rel="stylesheet" href="./studio-look.css">
+<script type="module" src="./studio-shell.js"></script><script type="module" src="./lab-scene.js"></script>
 <script type="module" src="./interview.js"></script>
+<header class="st-bar" id="studio-bar"><a class="st-name" href="./"><strong>Ümit Arslan</strong></a></header>
+<nav class="st-strip" id="studio-strip"></nav>
 <main>
-<header><a href="./index.html">← Data Engineering Studio</a><nav><a href="#labs">Labs</a><a href="#history">Progress</a><button id="present" aria-pressed="false">Presenter view</button></nav></header>
+<div class="st-tools"><a href="#labs">Labs</a><a href="#history">Progress</a><button id="present" aria-pressed="false">Presenter view</button></div>
 <div id="setup">
 <small>INTERVIEW CENTER / DATA ENGINEERING</small>
-<h1>Explain your decisions.<br>Test your code.</h1>
-<p>Start with Scala, Terraform and CI/CD, or build your own round. Speak in English, debug a failure and defend a trade-off.</p>
+<h1 data-tr="Kararlarını anlat.{0}Kodunu sına.">Explain your decisions.<br>Test your code.</h1>
+<p data-tr="Scala, Terraform ve CI/CD ile başla ya da kendi turunu kur. İngilizce konuş, bir hatayı bul ve bir tercihini savun.">Start with Scala, Terraform and CI/CD, or build your own round. Speak in English, debug a failure and defend a trade-off.</p>
+<div class="st-scene"></div>
 <section>
 <div class="bar"><strong>Interview setup</strong><span id="runtime"></span></div>
 <div class="row" id="times" aria-label="Minutes"></div>
 <div class="row"><label>Difficulty <select id="level"><option>Junior</option><option>Mid-level</option><option selected>Senior</option><option>Advanced</option></select></label>
 <label>Format <select id="format"><option value="mixed">Interview + live coding</option><option value="talk">Technical discussion</option><option value="code">Coding topics + discussion</option></select></label></div>
-<div class="bar"><h2>Choose topics</h2><div class="row"><button id="focus">Scala, Terraform &amp; CI/CD</button><button id="every">All topics</button></div></div>
+<div class="bar"><h2 data-tr="Konuları seç">Choose topics</h2><div class="row"><button id="focus">Scala, Terraform &amp; CI/CD</button><button id="every">All topics</button></div></div>
 <div id="topics"></div>
 <p id="schedule"></p>
 <div class="bar"><button id="start" class="primary">Start interview →</button><a href="#history">Review a past round</a></div>
 </section>
-<p class="note">Written answers, code and reports stay in this browser. Recording is optional. Use synthetic data only. Local checks send code to the loopback runner. Public SQL runs in DuckDB.</p>
+<p class="note" data-tr="Yanıtların, kodun ve raporların bu tarayıcıda kalır. Ses kaydı isteğe bağlıdır. Yalnızca uydurma veri kullan. Yerel kontroller kodu kendi bilgisayarındaki çalıştırıcıya gönderir. Buradaki SQL, DuckDB’de çalışır.">Written answers, code and reports stay in this browser. Recording is optional. Use synthetic data only. Local checks send code to the loopback runner. Public SQL runs in DuckDB.</p>
 </div>
 <div id="interview" hidden>
 <div class="clock"><div class="bar"><strong id="position"></strong><span id="clock"></span><button id="finish">Finish early</button></div><progress id="progress" max="100"></progress></div>
@@ -39,10 +44,12 @@
 </div>
 <p id="warning" role="alert"></p>
 <div id="report" hidden>
-<div class="bar"><h1>Interview review</h1><button id="again">New interview</button></div>
+<div class="bar"><h1 data-tr="Mülakat değerlendirmesi">Interview review</h1><button id="again">New interview</button></div>
 <div id="results"></div>
 <div class="row"><button id="download">Download written report</button><button id="print">Print / PDF</button></div>
 </div>
-<section id="history"><div class="bar"><h2>Progress</h2><button id="clear">Clear history &amp; audio</button></div><div id="trend"></div></section>
-<section id="labs"><h2>Practice library</h2><p>Open a dedicated workspace. Its scores are separate from interview checks.</p><div id="library"></div></section>
-</main></html>
+<section id="history"><div class="bar"><h2 data-tr="İlerleme">Progress</h2><button id="clear">Clear history &amp; audio</button></div><div id="trend"></div></section>
+<section id="labs"><h2 data-tr="Alıştırma kitaplığı">Practice library</h2><p data-tr="Ayrı bir çalışma alanı aç. Oradaki puanlar mülakat kontrollerinden ayrıdır.">Open a dedicated workspace. Its scores are separate from interview checks.</p><div id="library"></div></section>
+</main>
+<div class="st-next" id="studio-next" role="navigation"></div>
+</html>

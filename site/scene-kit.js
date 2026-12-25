@@ -1,0 +1,349 @@
+// The frame of every picture: a question, a guess, the drawing, one sentence and the controls.
+// A scene holds only its texts and its drawing. See docs/DESIGN.md for the rules behind it.
+import {guess, guessed, language, onChange, say} from './studio-state.js';
+import {evt, node} from './stop-art.js';
+
+const HTML = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'};
+const escape = value => String(value).replace(/[&<>"]/g, sign => HTML[sign]);
+const round = value => Math.round(value * 10) / 10;
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- Drawing ---------- */
+
+/** look: any of "b" bold, "s" small, "w" white, "m" monospace, "stop", "wait", "ok". */
+export const text = (x, y, words, look = '', anchor = 'start') =>
+  node('text', {x: round(x), y: round(y), class: ['t', ...look.split(' ').filter(Boolean).map(part => 't-' + part)].join(' '), 'text-anchor': anchor}, escape(say(words)));
+
+export const line = (d, look = 'soft') => node('path', {d, class: look.split(' ').map(part => 'l-' + part).join(' ')});
+
+export const box = (x, y, width, height, tone = 'card', rx = 6) =>
+  node('rect', {x: round(x), y: round(y), width: round(Math.max(0, width)), height: round(Math.max(0, height)), rx, class: 'b-' + tone});
+
+export function arrow(x1, y1, x2, y2, look = 'soft') {
+  const angle = Math.atan2(y2 - y1, x2 - x1), wing = side => `${round(x2 - 8 * Math.cos(angle + side))} ${round(y2 - 8 * Math.sin(angle + side))}`;
+  return line(`M${round(x1)} ${round(y1)}L${round(x2)} ${round(y2)}M${wing(.55)}L${round(x2)} ${round(y2)}L${wing(-.55)}`, look);
+}
+
+/** Anything with a key glides to its new place in the next drawing. */
+export const place = (key, x, y, inside, look = '') =>
+  node('g', {'data-key': escape(key), 'data-x': round(x), 'data-y': round(y), transform: `translate(${round(x)} ${round(y)})`, class: look}, inside);
+
+const MARKS = {ok: 'M-5 0l4 4 7-8', stop: 'M-4-4l8 8m0-8l-8 8', wait: 'M0-5V0l3 3'};
+
+/** One event. The letter says which one it is, the tone and the mark say how it is doing. */
+export function bead(key, x, y, label = '', tone = 'ok', {r = 13, mark} = {}) {
+  const sign = mark ? node('g', {transform: `translate(${round(r * .8)} ${round(-r * .8)})`}, node('circle', {r: 8, class: 'b-card'}) + line(MARKS[mark], mark)) : '';
+  const letter = label === '' ? '' : node('text', {y: 4.6, class: 't t-b' + (['ghost', 'sun', 'rest'].includes(tone) ? '' : ' t-w'), 'text-anchor': 'middle'}, escape(label));
+  return place(key, x, y, node('circle', {r, class: 'b-' + tone}) + letter + sign);
+}
+
+/** A name on a pole. It stands between two things and never on one of them. */
+export function flag(key, x, y, words, tone = 'ink', {height = 34, left = false} = {}) {
+  const width = say(words).length * 6.9 + 14;
+  return place(key, x, y, line(`M0 0V${-height}`, tone) + node('rect', {x: left ? -width : 0, y: -height - 20, width: round(width), height: 21, rx: 5, class: 'b-' + tone}) +
+    text((left ? -width : 0) + width / 2, -height - 5, words, 's w', 'middle'));
+}
+
+export function lamp(x, y, on, r = 13) {
+  return node('g', {transform: `translate(${round(x)} ${round(y)})`}, node('circle', {r, class: on ? 'b-ok' : 'b-stop'}) +
+    node('path', {d: on ? MARKS.ok : MARKS.stop, class: 'l-white'}));
+}
+
+/** Splits a sentence into lines that fit. SVG does not wrap text by itself. */
+export function lines(x, y, words, width, look = 's', anchor = 'start', step = 16) {
+  const limit = Math.max(6, Math.floor(width / (look.includes('s') ? 6.3 : 7.2))), rows = [''];
+  for (const part of say(words).split(' ')) {
+    if ((rows.at(-1) + ' ' + part).trim().length > limit && rows.at(-1)) rows.push('');
+    rows[rows.length - 1] = (rows.at(-1) + ' ' + part).trim();
+  }
+  return rows.map((row, index) => text(x, y + index * step, row, look, anchor)).join('');
+}
+
+/* ---------- Frame ---------- */
+
+const TEXTS = {
+  guess: {en: 'What do you think?', tr: 'Tahminin ne?'},
+  skip: {en: 'Show without a guess', tr: 'Tahmin etmeden göster'},
+  right: {en: 'Good guess.', tr: 'Doğru tahmin.'},
+  wrong: {en: 'Not quite.', tr: 'Tam değil.'},
+  again: {en: 'Ask me again', tr: 'Yeniden sor'},
+  play: {en: 'Play', tr: 'Oynat'}, pause: {en: 'Pause', tr: 'Durdur'},
+  sources: {
+    simulation: {en: 'Computed by the project’s own simulation', tr: 'Projenin kendi simülasyonu hesapladı'},
+    recorded: {en: 'Recorded in a real run', tr: 'Gerçek bir koşuda kaydedildi'},
+    example: {en: 'Teaching example with made-up values', tr: 'Uydurma değerlerle öğretici örnek'},
+    rule: {en: 'Follows the rule of the code, not a measurement', tr: 'Ölçüm değil, koddaki kuralın sonucu'},
+    yours: {en: 'Read from this browser', tr: 'Bu tarayıcıdan okundu'},
+  },
+};
+
+function make(tag, look, parent) {
+  const element = document.createElement(tag);
+  if (look) element.className = look;
+  parent?.append(element);
+  return element;
+}
+
+let frames = 0;
+
+/**
+ * Shows a scene in an element.
+ * scene: {id, source, ask, choices, right, start, play?, controls?, covered?, draw(state, view), tell(state, view)}
+ * covered: the label of the drawing before the guess, if the label of the scene would give the answer away
+ * options: {data, state, onOpen, onState}
+ */
+export function show(mount, scene, {data, state: given = {}, onOpen, onState} = {}) {
+  const number = ++frames;
+  let state = {...scene.start, ...given};
+  let answer = null, opened = Boolean(guessed(scene.id)), timer = null, width = 640;
+  let fresh = false; // The verdict belongs to the first answer, not to every later try of the controls.
+
+  mount.replaceChildren();
+  mount.dataset.scene = scene.id;
+  const frame = make('section', 'sc', mount);
+  const top = make('div', 'sc-top', frame), face = make('span', 'sc-face', top), head = make('div', 'sc-head', top);
+  const hint = make('p', 'sc-hint', head), ask = make('h3', 'sc-ask', head);
+  ask.id = `scene-${number}-ask`;
+  frame.setAttribute('aria-labelledby', ask.id);
+  const choices = make('div', 'sc-choices', frame);
+  choices.setAttribute('role', 'group');
+  choices.setAttribute('aria-labelledby', ask.id);
+  const picture = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  picture.setAttribute('class', 'sc-pic');
+  picture.setAttribute('role', 'img');
+  frame.append(picture);
+  const told = make('p', 'sc-say', frame);
+  told.setAttribute('aria-live', 'polite');
+  told.setAttribute('aria-atomic', 'true');
+  const tools = make('div', 'sc-tools', frame);
+  const source = make('p', 'sc-source', frame);
+
+  const view = () => ({
+    open: opened, answer, right: answer === null ? undefined : answer === rightOne(), data,
+    width, small: width < 480, playing: timer !== null,
+  });
+  const rightOne = () => typeof scene.right === 'function' ? scene.right(state, data) : scene.right;
+  const value = part => typeof part === 'function' ? part(state, {data}) : part;
+
+  /* Things with a key glide from their old place. New ones pop up. */
+  function draw() {
+    const before = new Map([...picture.querySelectorAll('[data-key]')].map(part => [part.dataset.key, [Number(part.dataset.x), Number(part.dataset.y)]]));
+    const {height, svg, label} = scene.draw(state, view());
+    picture.setAttribute('viewBox', `0 0 ${width} ${Math.ceil(height)}`);
+    picture.innerHTML = svg;
+    picture.setAttribute('aria-label', say(!opened && scene.covered ? scene.covered : label));
+    if (!before.size || calm()) return;
+    const duration = scene.play && timer !== null ? Math.min(420, scene.play.pace * .9) : 420;
+    for (const part of picture.querySelectorAll('[data-key]')) {
+      const old = before.get(part.dataset.key), x = Number(part.dataset.x), y = Number(part.dataset.y);
+      if (!old) part.animate([{opacity: 0, transform: `translate(${x}px,${y}px) scale(.4)`}, {opacity: 1, transform: `translate(${x}px,${y}px) scale(1)`}], {duration: duration * .7, easing: 'ease-out'});
+      else if (old[0] !== x || old[1] !== y) part.animate([{transform: `translate(${old[0]}px,${old[1]}px)`}, {transform: `translate(${x}px,${y}px)`}], {duration, easing: 'cubic-bezier(.3,0,.2,1)'});
+    }
+  }
+
+  function tell() {
+    if (!opened) {
+      told.textContent = scene.before ? say(value(scene.before)) : '';
+    } else if (timer !== null) {
+      told.textContent = '…';
+    } else {
+      const verdict = fresh ? say(answer === rightOne() ? TEXTS.right : TEXTS.wrong) + ' ' : '';
+      told.textContent = verdict + say(scene.tell(state, view()));
+    }
+    told.hidden = !told.textContent;
+    told.dataset.tone = !fresh || timer !== null ? 'plain' : answer === rightOne() ? 'right' : 'wrong';
+  }
+
+  function labels() {
+    const mood = !opened || answer === null || timer !== null ? 'curious' : answer === rightOne() ? 'happy' : 'surprised';
+    frame.lang = language();
+    face.innerHTML = evt(mood, 58);
+    hint.textContent = say(TEXTS.guess);
+    ask.textContent = say(value(scene.ask));
+    source.textContent = say(TEXTS.sources[value(scene.source)]) + (scene.note ? '. ' + say(value(scene.note)) : '') + '.';
+    mount.dataset.open = String(opened);
+  }
+
+  function buttons() {
+    const focused = choices.contains(document.activeElement) ? document.activeElement.dataset.choice : null;
+    choices.replaceChildren(...value(scene.choices).map((words, index) => {
+      const button = make('button', 'sc-choice');
+      button.type = 'button';
+      button.dataset.choice = index;
+      button.textContent = say(words);
+      const chosen = answer === index;
+      button.setAttribute('aria-pressed', String(chosen));
+      if (chosen && timer === null) button.dataset.verdict = answer === rightOne() ? 'right' : 'wrong';
+      if (answer !== null && timer === null && index === rightOne()) button.dataset.verdict = 'right';
+      button.onclick = () => choose(index);
+      return button;
+    }));
+    const other = make('button', 'sc-skip', choices);
+    other.type = 'button';
+    other.dataset.choice = 'other';
+    other.textContent = say(opened ? TEXTS.again : TEXTS.skip);
+    other.onclick = () => opened ? close() : open();
+    if (focused !== null) choices.querySelector(`[data-choice="${focused}"]`)?.focus();
+  }
+
+  function controls() {
+    const held = tools.contains(document.activeElement) ? document.activeElement.dataset.control : null;
+    tools.replaceChildren();
+    tools.hidden = !opened;
+    if (!opened) return;
+    for (const control of value(scene.controls) ?? []) {
+      const group = make('div', 'sc-set', tools);
+      if (control.kind === 'slide') {
+        if (scene.play?.key === control.key) {
+          const button = make('button', 'sc-play', group);
+          button.type = 'button';
+          button.dataset.control = 'play';
+          button.textContent = say(timer === null ? TEXTS.play : TEXTS.pause);
+          button.onclick = () => timer === null ? play() : pause();
+        }
+        const label = make('label', '', group), slider = make('input', '', group);
+        slider.type = 'range';
+        slider.id = `scene-${number}-${control.key}`;
+        slider.min = control.min;
+        slider.max = control.max;
+        slider.step = control.step ?? 1;
+        slider.value = state[control.key];
+        slider.dataset.control = control.key;
+        label.htmlFor = slider.id;
+        label.textContent = say(control.label);
+        const now = make('b', '', group);
+        const name = () => {
+          now.textContent = say(control.show ? control.show(state[control.key]) : String(state[control.key]));
+          slider.setAttribute('aria-valuetext', now.textContent);
+        };
+        name();
+        slider.oninput = () => {
+          stop();
+          fresh = false;
+          state = {...state, [control.key]: Number(slider.value)};
+          name();
+          draw();
+          tell();
+          onState?.(state);
+        };
+        slider.onchange = () => { controls(); };
+      } else {
+        group.setAttribute('role', 'group');
+        group.setAttribute('aria-label', say(control.label));
+        make('span', 'sc-label', group).textContent = say(control.label);
+        for (const [option, words] of control.options) {
+          const button = make('button', '', group);
+          button.type = 'button';
+          button.dataset.control = `${control.key}-${option}`;
+          button.textContent = say(words);
+          button.setAttribute('aria-pressed', String(state[control.key] === option));
+          button.onclick = () => set({[control.key]: option}, {replay: control.replay !== false});
+        }
+      }
+    }
+    tools.hidden = !tools.childElementCount;
+    if (held) tools.querySelector(`[data-control="${CSS.escape(held)}"]`)?.focus();
+  }
+
+  function render() {
+    labels();
+    buttons();
+    controls();
+    draw();
+    tell();
+  }
+
+  function stop() {
+    clearInterval(timer);
+    timer = null;
+  }
+
+  function pause() {
+    stop();
+    render();
+  }
+
+  function play() {
+    stop();
+    if (!scene.play) return render();
+    const {key, from, to, pace} = scene.play, last = value(to);
+    if (calm()) {
+      state = {...state, [key]: last};
+      return render();
+    }
+    state = {...state, [key]: value(from)};
+    timer = setInterval(() => {
+      if (!mount.isConnected) return stop();
+      if (state[key] < last) state = {...state, [key]: state[key] + 1};
+      if (state[key] >= last) stop();
+      if (timer === null) render();
+      else {
+        draw();
+        const slider = tools.querySelector(`[data-control="${CSS.escape(key)}"]`);
+        if (slider) {
+          slider.value = state[key];
+          slider.nextElementSibling.textContent = String(state[key]);
+        }
+      }
+      onState?.(state);
+    }, pace);
+    render();
+  }
+
+  function open() {
+    opened = true;
+    if (scene.after) state = {...state, ...value(scene.after)};
+    onOpen?.();
+    onState?.(state);
+    play();
+  }
+
+  function close() {
+    stop();
+    opened = false;
+    fresh = false;
+    answer = null;
+    state = {...scene.start, ...given};
+    onState?.(state);
+    render();
+    choices.querySelector('button').focus();
+  }
+
+  function choose(index) {
+    answer = index;
+    fresh = true;
+    guess(scene.id, index === rightOne());
+    open();
+  }
+
+  function set(patch, {replay = false} = {}) {
+    fresh = false;
+    state = {...state, ...patch};
+    onState?.(state);
+    if (replay && opened) play();
+    else {
+      stop();
+      render();
+    }
+  }
+
+  /* A drawing for a phone is not a small drawing for a screen: scenes get the real width. */
+  const watch = new ResizeObserver(([entry]) => {
+    const next = entry.contentRect.width < 480 ? 330 : 640;
+    if (next === width) return;
+    width = next;
+    draw();
+  });
+  watch.observe(frame);
+  onChange(event => {
+    if (mount.isConnected && event.type === 'studio-language') render();
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && timer !== null) pause(); });
+  if (opened && scene.after) state = {...state, ...value(scene.after)};
+  if (opened) {
+    onOpen?.();
+    onState?.(state);
+  }
+  render();
+  return {set, get state() { return state; }, get open() { return opened; }, reveal: open};
+}

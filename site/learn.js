@@ -1,5 +1,10 @@
 import {lessons} from './curriculum.js';
 import {renderLab} from './labs.js';
+import {show} from './scene-kit.js';
+import {scenes} from './scenes-learn.js';
+import {language} from './studio-state.js';
+import {arrive} from './studio-shell.js';
+import {station, stops} from './stops.js';
 
 const el = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -7,10 +12,9 @@ const repo = 'https://github.com/arslanmit/data-engineering-studio/blob/main/';
 const byId = new Map(lessons.map(item => [item.id, item]));
 const recordKey = 'studio-academy-v1';
 let saved = {};
-let tr = false;
+let tr = language() === 'tr';
 let persistent = true;
 try {
-  tr = localStorage.getItem('studio-language') === 'tr';
   saved = JSON.parse(localStorage.getItem(recordKey) || '{}') || {};
   if (typeof saved !== 'object' || Array.isArray(saved)) saved = {};
 } catch {
@@ -32,6 +36,11 @@ const visitedStops = new Set();
 let presentationResult = null;
 let presenterOutlineOpen = false;
 let labState = {};
+let picture = null;
+let pictured = null;
+// The lessons in the order of the map.
+const way = stops.filter(stop => stop.kind === 'lesson').map(stop => ({stop, lesson: byId.get(stop.lesson)}));
+const stopOf = id => way.find(entry => entry.lesson.id === id).stop;
 const routes = {
   3: ['scala', 'terraform', 'ci', 'capstone'],
   10: ['scala', 'terraform', 'stream', 'airflow', 'quality', 'ci', 'capstone'],
@@ -41,10 +50,10 @@ const routes = {
 function save() {
   try {
     localStorage.setItem(recordKey, JSON.stringify(saved));
-    localStorage.setItem('studio-language', tr ? 'tr' : 'en');
   } catch {
     persistent = false;
   }
+  document.dispatchEvent(new CustomEvent('studio-progress'));
 }
 
 function node(parent, tag, label) {
@@ -77,6 +86,7 @@ function openLesson(id) {
   }
   level = 0;
   labState = {};
+  pictured = null;
   resetAttempt();
   history.replaceState(null, '', '?lesson=' + id);
   render();
@@ -107,10 +117,12 @@ function dashboard() {
   let first = 0;
   let attempts = 0;
   let hints = 0;
-  for (const item of lessons) {
+  for (const {stop, lesson: item} of way) {
     const stat = saved[item.id];
     const link = button(list, item.title, () => openLesson(item.id));
     link.dataset.id = item.id;
+    link.dataset.station = stop.station;
+    link.title = tr ? station(stop.station).tr : station(stop.station).en;
     link.setAttribute('aria-current', String(lesson.id === item.id));
     if (stat?.passed) node(link, 'span', '✓');
     if (stat?.retry) review.push(item);
@@ -306,7 +318,7 @@ function exercise() {
   } else if (mode === 'learn') {
     button(actions, t('Start challenge', 'Sınava başla'), () => changeMode('challenge'));
   } else {
-    const next = lessons.find(item => !saved[item.id]?.passed);
+    const next = way.map(entry => entry.lesson).find(item => !saved[item.id]?.passed);
     button(actions, next ? t('Next lesson', 'Sonraki ders') : t('Review lessons', 'Dersleri incele'), () => {
       mode = 'learn';
       openLesson(next?.id ?? lesson.id);
@@ -352,10 +364,6 @@ function render() {
   document.documentElement.lang = tr ? 'tr' : 'en';
   document.querySelector('h1').textContent = t('Academy', 'Akademi');
   document.title = lesson.title + ' · ' + t('Academy', 'Akademi');
-  el('missions').textContent = t('Mission Lab', 'Görev Laboratuvarı');
-  el('language').textContent = t('TR', 'EN');
-  el('language').lang = t('tr', 'en');
-  el('language').setAttribute('aria-label', t('Türkçe', 'English'));
   el('evidence').textContent = t('CI and release history', 'Test ve yayın geçmişi');
   el('proof').textContent = t('Lab evidence', 'Test kanıtları');
   el('modes').replaceChildren();
@@ -367,7 +375,12 @@ function render() {
   el('map').hidden = challenge;
   el('levels').hidden = challenge;
   el('reading').hidden = challenge;
-  el('lab').hidden = challenge;
+  el('picture').hidden = challenge;
+  if (!challenge) drawPicture();
+  const guessed = !challenge && picture.open;
+  el('lab').hidden = !guessed;
+  el('lab-title').hidden = !guessed;
+  el('lab-title').textContent = t('Try it with the numbers', 'Sayılarla dene');
   el('references').hidden = challenge;
   el('levels').replaceChildren();
   el('clock').replaceChildren();
@@ -414,6 +427,8 @@ function render() {
     el('reading').textContent = content()[['concept', 'implement', 'engineer'][level]];
     renderLab(el('lab'), lesson, tr, level, labState);
     const mission = lesson.mission;
+    const deeper = stops.find(stop => stop.page === stopOf(lesson.id).deeper);
+    if (deeper) node(el('references'), 'a', t('Go deeper', 'Daha derine') + ' · ' + (tr ? deeper.tr : deeper.en)).href = deeper.href;
     node(el('references'), 'a', t('Open related mission', 'İlgili görevi aç')).href =
       mission === 'purchase' ? './#play' : './missions.html?mission=' + mission;
     if (['sql', 'scala', 'terraform'].includes(lesson.id)) {
@@ -425,9 +440,35 @@ function render() {
   dashboard();
   exercise();
   tick();
+  arrive(stopOf(lesson.id));
 }
 
-el('language').onclick = () => { tr = !tr; save(); render(); };
+/* The picture asks first. The lab below holds the same choices as numbers and opens with the first guess. */
+function drawPicture() {
+  if (pictured === lesson.id) return;
+  pictured = lesson.id;
+  const scene = scenes[stopOf(lesson.id).scene], panel = el('lab');
+  let told = '';
+  picture = null;
+  picture = show(el('picture'), scene, {
+    onOpen: () => { if (picture) render(); },
+    onState(state) {
+      const choices = JSON.stringify(scene.toLab?.(state) ?? null);
+      if (choices === told) return;
+      told = choices;
+      Object.assign(labState, scene.toLab?.(state));
+      if (picture && mode !== 'challenge') renderLab(panel, lesson, tr, level, labState);
+    },
+  });
+  const follow = event => {
+    const chosen = scene.fromLab?.(labState, panel);
+    if (chosen) picture.set(chosen, {replay: event.type === 'change'});
+  };
+  panel.onchange = follow;
+  panel.oninput = follow;
+}
+
+document.addEventListener('studio-language', () => { tr = language() === 'tr'; render(); });
 el('map').onclick = () => { el('architecture').hidden = !el('architecture').hidden; architecture(); };
 render();
 setInterval(tick, 500);

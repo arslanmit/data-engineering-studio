@@ -1,16 +1,21 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en" class="studio"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Warehouse Backfill · Ümit Arslan</title>
 <link rel="stylesheet" href="./lakehouse.css"><link rel="stylesheet" href="./execution.css"><link rel="stylesheet" href="./workspace.css"><link rel="stylesheet" href="./ingestion.css"><link rel="stylesheet" href="./warehouse.css">
+<link rel="stylesheet" href="./studio-look.css">
+<script type="module" src="./studio-shell.js"></script><script type="module" src="./lab-scene.js"></script>
 <script type="module" src="./warehouse.js"></script>
+<header class="st-bar" id="studio-bar"><a class="st-name" href="./"><strong>Ümit Arslan</strong></a></header>
+<nav class="st-strip" id="studio-strip"></nav>
 <main>
-<header><a href="./index.html">← Studio</a><a href="./workspace.html">Workspace</a><a href="./ingestion.html">Ingestion</a><a href="./release.html">Release</a><a href="./modeling.html">Star schema</a><a href="#checks">Acceptance</a><button id="present" aria-pressed="false">Presenter view</button></header>
+<div class="st-tools"><a href="./workspace.html">Workspace</a><a href="./ingestion.html">Ingestion</a><a href="./release.html">Release</a><a href="./modeling.html">Star schema</a><a href="#checks">Acceptance</a><button id="present" aria-pressed="false">Presenter view</button></div>
 <small>WAREHOUSE / DBT, HISTORY AND BACKFILL</small>
-<h1>Backfill the gap. End where a full refresh ends.</h1>
+<h1 data-tr="Boşluğu doldur. Baştan kurulmuş gibi bitir.">Backfill the gap. End where a full refresh ends.</h1>
 <p id="mode" role="status">Loading…</p>
+<div class="st-scene"></div>
 <section aria-labelledby="run-title">
-<h2 id="run-title">01 / Choose, predict and run</h2>
-<p>dbt turns the pages of the <a href="./ingestion.html">ingestion stage</a> into a small star schema: one table of awards, and one that knows which team each player belonged to at any moment. The scheduler builds loads 1 to 4, skips the next ones and builds load 8. A backfill comes back for the gap and reads load 4 once more. Which team has earned the points?</p>
+<h2 id="run-title" data-tr="01 / Seç, tahmin et, çalıştır">01 / Choose, predict and run</h2>
+<p data-tr="dbt, {0:veri alımı aşamasının} sayfalarını küçük bir yıldız şemaya çevirir: bir ödül tablosu ve her oyuncunun hangi anda hangi takımda olduğunu bilen bir tablo. Zamanlayıcı 1–4 numaralı yüklemeleri işler, sonrakileri atlar ve 8’i işler. Bir doldurma (backfill) boşluğa geri döner ve 4’ü bir daha okur. Puanları hangi takım kazandı?">dbt turns the pages of the <a href="./ingestion.html">ingestion stage</a> into a small star schema: one table of awards, and one that knows which team each player belonged to at any moment. The scheduler builds loads 1 to 4, skips the next ones and builds load 8. A backfill comes back for the gap and reads load 4 once more. Which team has earned the points?</p>
 <form id="controls">
 <fieldset><legend>What the skipped loads bring</legend>
 <label><input type="checkbox" name="late_award" checked> Load 5: an award from the day before</label>
@@ -26,7 +31,7 @@
 </form>
 </section>
 <section id="story" aria-labelledby="story-title">
-<header><h2 id="story-title">02 / Follow the builds</h2><span id="shown"></span></header>
+<header><h2 id="story-title" data-tr="02 / Derlemeleri izle">02 / Follow the builds</h2><span id="shown"></span></header>
 <ol id="loads" aria-label="Loads"></ol>
 <div class="wide" tabindex="0" role="region" aria-label="Versions and awards"><table id="picture"></table></div>
 <ul id="legend" aria-label="Legend"></ul>
@@ -36,30 +41,30 @@
 </div>
 </section>
 <section aria-labelledby="result-title">
-<header><h2 id="result-title">03 / Compare both builds</h2><span id="verdict"></span></header>
+<header><h2 id="result-title" data-tr="03 / İki derlemeyi karşılaştır">03 / Compare both builds</h2><span id="verdict"></span></header>
 <p id="pending">The comparison appears at the last step.</p>
 <div id="result" hidden>
-<h3>Which team has earned the points?</h3>
-<p>Expected comes from a calculation in Python. It uses no SQL of the dbt project.</p>
+<h3 data-tr="Puanları hangi takım kazandı?">Which team has earned the points?</h3>
+<p data-tr="Beklenen sonuç bir Python hesabından gelir. dbt projesinin SQL’ini kullanmaz.">Expected comes from a calculation in Python. It uses no SQL of the dbt project.</p>
 <div class="wide"><table id="totals"></table></div>
-<h3>Would you have noticed?</h3>
-<p>Outside an exercise, nobody knows the expected points. These questions need only the warehouse and its source.</p>
+<h3 data-tr="Fark eder miydin?">Would you have noticed?</h3>
+<p data-tr="Gerçek hayatta beklenen puanları kimse bilmez. Bu sorulara yalnızca veri ambarı ve kaynağı yeter.">Outside an exercise, nobody knows the expected points. These questions need only the warehouse and its source.</p>
 <div class="wide"><table id="answers"></table></div>
 <p id="changed">This run used a changed project or other input. The comparison above still holds, but the explanations of the exercise do not apply.</p>
 <div id="explained">
 <ul id="decision" aria-label="What this means for the design"></ul>
-<h3>The same loads in every design</h3>
+<h3 data-tr="Aynı yüklemeler, bütün tasarımlar">The same loads in every design</h3>
 <p id="lesson"></p>
 <div class="wide"><table id="map"></table></div>
-<h3>What if a build dies?</h3>
+<h3 data-tr="Bir derleme yarıda ölürse?">What if a build dies?</h3>
 <p id="dying"></p>
 <div class="wide"><table id="kills"></table></div>
 </div>
 </div>
 </section>
 <section aria-labelledby="ask-title">
-<header><h2 id="ask-title">04 / Ask the warehouse yourself</h2><span>DuckDB in this browser</span></header>
-<p>The tables of the run above lie in the schemas <code>backfill</code> and <code>refresh</code>. A check is a query for rows that must not exist. Change one of these, or write your own. Nothing leaves your browser.</p>
+<header><h2 id="ask-title" data-tr="04 / Veri ambarına kendin sor">04 / Ask the warehouse yourself</h2><span>DuckDB in this browser</span></header>
+<p data-tr="Yukarıdaki çalıştırmanın tabloları {0} ve {1} şemalarındadır. Kontrol dediğin, var olmaması gereken satırları arayan bir sorgudur. Bunlardan birini değiştir ya da kendininkini yaz. Tarayıcından hiçbir şey çıkmaz.">The tables of the run above lie in the schemas <code>backfill</code> and <code>refresh</code>. A check is a query for rows that must not exist. Change one of these, or write your own. Nothing leaves your browser.</p>
 <label>Start with <select id="question"></select></label>
 <textarea id="sql" aria-label="Query" spellcheck="false" rows="14"></textarea>
 <div class="rail"><button id="ask" type="button" disabled>Ask</button><button id="reset" type="button">Reset</button></div>
@@ -67,14 +72,16 @@
 <div class="wide"><table id="found"></table></div>
 </section>
 <section id="checks" aria-labelledby="checks-title">
-<header><h2 id="checks-title">Acceptance record</h2><a href="./warehouse.json">Evidence ↗</a></header>
+<header><h2 id="checks-title" data-tr="Kabul kaydı">Acceptance record</h2><a href="./warehouse.json">Evidence ↗</a></header>
 <p id="recorded"></p>
 <ul id="checklist"></ul>
-<p>The checks do not ask dbt whether a warehouse is right. They cover one builder at a time in one container. Two builds at once, a lost machine and other databases are outside this record.</p>
+<p data-tr="Kontroller, ambarın doğru olup olmadığını dbt’ye sormaz. Tek kapsayıcıda bir anda tek derlemeyi kapsarlar. Aynı anda iki derleme, kaybolan bir makine ve başka veritabanları bu kaydın dışındadır.">The checks do not ask dbt whether a warehouse is right. They cover one builder at a time in one container. Two builds at once, a lost machine and other databases are outside this record.</p>
 </section>
 <section id="code" aria-labelledby="code-title">
-<header><h2 id="code-title">Source and rows</h2><label>Show <select id="file"></select></label></header>
+<header><h2 id="code-title" data-tr="Kaynak ve satırlar">Source and rows</h2><label>Show <select id="file"></select></label></header>
 <pre id="source" tabindex="0"></pre>
 <p><a href="https://github.com/arslanmit/data-engineering-studio/tree/main/warehouse">Reproduce this run ↗</a></p>
 </section>
-</main></html>
+</main>
+<div class="st-next" id="studio-next" role="navigation"></div>
+</html>

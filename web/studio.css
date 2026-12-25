@@ -1,25 +1,27 @@
+/* The colours, the type and the bar are those of site/studio-look.css. See docs/DESIGN.md. */
 :root {
   color-scheme: light;
-  --ink: #142e2d;
-  --paper: #f6f5ed;
-  --line: #c8d4c9;
-  --mint: #bcf1d9;
-  --deep: #102e2c;
-  --warm: #ffe4b0;
+  --ink: #123633;
+  --paper: #f5f5ec;
+  --line: #b9ccc2;
+  --mint: #c3f5dc;
+  --deep: #103632;
+  --warm: #ffd166;
   font: 17px/1.5 "Avenir Next", "Segoe UI", system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
 body { margin: 0; color: var(--ink); background: var(--paper); }
-header, main { max-width: 1120px; width: calc(100% - 48px); margin: 0 auto; }
-header { padding: 19px 0; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); gap: 12px; }
+a { color: #00694a; }
+main { max-width: 1180px; width: calc(100% - 32px); margin: 0 auto; }
+body > header { min-height: 66px; padding: 9px max(16px, calc((100vw - 1180px) / 2)); display: flex; justify-content: space-between; align-items: center; background: #fffdf5; border-bottom: 2px solid var(--ink); gap: 12px; }
 header strong { font-size: 19px; display: block; line-height: 1.15; }
 header span, .breadcrumb, .source { font-size: 13px; }
-main { padding: clamp(24px, 4vw, 58px) 0; }
+main { padding: clamp(20px, 2.6vw, 34px) 0; }
 .breadcrumb { margin: 0; font-weight: 650; }
-h1 { font-size: clamp(37px, 6.4vw, 75px); font-weight: 750; line-height: 1; letter-spacing: -.065em; margin: 16px 0 22px; }
+h1 { font-size: clamp(2rem, 4.4vw, 3.3rem); font-weight: 800; line-height: 1.06; letter-spacing: -.045em; margin: 14px 0 16px; }
 .intro { max-width: 58ch; margin: 0 0 26px; }
 .workspace { display: grid; grid-template-columns: 1.45fr 1fr; gap: 15px; }
-.console, .report, .lineage { min-width: 0; border-radius: 16px; padding: clamp(16px, 3vw, 30px); }
+.console, .report, .lineage { min-width: 0; border-radius: 22px; padding: clamp(16px, 3vw, 30px); }
 .console { background: var(--deep); color: white; }
 .report, .lineage { background: #fffdf7; border: 1px solid var(--line); }
 .lineage { margin-top: 15px; }
@@ -49,7 +51,7 @@ dd { margin: 0; font-weight: bold; }
 pre { background: var(--deep); color: var(--mint); white-space: pre-wrap; overflow-wrap: anywhere; padding: 15px; border-radius: 8px; margin-bottom: 0; font-size: 14px; }
 [hidden] { display: none; }
 @media (max-width: 700px) {
-  header, main { width: calc(100% - 28px); }
+  main { width: calc(100% - 28px); }
   .workspace { grid-template-columns: minmax(0, 1fr); }
   label { font-size: 15px; gap: 8px; }
 }

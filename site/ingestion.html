@@ -1,16 +1,21 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en" class="studio"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Fault-Tolerant Ingestion · Ümit Arslan</title>
 <link rel="stylesheet" href="./lakehouse.css"><link rel="stylesheet" href="./execution.css"><link rel="stylesheet" href="./workspace.css"><link rel="stylesheet" href="./ingestion.css">
+<link rel="stylesheet" href="./studio-look.css">
+<script type="module" src="./studio-shell.js"></script><script type="module" src="./lab-scene.js"></script>
 <script type="module" src="./ingestion.js"></script>
+<header class="st-bar" id="studio-bar"><a class="st-name" href="./"><strong>Ümit Arslan</strong></a></header>
+<nav class="st-strip" id="studio-strip"></nav>
 <main>
-<header><a href="./index.html">← Studio</a><a href="./workspace.html">Workspace</a><a href="./warehouse.html">Warehouse</a><a href="./release.html">Release</a><a href="./modeling.html">Star schema</a><a href="#checks">Acceptance</a><button id="present" aria-pressed="false">Presenter view</button></header>
+<div class="st-tools"><a href="./workspace.html">Workspace</a><a href="./warehouse.html">Warehouse</a><a href="./release.html">Release</a><a href="./modeling.html">Star schema</a><a href="#checks">Acceptance</a><button id="present" aria-pressed="false">Presenter view</button></div>
 <small>INGESTION / FAULTS AND INCREMENTAL SQL</small>
-<h1>Kill the worker. Count every award once.</h1>
+<h1 data-tr="İşçiyi durdur. Her ödülü bir kez say.">Kill the worker. Count every award once.</h1>
 <p id="mode" role="status">Loading…</p>
+<div class="st-scene"></div>
 <section aria-labelledby="run-title">
-<h2 id="run-title">01 / Choose, predict and run</h2>
-<p>A worker copies awards from a paged HTTP service into a database. Player 7 earns eight points twice, in events A and B. The producer sends A again. Player 5 earns nine points in event C. Three awards and 25 points are correct.</p>
+<h2 id="run-title" data-tr="01 / Seç, tahmin et, çalıştır">01 / Choose, predict and run</h2>
+<p data-tr="Bir işçi, sayfalı bir HTTP servisindeki ödülleri veritabanına kopyalıyor. 7 numaralı oyuncu A ve B olaylarında iki kez sekiz puan kazanıyor. Üretici A’yı bir daha gönderiyor. 5 numaralı oyuncu C olayında dokuz puan kazanıyor. Doğru sonuç üç ödül ve 25 puandır.">A worker copies awards from a paged HTTP service into a database. Player 7 earns eight points twice, in events A and B. The producer sends A again. Player 5 earns nine points in event C. Three awards and 25 points are correct.</p>
 <form id="controls">
 <fieldset><legend>What goes wrong</legend>
 <label><input type="checkbox" name="rate_limit" checked> The service refuses the first request (HTTP 429)</label>
@@ -26,7 +31,7 @@
 </form>
 </section>
 <section id="story" aria-labelledby="story-title">
-<header><h2 id="story-title">02 / Follow the run</h2><span id="shown"></span></header>
+<header><h2 id="story-title" data-tr="02 / Çalıştırmayı izle">02 / Follow the run</h2><span id="shown"></span></header>
 <ol id="feed" aria-label="Feed of the service"></ol>
 <ol id="flow" aria-label="Current state">
 <li data-lane="service"><strong>Service</strong><span></span></li>
@@ -39,15 +44,15 @@
 </div>
 </section>
 <section aria-labelledby="result-title">
-<header><h2 id="result-title">03 / Compare the database with the feed</h2><span id="verdict"></span></header>
+<header><h2 id="result-title" data-tr="03 / Veritabanını kaynakla karşılaştır">03 / Compare the database with the feed</h2><span id="verdict"></span></header>
 <p id="pending">The comparison appears at the last step.</p>
 <div id="result" hidden>
-<p>Expected comes from one full pass over the feed in DuckDB. It shares no statement with the worker.</p>
+<p data-tr="Beklenen sonuç, kaynağın DuckDB’de baştan sona bir kez okunmasıyla bulunur. İşçiyle ortak tek bir deyimi yoktur.">Expected comes from one full pass over the feed in DuckDB. It shares no statement with the worker.</p>
 <div class="wide"><table id="totals"></table></div>
 <p id="changed">This run used a changed program, feed or setting. The comparison above still holds, but the explanations of the exercise do not apply.</p>
 <div id="explained">
 <ul id="decision" aria-label="What this means for the design"></ul>
-<h3>Where can the worker die?</h3>
+<h3 data-tr="İşçi nerede ölebilir?">Where can the worker die?</h3>
 <p id="lesson"></p>
 <div class="wide"><table id="map"></table></div>
 <p id="map-origin"></p>
@@ -55,21 +60,23 @@
 </div>
 </section>
 <section aria-labelledby="merge-title">
-<header><h2 id="merge-title">04 / Change the merge</h2><span>DuckDB in this browser</span></header>
-<p>The worker runs these statements once for each page. Edit them and merge the pages that the run above kept. Nothing leaves your browser. Try a <code>WHEN</code> of your own, or delete <code>ON CONFLICT (award_key) DO NOTHING</code> and read what the database says.</p>
+<header><h2 id="merge-title" data-tr="04 / MERGE’i değiştir">04 / Change the merge</h2><span>DuckDB in this browser</span></header>
+<p data-tr="İşçi bu deyimleri her sayfa için bir kez çalıştırır. Onları değiştir ve yukarıdaki çalıştırmanın sakladığı sayfaları birleştir. Tarayıcından hiçbir şey çıkmaz. Kendi {0} koşulunu dene ya da {1} satırını sil ve veritabanının ne dediğini oku.">The worker runs these statements once for each page. Edit them and merge the pages that the run above kept. Nothing leaves your browser. Try a <code>WHEN</code> of your own, or delete <code>ON CONFLICT (award_key) DO NOTHING</code> and read what the database says.</p>
 <textarea id="sql" aria-label="Merge statements" spellcheck="false" rows="14"></textarea>
 <div class="rail"><button id="merge" type="button" disabled>Merge the kept pages</button><button id="reset" type="button">Reset</button></div>
 <p id="merged" role="status">Run once to get pages.</p>
 </section>
 <section id="checks" aria-labelledby="checks-title">
-<header><h2 id="checks-title">Acceptance record</h2><a href="./ingestion.json">Evidence ↗</a></header>
+<header><h2 id="checks-title" data-tr="Kabul kaydı">Acceptance record</h2><a href="./ingestion.json">Evidence ↗</a></header>
 <p id="recorded"></p>
 <ul id="checklist"></ul>
-<p>The checks ignore what the worker reports about itself. They cover killed processes inside one container. Power loss and two workers at the same time are outside this record.</p>
+<p data-tr="Kontroller, işçinin kendisi hakkında söylediğine bakmaz. Tek bir kapsayıcıda durdurulan süreçleri kapsarlar. Elektrik kesintisi ve aynı anda çalışan iki işçi bu kaydın dışındadır.">The checks ignore what the worker reports about itself. They cover killed processes inside one container. Power loss and two workers at the same time are outside this record.</p>
 </section>
 <section id="code" aria-labelledby="code-title">
-<header><h2 id="code-title">Source and rows</h2><label>Show <select id="file"></select></label></header>
+<header><h2 id="code-title" data-tr="Kaynak ve satırlar">Source and rows</h2><label>Show <select id="file"></select></label></header>
 <pre id="source" tabindex="0"></pre>
 <p><a href="https://github.com/arslanmit/data-engineering-studio/tree/main/ingestion">Reproduce this run ↗</a></p>
 </section>
-</main></html>
+</main>
+<div class="st-next" id="studio-next" role="navigation"></div>
+</html>

@@ -1,25 +1,22 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="studio">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Academy · Data Engineering Studio</title>
   <link rel="stylesheet" href="./site.css">
   <link rel="stylesheet" href="./learn.css">
+  <link rel="stylesheet" href="./studio-look.css">
+  <script type="module" src="./studio-shell.js"></script>
   <script type="module" src="./learn.js"></script>
 </head>
 <body>
-  <header class="shell">
-    <a class="identity" href="./"><strong>Ümit Arslan</strong><span>Data Engineering Studio</span></a>
-    <nav aria-label="Studio">
-      <a href="./missions.html" id="missions">Mission Lab</a>
-      <button type="button" id="map" aria-expanded="false"></button>
-      <button type="button" id="language"></button>
-    </nav>
-  </header>
+  <header class="st-bar" id="studio-bar"><a class="st-name" href="./"><strong>Ümit Arslan</strong></a></header>
+  <nav class="st-strip" id="studio-strip"></nav>
   <main class="shell">
     <div class="toolbar">
       <h1>Academy</h1>
+      <button type="button" id="map" aria-expanded="false"></button>
       <div id="modes" class="switch"></div>
     </div>
     <section id="architecture" hidden></section>
@@ -35,9 +32,11 @@
       <article>
         <div id="clock"></div>
         <h2 id="goal" tabindex="-1"></h2>
+        <div id="picture"></div>
         <div id="levels" class="switch"></div>
         <p id="reading"></p>
-        <div id="lab"></div>
+        <h3 id="lab-title" hidden></h3>
+        <div id="lab" hidden></div>
         <div id="exercise"></div>
         <div id="feedback" role="status"></div>
         <div id="actions"></div>
@@ -46,6 +45,7 @@
     </div>
     <noscript>Enable JavaScript to open the Academy.</noscript>
   </main>
+  <div class="st-next" id="studio-next" role="navigation"></div>
   <footer class="shell">
     <a href="https://github.com/arslanmit/data-engineering-studio/actions/workflows/ci.yml" id="evidence"></a>
     <a href="https://github.com/arslanmit/data-engineering-studio/blob/main/docs/evidence/ACADEMY.md" id="proof"></a>

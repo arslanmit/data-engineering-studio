@@ -1,13 +1,18 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="en" class="studio"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Databricks Lakehouse Lab · Ümit Arslan</title>
 <link rel="stylesheet" href="./lakehouse.css">
+<link rel="stylesheet" href="./studio-look.css">
+<script type="module" src="./studio-shell.js"></script><script type="module" src="./lab-scene.js"></script>
 <script type="module" src="./lakehouse.js"></script>
+<header class="st-bar" id="studio-bar"><a class="st-name" href="./"><strong>Ümit Arslan</strong></a></header>
+<nav class="st-strip" id="studio-strip"></nav>
 <main>
-<header><a href="./index.html">← Data Engineering Studio</a><a href="./notebook.html">Spark Notebook</a><a href="./whiteboard.html">Whiteboard</a><button id="present" aria-pressed="false">Presenter view</button></header>
+<div class="st-tools"><a href="./notebook.html">Spark Notebook</a><a href="./whiteboard.html">Whiteboard</a><button id="present" aria-pressed="false">Presenter view</button></div>
 <small>DATABRICKS / LAKEHOUSE ENGINEERING</small>
-<h1>Can we trust today’s revenue?</h1>
-<p>Follow a purchase through three layers. Replay a crash and check whether the same purchase gets counted twice.</p>
+<h1 data-tr="Bugünkü gelire güvenebilir miyiz?">Can we trust today’s revenue?</h1>
+<p data-tr="Bir satın almayı üç katman boyunca izle. Bir çökmeyi yeniden yaşat ve aynı satın almanın iki kez sayılıp sayılmadığına bak.">Follow a purchase through three layers. Replay a crash and check whether the same purchase gets counted twice.</p>
+<div class="st-scene"></div>
 <section id="pipeline">
 <header><strong>01 / Medallion simulation</strong><span>Synthetic purchases · in memory</span></header>
 <div id="layers"></div>
@@ -20,19 +25,21 @@
 </section>
 <section>
 <header><strong>02 / SQL notebook</strong><span>Real DuckDB · selected snapshot</span></header>
-<p>Query bronze, silver, rejected or gold. Edit one SELECT statement. Ctrl / ⌘ + Enter runs the cell.</p>
+<p data-tr="bronze, silver, rejected ya da gold tablosunu sorgula. Tek bir SELECT deyimi yaz. Ctrl / ⌘ + Enter hücreyi çalıştırır.">Query bronze, silver, rejected or gold. Edit one SELECT statement. Ctrl / ⌘ + Enter runs the cell.</p>
 <textarea spellcheck="false" aria-label="SQL cell" id="sql">SELECT * FROM silver ORDER BY event_id</textarea>
 <div class="row"><button id="run">Run SQL</button><button id="cancel" disabled>Cancel</button><button id="challenge">Interview challenge</button><output id="clock"></output></div>
-<div id="task" hidden><p>From Silver, return one row per player with player_id and total cents as revenue_cents. Sort by player_id. Results are checked against this snapshot.</p>
-<details><summary>Hint</summary>Group by player_id and SUM the cents after deduplication.</details></div>
+<div id="task" hidden><p data-tr="Silver’dan her oyuncu için bir satır getir: player_id ve toplam sent, revenue_cents adıyla. player_id’ye göre sırala. Sonuç bu anlık görüntüyle karşılaştırılır.">From Silver, return one row per player with player_id and total cents as revenue_cents. Sort by player_id. Results are checked against this snapshot.</p>
+<details><summary data-tr="İpucu">Hint</summary>Group by player_id and SUM the cents after deduplication.</details></div>
 <p id="feedback" role="status"></p><div class="scroll" id="result"></div>
 </section>
 <section id="code">
 <header><strong>03 / Databricks notebook sources</strong><span>Reference only · no workspace connected</span></header>
-<p>This separate example counts earned game coins. Lakeflow Jobs orders ingestion, validation and aggregation. Review the Unity Catalog names and storage permissions before deployment. CI checks these files offline.</p>
+<p data-tr="Bu ayrı örnek, kazanılan oyun paralarını sayar. Veri alımını, doğrulamayı ve toplamayı Lakeflow Jobs sıraya koyar. Kurmadan önce Unity Catalog adlarını ve depolama izinlerini gözden geçir. CI bu dosyaları bağlantı kurmadan denetler.">This separate example counts earned game coins. Lakeflow Jobs orders ingestion, validation and aggregation. Review the Unity Catalog names and storage permissions before deployment. CI checks these files offline.</p>
 <div class="row" id="tabs"></div>
 <pre id="source"></pre>
 <a href="https://github.com/arslanmit/data-engineering-studio/tree/main/lakehouse/local">Run the separate local Spark / Delta exercise</a>
-<details><summary>What changes outside the browser?</summary>
-<p>Local Spark uses revisioned player points and temporary Delta tables. The workspace notebooks use game coins and a Unity Catalog volume. Auto Loader tracks incoming files, Scala checks for conflicting event IDs, and SQL rebuilds daily totals. A checkpoint tracks streaming progress. A table version identifies a committed snapshot. Restoring one does not reset the other.</p></details>
-</section></main></html>
+<details><summary data-tr="Tarayıcının dışında ne değişir?">What changes outside the browser?</summary>
+<p data-tr="Yerel Spark, sürümlü oyuncu puanlarını ve geçici Delta tablolarını kullanır. Çalışma alanındaki defterler oyun paralarını ve bir Unity Catalog birimini kullanır. Auto Loader gelen dosyaları izler, Scala çakışan olay kimliklerini arar, SQL günlük toplamları yeniden kurar. Kontrol noktası akışın nereye geldiğini, tablo sürümü ise kaydedilmiş bir görüntüyü gösterir. Birini geri almak diğerini sıfırlamaz.">Local Spark uses revisioned player points and temporary Delta tables. The workspace notebooks use game coins and a Unity Catalog volume. Auto Loader tracks incoming files, Scala checks for conflicting event IDs, and SQL rebuilds daily totals. A checkpoint tracks streaming progress. A table version identifies a committed snapshot. Restoring one does not reset the other.</p></details>
+</section></main>
+<div class="st-next" id="studio-next" role="navigation"></div>
+</html>

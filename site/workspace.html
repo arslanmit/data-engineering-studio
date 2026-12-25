@@ -1,16 +1,21 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en" class="studio"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Reproducible Workspace · Ümit Arslan</title>
 <link rel="stylesheet" href="./lakehouse.css"><link rel="stylesheet" href="./execution.css"><link rel="stylesheet" href="./workspace.css">
+<link rel="stylesheet" href="./studio-look.css">
+<script type="module" src="./studio-shell.js"></script><script type="module" src="./lab-scene.js"></script>
 <script type="module" src="./workspace.js"></script>
+<header class="st-bar" id="studio-bar"><a class="st-name" href="./"><strong>Ümit Arslan</strong></a></header>
+<nav class="st-strip" id="studio-strip"></nav>
 <main>
-<header><a href="./index.html">← Studio</a><a href="./ingestion.html">Ingestion</a><a href="./release.html">Release</a><a href="./notebook.html">Notebook</a><a href="./execution.html">Spark Explorer</a><a href="#checks">Acceptance</a><button id="present" aria-pressed="false">Presenter view</button></header>
+<div class="st-tools"><a href="./ingestion.html">Ingestion</a><a href="./release.html">Release</a><a href="./notebook.html">Notebook</a><a href="./execution.html">Spark Explorer</a><a href="#checks">Acceptance</a><button id="present" aria-pressed="false">Presenter view</button></div>
 <small>WORKSPACE / RUN LIFECYCLE</small>
-<h1>Interrupt a write. Keep the result.</h1>
+<h1 data-tr="Yazmayı kes. Sonucu koru.">Interrupt a write. Keep the result.</h1>
 <p id="mode" role="status">Loading…</p>
+<div class="st-scene"></div>
 <section aria-labelledby="run-title">
-<header><h2 id="run-title">01 / Change one input and run</h2><div id="projects" class="rail" role="group" aria-label="Project"></div></header>
-<p>Player 7 earns eight points twice, in events A and B. A retry delivers A again. Player 5 earns nine points in event C.</p>
+<header><h2 id="run-title" data-tr="01 / Bir girdiyi değiştir ve çalıştır">01 / Change one input and run</h2><div id="projects" class="rail" role="group" aria-label="Project"></div></header>
+<p data-tr="7 numaralı oyuncu A ve B olaylarında iki kez sekiz puan kazanıyor. Yeniden deneme A’yı bir daha getiriyor. 5 numaralı oyuncu C olayında dokuz puan kazanıyor.">Player 7 earns eight points twice, in events A and B. A retry delivers A again. Player 5 earns nine points in event C.</p>
 <form id="controls" class="rail">
 <label>Deduplicate by <select id="dedupe_key" name="dedupe_key"><option value="event_id">Event ID</option><option value="player_points">Player and points</option><option value="none">Nothing</option></select></label>
 <label>Partitions <select id="partitions" name="partitions"><option>1</option><option selected>2</option></select></label>
@@ -30,28 +35,30 @@
 <p id="status" role="status" aria-live="polite"></p>
 </section>
 <section aria-labelledby="result-title">
-<header><h2 id="result-title">02 / Reconcile the current snapshot</h2><span id="verdict"></span></header>
+<header><h2 id="result-title" data-tr="02 / Güncel görüntüyü doğrula">02 / Reconcile the current snapshot</h2><span id="verdict"></span></header>
 <div class="scroll"><table id="totals"></table></div>
 <p id="decision"></p>
-<h3>Compare two snapshots</h3>
+<h3 data-tr="İki görüntüyü karşılaştır">Compare two snapshots</h3>
 <div class="scroll"><table id="digests"></table></div>
 <p id="compare"></p>
 </section>
 <section class="local" aria-labelledby="history-title">
-<header><h2 id="history-title">03 / Attempts and snapshots</h2></header>
-<p>Restore replaces the working files and keeps the replaced version in a <code>source.replaced</code> folder. Run again to publish a new snapshot. The table lists the latest 12 attempts and the current snapshot.</p>
+<header><h2 id="history-title" data-tr="03 / Denemeler ve görüntüler">03 / Attempts and snapshots</h2></header>
+<p data-tr="Geri yükleme, çalışma dosyalarını değiştirir ve eski hâlini {0} klasöründe saklar. Yeni bir görüntü yayımlamak için yeniden çalıştır. Tabloda son 12 deneme ve güncel görüntü var.">Restore replaces the working files and keeps the replaced version in a <code>source.replaced</code> folder. Run again to publish a new snapshot. The table lists the latest 12 attempts and the current snapshot.</p>
 <div class="scroll"><table id="history"></table></div>
 </section>
 <section id="checks" aria-labelledby="checks-title">
-<header><h2 id="checks-title">Acceptance record</h2><a href="./workspace.json">Evidence ↗</a></header>
+<header><h2 id="checks-title" data-tr="Kabul kaydı">Acceptance record</h2><a href="./workspace.json">Evidence ↗</a></header>
 <p id="recorded"></p>
 <ul id="checklist"></ul>
-<details><summary>What project A could reach while project B was writing</summary><div class="scroll"><table id="probe"></table></div></details>
-<p>These checks cover one trusted user on one machine. They do not test hostile code, power loss or a second machine.</p>
+<details><summary data-tr="B projesi yazarken A projesi nerelere ulaşabildi?">What project A could reach while project B was writing</summary><div class="scroll"><table id="probe"></table></div></details>
+<p data-tr="Bu kontroller tek makinede güvenilen tek kullanıcıyı kapsar. Kötü niyetli kodu, elektrik kesintisini ya da ikinci bir makineyi sınamaz.">These checks cover one trusted user on one machine. They do not test hostile code, power loss or a second machine.</p>
 </section>
 <section aria-labelledby="code-title">
-<header><h2 id="code-title">Manifest and source</h2><label>Show <select id="file"></select></label></header>
+<header><h2 id="code-title" data-tr="Manifest ve kaynak">Manifest and source</h2><label>Show <select id="file"></select></label></header>
 <pre id="source" tabindex="0"></pre>
 <p><a href="https://github.com/arslanmit/data-engineering-studio/tree/main/workspace_runner">Reproduce this run ↗</a></p>
 </section>
-</main></html>
+</main>
+<div class="st-next" id="studio-next" role="navigation"></div>
+</html>

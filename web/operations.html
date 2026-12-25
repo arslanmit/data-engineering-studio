@@ -1,22 +1,22 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="studio">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Observability &amp; Operations Lab · Data Engineering Studio</title>
   <link rel="stylesheet" href="./operations.css">
+<link rel="stylesheet" href="./studio-look.css">
+<script type="module" src="./studio-shell.js"></script><script type="module" src="./lab-scene.js"></script>
   <script src="./operations.js" defer></script>
 </head>
 <body>
-  <header class="site-header wrap">
-    <a class="brand" href="./">Data Engineering Studio</a>
-    <a class="home" href="./">Studio home <span aria-hidden="true">↗</span></a>
-  </header>
+<header class="st-bar" id="studio-bar"><a class="st-name" href="./"><strong>Ümit Arslan</strong></a></header>
+<nav class="st-strip" id="studio-strip"></nav>
   <main class="wrap">
     <section class="hero" aria-labelledby="title">
       <div>
-        <h1 id="title">Observability &amp;<br> Operations Lab</h1>
-        <p>Follow an event from source to sink, then use the signals to diagnose a pipeline incident.</p>
+        <h1 id="title" data-tr="Gözlem ve{0} Operasyon Laboratuvarı">Observability &amp;<br> Operations Lab</h1>
+        <p data-tr="Bir olayı kaynaktan hedefe kadar izle, sonra sinyallere bakarak veri hattındaki sorunu bul.">Follow an event from source to sink, then use the signals to diagnose a pipeline incident.</p>
       </div>
       <ol class="flow" aria-label="Pipeline flow">
         <li><strong>Source</strong><span>Event timestamp</span></li>
@@ -25,11 +25,12 @@
       </ol>
     </section>
 
+    <div class="st-scene"></div>
     <section class="panel measured" aria-labelledby="measurement-heading">
       <div class="section-heading">
         <div>
           <p class="origin">Measured · Isolated SQLite run</p>
-          <h2 id="measurement-heading">Pipeline measurement</h2>
+          <h2 id="measurement-heading" data-tr="Veri hattı ölçümü">Pipeline measurement</h2>
         </div>
         <button class="primary" id="run-measurement" type="button" disabled>Run isolated measurement</button>
       </div>
@@ -45,7 +46,7 @@
         <div><dt>P99 latency</dt><dd id="measured-p99"></dd></div>
       </dl>
       <details id="stage-measurements" hidden>
-        <summary>Per-stage latency and error rate</summary>
+        <summary data-tr="Aşamalara göre gecikme ve hata oranı">Per-stage latency and error rate</summary>
         <p id="measured-samples"></p>
         <table aria-label="Latency by pipeline stage">
           <thead><tr><th scope="col">Stage</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th></tr></thead>
@@ -53,9 +54,9 @@
         </table>
       </details>
       <details>
-        <summary>How the metrics are measured</summary>
-        <p>Freshness is the age of the latest committed event when the run ends. Lag is the difference between the latest source offset and the committed checkpoint. Throughput is the number of sink commits divided by drain time. Queue time includes the producer transaction and the wait before consumption. Processing ends when the consumer commits its checkpoint. End-to-end latency covers both stages. P95 is the value at or below which at least 95% of the samples fall. With 48 events, P99 is the maximum.</p>
-        <p>These timings describe the synthetic fixture and its host. Use the incident below to reason about changes in signals over time.</p>
+        <summary data-tr="Ölçümler nasıl alınıyor?">How the metrics are measured</summary>
+        <p data-tr="Tazelik, koşu bittiğinde commit edilmiş son olayın yaşıdır. Gecikme (lag), kaynağın son offset’i ile kontrol noktası arasındaki farktır. Verim, hedefe yazılanların boşaltma süresine bölümüdür. Kuyruk süresi, üreticinin işlemini ve okunmadan önceki beklemeyi içerir. İşleme, tüketici kontrol noktasını yazınca biter. Uçtan uca gecikme ikisini de kapsar. P95, örneklerin en az %95’inin altında ya da eşit kaldığı değerdir. 48 olayda P99 en büyük değerdir.">Freshness is the age of the latest committed event when the run ends. Lag is the difference between the latest source offset and the committed checkpoint. Throughput is the number of sink commits divided by drain time. Queue time includes the producer transaction and the wait before consumption. Processing ends when the consumer commits its checkpoint. End-to-end latency covers both stages. P95 is the value at or below which at least 95% of the samples fall. With 48 events, P99 is the maximum.</p>
+        <p data-tr="Bu süreler uydurma veriyi ve çalıştığı makineyi anlatır. Sinyallerin zamanla nasıl değiştiğini aşağıdaki olayda izle.">These timings describe the synthetic fixture and its host. Use the incident below to reason about changes in signals over time.</p>
       </details>
     </section>
 
@@ -63,7 +64,7 @@
       <div class="section-heading">
         <div>
           <p class="origin">Simulation · Deterministic teaching trace</p>
-          <h2 id="simulation-heading">Incident timeline</h2>
+          <h2 id="simulation-heading" data-tr="Olayın zaman çizgisi">Incident timeline</h2>
         </div>
         <label class="scenario-label" for="scenario">Incident scenario
           <select id="scenario"></select>
@@ -74,7 +75,7 @@
           <label class="range-label" for="time-step">Timeline checkpoint <output id="time-label" for="time-step"></output></label>
           <input type="range" id="time-step" min="0" value="0">
           <ol id="timeline" aria-label="Lag at each checkpoint"></ol>
-          <p class="chart-caption">Bar height shows pending events. Select a checkpoint to inspect its metrics and alerts.</p>
+          <p class="chart-caption">Bar height shows pending events, on the same scale for both incidents. The dashed line is the limit. Select a checkpoint to inspect its metrics and alerts.</p>
         </div>
         <div class="checkpoint">
           <div class="checkpoint-header"><h3 id="stage"></h3><span id="pipeline-health"></span></div>
@@ -93,16 +94,16 @@
         </div>
       </div>
       <section class="objectives" aria-labelledby="objectives-heading">
-        <h3 id="objectives-heading">Service targets</h3>
+        <h3 id="objectives-heading" data-tr="Hizmet hedefleri">Service targets</h3>
         <p id="thresholds"></p>
         <div class="target-grid">
           <div><h4>Internal SLO</h4><p id="slo"></p></div>
           <div><h4>Example SLA</h4><p id="sla"></p></div>
         </div>
-        <p class="muted">SLO and SLA results summarize the complete simulated incident window. The targets are examples for this lab.</p>
+        <p class="muted" data-tr="SLO ve SLA sonuçları simüle edilen olayın tamamını özetler. Hedefler bu laboratuvar için örnektir.">SLO and SLA results summarize the complete simulated incident window. The targets are examples for this lab.</p>
       </section>
       <details id="diagnosis">
-        <summary>Reveal root-cause analysis</summary>
+        <summary data-tr="Kök nedeni göster">Reveal root-cause analysis</summary>
         <p id="root-cause"></p>
         <p id="next-step"></p>
       </details>
@@ -110,11 +111,12 @@
     <noscript><p>Enable JavaScript to load measurements and explore the timeline.</p></noscript>
     <footer>
       <details>
-        <summary>Discuss the release decision</summary>
-        <p>At which checkpoint would you page the pipeline owner? Compare consumer lag and freshness before revealing the diagnosis. Which metric would you verify after the repair?</p>
+        <summary data-tr="Yayın kararını tartış">Discuss the release decision</summary>
+        <p data-tr="Veri hattının sorumlusunu hangi noktada arardın? Teşhisi açmadan önce tüketici gecikmesini ve tazeliği karşılaştır. Onarımdan sonra hangi ölçümü doğrulardın?">At which checkpoint would you page the pipeline owner? Compare consumer lag and freshness before revealing the diagnosis. Which metric would you verify after the repair?</p>
         <p><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/pipeline/operations.py">Read the Python implementation</a></p>
       </details>
     </footer>
   </main>
+<div class="st-next" id="studio-next" role="navigation"></div>
 </body>
 </html>

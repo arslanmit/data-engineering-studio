@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="studio">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -47,25 +47,30 @@ figcaption { margin-top: 12px; font-size: .9rem; }
   .fact { display: block; }
 }
 </style>
+<link rel="stylesheet" href="./studio-look.css">
+<script type="module" src="./studio-shell.js"></script><script type="module" src="./lab-scene.js"></script>
 </head>
 <body>
+<header class="st-bar" id="studio-bar"><a class="st-name" href="./"><strong>Ümit Arslan</strong></a></header>
+<nav class="st-strip" id="studio-strip"></nav>
 <main>
-<nav class="topbar"><a href="./analytics.html">← SQL workbench</a><strong>Model explorer · dbt / DuckDB</strong></nav>
-<h1>Which country earned the revenue?</h1>
-<p>A player moved from the US to Germany on 1 February. Finance needs the country at purchase time. Live operations needs the player’s current market. Choose a join to see how the answer changes.</p>
+<div class="st-tools"><a href="./analytics.html">SQL workbench</a></div>
+<h1 data-tr="Gelir hangi ülkenin?">Which country earned the revenue?</h1>
+<p data-tr="Bir oyuncu 1 Şubat’ta ABD’den Almanya’ya taşındı. Finans, satın alma günündeki ülkeyi bilmek ister. Canlı operasyon ise oyuncunun bugünkü pazarını. Bir birleştirme seç ve yanıtın nasıl değiştiğine bak.">A player moved from the US to Germany on 1 February. Finance needs the country at purchase time. Live operations needs the player’s current market. Choose a join to see how the answer changes.</p>
+<div class="st-scene"></div>
 <article class="panel">
 <label>Attribute a January purchase
 <select id="join"><option>Current profile · Type 1</option><option>Event time · Type 2</option></select></label>
 <p id="answer" aria-live="polite"></p>
 <small>Illustrative scenario from the synthetic profile update in check.py. This page displays source files. Run the dbt checks locally to reproduce the change.</small>
 </article>
-<h2 id="schema-heading">Player event star schema</h2>
+<h2 id="schema-heading" data-tr="Oyuncu olaylarının yıldız şeması">Player event star schema</h2>
 <figure class="panel" aria-labelledby="schema-heading" aria-describedby="schema-key">
   <div class="graph">
     <section class="entity">
       <span class="entity-type">Dimension · SCD Type 1</span>
       <h3><code>dim_player_current</code></h3>
-      <p>One latest profile per player.</p>
+      <p data-tr="Her oyuncunun en güncel profili.">One latest profile per player.</p>
       <p><strong>PK</strong> <code>player_key</code></p>
       <button type="button" aria-pressed="false" aria-controls="source" data-file="models/dim_player_current.sql">View current player SQL</button>
     </section>
@@ -75,7 +80,7 @@ figcaption { margin-top: 12px; font-size: .9rem; }
     <section class="entity">
       <span class="entity-type">Dimension · SCD Type 2</span>
       <h3><code>dim_player_history</code></h3>
-      <p>One profile per player and effective start time.</p>
+      <p data-tr="Her oyuncu ve geçerlilik başlangıcı için bir profil.">One profile per player and effective start time.</p>
       <p><strong>PK</strong> <code>version_key</code></p>
       <button type="button" aria-pressed="false" aria-controls="source" data-file="models/dim_player_history.sql">View historical player SQL</button>
     </section>
@@ -85,7 +90,7 @@ figcaption { margin-top: 12px; font-size: .9rem; }
     <section class="entity">
       <span class="entity-type">Dimension · Calendar</span>
       <h3><code>dim_event_date</code></h3>
-      <p>One row per observed event date.</p>
+      <p data-tr="Olay görülen her gün için bir satır.">One row per observed event date.</p>
       <p><strong>PK</strong> <code>date_key</code></p>
       <button type="button" aria-pressed="false" aria-controls="source" data-file="models/dim_event_date.sql">View calendar SQL</button>
     </section>
@@ -95,7 +100,7 @@ figcaption { margin-top: 12px; font-size: .9rem; }
     <section class="entity fact">
       <span class="entity-type">Fact · Incremental merge</span>
       <h3><code>fct_player_event</code></h3>
-      <p>One row per event.</p>
+      <p data-tr="Her olay için bir satır.">One row per event.</p>
       <dl>
         <dt><strong>PK</strong></dt><dd><code>event_id</code></dd>
         <dt><strong>FKs</strong></dt><dd><code>player_key</code>, <code>version_key</code>, <code>date_key</code></dd>
@@ -109,7 +114,7 @@ figcaption { margin-top: 12px; font-size: .9rem; }
     PK and FK indicate logical primary and foreign keys. dbt data tests check key uniqueness, required values and references.
   </figcaption>
 </figure>
-<h2>Build lineage</h2>
+<h2 data-tr="Derleme zinciri">Build lineage</h2>
 <section class="panel">
   <p class="lineage">
     <button type="button" aria-pressed="false" aria-controls="source" data-file="models/stg_events.sql">Staged events</button>
@@ -123,13 +128,14 @@ figcaption { margin-top: 12px; font-size: .9rem; }
     <span>supplies effective dates to → <code>dim_player_history</code></span>
   </p>
 </section>
-<p>Late profile? Preserve the event with an unknown key. The incremental merge compares staged rows with stored values, so the next run can repair old keys without counting the purchase twice. This scans history. At scale, track changed player IDs and reprocess affected intervals. The <a href="./warehouse.html">warehouse backfill</a> does this, also for moves that arrive late.</p>
+<p data-tr="Profil geç mi geldi? Olayı bilinmeyen anahtarla sakla. Artımlı MERGE yeni satırları kayıtlı değerlerle karşılaştırır, böylece sonraki çalıştırma eski anahtarları satın almayı iki kez saymadan onarır. Bunun için bütün geçmişi tarar. Veri büyüyünce değişen oyuncu kimliklerini izle ve yalnızca etkilenen aralıkları yeniden işle. {0:Veri ambarı doldurma} sayfası bunu, geç gelen taşınmalar için de yapar.">Late profile? Preserve the event with an unknown key. The incremental merge compares staged rows with stored values, so the next run can repair old keys without counting the purchase twice. This scans history. At scale, track changed player IDs and reprocess affected intervals. The <a href="./warehouse.html">warehouse backfill</a> does this, also for moves that arrive late.</p>
 <label>Explore models, contracts, tests and macros <select id="files"></select></label>
 <pre tabindex="0" id="source" aria-label="Selected source file">Loading project files…</pre>
-<p>Review the fact contract in schema.yml, then inspect the revenue reconciliation test. A type check alone cannot detect double counting.</p>
+<p data-tr="Önce schema.yml içindeki olgu sözleşmesine, sonra gelir mutabakat testine bak. Yalnızca tip kontrolü çift sayımı yakalayamaz.">Review the fact contract in schema.yml, then inspect the revenue reconciliation test. A type check alone cannot detect double counting.</p>
 <a href="https://github.com/arslanmit/data-engineering-studio/tree/main/analytics_dbt">Reproduce with <code>bash analytics_dbt/check.sh</code></a>
 <p><a href="https://learn.microsoft.com/en-us/power-bi/guidance/star-schema">Star schema reference</a></p>
 </main>
+<div class="st-next" id="studio-next" role="navigation"></div>
 <script type="module">
 const el = id => document.getElementById(id);
 const files = el('files');

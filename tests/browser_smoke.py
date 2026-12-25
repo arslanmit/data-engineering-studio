@@ -2,11 +2,12 @@
 
 import threading
 import unittest
+from http.client import HTTPConnection
 from http.server import HTTPServer
 
 from playwright.sync_api import expect, sync_playwright
 
-from web.server import GuestHandler, Handler
+from web.server import PUBLIC, GuestHandler, Handler
 
 ROUTES = ("/", "/traffic", "/packets", "/recovery", "/revenue", "/incident")
 VIEWPORTS = (320, 390, 768, 1366)
@@ -136,6 +137,26 @@ class BrowserSmoke(unittest.TestCase):
         page.route("**/api/operations", lambda route: route.fulfill(status=503))
         page.locator("#run-measurement").click()
         expect(page.locator("#measurement-status[data-error]")).to_be_visible()
+
+    def test_labs_of_the_studio_show_their_pictures(self):
+        """The local Studio serves the shared frame and the same pictures as the public site. See docs/DESIGN.md."""
+        self.page.emulate_media(reduced_motion="reduce")
+        for route in ("/streaming", "/resilience", "/operations", "/reliability", "/architecture", "/analytics",
+                      "/modeling.html", "/simulator.html", "/whiteboard.html", "/technical.html", "/atlas.html"):
+            with self.subTest(route=route):
+                self.page.goto(self.url + route)
+                expect(self.page.locator(".st-strip .st-title")).to_be_visible()
+                self.page.locator(".sc-choice").first.click()
+                expect(self.page.locator('.sc-choice[data-verdict="right"]')).to_have_count(1)
+                expect(self.page.locator(".st-idea")).to_be_visible()
+        connection = HTTPConnection("127.0.0.1", self.server.server_port)
+        self.addCleanup(connection.close)
+        for page in sorted(PUBLIC):
+            connection.request("GET", page)
+            response = connection.getresponse()
+            response.read()
+            self.assertEqual((response.status, response.headers["Location"]),
+                             (302, "https://arslanmit.github.io/data-engineering-studio" + page))
 
     def test_reliability_runs_real_recovery(self):
         self.page.goto(self.url + "/reliability")

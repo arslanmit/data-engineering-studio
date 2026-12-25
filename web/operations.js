@@ -91,7 +91,8 @@ function targetSummary(target) {
 
 function showScenario() {
   const incident = report.simulations[scenario.value];
-  const peak = Math.max(1, ...incident.timeline.map(window => window.lag));
+  // Both incidents share one scale. Otherwise a small queue would look like a large one.
+  const peak = Math.max(1, ...Object.values(report.simulations).flatMap(({timeline}) => timeline.map(window => window.lag)));
   slider.max = incident.timeline.length - 1;
   timeline.replaceChildren(...incident.timeline.map((window, index) => {
     const item = document.createElement('li');
@@ -107,6 +108,7 @@ function showScenario() {
     track.setAttribute('aria-hidden', 'true');
     bar.className = 'bar';
     bar.style.setProperty('--lag-height', `${window.lag / peak * 100}%`);
+    track.style.setProperty('--limit', `${report.thresholds.lag / peak * 100}%`);
     label.textContent = `+${window.second}s`;
     track.append(bar);
     step.append(track, label);
