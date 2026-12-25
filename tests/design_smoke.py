@@ -167,7 +167,13 @@ class DesignSmoke(unittest.TestCase):
         expect(page.locator(".sc-say")).to_contain_text("Good guess", timeout=10000)
         calm = self.visitor(viewport={"width": 1100, "height": 900}, reduced_motion="reduce")
         calm.goto(self.url + "simulator.html")
-        calm.locator(".sc-choice").first.click()
+        choice = calm.locator(".sc-choice").first
+        choice.scroll_into_view_if_needed()
+        choice.hover()
+        calm.mouse.down()  # A slow press shows what a quick click hides.
+        calm.wait_for_timeout(60)
+        self.assertEqual(calm.evaluate(moving), 0)
+        calm.mouse.up()
         self.assertEqual(calm.evaluate(moving), 0)
         expect(calm.locator(".sc-say")).to_contain_text("Good guess")
 

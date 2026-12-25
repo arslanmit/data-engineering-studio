@@ -207,6 +207,11 @@ html.studio main { box-sizing: border-box; width: min(1180px, calc(100% - 32px))
   @keyframes st-shake { 25% { transform: translateX(-4px); } 60% { transform: translateX(4px); } }
 }
 
+/* Whoever asks for calm gets it everywhere. */
+@media (prefers-reduced-motion: reduce) {
+  html.studio *, html.studio *::before, html.studio *::after { animation: none !important; transition: none !important; }
+}
+
 /* ---------- Small screens, print ---------- */
 
 @media (max-width: 760px) {

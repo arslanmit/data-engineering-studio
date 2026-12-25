@@ -44,7 +44,7 @@ A page without a stop, a stop without a picture and a picture without a question
 - Use these variables. Do not add a colour, a font, a radius or a shadow to a single page.
 - Text has a contrast of at least 4.5:1. A button is at least 44 pixels high.
 - Pages work at 1280, 390 and 320 pixels without a horizontal scroll bar, with the keyboard, offline after the first load, and with `prefers-reduced-motion`.
-- Things move only after an action, for less than half a second at a time, and never in a loop. They glide from the old place to the new one, so that the eye can follow.
+- Things move only after an action, for less than a second at a time, and never in a loop. They glide from the old place to the new one, so that the eye can follow. Only a small sign that a program is still running may repeat.
 - No library, font, image or script from another server.
 
 ## Friendly and fun
