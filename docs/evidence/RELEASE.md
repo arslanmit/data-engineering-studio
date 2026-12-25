@@ -2,7 +2,7 @@
 
 [Replay the evidence](https://arslanmit.github.io/data-engineering-studio/release.html) · [Recorded JSON](release.json) · [Program and guarantee](../../release/README.md)
 
-Status: passed on 2026-12-25 (UTC). All nine checks pass for the final code at `6566668`, here and on GitHub Actions. The stage reviewer, Codex, failed two earlier versions. Its quota ended before it could review the final code, and it has not seen it. The owner of the repository decided to close the stage without it. Claude agents that had not written the code did the [closing review](#closing-review).
+Status: passed on 2026-12-25 (UTC). All nine checks pass for the final code at `6566668`, here and on GitHub Actions. The stage reviewer, Codex, failed two earlier versions. Its quota ended before it could repeat its review for the final code. The owner of the repository decided to close the stage without it. Claude agents that had not written the code did the [closing review](#closing-review).
 
 ## Acceptance check
 
@@ -63,7 +63,7 @@ In the first review, two findings were faults of the program. A pointer with JSO
 
 In the second review, all ten findings were fixed or documented. Three more broken programs passed: one that reads CRLF as LF, one that gives an award the key of another player with the same team and date, and one that counts one row in an empty table. The validation of the evidence performed the program again in memory. It blamed two correct programs, and it cleaned up where a killed process cannot. It is gone. The validation now works out what follows from the recorded rows. The page ignored a pointer that did not fit its tables, compared a run with other faults, and read the wording of a refusal.
 
-The third review never took place. Codex has not seen any change after `f638b5e`.
+The third review never took place. Only the [automated review on GitHub](#automated-reviews-on-github) has read the later changes.
 
 ### Attacks by other agents
 
@@ -115,7 +115,7 @@ One flaw of the tests came from outside this stage. Some browser tests hung on a
 
 ### Automated reviews on GitHub
 
-Codex also reviews pull requests on GitHub, with a quota of its own. It reads a change and runs nothing. In `4f358bc` it found the pointer with JSON `null`, which was already fixed by then. It had no finding for `f638b5e`. Graphify did not review this pull request.
+Codex also reviews pull requests on GitHub, with a quota of its own. It reads a change and runs nothing. In `4f358bc` it found the pointer with JSON `null`, which was already fixed by then. It had no finding for `f638b5e`. In the closing pull request it read `71c2ac3`, which holds the final code, and had no finding either. That is no stage review, because it repeats no check. Graphify did not review the first pull request.
 
 ## Handoff
 
@@ -149,7 +149,7 @@ These results belong to the final code of this change. The Python suite and the 
 
 ## Open gaps
 
-- Codex has not reviewed the final code. The changes since its second review are large: harder checks, another validation of the evidence and a more careful page. The program itself has changed in two places since then: it compares the bytes of an entry in the ledger with its name, and it removes a link only when the new artifact is complete.
+- Codex has not repeated its stage review for the final code. The changes since its second review are large: harder checks, another validation of the evidence and a more careful page. The program itself has changed in two places since then: it compares the bytes of an entry in the ledger with its name, and it removes a link only when the new artifact is complete.
 - The gate compares loads and not tables. A scheduler that repeats only the refused command, with the tables of the older build, gets a window without its late loads. It must build again.
 - After a kill, the checks let only the same command follow.
 - The checks notice only what their cases show. Some broken programs that the reviews have tried still pass, and a new variant may pass too.
