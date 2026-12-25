@@ -230,7 +230,7 @@ const late = {
   start: {fault: 'late', step: 1}, after: {step: 2}, play: {key: 'step', from: 0, to: 2, pace: 1000},
   controls: [{kind: 'pick', key: 'fault', label: t('Fault', 'Hata'), options: FAULTS}, {kind: 'slide', key: 'step', label: t('Moment', 'An'), min: 0, max: 3}],
   draw({fault, step}, {small, width, data, open}) {
-    const run = data[fault], room = small ? 98 : 176, mid = small ? 112 : 226, hours = ['11:00', '12:00'], gateX = small ? 236 : 470, repaired = step === 3;
+    const run = data[fault], room = small ? 98 : 176, mid = small ? 104 : 226, hours = ['11:00', '12:00'], gateX = small ? 214 : 470, repaired = step === 3;
     let svg = text(small ? 0 : 60, 14, t('Source', 'Kaynak'), 'b') + text(small ? mid : mid + 60, 14, t('File', 'Dosya'), 'b') + text(gateX, 14, t('Checks', 'Kontroller'), 'b');
     hours.forEach((hour, row) => {
       const y = 28 + row * 76, own = row === 0 && step > 0, rows = row === 0 && fault === 'late' && step > 0 ? 4 : 3, inFile = row === 0 ? (repaired ? rows : 3) : 3;
@@ -245,7 +245,7 @@ const late = {
     checks.forEach(([gate, words], row) => {
       const y = 55 + row * 76, tested = open && step >= 2, ok = repaired || run.gate !== gate;
       svg += tested ? lamp(gateX + 13, y, ok) : `<circle class="b-free" cx="${gateX + 13}" cy="${y}" r="13"/>`;
-      svg += lines(gateX + 34, y - (small ? 4 : -5), words, small ? 60 : 140, tested && !ok ? 's stop' : 's', 'start', 14);
+      svg += lines(gateX + (small ? 32 : 34), y - (small ? 4 : -5), words, small ? 82 : 150, tested && !ok ? 's stop' : 's', 'start', 14);
     });
     const total = repaired ? run.after : run.before;
     return {svg, height: 182, label: t(`Two hours, each with a source and a file. The files hold ${total} events, the source ${run.after}. ${step >= 2 ? `The ${run.gate === 'archive' ? 'comparison with the source' : 'check of the file'} ${repaired ? 'passes again' : 'stops the report'}.` : ''}`,
@@ -400,7 +400,7 @@ const drift = {
   start: {step: 1}, after: {step: 2},
   controls: [{kind: 'slide', key: 'step', label: t('Moment', 'An'), min: 0, max: 3}],
   draw({step}, {small, width, data, open}) {
-    const names = [t('Code', 'Kod'), t('State', 'State'), t('Real files', 'Gerçek dosyalar')], subs = [t('what you want', 'istediğin'), t('what it remembers', 'hatırladığı'), t('what is there', 'var olan')];
+    const names = [t('Code', 'Kod'), t('State', 'State'), small ? t('Files', 'Dosyalar') : t('Real files', 'Gerçek dosyalar')], subs = [t('what you want', 'istediğin'), t('what it remembers', 'hatırladığı'), t('what is there', 'var olan')];
     const gap = small ? 10 : 42, room = (width - 2 * gap) / 3, y = 44;
     const there = [[true, true], step === 0 ? [false, false] : [true, true], step === 0 ? [false, false] : step === 2 ? [true, false] : [true, true]];
     let svg = '';
@@ -589,7 +589,7 @@ const teams = {
     const {spans, awards} = data[versions][news], left = small ? 0 : 124, stops = [['', 0], ['09:00', .24], ['10:00', .5], ['10:01', .66], ['', 1]];
     const x = share => left + share * (width - left - 4), at = time => x(stops.find(([name]) => name === time)[1]);
     const right = {A: news ? 'Elk' : 'Fox', B: 'Owl'}, y = 58, step = 26, order = TEAMS.filter(team => spans.some(([name]) => name === team));
-    let svg = small ? '' : text(0, y + 17, t('Team of player 7', 'Oyuncunun takımı'), 'b');
+    let svg = small ? '' : lines(0, y + 14, t('Team of player 7', 'Oyuncunun takımı'), 104, 'b');
     for (const [name, share] of stops.slice(1, 4)) svg += line(`M${x(share)} ${y - 8}V${y + order.length * step + 8}`, 'hair') + text(x(share), y + order.length * step + 24, name, 's', 'middle');
     order.forEach((team, row) => {
       for (const [name, from, to] of spans) if (name === team) {

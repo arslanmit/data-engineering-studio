@@ -49,9 +49,9 @@ export function lamp(x, y, on, r = 13) {
     node('path', {d: on ? MARKS.ok : MARKS.stop, class: 'l-white'}));
 }
 
-/** Splits a sentence into lines that fit. SVG does not wrap text by itself. */
+/** Splits a sentence into lines that fit, also with a wide system font. SVG does not wrap text by itself. */
 export function lines(x, y, words, width, look = 's', anchor = 'start', step = 16) {
-  const limit = Math.max(6, Math.floor(width / (look.includes('s') ? 6.3 : 7.2))), rows = [''];
+  const limit = Math.max(6, Math.floor(width / (look.split(' ').includes('s') ? 7.2 : 8.2))), rows = [''];
   for (const part of say(words).split(' ')) {
     if ((rows.at(-1) + ' ' + part).trim().length > limit && rows.at(-1)) rows.push('');
     rows[rows.length - 1] = (rows.at(-1) + ' ' + part).trim();
@@ -85,6 +85,7 @@ function make(tag, look, parent) {
 }
 
 let frames = 0;
+const lives = new WeakMap(); // One picture in each place. A new one ends the old one, also while that still plays.
 
 /**
  * Shows a scene in an element.
@@ -93,7 +94,9 @@ let frames = 0;
  * options: {data, state, onOpen, onState}
  */
 export function show(mount, scene, {data, state: given = {}, onOpen, onState} = {}) {
-  const number = ++frames;
+  const number = ++frames, life = new AbortController(), {signal} = life;
+  lives.get(mount)?.abort();
+  lives.set(mount, life);
   let state = {...scene.start, ...given};
   let answer = null, opened = Boolean(guessed(scene.id)), timer = null, width = 640;
   let fresh = false; // The verdict belongs to the first answer, not to every later try of the controls.
@@ -339,9 +342,13 @@ export function show(mount, scene, {data, state: given = {}, onOpen, onState} = 
   });
   watch.observe(frame);
   onChange(event => {
-    if (mount.isConnected && event.type === 'studio-language') render();
+    if (event.type === 'studio-language') render();
+  }, signal);
+  document.addEventListener('visibilitychange', () => { if (document.hidden && timer !== null) pause(); }, {signal});
+  signal.addEventListener('abort', () => {
+    stop();
+    watch.disconnect();
   });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && timer !== null) pause(); });
   if (opened && scene.after) state = {...state, ...value(scene.after)};
   if (opened) {
     onOpen?.();

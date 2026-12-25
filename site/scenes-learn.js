@@ -25,7 +25,7 @@ function queues(report, second, {small}) {
     const y = row(partition), owner = report.assignments.findIndex(owned => owned.includes(partition));
     const wait = lag ? t(`${lag} waiting`, `${lag} bekliyor`) : t('empty', 'boş');
     svg += line(`M${end} ${y}L${place.worker} ${row(owner)}`) + box(place.x, y - place.height / 2, place.width, place.height, 'field', 9);
-    svg += text(0, small ? y - 21 : y - 3, t(`Partition ${partition}`, `Bölüm ${partition}`), 'b') + text(small ? 74 : 0, small ? y - 21 : y + 14, wait, lag ? 's wait' : 's');
+    svg += text(0, small ? y - 21 : y - 3, t(`Partition ${partition}`, `Bölüm ${partition}`), 'b') + text(small ? end : 0, small ? y - 21 : y + 14, wait, lag ? 's wait' : 's', small ? 'end' : 'start');
     for (let index = 0; index < Math.ceil(lag / EVENTS_PER_DOT); index++) {
       svg += `<circle class="b-wait" cx="${(end - place.step * .66 - (index >> 1) * place.step).toFixed(1)}" cy="${y + (index % 2 ? place.split : -place.split)}" r="${place.r}"/>`;
     }

@@ -44,6 +44,18 @@ LOOK_AT = """open => {
   return found;
 }"""
 
+# Other computers have other fonts. This gives the words the width of DejaVu Sans, the font of many Linux systems and of CI.
+STRETCH = """() => {
+  const words = 'Which events wait for the second group? Öğrenci 0123456789', brush = document.createElement('canvas').getContext('2d');
+  const missing = (weight, wanted) => {
+    brush.font = weight + ' 100px "Avenir Next", "Segoe UI", system-ui, sans-serif';
+    return Math.max(0, wanted - brush.measureText(words).width) / 100 / words.length;
+  };
+  const style = document.createElement('style');
+  style.textContent = `.studio :not(h1, h2, h3) { letter-spacing: ${missing(500, 3136)}em !important; }
+    .sc-pic :is(.t-b, .t-l, .t-xl, .t-ok, .t-wait, .t-stop), .studio :is(b, strong, button, select, summary, label) { letter-spacing: ${missing(700, 3517)}em !important; }`;
+  document.head.append(style);
+}"""
 # Words of the map that a narrow place has cut in the middle.
 CUT = """() => [...document.querySelectorAll('#units a.stop *')].flatMap(part => [...part.childNodes]).filter(part => part.nodeType === Node.TEXT_NODE)
   .flatMap(part => [...part.data.matchAll(/[\\p{L}\\d]{4,}/gu)].filter(word => {
@@ -86,44 +98,49 @@ class DesignSmoke(unittest.TestCase):
         page.on("pageerror", lambda error: page.errors.append(str(error)))
         return page
 
-    def every_stop(self, language, widths):
-        page = self.visitor(language, viewport={"width": widths[0], "height": 900}, reduced_motion="reduce")
+    def every_stop(self, widths):
+        """Look at each stop before and after the guess, in both languages and at each width."""
+        page = self.visitor(viewport={"width": widths[0], "height": 900}, reduced_motion="reduce")
         for stop in self.stops:
             if stop["id"] == "mission-purchase":
                 continue  # It lives on the homepage, which has a test of its own.
-            page.set_viewport_size({"width": widths[0], "height": 900})
             page.goto(self.url + stop["href"].removeprefix("./"))
+            page.evaluate(STRETCH)
             expect(page.locator(".sc-choice").first).to_be_visible()
             for opened in (False, True):
                 if opened:
                     page.locator(".sc-choice").last.click()
                     expect(page.locator(".sc-say")).not_to_be_empty()
-                for width in widths:
-                    page.set_viewport_size({"width": width, "height": 900})
-                    with self.subTest(stop=stop["id"], language=language, width=width, opened=opened):
-                        if width != widths[0]:
-                            page.wait_for_function("innerWidth === " + str(width))
-                        self.assertEqual(page.evaluate(LOOK_AT, opened), [])
-                page.set_viewport_size({"width": widths[0], "height": 900})
-            with self.subTest(stop=stop["id"], language=language):
-                self.assertEqual(page.locator(".st-title").inner_text(), stop[language])
-                self.assertEqual(page.locator('.sc-choice[data-verdict="right"]').count(), 1)
-                # The idea belongs to the learner after the guess, right or wrong.
-                expect(page.locator(".st-idea")).to_contain_text(stop["idea"][language])
+                for _ in ("en", "tr"):
+                    language = page.locator(".st-bar").get_attribute("lang")
+                    for width in widths:
+                        page.set_viewport_size({"width": width, "height": 900})
+                        page.wait_for_function("width => innerWidth === width", arg=width)
+                        with self.subTest(stop=stop["id"], language=language, width=width, opened=opened):
+                            self.assertEqual(page.evaluate(LOOK_AT, opened), [])
+                    with self.subTest(stop=stop["id"], language=language, opened=opened):
+                        self.assertEqual(page.locator(".st-title").inner_text(), stop[language])
+                        if opened:
+                            self.assertEqual(page.locator('.sc-choice[data-verdict="right"]').count(), 1)
+                            # The idea belongs to the learner after the guess, right or wrong.
+                            self.assertIn(stop["idea"][language], page.locator(".st-idea").inner_text())
+                    page.locator(".st-language").click()
+            with self.subTest(stop=stop["id"]):
                 self.assertEqual(page.errors, [])
             page.errors.clear()
 
-    def test_every_stop_on_a_screen_in_english(self):
-        self.every_stop("en", (1280, 768))
+    def test_every_stop_on_a_screen(self):
+        self.every_stop((1280, 768))
 
-    def test_every_stop_on_a_phone_in_turkish(self):
-        self.every_stop("tr", (320, 390))
+    def test_every_stop_on_a_phone(self):
+        self.every_stop((320, 390))
 
     def test_the_way_through_the_studio(self):
         """Language, guesses and progress follow the learner from the map to the labs and back."""
         page = self.visitor(viewport={"width": 1100, "height": 900}, reduced_motion="reduce")
         page.goto(self.url)
         expect(page.locator("#units a.stop")).to_have_count(len(self.stops))
+        page.evaluate(STRETCH)
         for width in (1280, 1100, 390, 320):
             page.set_viewport_size({"width": width, "height": 900})
             self.assertEqual(page.evaluate(CUT), [], width)
@@ -176,6 +193,21 @@ class DesignSmoke(unittest.TestCase):
         calm.mouse.up()
         self.assertEqual(calm.evaluate(moving), 0)
         expect(calm.locator(".sc-say")).to_contain_text("Good guess")
+
+    def test_a_picture_that_is_left_behind_stops(self):
+        page = self.visitor(viewport={"width": 1100, "height": 900})
+        page.goto(self.url + "missions.html?mission=traffic")
+        page.locator(".sc-choice").first.click()
+        expect(page.locator(".sc-say")).to_have_text("…")
+        page.locator("#tabs button").filter(has_text="Frozen Pipeline").click()
+        case = page.locator("#case").input_value()
+        page.wait_for_timeout(900)
+        self.assertEqual(page.locator("#case").input_value(), case)
+        page.locator(".sc-choice").first.click()
+        page.locator(".st-language").click()
+        expect(page.locator(".sc")).to_have_count(1)
+        expect(page.locator(".sc-ask")).to_contain_text("Hangi başlangıç satış kaybettirir?")
+        self.assertEqual(page.errors, [])
 
     def test_a_picture_works_with_the_keyboard_and_without_a_network(self):
         page = self.visitor(viewport={"width": 1100, "height": 900}, reduced_motion="reduce")

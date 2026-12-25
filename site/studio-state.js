@@ -129,8 +129,9 @@ export function daily(stops, day = today()) {
   return next;
 }
 
-export function onChange(run) {
-  for (const name of ['studio-language', 'studio-progress']) document.addEventListener(name, run);
+/** Calls back after each change. A signal ends that. */
+export function onChange(run, signal) {
+  for (const name of ['studio-language', 'studio-progress']) document.addEventListener(name, run, {signal});
   // Another tab may move the learner on.
-  addEventListener('storage', run);
+  addEventListener('storage', run, {signal});
 }
