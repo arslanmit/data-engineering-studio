@@ -54,7 +54,7 @@ export function lamp(x, y, on, r = 13) {
 export const within = (x, half, width) => Math.min(Math.max(x, half), width - half);
 
 /** "1 row", but "2 rows". Turkish has one form for both. */
-export const amount = (value, word) => `${value} ${word}${value === 1 ? '' : 's'}`;
+export const amount = (value, word) => `${value} ${word}${String(value) === '1' ? '' : 's'}`;
 
 /** Splits a sentence into lines that fit, also with a wide system font. SVG does not wrap text by itself. */
 export function lines(x, y, words, width, look = 's', anchor = 'start', step = 16) {
@@ -98,7 +98,7 @@ const lives = new WeakMap(); // One picture in each place. A new one ends the ol
  * Shows a scene in an element.
  * scene: {id, source, ask, choices, right, start, play?, controls?, covered?, draw(state, view), tell(state, view)}
  * covered: the label of the drawing before the guess, if the label of the scene would give the answer away
- * lab, form, fromLab, toLab: the same choice in the lab below, see lab-scene.js and learn.js
+ * lab, keep, form, fromLab, toLab: the same choice in the lab below, see lab-scene.js and learn.js
  * options: {data, state, level, onOpen, onState}. The level is that of the heading, one below the heading above the picture.
  * onState(state, byHand): byHand is true after a choice, and not while the picture opens or plays.
  */
@@ -343,6 +343,7 @@ export function show(mount, scene, {data, state: given = {}, level = 2, onOpen, 
     state = {...state, ...patch};
     // Whoever types while the picture still plays sees its end, not the moment at which it was cut off.
     if (timer !== null && !replay && !(scene.play.key in patch)) state = {...state, [scene.play.key]: value(scene.play.to)};
+    if (!replay) stop();
     onState?.(state, true);
     if (replay && opened) play();
     else {

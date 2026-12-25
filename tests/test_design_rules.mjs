@@ -204,6 +204,9 @@ test('a phone gets a drawing of its own, and only the guess opens the answer', (
     const before = scene.draw(scene.start, view(scene, 640, false)), after = scene.draw(opened, view(scene, 640, true));
     assert.notEqual(before.svg, after.svg, `${name} shows everything before the guess`);
     if (scene.covered) both(scene.covered, name + ' covered');
+    // What the drawing hides, its label hides as well.
+    const same = scene.draw(scene.start, view(scene, 640, true));
+    if (before.svg !== same.svg) for (const language of languages) assert.notEqual((scene.covered ?? before.label)[language], same.label[language], `${name}: the drawing hides something that its label says`);
     assert.notEqual((scene.covered ?? before.label).en, after.label.en, `${name} tells everything before the guess`);
   }
 });
@@ -223,9 +226,15 @@ test('the closed picture does not say the answer', () => {
     }
   }
   state.setLanguage('en');
+  // A card that only drops into the shelf below it was never a question.
+  const places = open => [...scenes.kinds.draw(scenes.kinds.start, view(scenes.kinds, 640, open)).svg.matchAll(/data-key="card(\d)" data-x="([\d.]+)"/g)].map(([, card, x]) => card + ':' + x);
+  assert.equal(new Set([...places(false), ...places(true)]).size, 6, 'kinds: a card stands above its shelf before the guess');
 });
 
-test('a picture and its lab hold the same choices', () => {
+test('a picture and its lab hold the same choices', async () => {
+  const {default: fixtures} = await load('mission-fixtures.js');
+  for (const [name, mission] of [['traffic', 'traffic'], ['tape', 'recovery'], ['drawers', 'revenue'], ['lamps', 'incident']])
+    assert.deepEqual([...new Set(statesOf(scenes[name]).map(now => now.case))].sort(), Object.keys(fixtures[mission]).sort(), `${name}: tests/scene-states.mjs knows other cases than the mission`);
   const linked = Object.entries(scenes).filter(([, scene]) => scene.fromLab || scene.toLab);
   assert.ok(linked.length >= 10);
   for (const [name, scene] of linked) {

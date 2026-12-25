@@ -10,16 +10,24 @@ export function openedState(scene, data) {
   return scene.play ? {...now, [scene.play.key]: call(scene.play.to, now, {data})} : now;
 }
 
-/** States that only somebody who types into the lab can reach. The picture draws them too. */
+/** States that only the lab or the list below a picture can reach. The picture draws them too. */
 const minutes = (targetRpoMinutes, replicationLagMinutes, targetRtoMinutes, restoreMinutes) => ({targetRpoMinutes, replicationLagMinutes, targetRtoMinutes, restoreMinutes});
-const TYPED = {
+const BELOW = {
+  traffic: [1, 2, 3, 4].flatMap(count => ['balanced', 'skewed'].map(route => ({case: `${count} workers · ${route}`}))),
+  tape: ['committed', 'beginning', 'optimistic'].map(name => ({case: name, step: 0})),
+  drawers: ['available', 'unavailable', 'mismatch'].flatMap(archive => ['audit', 'restore'].map(action => ({case: `${archive} · ${action}`}))),
+  lamps: ['quarantine · committed', 'discard · committed', 'quarantine · optimistic'].map(name => ({case: 'Balanced · ' + name})),
+  towers: ['identity', 'cutoff', 'matched'].map(scenario => ({scenario})),
+  tags: ['tag', 'digest'].flatMap(image => ['v1', 'v2'].map(schema => ({image, schema}))),
+  jobs: [[], ['scala', 'gate'], ['test', 'airflow', 'scala', 'terraform', 'delta', 'warehouse', 'gate']].map(failed => ({failed})),
+  circuit: [[], ['ai'], ['invalid'], ['kpi'], ['cost', 'ai'], ['invalid', 'duplicate', 'lag', 'missing', 'cost', 'ci', 'kpi', 'ai']].map(off => ({off})),
   contract: ['', '{"a": 1}', '123456789012345', '<b>', 'true'].map(token => ({token})),
   roas: [{spend: 0}],
-  outage: [minutes(1, .5, 10, 9.5), minutes(1, 1, 10, 1), minutes(0, 0, 0, 0), minutes(5, 7.25, 240, 90), minutes(10080, 10080, 10080, 10080), minutes(0, 10080, 0, 10080)]
+  outage: [minutes(1, .5, 10, 9.5), minutes(0, .004, 0, .004), minutes(1440, 1440, 30, 60), minutes(1, 1, 10, 1), minutes(0, 0, 0, 0), minutes(5, 7.25, 240, 90), minutes(10080, 10080, 10080, 10080), minutes(0, 10080, 0, 10080)]
     .map(own => ({own: {plan: 'liveops', inputs: {dau: 3000000, eventsPerPlayer: 60, peakMultiplier: 20, ...own}}})),
 };
 
-/** The start, the end of the guess, each value of each control, also after another choice, and what can be typed. */
+/** The start, the end of the guess, each value of each control, also after another choice, and what the lab can do. */
 export function statesOf(scene, data) {
   const opened = openedState(scene, data), found = [scene.start, opened];
   const walk = (now, depth) => {
@@ -30,6 +38,9 @@ export function statesOf(scene, data) {
     }
   };
   walk(opened, 1);
-  for (const patch of TYPED[scene.id] ?? []) found.push({...opened, ...patch});
+  for (const patch of BELOW[scene.id] ?? []) {
+    found.push({...opened, ...patch});
+    walk({...opened, ...patch}, 0);
+  }
   return [...new Map(found.map(entry => [JSON.stringify(entry), entry])).values()];
 }

@@ -290,6 +290,29 @@ class DesignSmoke(unittest.TestCase):
         expect(page.locator(".sc-pic")).to_contain_text("Left(invalid_level)")
         self.assertEqual(page.errors, [])
 
+    def test_a_click_beside_the_picture_changes_nothing(self):
+        page = self.visitor(viewport={"width": 1100, "height": 1000})
+        page.goto(self.url + "operations.html")
+        expect(page.locator("#timeline button").first).to_be_visible()
+        page.locator(".sc-choice").nth(1).click()
+        page.wait_for_timeout(1500)
+        expect(page.locator(".sc-say")).to_have_text("Watch what happens …")
+        for place in ("h1", "#thresholds"):
+            page.locator(place).click()
+        expect(page.locator(".sc-say")).to_contain_text("Good guess. Second 5:", timeout=8000)
+        page.locator("h1").click()
+        page.locator(".st-language").click()
+        expect(page.locator(".sc-say")).to_have_attribute("data-tone", "right")
+        page.goto(self.url + "architecture.html")
+        page.locator("#inputs summary").filter(has_text="Recovery").click()
+        page.locator("#replicationLagMinutes").fill("7")
+        page.locator(".sc-choice").nth(1).click()
+        page.locator("h1").click()
+        page.wait_for_timeout(50)
+        expect(page.locator(".sc-say")).to_have_attribute("data-tone", "right")
+        expect(page.locator(".sc-pic")).to_have_attribute("aria-label", re.compile("^3 dakikalık veri kayıp"))
+        self.assertEqual(page.errors + page.evaluate("faults"), [])
+
     def test_a_picture_and_the_part_below_it_agree(self):
         page = self.visitor(viewport={"width": 1100, "height": 1000}, reduced_motion="reduce")
         focused = "() => document.activeElement.closest('#lab')?.id"
@@ -451,6 +474,37 @@ class DesignSmoke(unittest.TestCase):
         self.assertEqual(page.evaluate(chosen, "#times button"), "60")
         page.locator("#topics input").nth(1).check()  # The next step in the lab brings both together again.
         expect(page.locator(".sc-tools").get_by_role("button", name="60 min", exact=True)).to_have_attribute("aria-pressed", "true")
+        self.assertEqual(page.errors, [])
+
+    def test_a_lab_that_resets_returns_or_is_busy_stays_with_its_picture(self):
+        page = self.visitor(viewport={"width": 1100, "height": 1000}, reduced_motion="reduce")
+        # What the lab has reset by itself is not the learner's own, so the answer may set the scenario.
+        page.goto(self.url + "architecture.html")
+        page.locator("#inputs summary").filter(has_text="Recovery").click()
+        page.locator("#replicationLagMinutes").fill("7")
+        page.locator("#reset").click()
+        page.locator(".sc-choice").first.click()
+        self.assertEqual(page.locator("#preset").input_value(), "liveops")
+        # After "back" the browser fills a form in again without telling the page.
+        page.goto(self.url + "modeling.html")
+        page.locator(".sc-choice").first.click()
+        page.locator("#join").select_option("1")
+        expect(page.locator(".sc-pic")).to_have_attribute("aria-label", re.compile("^Joined by Type 1"))
+        page.goto(self.url)
+        page.go_back()
+        expect(page.locator(".sc-pic")).to_have_attribute("aria-label", re.compile("^Joined by Type"))
+        page.wait_for_timeout(150)
+        self.assertEqual(page.locator(".sc-pic").get_attribute("aria-label")[:16], f"Joined by Type {page.locator('#join').input_value()}")
+        # A lab that is busy makes the choice as soon as it can.
+        held = []
+        page.route("**/reliability.json", lambda route: held.append(route))
+        page.goto(self.url + "reliability.html")
+        page.locator(".sc-choice").first.click()
+        page.get_by_role("button", name="Replay recorded run").click()
+        page.locator(".sc-tools").get_by_role("button", name="Damaged file").click()
+        expect(page.locator('input[name=scenario][value="late"]')).to_be_checked()
+        held[0].continue_()
+        expect(page.locator('input[name=scenario][value="corrupt"]')).to_be_checked()
         self.assertEqual(page.errors, [])
 
     def test_the_question_of_a_new_day_is_covered_on_an_open_page(self):

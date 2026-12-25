@@ -18,7 +18,7 @@ A page without a stop, a stop without a picture and a picture without a question
 
 ## A good picture
 
-1. **Ask first.** Two to four answers, one of them right, the wrong ones plausible. If an experienced engineer could defend a second answer, change the question. The picture opens after the guess. A learner may also skip the guess. Until then it shows the situation and nothing of the answer: no result, no verdict, and no colour or caption that belongs to it.
+1. **Ask first.** Two to four answers, one of them right, the wrong ones plausible. If an experienced engineer could defend a second answer, change the question. The picture opens after the guess. A learner may also skip the guess. Until then it shows the situation and nothing of the answer: no result, no verdict, and no colour, place or caption that belongs to it. The words above the picture do not answer its question either.
 2. **Draw the mechanism.** Show the thing that moves, waits, breaks or gets lost. Do not decorate. If a part does not help to answer the question, leave it out.
 3. **One picture, one idea.** Explain the answer in one to three short sentences, and claim no more than the data shows. The idea of the stop appears only after a guess, because it would give the answer away.
 4. **Use the numbers of the project.** They come from the recorded evidence, from a simulation in this repository or from the same module that the page uses. Never type a result into a drawing. Teaching examples are allowed when they say so.
@@ -28,7 +28,7 @@ A page without a stop, a stop without a picture and a picture without a question
 8. **Never rely on colour alone.** A state always has a sign, a word or a shape as well.
 9. **Tell it without the picture too.** The label of the drawing and the sentence below it carry the same content for people who do not see it. They follow every control. If the label would give the answer away before the guess, write another one as `covered`.
 10. **Draw twice.** A scene gets a width of 640 or 330. The small drawing is a layout of its own and not a shrunken one.
-11. **Keep picture and lab together.** If both offer the same choice, each follows the other: `fromLab` and `toLab` in a lesson, `lab` on the page of a lab. In a lesson, in a mission and on the homepage the part below the picture belongs to the same question. It opens with the guess, and "Ask me again" covers both. The labs on their own pages stay open.
+11. **Keep picture and lab together.** If both offer the same choice, each follows the other: `fromLab` and `toLab` in a lesson, `lab` on the page of a lab. The lab of a lesson, the result of a mission and the own try on the homepage belong to the same question. They open with the guess, and "Ask me again" covers them too. The text of a lesson and the labs on their own pages stay open.
 
 ## Look
 

@@ -221,7 +221,7 @@ const delta = {
     files.slice(8).forEach((file, index) => { svg += tile(file, left + index * (wide + 8), top, wide, high); });
     if (version === 2) svg += text(left + 3 * wide + 16, top + high + 19, t(`${data.copied} copied, ${data.updated} new`, `${data.copied} kopya, ${data.updated} yeni`), 'b wait', 'end');
     const now = version === 0 ? 8 : 2;
-    return {svg, height: top + high + 28, label: t(`Version ${version} of the table is a list of ${now} files. Older files stay for older versions.`, `Tablonun ${version}. sürümü ${now} dosyalık bir listedir. Eski dosyalar eski sürümler için kalır.`)};
+    return {svg, height: top + high + 28, label: t(`Version ${version} of the table is a list of ${now} files${open ? ` with ${data.rows / now} rows each` : ''}. Older files stay for older versions.`, `Tablonun ${version}. sürümü ${open ? `her birinde ${data.rows / now} satır olan ` : ''}${now} dosyalık bir listedir. Eski dosyalar eski sürümler için kalır.`)};
   },
   tell: ({version}, {data}) => [
     t('Version 0 is a list of eight small files. This is what the table looked like after the first write.', 'v0 sekiz küçük dosyanın listesi. Tablo ilk yazmadan sonra böyleydi.'),
@@ -261,7 +261,8 @@ const late = {
       if (open && step >= 2 && !reached) svg += text(gateX + (small ? 32 : 34), y + (small ? 26 : 21), t('not reached', 'sıra gelmedi'), 's');
     });
     const hurt = step > 0 && !repaired, inSource = run.before + (fault === 'late' && step > 0 ? 1 : 0), inFiles = repaired ? run.after : hurt && fault !== 'late' ? run.before - 3 : run.before;
-    const damaged = hurt && fault === 'corrupt' ? t(' One of the two files is damaged.', ' İki dosyadan biri bozuk.') : t('', '');
+    const damaged = hurt && fault === 'corrupt' ? t(' One of the two files is damaged.', ' İki dosyadan biri bozuk.')
+      : hurt && open && fault === 'late' ? t(' The file of 11:00 lacks one event.', ' 11:00 dosyasında bir olay eksik.') : t('', '');
     return {svg, height: 182, label: t(`Two hours, each with a source and a file. The source holds ${inSource} events, the readable files ${inFiles}.${damaged.en}${step >= 2 ? ` The ${run.gate === 'archive' ? 'comparison with the source' : 'check of the file'} ${repaired ? 'passes again' : 'stops the report'}.` : ''}`,
       `İki saat, her birinin kaynağı ve dosyası var. Kaynakta ${inSource}, okunabilen dosyalarda ${inFiles} olay var.${damaged.tr}${step >= 2 ? ` ${run.gate === 'archive' ? 'Kaynakla karşılaştırma' : 'Dosya kontrolü'} ${repaired ? 'yeniden geçiyor' : 'raporu durduruyor'}.` : ''}`)};
   },
@@ -506,12 +507,12 @@ const outage = {
   choices: [t('None, the copy has them all', 'Hiçbiri, hepsi kopyada'), t('Those of the last 3 minutes', 'Son 3 dakikadakiler'), t('Those of the last 20 minutes', 'Son 20 dakikadakiler')], right: 1,
   covered: t(`A time line with the failure. The copy was ${presets.liveops.inputs.replicationLagMinutes} minutes behind, and the platform is back after ${presets.liveops.inputs.restoreMinutes} minutes. It is covered what is lost.`,
     `Çökmeyi gösteren bir zaman çizgisi. Kopya ${presets.liveops.inputs.replicationLagMinutes} dakika gerideydi, platform ${presets.liveops.inputs.restoreMinutes} dakika sonra geri geldi. Neyin kaybolduğu henüz gizli.`),
-  start: {plan: 'liveops'}, lab: {plan: '#preset'}, form: {place: '#inputs', drawn: planOf, take: ownPlan},
+  start: {plan: 'liveops'}, lab: {plan: '#preset'}, keep: '#inputs input, #pattern, #compute, #cloud, #sink', form: {place: '#inputs', drawn: planOf, take: ownPlan},
   controls: [{kind: 'pick', key: 'plan', label: t('Scenario', 'Senaryo'), options: PLANS}],
   draw(state, {small, width, open}) {
     // The same scale for every plan. Otherwise 3 minutes and 10 minutes would look alike. A longer bar is cut and marked.
     const inputs = planOf(state), scale = (width - 12) / 92, zero = 6 + 16 * scale, y = 48, high = 32, room = way => way < 0 ? 15.5 : 75.5;
-    const short = value => value.toLocaleString(language() === 'tr' ? 'tr-TR' : 'en-US', {maximumFractionDigits: 2});
+    const short = value => (value && value < .01 ? '<' : '') + (value && Math.max(value, .01)).toLocaleString(language() === 'tr' ? 'tr-TR' : 'en-US', {maximumFractionDigits: 2});
     const sides = [
       {way: -1, now: inputs.replicationLagMinutes, most: inputs.targetRpoMinutes, words: open ? t(`${short(inputs.replicationLagMinutes)} min of data lost`, `${short(inputs.replicationLagMinutes)} dk veri kayıp`) : t('Data lost: ?', 'Kaybolan veri: ?'), rule: 'RPO'},
       {way: 1, now: inputs.restoreMinutes, most: inputs.targetRtoMinutes, words: open ? t(`${short(inputs.restoreMinutes)} min without service`, `${short(inputs.restoreMinutes)} dk hizmet yok`) : t('Time without service: ?', 'Hizmetsiz süre: ?'), rule: 'RTO'},
@@ -531,12 +532,12 @@ const outage = {
     svg += line(`M${zero} ${y - 34}l-8 17h14l-7 17`, 'stop') + text(zero + 14, y - 20, t('failure', 'çökme'), 'b stop');
     const lost = sides[0].now, peak = calculate(inputs).peakEventsPerSecond, base = y + high + 128;
     if (open && lost) svg += lines(4, base, t(`At the peak ${lost === 1 ? 'this minute holds' : `these ${short(lost)} minutes hold`} ${count(lost * 60 * peak)} events.`, `En yoğun anda bu ${short(lost)} dakikada ${count(lost * 60 * peak)} olay var.`), width - 8);
-    return {svg, height: base + (open && lost ? (small ? 38 : 8) : -16), label: t(`Data lost: ${amount(lost, 'minute')}, allowed: ${inputs.targetRpoMinutes}. Service away: ${amount(inputs.restoreMinutes, 'minute')}, allowed: ${inputs.targetRtoMinutes}.${open && lost ? ` The lost minutes hold ${count(lost * 60 * peak)} events.` : ''}`,
+    return {svg, height: base + (open && lost ? (small ? 38 : 8) : -16), label: t(`Data lost: ${amount(short(lost), 'minute')}, allowed: ${short(inputs.targetRpoMinutes)}. Service away: ${amount(short(inputs.restoreMinutes), 'minute')}, allowed: ${short(inputs.targetRtoMinutes)}.${open && lost ? ` The lost minutes hold ${count(lost * 60 * peak)} events.` : ''}`,
       `${short(lost)} dakikalık veri kayıp, ${short(inputs.targetRpoMinutes)} dakikaya izin var. Hizmet ${short(inputs.restoreMinutes)} dakika yok, ${short(inputs.targetRtoMinutes)} dakikaya izin var.${open && lost ? ` Kayıp dakikalarda ${count(lost * 60 * peak)} olay var.` : ''}`)};
   },
   tell(state) {
     const inputs = planOf(state), lost = inputs.replicationLagMinutes > inputs.targetRpoMinutes, back = inputs.restoreMinutes > inputs.targetRtoMinutes;
-    const verdict = lost && back ? t('This plan misses both targets.', 'Bu plan iki hedefi de kaçırıyor.') : back ? t('This plan loses little data but comes back too late.', 'Bu plan az veri kaybediyor ama çok geç geri geliyor.')
+    const verdict = lost && back ? t('This plan misses both targets.', 'Bu plan iki hedefi de kaçırıyor.') : back ? t('This plan stays within the data target but comes back too late.', 'Bu plan veri hedefinin içinde kalıyor ama çok geç geri geliyor.')
       : lost ? t('This plan comes back in time but loses too much data.', 'Bu plan zamanında geri geliyor ama fazla veri kaybediyor.') : t('This plan meets both targets.', 'Bu plan iki hedefi de tutturuyor.');
     return t(`Service that was away comes back. Data that was never copied does not. RPO limits the lost data, RTO the lost time. ${verdict.en}`, `Giden hizmet geri gelir, hiç kopyalanmamış veri gelmez. RPO kaybolan veriyi, RTO kaybolan zamanı sınırlar. ${verdict.tr}`);
   },
@@ -602,7 +603,7 @@ const topics = {
   id: 'topics', source: 'yours',
   ask: t('There are 13 topics. How many of them does a round of 30 minutes ask if you change nothing?', '13 konu var. Hiçbir şeyi değiştirmezsen 30 dakikalık bir tur bunların kaçını sorar?'),
   choices: [t('13', '13'), t('8', '8'), t('5', '5')], right: 2,
-  start: {minutes: 30}, lab: {minutes: '#times button'},
+  start: {minutes: 30}, lab: {minutes: '#times button'}, keep: '#topics input',
   controls: [{kind: 'pick', key: 'minutes', label: t('Round', 'Tur'), options: Object.keys(ASKED).map(minutes => [Number(minutes), t(`${minutes} min`, `${minutes} dk`)])}],
   draw({minutes}, {small, width, open}) {
     const columns = small ? 2 : 5, gap = 8, room = (width - (columns - 1) * gap) / columns, high = 44, done = practised();
@@ -794,7 +795,7 @@ const kinds = {
       svg += box(x, top - 40, room, 44 + rows * (high + 6), open ? 'field' : 'free', 10) + text(x + room / 2, top - 21, name, 'b', 'middle') + text(x + room / 2, top - 5, words, 's', 'middle');
     });
     cards.forEach(({kind, value, what}, index) => {
-      const column = SHELVES.findIndex(([name]) => name === kind), x = open ? column * (room + gap) + 5 : index * (room + gap) + 5, y = open ? top + 4 + fill[kind]++ * (high + 6) : 0;
+      const column = SHELVES.findIndex(([name]) => name === kind), x = (open ? column : (index + 1) % 3) * (room + gap) + 5, y = open ? top + 4 + fill[kind]++ * (high + 6) : 0;
       svg += place('card' + index, x, y, box(0, 0, room - 10, high, open ? SHELVES[column][3] : 'card', 8) + text((room - 10) / 2, 21, value, 'b', 'middle') + lines((room - 10) / 2, small ? 37 : 39, what, room - 16, 's', 'middle', 14));
     });
     return {svg, height: top + 8 + rows * (high + 6), label: open ? t(`Numbers by origin. ${cards.map(({kind, value, what}) => `${typeof value === 'object' ? value.en : value} ${what.en}: ${kind}`).join(', ')}.`, `Kaynağına göre sayılar. ${cards.map(({kind, value, what}) => `${typeof value === 'object' ? value.tr : value} ${what.tr}: ${SHELVES.find(([name]) => name === kind)[1].tr.toLocaleLowerCase('tr')}`).join(', ')}.`) : t('Three numbers without a shelf.', 'Henüz rafı olmayan üç sayı.')};

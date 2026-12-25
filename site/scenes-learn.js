@@ -301,7 +301,7 @@ const towers = {
     const totals = [sum(local.map(row => row.cents)), sum(other.map(row => row.cents))];
     svg += text(left + room / 2, floor + 22, money(totals[0]), 'b', 'middle') + text(right + room / 2, floor + 22, money(totals[1]), totals[0] === totals[1] ? 'b' : 'b stop', 'middle');
     const alone = local.filter(row => !has(other, row.id)).length + other.filter(row => !has(local, row.id)).length;
-    return {svg, height: floor + 30, label: open ? t(`Local ${money(totals[0])}, warehouse ${money(totals[1])}. ${alone} tiles have no partner.`, `Yerel ${money(totals[0])}, ambar ${money(totals[1])}. ${alone} kutunun eşi yok.`)
+    return {svg, height: floor + 30, label: open ? t(`Local ${money(totals[0])}, warehouse ${money(totals[1])}. ${amount(alone, 'tile')} ${alone === 1 ? 'has' : 'have'} no partner.`, `Yerel ${money(totals[0])}, ambar ${money(totals[1])}. ${alone} kutunun eşi yok.`)
       : t(`Two towers of the same height, ${money(totals[0])} each. Their rows are covered.`, `Aynı yükseklikte iki kule, her biri ${money(totals[0])}. Satırları kapalı.`)};
   },
   tell: ({scenario}) => ({
@@ -502,7 +502,7 @@ const known = {
     for (let tick = 0; tick <= 60; tick += small ? 20 : 10) svg += line(`M${x(tick)} ${top - 12}V${top + 2 * gap}`, 'hair') + text(x(tick), top + 2 * gap + 17, tick === 60 ? '11:00' : time(tick), 's', tick === 60 ? 'end' : tick ? 'middle' : 'start');
     FEATURES.forEach((feature, index) => {
       const y = top + index * gap + 14, end = Math.min(60, feature.event + FRESH), active = open && knownAt(minute).level === feature.level && !knownAt(minute).why;
-      svg += text(small ? left : 0, small ? y - 6 : y + 17, t(`Level ${feature.level}`, `Seviye ${feature.level}`), active ? 'b ok' : 'b');
+      words += text(small ? left : 0, small ? y - 6 : y + 17, t(`Level ${feature.level}`, `Seviye ${feature.level}`), active ? 'b ok halo' : 'b halo');
       svg += box(x(feature.event), y, (feature.known - feature.event) * scale, 24, 'free', 5) + (end > feature.known ? box(x(feature.known), y, (end - feature.known) * scale, 24, active ? 'ok' : 'rest', 5) : '');
       words += text(x(feature.event) + (small && !index ? 74 : 2), y - 6, t(`happened ${time(feature.event)}`, `oldu ${time(feature.event)}`), 's halo') + text(x(feature.known) + (index ? 0 : 2), y + 39, t(`known ${time(feature.known)}`, `biliniyor ${time(feature.known)}`), 's halo', index && small ? 'middle' : 'start');
     });
@@ -609,7 +609,7 @@ const jobs = {
     let svg = JOBS.map((job, index) => {
       const bad = failed.includes(job);
       return line(`M${left} ${middle}C${left + 26} ${middle} ${left + 8} ${y(index)} ${left + 34} ${y(index)}H${right - 26}C${right} ${y(index)} ${right - 14} ${middle} ${right + 6} ${middle}`, 'hair') +
-        box(left + 30, y(index) - 11, small ? 118 : 190, 22, bad ? 'bad' : 'good', 11) + text(left + 44, y(index) + 4.5, small && job === 'test' ? 'Python' : JOB_NAMES[job], bad ? 's stop' : 's') +
+        box(left + 30, y(index) - 11, small ? 118 : 190, 22, bad ? 'bad' : 'good', 11) + text(left + 44, y(index) + 4.5, small && {test: 'Python', delta: 'Delta', gate: t('Release', 'Yayın')}[job] || JOB_NAMES[job], bad ? 's stop' : 's') +
         text(left + (small ? 139 : 208), y(index) + 5, bad ? '✗' : '✓', bad ? 'b stop' : 'b ok', 'middle');
     }).join('');
     const gate = small ? 200 : 400, site = small ? 240 : 470;
@@ -663,6 +663,7 @@ const lamps = {
   id: 'lamps', source: 'simulation',
   ask: t('Somebody throws two broken packets away instead of keeping them aside. The revenue is still right. Which check notices?', 'Biri iki bozuk paketi kenara ayırmak yerine çöpe atıyor. Gelir yine de doğru. Bunu hangi kontrol fark eder?'),
   choices: [t('Capacity', 'Kapasite'), t('Packet count', 'Paket sayımı'), t('Revenue match', 'Gelir eşleşmesi')], right: 1,
+  covered: t('Seven packets arrived, two of them are kept aside. Four checks stand in front of one number, and their results are covered.', 'Yedi paket geldi, ikisi kenara ayrıldı. Tek sayının önünde dört kontrol var, sonuçları henüz kapalı.'),
   start: {case: 'Balanced · quarantine · committed'}, after: {case: 'Balanced · discard · committed'},
   draw({case: name}, {small, width, open}) {
     const run = fixtures.incident[name], y = 30, gap = small ? 34 : 42, kept = run.quarantine.length, lost = run.missing_ids.length;
