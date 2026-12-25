@@ -21,15 +21,15 @@ from tests.site_smoke import SLUG, QuietHandler, Server
 ROOT = Path(__file__).resolve().parents[1]
 # Names of people and tools, commands, units and words that Turkish engineers use as they are.
 NAMES = """
-    airflow amazon apply arslan aws broker bronze cd ci cloud commit cpu databricks dataproc dau dlq duckdb emr executor gb gcp gib hashicorp hcl json jvm kafka
+    addbatch airflow amazon apply arslan aws broker bronze cd ci cloud commit cpu databricks dataproc dau dlq duckdb emr eur executor gb gcp gib hashicorp hcl json jvm kafka
     kappa kpi lambda manifest mb merge ms offset parquet pub python rpo rto scala sh shuffle sigkill sla slo snowflake spark sql sqlite state storage sub t
-    terraform ümit usd utc
+    terraform topic ümit usd utc
 """
 # These words look the same in both languages. Some mean something else in Turkish: "an" is a moment and "on" is ten.
 TWINS = "an disk on test"
 SAME = {word.casefold() for word in (NAMES + TWINS).split()}
 # An English term may stand in brackets behind its Turkish name. The learner will meet it again in an interview.
-TERMS = {"idempotence", "lag", "spill", "state"}
+TERMS = {"driver", "failover", "idempotence", "lag", "rebalance", "spill", "state", "watermark"}
 
 # Everything that the lab says, also what is hidden now: the words of an element and what a screen reader says instead.
 # The frame and the picture have tests of their own. Code, and what the page itself marks as English, stays as it is.
@@ -37,7 +37,7 @@ READ = """() => [document.querySelector('title'), ...document.querySelectorAll('
   if (element.closest('script, style, noscript, code, pre, .st-bar, .st-strip, .st-scene, .st-next')) return [];
   if (document.documentElement.lang === 'tr' && element.closest('[lang]').lang === 'en') return [];
   return [...[...element.childNodes].filter(child => child.nodeType === Node.TEXT_NODE).map(child => child.data),
-    ...['aria-label', 'aria-valuetext', 'title', 'placeholder'].map(name => element.getAttribute(name) ?? '')].map(text => text.trim()).filter(Boolean);
+    ...['aria-label', 'aria-valuetext', 'title', 'placeholder', 'data-column'].map(name => element.getAttribute(name) ?? '')].map(text => text.trim()).filter(Boolean);
 })"""
 # What somebody has set up and where a run stands.
 STATE = """() => [...document.querySelectorAll('main :is(a, button, details, input, select, textarea, [id], [class])')].filter(part => !part.closest('.st-scene'))
@@ -64,9 +64,11 @@ FOCUS = """async () => {
 # Words that a narrow place has cut in the middle, that stick out of their box or that a list hides.
 ROOM = """() => {
   const found = new Set(), box = element => element.getBoundingClientRect();
+  // What is one pixel wide is there for screen readers only.
+  const hidden = element => element !== document.body && (box(element).width < 2 || hidden(element.parentElement));
   if (document.documentElement.scrollWidth > innerWidth) found.add('the page is wider than the window');
   for (const element of document.querySelectorAll('main *, footer *, .st-tools *')) {
-    if (!box(element).width || element.closest('.st-scene, pre, option')) continue;
+    if (hidden(element) || element.closest('.st-scene, pre, option')) continue;
     for (const child of element.childNodes) if (child.nodeType === Node.TEXT_NODE) for (const word of child.data.matchAll(/[\\p{L}\\d]+(?:[.,:]\\d+)*/gu)) {
       if (word[0].length < 4) continue;
       const range = document.createRange();
@@ -203,8 +205,21 @@ def streaming(page):
     yield from answer(page, "**/streaming.json", lambda: page.reload(wait_until="commit"), ("higher", {"json": turned}), ("equal", {"json": alike}), WITHOUT)
 
 
+def resilience(page):
+    expect(page.locator("#case-result")).to_be_visible()
+    yield "start"
+    for case in ("spark", "event-time", "schema", "failover", "kafka", "benchmark"):
+        page.select_option("#lab-case", case)
+        for step in each(page, "#case-timeline button"):
+            yield f"{case} {step}"
+    for stage in ("produce_ack", "kafka_to_batch", "batch_processing", "end_to_end"):
+        page.select_option("#trial-stage", stage)
+        yield stage
+    yield from answer(page, "**/resilience.json", lambda: page.reload(wait_until="commit"), WITHOUT)
+
+
 # Every lab that is not on the list ENGLISH in site/stops.js.
-WALKS = {"architecture": architecture, "operations": operations, "streaming": streaming}
+WALKS = {"architecture": architecture, "operations": operations, "streaming": streaming, "resilience": resilience}
 # The local Studio runs these labs itself and has other words for that. The test gives it the answer, so that both walks see the same numbers.
 LOCAL = {"operations": partial(operations, data="**/api/operations")}
 
