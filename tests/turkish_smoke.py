@@ -1,5 +1,6 @@
 """Walk through every lab that speaks Turkish and look for words that stayed English. The rules are in docs/DESIGN.md."""
 
+import json
 import re
 import tempfile
 import threading
@@ -17,6 +18,7 @@ from tests.browser_smoke import Server as LocalServer
 from tests.design_smoke import STRETCH, stops
 from tests.site_smoke import SLUG, QuietHandler, Server
 
+ROOT = Path(__file__).resolve().parents[1]
 # Names of people and tools, commands, units and words that Turkish engineers use as they are.
 NAMES = """
     airflow amazon apply arslan aws broker bronze cd ci cloud commit cpu databricks dataproc dau dlq duckdb emr executor gb gcp gib hashicorp hcl json jvm kafka
@@ -88,9 +90,9 @@ ROOM = """() => {
 
 
 def words_of(text):
-    """The words of a text without numbers, terms in brackets, identifiers such as event_id and endings such as in "Kafka’dan"."""
+    """The words of a text without numbers, terms in brackets, identifiers such as event_id or local[2] and endings such as in "Kafka’dan"."""
     text = re.sub(r"\((\w+)\)", lambda found: "" if found[1] in TERMS else found[0], text.replace("Data Engineering Studio", ""))
-    return {word.casefold() for word in re.findall(r"\w+", re.sub(r"[’']\w+", "", text)) if word.isalpha()}
+    return {word.casefold() for word in re.findall(r"\w+", re.sub(r"[’']\w+|\w+\[\d+\]", "", text)) if word.isalpha()}
 
 
 # ---------- The walks. Each step says its name, and the test looks at the page. ----------
@@ -185,8 +187,24 @@ def operations(page, data="**/operations.json"):
             yield f"{scenario} {step}"
 
 
+STREAMS = json.loads((ROOT / "docs/evidence/streaming.json").read_text(encoding="utf-8"))
+SKEWED, EVEN = STREAMS["cases"]["baseline"], STREAMS["cases"]["optimized"]
+
+
+def streaming(page):
+    expect(page.locator("#results")).to_be_visible()
+    yield "start"
+    for route in ("baseline", "optimized"):
+        page.select_option("#scenario", route)
+        for step in each(page, "#timeline button"):
+            yield f"{route} {step}"
+    turned = {**STREAMS, "cases": {"baseline": EVEN, "optimized": SKEWED}}
+    alike = {**STREAMS, "cases": {"baseline": {**EVEN, "throughput_eps": 0}, "optimized": EVEN}}
+    yield from answer(page, "**/streaming.json", lambda: page.reload(wait_until="commit"), ("higher", {"json": turned}), ("equal", {"json": alike}), WITHOUT)
+
+
 # Every lab that is not on the list ENGLISH in site/stops.js.
-WALKS = {"architecture": architecture, "operations": operations}
+WALKS = {"architecture": architecture, "operations": operations, "streaming": streaming}
 # The local Studio runs these labs itself and has other words for that. The test gives it the answer, so that both walks see the same numbers.
 LOCAL = {"operations": partial(operations, data="**/api/operations")}
 
