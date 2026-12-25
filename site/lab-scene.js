@@ -2,14 +2,16 @@
 import {show} from './scene-kit.js';
 import {scenes} from './scenes-labs.js';
 import {stopAt} from './stops.js';
-import {say} from './studio-state.js';
+import {onChange, say} from './studio-state.js';
 
 const MISSING = {en: 'The picture did not load. The lab below works without it.', tr: 'Resim yüklenemedi. Aşağıdaki laboratuvar onsuz da çalışır.'};
 
 async function recorded(name) {
   const response = await fetch('./pictures.json');
   if (!response.ok) throw new Error(`pictures.json: ${response.status}`);
-  return (await response.json())[name];
+  const data = (await response.json())[name];
+  if (!data) throw new Error(`pictures.json has nothing for "${name}"`);
+  return data;
 }
 
 const mount = document.querySelector('.st-scene');
@@ -19,6 +21,8 @@ if (mount && scene) {
     show(mount, scene, {data: scene.recorded ? await recorded(scene.id) : undefined});
   } catch (error) {
     console.error(error);
-    mount.textContent = say(MISSING);
+    const explain = () => { mount.textContent = say(MISSING); };
+    explain();
+    onChange(explain);
   }
 }

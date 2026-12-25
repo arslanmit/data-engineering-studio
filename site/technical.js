@@ -158,3 +158,5 @@ fetch('./resilience.json').then(r=>r.json()).then(data=>{
   const id = location.hash.slice(1);
   if (id==='spark'||id==='kafka') scenario(id);
 }).catch(()=>{ /* The source inspector remains usable without the capture. */ });
+// An address with a topic leads to the diagram, not to the question above it.
+if (topics.some(topic => '#' + topic.id === location.hash)) el('topics').scrollIntoView();

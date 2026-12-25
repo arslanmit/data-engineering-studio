@@ -289,7 +289,7 @@ function warehouseLab(panel, tr, state) {
     if (scenario.value === 'identity') {
       const [id, cents] = source.at(-1);
       target.delete(id);
-      target.set(id + '-other', cents);
+      target.set('C', cents); // The same made-up sale as in the picture.
     }
     const local = new Map(source);
     const ids = [...new Set([...local.keys(), ...target.keys()])].sort();

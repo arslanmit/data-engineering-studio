@@ -47,8 +47,8 @@ export const stops = [
     en: 'Work is shared by partition. A hot partition keeps one worker busy and the others idle.',
     tr: 'İş bölümlere göre paylaşılır. Yoğun bölüm bir işleyiciyi yorar, diğerleri boş durur.'}, 'streaming'),
   mission('traffic', 'move', 'traffic', 'Traffic Storm', {
-    en: 'More workers help only when the work is spread.',
-    tr: 'Yeni işleyici, ancak iş dağılmışsa yardım eder.'}),
+    en: 'A hot partition is only as fast as its one worker. More workers cannot share it.',
+    tr: 'Yoğun bölüm, onu okuyan tek işleyici kadar hızlıdır. Yeni işleyiciler onu paylaşamaz.'}),
   lab('simulator', 'move', 'bookmark', 'Execution simulator', 'Akış simülatörü', {
     en: 'A commit is a bookmark. After a crash, reading goes on from there.',
     tr: 'Commit bir yer imidir. Çökmeden sonra okuma oradan sürer.'}),

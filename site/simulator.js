@@ -135,3 +135,5 @@ window.addEventListener('keydown', e=>{
   if (e.key===' ' && !e.target.matches('button,a')) { e.preventDefault(); el('play').click(); }
 });
 selectTopic();
+// An address with a topic leads to the diagram, not to the question above it.
+if (topics.some(topic => '#' + topic.id === location.hash)) el('topics').scrollIntoView();

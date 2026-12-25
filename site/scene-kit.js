@@ -1,6 +1,6 @@
 // The frame of every picture: a question, a guess, the drawing, one sentence and the controls.
 // A scene holds only its texts and its drawing. See docs/DESIGN.md for the rules behind it.
-import {guess, guessed, language, onChange, say} from './studio-state.js';
+import {askedAgain, guess, guessed, language, onChange, say} from './studio-state.js';
 import {evt, node} from './stop-art.js';
 
 const HTML = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'};
@@ -67,7 +67,7 @@ const TEXTS = {
   right: {en: 'Good guess.', tr: 'Doğru tahmin.'},
   wrong: {en: 'Not quite.', tr: 'Tam değil.'},
   again: {en: 'Ask me again', tr: 'Yeniden sor'},
-  play: {en: 'Play', tr: 'Oynat'}, pause: {en: 'Pause', tr: 'Durdur'},
+  play: {en: 'Play', tr: 'Oynat'}, pause: {en: 'Pause', tr: 'Durdur'}, watch: {en: 'Watch what happens …', tr: 'Ne olduğunu izle …'},
   sources: {
     simulation: {en: 'Computed by the project’s own simulation', tr: 'Projenin kendi simülasyonu hesapladı'},
     recorded: {en: 'Recorded in a real run', tr: 'Gerçek bir koşuda kaydedildi'},
@@ -91,21 +91,22 @@ const lives = new WeakMap(); // One picture in each place. A new one ends the ol
  * Shows a scene in an element.
  * scene: {id, source, ask, choices, right, start, play?, controls?, covered?, draw(state, view), tell(state, view)}
  * covered: the label of the drawing before the guess, if the label of the scene would give the answer away
- * options: {data, state, onOpen, onState}
+ * options: {data, state, level, onOpen, onState}. The level is that of the heading, one below the heading above the picture.
  */
-export function show(mount, scene, {data, state: given = {}, onOpen, onState} = {}) {
+export function show(mount, scene, {data, state: given = {}, level = 2, onOpen, onState} = {}) {
   const number = ++frames, life = new AbortController(), {signal} = life;
   lives.get(mount)?.abort();
   lives.set(mount, life);
   let state = {...scene.start, ...given};
-  let answer = null, opened = Boolean(guessed(scene.id)), timer = null, width = 640;
-  let fresh = false; // The verdict belongs to the first answer, not to every later try of the controls.
+  let answer = null, opened = Boolean(guessed(scene.id)) && !askedAgain(scene.id), timer = null, width = 640;
+  let fresh = false; // The verdict belongs to the answer, not to every later try of the controls.
+  let takenOver = false; // Somebody moves the slider of a picture that was still playing.
 
   mount.replaceChildren();
   mount.dataset.scene = scene.id;
   const frame = make('section', 'sc', mount);
   const top = make('div', 'sc-top', frame), face = make('span', 'sc-face', top), head = make('div', 'sc-head', top);
-  const hint = make('p', 'sc-hint', head), ask = make('h3', 'sc-ask', head);
+  const hint = make('p', 'sc-hint', head), ask = make('h' + level, 'sc-ask', head);
   ask.id = `scene-${number}-ask`;
   frame.setAttribute('aria-labelledby', ask.id);
   const choices = make('div', 'sc-choices', frame);
@@ -144,17 +145,13 @@ export function show(mount, scene, {data, state: given = {}, onOpen, onState} = 
     }
   }
 
+  /* A screen reader reads these words aloud. They stay in the page all the time and change only when there is something new. */
   function tell() {
-    if (!opened) {
-      told.textContent = scene.before ? say(value(scene.before)) : '';
-    } else if (timer !== null) {
-      told.textContent = '…';
-    } else {
-      const verdict = fresh ? say(answer === rightOne() ? TEXTS.right : TEXTS.wrong) + ' ' : '';
-      told.textContent = verdict + say(scene.tell(state, view()));
-    }
-    told.hidden = !told.textContent;
+    const verdict = fresh ? say(answer === rightOne() ? TEXTS.right : TEXTS.wrong) + ' ' : '';
+    const words = !opened ? '' : timer !== null ? say(TEXTS.watch) : verdict + say(scene.tell(state, view()));
+    if (told.textContent !== words) told.textContent = words;
     told.dataset.tone = !fresh || timer !== null ? 'plain' : answer === rightOne() ? 'right' : 'wrong';
+    source.textContent = say(TEXTS.sources[value(scene.source)]) + (scene.note ? '. ' + say(value(scene.note)) : '') + '.';
   }
 
   function labels() {
@@ -163,7 +160,6 @@ export function show(mount, scene, {data, state: given = {}, onOpen, onState} = 
     face.innerHTML = evt(mood, 58);
     hint.textContent = say(TEXTS.guess);
     ask.textContent = say(value(scene.ask));
-    source.textContent = say(TEXTS.sources[value(scene.source)]) + (scene.note ? '. ' + say(value(scene.note)) : '') + '.';
     mount.dataset.open = String(opened);
   }
 
@@ -221,15 +217,23 @@ export function show(mount, scene, {data, state: given = {}, onOpen, onState} = 
         };
         name();
         slider.oninput = () => {
+          if (timer !== null) takenOver = true;
+          else if (!takenOver) fresh = false;
           stop();
-          fresh = false;
           state = {...state, [control.key]: Number(slider.value)};
           name();
           draw();
+          if (takenOver) {
+            labels();
+            buttons();
+          }
           tell();
           onState?.(state);
         };
-        slider.onchange = () => { controls(); };
+        slider.onchange = () => {
+          takenOver = false;
+          controls();
+        };
       } else {
         group.setAttribute('role', 'group');
         group.setAttribute('aria-label', say(control.label));
@@ -305,6 +309,7 @@ export function show(mount, scene, {data, state: given = {}, onOpen, onState} = 
     stop();
     opened = false;
     fresh = false;
+    takenOver = false;
     answer = null;
     state = {...scene.start, ...given};
     onState?.(state);

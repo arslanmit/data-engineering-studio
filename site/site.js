@@ -107,6 +107,7 @@ function drawWay() {
       disc.dataset.state = look;
       disc.innerHTML = look === 'done' ? '<b aria-hidden="true">✓</b>' : sign(stop.kind);
       way.append(disc, make('strong', '', say(stop)), make('small', '', kind(stop) + (look === 'done' ? ', ' + t('done', 'tamam') : '')));
+      if (look === 'open') way.append(make('span', 'unseen', t('opened', 'açıldı')));
       if (stop === next) {
         way.classList.add('next');
         way.insertAdjacentHTML('afterbegin', `<span class="here">${evt('curious', 40)}</span>`);
@@ -220,12 +221,19 @@ form.addEventListener('submit', event => {
   render();
 });
 form.querySelector('button').disabled = conflict;
-show(el('picture'), scenes.receipts, {onOpen: () => {
+daily(stops); // The picture on this page may be the question of today.
+const picture = show(el('picture'), scenes.receipts, {level: 3, onOpen: () => {
   el('own').hidden = false;
   visit('mission-purchase');
 }});
-el('own').hidden = !guessed('receipts');
+el('own').hidden = !picture.open;
 onChange(render);
 render();
+let drawnOn = today();
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || drawnOn === today()) return;
+  drawnOn = today();
+  render();
+});
 // The map comes from a script, so the browser could not find the place of the address yet.
 if (location.hash.length > 1) document.getElementById(location.hash.slice(1))?.scrollIntoView();

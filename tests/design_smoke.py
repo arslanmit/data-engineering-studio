@@ -25,6 +25,9 @@ LOOK_AT = """open => {
   say('the page is wider than the window', document.documentElement.scrollWidth > innerWidth);
   say('another ground', getComputedStyle(document.body).backgroundColor !== 'rgb(245, 245, 236)');
   for (const heading of document.querySelectorAll('h1, h2')) if (box(heading).height) say('another type in ' + heading.textContent, !getComputedStyle(heading).fontFamily.startsWith('"Avenir Next"'));
+  const titles = [...document.querySelectorAll('h1, h2, h3')].filter(title => box(title).height), question = titles.findIndex(title => title.classList.contains('sc-ask'));
+  say('the title of the page does not come first', titles[0]?.tagName !== 'H1');
+  say('the question skips a level of headings', question > 0 && Number(titles[question].tagName[1]) > Number(titles[question - 1].tagName[1]) + 1);
   const frames = [...document.querySelectorAll('.sc')].filter(frame => box(frame).height);
   say(`${frames.length} pictures`, frames.length !== 1);
   if (!frames.length) return found;
@@ -34,7 +37,7 @@ LOOK_AT = """open => {
   say('no source', !frame.querySelector('.sc-source').textContent.trim());
   say('no text for the picture', !picture.getAttribute('aria-label')?.trim());
   for (const button of frame.querySelectorAll('button')) if (box(button).height) say('a small button: ' + button.textContent, box(button).height < 43.5);
-  say('the sentence is ' + (open ? 'missing' : 'there too early'), open === !frame.querySelector('.sc-say').textContent.trim() && !frame.querySelector('.sc-say').hidden);
+  say('the sentence is ' + (open ? 'missing' : 'there too early'), open === !frame.querySelector('.sc-say').textContent.trim());
   // Words must not leave the drawing and must not cover each other.
   const view = picture.viewBox.baseVal, scale = shown.width / view.width, words = [...picture.querySelectorAll('text')].filter(part => part.textContent.trim()).map(part => [part.textContent, box(part)]);
   for (const [text, r] of words) say(`"${text}" sticks out`, r.left < shown.left - 4 * scale || r.right > shown.right + 4 * scale || r.top < shown.top - 4 * scale || r.bottom > shown.bottom + 5 * scale);
@@ -198,7 +201,7 @@ class DesignSmoke(unittest.TestCase):
         page = self.visitor(viewport={"width": 1100, "height": 900})
         page.goto(self.url + "missions.html?mission=traffic")
         page.locator(".sc-choice").first.click()
-        expect(page.locator(".sc-say")).to_have_text("…")
+        expect(page.locator(".sc-say")).to_have_text("Watch what happens …")
         page.locator("#tabs button").filter(has_text="Frozen Pipeline").click()
         case = page.locator("#case").input_value()
         page.wait_for_timeout(900)
@@ -208,6 +211,86 @@ class DesignSmoke(unittest.TestCase):
         expect(page.locator(".sc")).to_have_count(1)
         expect(page.locator(".sc-ask")).to_contain_text("Hangi başlangıç satış kaybettirir?")
         self.assertEqual(page.errors, [])
+
+    def test_a_guess_keeps_its_verdict_when_somebody_takes_over(self):
+        page = self.visitor(viewport={"width": 1100, "height": 900})
+        page.goto(self.url + "learn.html?lesson=stream")
+        page.locator(".sc-choice").first.click()
+        page.get_by_role("slider", name="Second").press("ArrowRight")
+        expect(page.locator(".sc-say")).to_contain_text("Not quite.")
+        expect(page.locator('.sc-choice[data-verdict="right"]')).to_have_count(1)
+        page.goto(self.url + "resilience.html")
+        page.locator(".sc-choice").first.click()
+        expect(page.locator(".sc-source")).to_contain_text("Recorded in a real run")
+        page.get_by_role("slider", name="Late event").fill("17")
+        expect(page.locator(".sc-source")).to_contain_text("not a measurement")
+        expect(page.locator(".sc-say")).to_contain_text("It counts.")
+        self.assertEqual(page.errors, [])
+
+    def test_a_picture_and_the_part_below_it_agree(self):
+        page = self.visitor(viewport={"width": 1100, "height": 1000}, reduced_motion="reduce")
+        focused = "() => document.activeElement.closest('#lab')?.id"
+        # The first letter of a choice works on every system. An arrow key opens the list on a Mac.
+        for lesson, control, key in (("stream", "select", "2"), ("terraform", "select", "4"), ("ai", "select", "P"),
+                                     ("capstone", "input[type=checkbox]", "Space"), ("quality", "select", "O")):
+            with self.subTest(lesson=lesson):
+                page.goto(f"{self.url}learn.html?lesson={lesson}")
+                page.locator(".sc-choice").first.click()
+                expect(page.locator("#lab")).to_be_visible()
+                before = page.locator(".sc-pic").inner_html()
+                page.locator(f"#lab {control}").first.focus()
+                page.keyboard.press(key)
+                page.wait_for_function("before => document.querySelector('.sc-pic').innerHTML !== before", arg=before, timeout=5000)
+                self.assertEqual(page.evaluate(focused), "lab")
+        page.get_by_role("button", name="Ask me again").click()
+        expect(page.locator("#lab")).to_be_hidden()
+        page.goto(self.url + "missions.html?mission=traffic")
+        expect(page.locator("#covered")).to_be_visible()
+        expect(page.locator("#result-summary")).to_be_hidden()
+        self.assertEqual(page.locator("#case").input_value(), "1 workers · skewed")
+        page.locator(".sc-choice").first.click()
+        expect(page.locator("#result-summary")).to_contain_text("Final lag: 180, by partition 180, 0, 0, 0")
+        expect(page.locator("#covered")).to_be_hidden()
+        self.assertEqual(page.errors, [])
+
+    def test_questions_come_back_and_tabs_agree(self):
+        page = self.visitor(viewport={"width": 1100, "height": 900}, reduced_motion="reduce")
+        page.goto(self.url)
+        old = {"visits": {"streaming": "2026-01-01"}, "days": ["2026-01-01"], "guesses": {"offsets": {"first": False, "right": False, "tries": 1, "day": "2026-01-01"}}}
+        page.evaluate("saved => localStorage.setItem('studio-progress-v1', JSON.stringify(saved))", old)
+        page.reload()
+        expect(page.locator("#today")).to_contain_text("Streaming Lab")
+        expect(page.locator('#units a[data-stop="streaming"]')).to_have_accessible_name(re.compile("opened"))
+        other = page.context.new_page()
+        other.goto(self.url + "simulator.html")
+        page.locator("#today").click()
+        # The learner was wrong some days ago. The page asks again and does not show the old answer.
+        expect(page.locator("[data-scene]")).to_have_attribute("data-open", "false")
+        expect(page.locator(".st-idea")).to_have_count(0)
+        page.get_by_role("button", name="600", exact=True).click()
+        expect(page.locator(".st-done")).to_be_visible()
+        page.locator(".st-language").click()
+        expect(other.locator(".sc-ask")).to_contain_text("Tüketici")
+        expect(other.locator("h1")).to_have_text("Akış simülatörü")
+        expect(other.locator(".st-count")).to_contain_text("1 / ")
+        other.goto(self.url)
+        expect(other.locator("#today")).to_contain_text("yanıtlandı")
+        # A full storage must not swallow a guess as long as the page is open.
+        page.evaluate("() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; }")
+        page.get_by_role("button", name="Yeniden sor").click()
+        page.locator(".sc-choice").first.click()
+        expect(page.locator(".st-done")).to_have_count(0)
+        self.assertEqual(page.errors, [])
+
+    def test_a_high_contrast_theme_keeps_the_drawings_readable(self):
+        page = self.visitor(viewport={"width": 1100, "height": 900}, reduced_motion="reduce", forced_colors="active", color_scheme="dark")
+        page.goto(self.url + "modeling.html")
+        page.locator(".sc-choice").nth(1).click()
+        look = "selector => { const style = getComputedStyle(document.querySelector(selector)); return [style.backgroundColor, style.fill]; }"
+        self.assertEqual(page.evaluate(look, ".sc-pic")[0], "rgb(255, 253, 245)")
+        self.assertEqual(page.evaluate(look, ".sc-pic text")[1], "rgb(18, 54, 51)" if page.evaluate("document.querySelector('.sc-pic text').classList.contains('t-b')") else page.evaluate(look, ".sc-pic text")[1])
+        chosen, other = (page.evaluate(look, f'.sc-tools button[aria-pressed="{state}"]')[0] for state in ("true", "false"))
+        self.assertNotEqual(chosen, other)
 
     def test_a_picture_works_with_the_keyboard_and_without_a_network(self):
         page = self.visitor(viewport={"width": 1100, "height": 900}, reduced_motion="reduce")

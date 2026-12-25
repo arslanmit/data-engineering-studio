@@ -2,22 +2,23 @@
 const LANGUAGE = 'studio-language';
 const PROGRESS = 'studio-progress-v1';
 const ACADEMY = 'studio-academy-v1';
-const memory = new Map(); // Takes over when the browser blocks its storage.
+const memory = new Map(); // What the browser did not want to store. It lives as long as the page.
 
 function read(key) {
+  if (memory.has(key)) return memory.get(key);
   try {
-    return localStorage.getItem(key) ?? memory.get(key) ?? null;
+    return localStorage.getItem(key);
   } catch {
-    return memory.get(key) ?? null;
+    return null;
   }
 }
 
 function write(key, value) {
-  memory.set(key, value);
   try {
     localStorage.setItem(key, value);
+    memory.delete(key);
   } catch {
-    // The value lives as long as the page.
+    memory.set(key, value);
   }
 }
 
@@ -79,8 +80,12 @@ export function guess(scene, right, day = today()) {
 
 export const guessed = scene => progress().guesses[scene];
 
+/** The question of the day may be one that the learner has answered before. Then its page asks again. */
+export const askedAgain = (scene, day = today(), {daily: kept, guesses} = progress()) =>
+  kept.day === day && kept.scene === scene && Boolean(guesses[scene]) && guesses[scene].day !== day;
+
 /** The idea of a stop would give the answer away, so it shows only after a guess. */
-export const learned = (stop, {guesses} = progress()) => Boolean(guesses[stop.scene]);
+export const learned = stop => Boolean(guessed(stop.scene)) && !askedAgain(stop.scene);
 
 /** A lesson is done after its challenge. Any other stop is done after a right guess at its picture. */
 export function state(stop, {visits, guesses} = progress(), academy = parsed(ACADEMY)) {
@@ -125,13 +130,17 @@ export function daily(stops, day = today()) {
   const kept = now.daily.day === day && stops.find(stop => stop.id === now.daily.stop);
   if (kept) return kept;
   const next = choose(stops, now.guesses, day);
-  write(PROGRESS, JSON.stringify({...now, daily: {day, stop: next.id}}));
+  write(PROGRESS, JSON.stringify({...now, daily: {day, stop: next.id, scene: next.scene}}));
   return next;
 }
 
 /** Calls back after each change. A signal ends that. */
 export function onChange(run, signal) {
   for (const name of ['studio-language', 'studio-progress']) document.addEventListener(name, run, {signal});
-  // Another tab may move the learner on.
-  addEventListener('storage', run, {signal});
 }
+
+// Another tab may change the language or move the learner on.
+globalThis.addEventListener?.('storage', ({key}) => {
+  if (key === LANGUAGE || key === null) tell('studio-language');
+  if ([PROGRESS, ACADEMY, null].includes(key)) tell('studio-progress');
+});

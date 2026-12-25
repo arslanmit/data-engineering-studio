@@ -147,11 +147,11 @@ html.studio main { box-sizing: border-box; width: min(1180px, calc(100% - 32px))
   border: 2px solid var(--st-ink); border-radius: 22px; background: var(--st-card); color: var(--st-ink);
   font: 500 16px/1.5 var(--st-font); text-align: left; overflow-wrap: break-word;
 }
-.studio .sc :where(p, h3, div, span) { margin: 0; padding: 0; border: 0; background: none; }
+.studio .sc :where(p, h2, h3, div, span) { margin: 0; padding: 0; border: 0; background: none; }
 .studio .sc-top { display: flex; align-items: center; gap: 14px; }
 .studio .sc-face { flex: none; line-height: 0; }
 .studio .sc .sc-hint { color: var(--st-soft); font-size: 14px; font-weight: 650; }
-.studio .sc .sc-ask { max-width: 46ch; color: var(--st-ink); font-size: clamp(1.15rem, 2.1vw, 1.55rem); font-weight: 800; letter-spacing: -.02em; line-height: 1.24; }
+.studio .sc .sc-ask { margin: 0; max-width: 46ch; color: var(--st-ink); font-size: clamp(1.15rem, 2.1vw, 1.55rem); font-weight: 800; letter-spacing: -.02em; line-height: 1.24; }
 .studio .sc-choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .studio .sc button {
   display: inline-flex; align-items: center; justify-content: center; width: auto; min-height: 44px; min-width: 44px; margin: 0; padding: 7px 15px; box-sizing: border-box;
@@ -167,6 +167,7 @@ html.studio main { box-sizing: border-box; width: min(1180px, calc(100% - 32px))
 .studio .sc-choices .sc-skip { border-color: transparent; background: none; color: var(--st-soft); text-decoration: underline; text-underline-offset: 3px; font-weight: 600; }
 .studio .sc-pic { display: block; width: 100%; max-width: 860px; height: auto; margin: 14px auto 4px; overflow: visible; }
 .studio .sc .sc-say { max-width: none; margin: 10px 0 0; padding: 11px 15px; border-left: 5px solid var(--st-line); background: var(--st-paper); color: var(--st-ink); font-size: 16px; }
+.studio .sc .sc-say:empty { margin: 0; padding: 0; border: 0; }
 .studio .sc .sc-say[data-tone="right"] { border-color: var(--st-ok); background: #dcf5e8; }
 .studio .sc .sc-say[data-tone="wrong"] { border-color: var(--st-wait); background: #ffeed8; }
 .studio .sc-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin-top: 14px; }
@@ -208,6 +209,16 @@ html.studio main { box-sizing: border-box; width: min(1180px, calc(100% - 32px))
   @keyframes st-jump { 40% { transform: translateY(-9px) rotate(-6deg); } 70% { transform: translateY(0) rotate(4deg); } }
   @keyframes st-shake { 25% { transform: translateX(-4px); } 60% { transform: translateX(4px); } }
 }
+
+/* A high-contrast theme takes the backgrounds away. Drawings keep their own ground, and a chosen thing stays recognisable. */
+@media (forced-colors: active) {
+  .sc-pic, .st-strip .art, .st-next .art, .unit-art .art, .evt { forced-color-adjust: none; }
+  .sc-pic { background: var(--st-card); outline: 6px solid var(--st-card); }
+  .studio .sc button[aria-pressed="true"], .studio .sc-choices button[data-verdict="right"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .disc { forced-color-adjust: none; }
+}
+/* Words for people who do not see the sign beside them. */
+.studio .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Whoever asks for calm gets it everywhere. */
 @media (prefers-reduced-motion: reduce) {

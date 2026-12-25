@@ -59,8 +59,9 @@ function tellQueues({workers, routing}) {
       `${report.final_lag} olay hâlâ bekliyor, hepsi tek bölümde. Dengeliye geç: toplam aynı kalır, resim değişir.`)
     : t(`${report.final_lag} events still wait, spread over four partitions. Switch to skewed: the total stays the same, the picture does not.`,
       `${report.final_lag} olay hâlâ bekliyor, dört bölüme dağılmış. Dengesize geç: toplam aynı kalır, resim değişir.`);
-  return t(`${report.final_lag} events still wait. Three of four events go to partition 0, and only one worker may read it. The others are ${share(rest)} busy at most, even in the rush.`,
-    `${report.final_lag} olay hâlâ bekliyor. Dört olaydan üçü bölüm 0’a gidiyor ve onu yalnızca bir işleyici okuyabiliyor. Diğerleri yoğun anda bile en çok ${share(rest)} dolu.`);
+  const shared = workers === 3 ? t(' Worker 1 also keeps partition 3.', ' 1. işleyici ayrıca bölüm 3’ü de okuyor.') : t('', '');
+  return t(`${report.final_lag} events still wait. Three of four events go to partition 0, and only one worker may read it.${shared.en} The others are ${share(rest)} busy at most, even in the rush.`,
+    `${report.final_lag} olay hâlâ bekliyor. Dört olaydan üçü bölüm 0’a gidiyor ve onu yalnızca bir işleyici okuyabiliyor.${shared.tr} Diğerleri yoğun anda bile en çok ${share(rest)} dolu.`);
 }
 
 const lanes = {
@@ -91,8 +92,12 @@ const budget = {
   },
   tell(state) {
     const report = trafficCase(state);
-    if (report.passed) return t(`Empty at second ${report.drain_second} for ${report.cost_units} units. Deadline and budget are met.`,
-      `${report.drain_second}. saniyede boş ve ${report.cost_units} birim. Süre de bütçe de tutuyor.`);
+    if (report.passed) {
+      const more = trafficCase({workers: 3, routing: 'balanced'}), why = state.workers === 2 && more.drain_second >= report.drain_second
+        ? t(` Three workers are no faster and cost ${more.cost_units}.`, ` Üç işleyici daha hızlı değil ve ${more.cost_units} birim tutuyor.`) : t('', '');
+      return t(`Empty at second ${report.drain_second} for ${report.cost_units} units. Deadline and budget are met.${why.en}`,
+        `${report.drain_second}. saniyede boş ve ${report.cost_units} birim. Süre de bütçe de tutuyor.${why.tr}`);
+    }
     return tellQueues(state);
   },
 };
@@ -103,7 +108,7 @@ const traffic = {
   ask: t('Three of four events go to partition 0, and it overflows. How many workers can read this one partition?',
     'Dört olaydan üçü bölüm 0’a gidiyor ve bölüm taşıyor. Bu tek bölümü kaç işleyici okuyabilir?'),
   choices: [t('Only one', 'Yalnızca biri'), t('Two', 'İkisi'), t('All four', 'Dördü de')], right: 0,
-  start: {case: '1 workers · balanced', second: 12}, after: {case: '4 workers · skewed'}, play: clock, controls: [seconds],
+  start: {case: '1 workers · skewed', second: 12}, after: {case: '4 workers · skewed'}, play: clock, controls: [seconds],
   draw: (state, view) => queues(fixtures.traffic[state.case], state.second, view),
   tell: state => tellQueues(parseTraffic(state.case)),
 };
@@ -130,7 +135,7 @@ const contract = {
   covered: t('The token “6” in front of two gates, the type gate and the range gate. The result is covered.', '“6” değeri iki kapının önünde: tip kapısı ve aralık kapısı. Sonuç henüz kapalı.'),
   start: {token: '"6"', at: 0}, play: {key: 'at', from: 0, to: 2, pace: 520}, after: {at: 2},
   controls: [{kind: 'pick', key: 'token', label: t('Try', 'Dene'), options: ['6', '"6"', '1.0', '0', '999', '1000'].map(token => [token, token])}],
-  fromLab: lab => lab.token === undefined ? {} : {token: lab.token},
+  fromLab: lab => lab.token === undefined ? {} : {token: lab.token.trim()},
   draw({token, at}, {small, width, open}) {
     const {gate, result} = readLevel(token), first = small ? 104 : 210, second = small ? 206 : 400, y = small ? 74 : 70, passed = gate === null;
     const stopAt = {json: 0, type: 1, range: 2}[gate] ?? 3, shown = open ? at : 0, halted = shown >= Math.min(2, stopAt - 1) && open;
@@ -166,6 +171,7 @@ export const GATES = [
   ['invalid_level', t('Level', 'Seviye'), t('Level', 'Seviye')],
 ];
 const packetRows = Object.values(fixtures.packets).flat().sort((a, b) => a.line - b.line);
+const gateOf = packet => GATES.findIndex(([reason]) => reason === packet.reason);
 
 const packets = {
   id: 'packets', source: 'simulation', note: t('Four more rules exist, but none of them stopped one of these packets', 'Dört kural daha var, ama bu paketlerin hiçbiri onlara takılmadı'),
@@ -184,19 +190,26 @@ const packets = {
     svg += box(right + (small ? 36 : 56), top - 6, width - right - (small ? 36 : 56), 7 * gap - 4, 'field', 10) + text(width - 2, top + 7 * gap + 12, t('Game funnel', 'Oyun hunisi'), 's', 'end');
     let through = 0;
     packetRows.forEach((packet, index) => {
-      const stop = packet.reason ? GATES.findIndex(([reason]) => reason === packet.reason) : 6, y = top + 8 + index * gap, now = Math.min(at, stop);
+      const stop = packet.reason ? gateOf(packet) : 6, y = top + 8 + index * gap, now = Math.min(at, stop);
       const halted = packet.reason && at > stop, end = !packet.reason && at === 6;
       if (end) through++;
       svg += line(`M${left - 8} ${y}H${right + (small ? 34 : 54)}`, 'hair') + bead('packet' + packet.line, end ? right + (small ? 60 : 98) : x(now) - (now ? 0 : step * .2), y, packet.line, halted ? 'stop' : end ? 'ok' : 'twin', {r: small ? 11 : 12});
       if (halted && !small) svg += text(x(stop) + (stop > 1 ? -20 : 20), y + 4.5, packet.reason, 's m stop halo', stop > 1 ? 'end' : 'start');
     });
-    return {svg, height: top + 7 * gap + 20, label: t(`Seven packets meet five gates. ${packetRows.map(packet => `${packet.line}: ${packet.reason ?? 'accepted'}`).join(', ')}.`,
-      `Yedi paket beş kapıdan geçiyor. ${packetRows.map(packet => `${packet.line}: ${packet.reason ?? 'kabul'}`).join(', ')}.`), through};
+    const fate = (packet, way, fine) => packet.reason && at > gateOf(packet) ? packet.reason : at === 6 ? fine : way;
+    return {svg, height: top + 7 * gap + 20, label: t(`Seven packets meet five gates. ${packetRows.map(packet => `${packet.line}: ${fate(packet, 'on the way', 'accepted')}`).join(', ')}.`,
+      `Yedi paket beş kapıdan geçiyor. ${packetRows.map(packet => `${packet.line}: ${fate(packet, 'yolda', 'kabul')}`).join(', ')}.`), through};
   },
-  tell: ({gate}) => gate < 6
-    ? t('Move on to see where each packet stops.', 'Her paketin nerede durduğunu görmek için ilerlet.')
-    : t('Two of seven get through. Packet 7 stops because nobody can know which level is meant. An ordinary JSON parser would silently keep the 7.',
-      'Yedi paketten ikisi geçer. 7. paket durur, çünkü hangi seviyenin kastedildiği bilinemez. Sıradan bir JSON okuyucu sessizce 7’yi alırdı.'),
+  tell({gate}) {
+    if (!gate) return t('Seven packets wait in front of the first gate.', 'Yedi paket ilk kapının önünde bekliyor.');
+    if (gate < 6) {
+      const [, name] = GATES[gate - 1], here = packetRows.filter(packet => packet.reason && gateOf(packet) === gate - 1).map(packet => packet.line);
+      return here.length ? t(`At the gate "${name.en}" packet ${here.join(' and packet ')} stops. The others go on.`, `“${name.tr}” kapısında ${here.join('. ve ')}. paket duruyor. Diğerleri ilerliyor.`)
+        : t(`At the gate "${name.en}" nobody stops.`, `“${name.tr}” kapısında kimse durmuyor.`);
+    }
+    return t('Two of seven get through. Packet 7 stops because nobody can know which level is meant. An ordinary JSON parser would silently keep the 7.',
+      'Yedi paketten ikisi geçer. 7. paket durur, çünkü hangi seviyenin kastedildiği bilinemez. Sıradan bir JSON okuyucu sessizce 7’yi alırdı.');
+  },
 };
 
 /* ---------- Rows: lesson sql, lesson warehouse ---------- */
@@ -216,7 +229,7 @@ export function bucketsOf(strategy, dataset) {
 
 const buckets = {
   id: 'buckets', source: 'simulation',
-  ask: t('Three deliveries arrived, one of them twice. You group them by amount. What does the revenue look like?',
+  ask: t('Three deliveries arrived, and one of them is a repeat. You group them by amount. What does the revenue look like?',
     'Üç teslimat geldi, biri tekrar. Bunları tutara göre gruplarsan gelir nasıl çıkar?'),
   choices: [t('Right', 'Doğru'), t('Too high', 'Fazla'), t('Too low', 'Eksik')], right: 2,
   start: {strategy: 'raw', dataset: 'replay'}, after: {strategy: 'amount'},
@@ -258,9 +271,9 @@ const buckets = {
 };
 
 const towers = {
-  id: 'towers', source: 'simulation',
-  ask: t(`Both sides add up to ${(998 / 100).toFixed(2)}. Do they hold the same sales?`, 'İki tarafın toplamı da 9,98. İçlerindeki satışlar aynı mı?'),
-  choices: [t('Yes', 'Evet'), t('No', 'Hayır'), t('The total cannot tell', 'Toplama bakarak bilinmez')], right: 2,
+  id: 'towers', source: 'example', note: t('The local side comes from the simulation, the warehouse side is made up', 'Yerel taraf simülasyondan, ambar tarafı uydurma'),
+  ask: t('Both sides add up to $9.98. Does that prove that they hold the same sales?', 'İki tarafın toplamı da 9,98 $. Bu, içlerindeki satışların aynı olduğunu kanıtlar mı?'),
+  choices: [t('Yes', 'Evet'), t('Yes, if the number of rows matches too', 'Evet, satır sayısı da aynıysa'), t('No', 'Hayır')], right: 2,
   start: {scenario: 'identity'},
   fromLab: lab => ({scenario: lab.warehouse ?? 'identity'}),
   draw({scenario}, {small, width, open}) {
@@ -288,7 +301,7 @@ const towers = {
       : t(`Two towers of the same height, ${money(totals[0])} each. Their rows are covered.`, `Aynı yükseklikte iki kule, her biri ${money(totals[0])}. Satırları kapalı.`)};
   },
   tell: ({scenario}) => ({
-    identity: t('The towers are level, and still one tile on each side has no partner. Compare by ID, not only by total.', 'Kuleler aynı boyda, yine de her iki yanda eşi olmayan bir kutu var. Yalnızca toplamı değil, kimlikleri karşılaştır.'),
+    identity: t('Total and number of rows are the same, and still one sale on each side has no partner. Only a comparison by ID proves it.', 'Toplam da satır sayısı da aynı, yine de her iki yanda eşi olmayan bir satış var. Bunu ancak kimlik karşılaştırması kanıtlar.'),
     cutoff: t('Here even the total shows the hole. One sale never arrived in the warehouse.', 'Burada boşluğu toplam bile gösteriyor. Bir satış ambara hiç ulaşmamış.'),
     matched: t('Every tile has its partner. Now the equal totals mean something.', 'Her kutunun eşi var. Şimdi eşit toplamlar bir anlam taşıyor.'),
   })[scenario],
@@ -296,13 +309,14 @@ const towers = {
 
 /* ---------- Hours: lesson airflow, lesson quality, mission revenue ---------- */
 
+const half = hour => `${String(hour).padStart(2, '0')}:30`;
 const interval = {
   id: 'interval', source: 'example', note: t('In Airflow 3 a run has such an interval if its timetable gives it one. This project uses CronDataIntervalTimetable', 'Airflow 3’te bir çalıştırmanın böyle bir aralığı olması zamanlama tablosuna bağlıdır. Bu proje CronDataIntervalTimetable kullanır'),
   ask: t('The hour 08:00 is missing. You run its backfill at 14:30. Which box fills up?', '08:00 saati eksik kalmış. Onu 14:30’da geriye dönük çalıştırıyorsun. Hangi kutu dolar?'),
   choices: [t('14:00', '14:00'), t('08:00', '08:00'), t('Both', 'İkisi de')], right: 1,
   covered: t('The hours of a day as boxes. The box of 08:00 is empty, and the backfill starts at 14:30.', 'Günün saatleri kutular hâlinde. 08:00 kutusu boş, doldurma 14:30’da başlıyor.'),
   start: {clock: 14, runs: 1},
-  controls: [{kind: 'slide', key: 'clock', label: t('Run it at', 'Çalıştırma saati'), min: 9, max: 15, show: hour => `${String(hour).padStart(2, '0')}:30`},
+  controls: [{kind: 'slide', key: 'clock', label: t('Run it at', 'Çalıştırma saati'), min: 9, max: 15, show: half},
     {kind: 'pick', key: 'runs', label: t('How often', 'Kaç kez'), options: [[1, t('once', 'bir kez')], [2, t('twice', 'iki kez')]]}],
   draw({clock: hour, runs}, {small, width, open}) {
     const first = 8, last = 16, step = (width - 16) / (last - first), x = value => 8 + (value - first) * step, top = 60, low = 158;
@@ -319,40 +333,44 @@ const interval = {
       svg += bead('run' + run, from, top, '', run ? 'ghost' : 'sun', {r: 9});
     }
     if (open && runs === 2) svg += text(x(first) + step + 8, low - 9, t('same box, nothing new', 'aynı kutu, yeni bir şey yok'), 's');
-    return {svg, height: low + 72, label: t(`A backfill at ${hour}:30 fills the data hour 08:00.`, `${hour}:30’daki geriye dönük çalıştırma 08:00 veri saatini doldurur.`)};
+    return {svg, height: low + 72, label: t(`A backfill at ${half(hour)} fills the data hour 08:00.`, `${half(hour)}’daki geriye dönük çalıştırma 08:00 veri saatini doldurur.`)};
   },
   tell: ({clock: hour, runs}) => runs === 2
-    ? t('The second run fills the same box with the same rows. A repeat like this is harmless, because the output belongs to the hour and not to the run.', 'İkinci çalıştırma aynı kutuyu aynı satırlarla doldurur. Bu tekrar zararsızdır, çünkü çıktı çalıştırmaya değil saate aittir.')
-    : t(`Whether it runs at 09:30 or at ${hour}:30, the run belongs to the data of 08:00 to 09:00.`, `İster 09:30’da ister ${hour}:30’da çalışsın, bu çalıştırma 08:00–09:00 verisinden sorumludur.`),
+    ? t('The second run finds the hour complete and adds nothing. The task has to make sure of that: one that only appends rows would double the hour.', 'İkinci çalıştırma saati eksiksiz bulur ve bir şey eklemez. Bunu görevin kendisi sağlamalı: yalnızca satır ekleyen bir görev saati ikiye katlardı.')
+    : t(`It runs at ${half(hour)}, and still it belongs to the data of 08:00 to 09:00.`, `Saat ${half(hour)}’da çalışıyor, yine de 08:00–09:00 verisinden sorumlu.`),
 };
 
 const digest = value => value ? value.slice(0, 6) + '…' : '—';
 const fingerprint = {
-  id: 'fingerprint', source: 'simulation',
+  id: 'fingerprint', source: 'simulation', note: t('The list of the project holds only the number of rows and the fingerprint. Amounts and total stand here to explain it', 'Projenin listesinde yalnızca satır sayısı ve parmak izi var. Tutarlar ve toplam burada açıklamak için gösteriliyor'),
   ask: t('The archive offers two rows, as expected, and their total is right as well. Is it the original?', 'Arşivde beklendiği gibi iki satır var, toplamları da doğru. Bu özgün veri mi?'),
   choices: [t('Yes, both match', 'Evet, ikisi de tutuyor'), t('No, the total is wrong', 'Hayır, toplam yanlış'), t('Only a fingerprint can tell', 'Bunu ancak parmak izi gösterir')], right: 2,
   start: {archive: 'mismatch'},
-  controls: [{kind: 'pick', key: 'archive', label: t('Archive', 'Arşiv'), options: [['available', t('original', 'özgün')], ['mismatch', t('changed', 'değişmiş')]]}],
-  fromLab: lab => lab.archive === 'unavailable' ? {} : {archive: lab.archive ?? 'available'},
+  controls: [{kind: 'pick', key: 'archive', label: t('Archive', 'Arşiv'), options: [['available', t('original', 'özgün')], ['mismatch', t('changed', 'değişmiş')], ['unavailable', t('empty', 'boş')]]}],
+  fromLab: lab => ({archive: lab.archive ?? 'available'}),
+  toLab: ({archive}) => ({archive}),
   draw({archive}, {small, width, open}) {
     const original = fixtures.revenue['available · audit'], offered = fixtures.revenue[`${archive} · audit`], hour = offered.hours[1];
     const room = small ? 156 : 236, right = width - room, y = 30, total = rows => sum(rows.map(row => row.cents)), same = hour.source_digest === hour.expected_digest;
     const receipt = (x, title, rows, shown) => box(x, y, room, 92, 'card', 10) + text(x + room / 2, y - 10, title, 'b', 'middle') + rows.map((row, index) => {
       const changed = shown && original.archive_rows[index].cents !== row.cents;
-      return text(x + 12, y + 28 + index * 24, row.event_id, 'm') + text(x + room - 12, y + 28 + index * 24, shown || title.en === 'Expected' ? money(row.cents) : '?', changed ? 'b stop' : 'b', 'end');
+      return text(x + 12, y + 28 + index * 24, row.event_id, 'm') + text(x + room - 12, y + 28 + index * 24, shown ? money(row.cents) : '?', changed ? 'b stop' : 'b', 'end');
     }).join('') + line(`M${x + 12} ${y + 64}H${x + room - 12}`, 'hair') + text(x + room - 12, y + 82, money(total(rows)), 'b', 'end');
-    let svg = receipt(0, t('Expected', 'Beklenen'), original.archive_rows, true) + receipt(right, t('Archive', 'Arşiv'), offered.archive_rows, open);
-    const checks = [[t('Rows', 'Satır'), `${original.archive_rows.length} = ${offered.archive_rows.length}`, true], [t('Total', 'Toplam'), `${money(total(original.archive_rows))}`, true],
+    let svg = receipt(0, t('Expected', 'Beklenen'), original.archive_rows, open) + receipt(right, t('Archive', 'Arşiv'), offered.archive_rows, open);
+    const full = offered.archive_rows.length === original.archive_rows.length, sign = full ? '=' : '≠';
+    const checks = [[t('Rows', 'Satır'), `${original.archive_rows.length} ${sign} ${offered.archive_rows.length}`, full], [t('Total', 'Toplam'), full ? money(total(original.archive_rows)) : `${money(total(original.archive_rows))} ≠ ${money(0)}`, full],
       [t('Fingerprint', 'Parmak izi'), open ? `${digest(hour.expected_digest)} ${same ? '=' : '≠'} ${digest(hour.source_digest)}` : '?', same]];
     checks.forEach(([name, words, ok], index) => {
       const x = small ? 16 : 24 + index * 212, line0 = small ? y + 122 + index * 36 : y + 132, hidden = index === 2 && !open;
       svg += hidden ? `<circle class="b-free" cx="${x}" cy="${line0}" r="13"/>` : lamp(x, line0, ok);
       svg += text(x + 22, line0 - 2, name, 'b') + text(x + 22, line0 + 14, words, 's m');
     });
-    return {svg, height: small ? y + 216 : y + 158, label: t(`Two receipts with two rows and a total of ${money(598)} each. The fingerprints ${open ? same ? 'match' : 'differ' : 'are covered'}.`,
-      `İki satırlı ve toplamı ${money(598)} olan iki fiş. Parmak izleri ${open ? same ? 'aynı' : 'farklı' : 'kapalı'}.`)};
+    return {svg, height: small ? y + 216 : y + 158, label: full ? t(`Two receipts with two rows and a total of ${money(598)} each. The fingerprints ${open ? same ? 'match' : 'differ' : 'are covered'}.`,
+      `İki satırlı ve toplamı ${money(598)} olan iki fiş. Parmak izleri ${open ? same ? 'aynı' : 'farklı' : 'kapalı'}.`)
+      : t('Two rows are expected, and the receipt of the archive is empty.', 'İki satır bekleniyor, arşivin fişi ise boş.')};
   },
-  tell: ({archive}) => archive === 'mismatch'
+  tell: ({archive}) => archive === 'unavailable' ? t('The archive is empty, so every check fails. The report stays blocked, and nobody makes up a number.', 'Arşiv boş, bu yüzden her kontrol kalıyor. Rapor bekletilir ve kimse sayı uydurmaz.')
+    : archive === 'mismatch'
     ? t('One cent moved from the first sale to the second. The count and the total notice nothing, the fingerprint does. The report stays blocked.', 'Bir sent ilk satıştan ikincisine kaymış. Satır sayısı ve toplam bunu fark etmez, parmak izi eder. Rapor bekletilir.')
     : t('All three checks agree. Only now may the hour be restored.', 'Üç kontrol de tutuyor. Saat ancak şimdi geri yüklenebilir.'),
 };
@@ -364,7 +382,7 @@ const STATUS = {
 const drawers = {
   id: 'drawers', source: 'simulation',
   ask: t('Two hours have no rows: 11:00 and 13:00. Which one is a problem?', 'İki saatte hiç satır yok: 11:00 ve 13:00. Hangisi sorun?'),
-  choices: [t('Both', 'İkisi de'), t('Only 11:00', 'Yalnızca 11:00'), t('Only 13:00', 'Yalnızca 13:00')], right: 1,
+  choices: [t('Only 11:00', 'Yalnızca 11:00'), t('Only 13:00', 'Yalnızca 13:00'), t('You cannot tell yet', 'Henüz bilinemez')], right: 2,
   covered: t('Rows found. 10:00: 1, 11:00: 0, 12:00: 1, 13:00: 0. The expected numbers are covered.', 'Bulunan satırlar. 10:00: 1, 11:00: 0, 12:00: 1, 13:00: 0. Beklenen sayılar henüz kapalı.'),
   start: {case: 'available · audit'},
   draw({case: name}, {small, width, open}) {
@@ -402,7 +420,7 @@ const drawers = {
       source_missing: t('The archive is empty too. An invented number would be worse than none.', 'Arşiv de boş. Uydurma bir sayı, hiç sayı olmamasından kötüdür.'),
       source_mismatch: t('The archive has two rows, but they are not the original ones. They must not go in.', 'Arşivde iki satır var ama özgün değiller. Geri konmamalılar.'),
     }[status];
-    return t(`At 13:00 nothing was sold, and the list expects nothing. At 11:00 it expects two rows. ${why.en}`, `13:00’te satış olmadı, listede de sıfır bekleniyor. 11:00 için ise iki satır bekleniyor. ${why.tr}`);
+    return t(`An empty hour proves nothing. The list of expected rows decides: none at 13:00, but two at 11:00. ${why.en}`, `Boş bir saat tek başına bir şey kanıtlamaz. Kararı beklenen satırların listesi verir: 13:00 için sıfır, 11:00 için iki. ${why.tr}`);
   },
 };
 
@@ -438,7 +456,8 @@ const tape = {
   },
   tell({case: name}) {
     const run = fixtures.recovery[name], again = run.replayed_ids.length;
-    if (run.missing_ids.length) return t(`Nothing is read twice, which looks cheap. But sale 4 is skipped, and ${money(199)} are missing for ever.`, `Hiçbir şey iki kez okunmuyor, ucuz görünüyor. Ama 4. satış atlanıyor ve ${money(199)} sonsuza dek eksik kalıyor.`);
+    if (run.missing_ids.length) return t(`Nothing is read twice, which looks cheap. But sale 4 is skipped, and ${money(199)} is missing. The checkpoint stays at ${run.checkpoint_after}, so the gap can still be read again.`,
+      `Hiçbir şey iki kez okunmuyor, ucuz görünüyor. Ama 4. satış atlanıyor ve ${money(199)} eksik kalıyor. Kontrol noktası ${run.checkpoint_after}’te kaldığı için boşluk yeniden okunabilir.`);
     return t(`${again === 1 ? 'One sale is' : `${again} sales are`} read again. The ledger knows the IDs and writes each of them only once, so nothing is lost and nothing counts twice.`,
       `${again} satış yeniden okunuyor. Defter kimlikleri tanıyor ve her birini yalnızca bir kez yazıyor. Kayıp da yok, çift sayım da.`);
   },
@@ -492,16 +511,16 @@ const known = {
 
 const REVENUE = {raw: sum(fixtures.sql.raw.results.replay.map(([, cents]) => cents)), once: sum(fixtures.sql.transaction.results.replay.map(([, cents]) => cents))};
 const roas = {
-  id: 'roas', source: 'simulation', note: t('ROAS is revenue divided by ad spend', 'ROAS, gelirin reklam harcamasına oranıdır'),
-  ask: t(`You spent $10. The report shows a return of 149.7%, but one delivery was counted twice. Did the campaign gain or lose?`, '10 $ harcadın. Rapor %149,7 getiri gösteriyor, ama bir teslimat iki kez sayılmış. Kampanya kazandırdı mı, kaybettirdi mi?'),
-  choices: [t('It gained', 'Kazandırdı'), t('It lost', 'Kaybettirdi')], right: 1,
+  id: 'roas', source: 'simulation', note: t('ROAS is revenue divided by ad spend. Store fees and other costs are left out here', 'ROAS, gelirin reklam harcamasına oranıdır. Mağaza payı ve diğer giderler burada yok'),
+  ask: t('You spent $10 on ads. The report shows a ROAS of 149.7%, but one delivery was counted twice. Did the ads bring back more than they cost?', 'Reklama 10 $ harcadın. Rapor %149,7 ROAS gösteriyor, ama bir teslimat iki kez sayılmış. Reklam, maliyetinden fazlasını geri getirdi mi?'),
+  choices: [t('Yes, more', 'Evet, fazlasını'), t('No, less', 'Hayır, daha azını')], right: 1,
   start: {spend: 10},
   controls: [{kind: 'slide', key: 'spend', label: t('Ad spend', 'Reklam harcaması'), min: 8, max: 20, show: value => money(value * 100)}],
   fromLab: lab => Number(lab.spend ?? 10) >= 8 ? {spend: Number(lab.spend ?? 10)} : {},
   draw({spend}, {small, width, open}) {
     const scale = (width - 20) / 200, x = value => 10 + value * scale, y = 92, raw = REVENUE.raw / spend, once = REVENUE.once / spend;
-    let svg = box(x(0), y - 16, 100 * scale, 32, 'late', 0) + box(x(100), y - 16, 100 * scale, 32, 'good', 0) + text(x(50), y + 38, t('loses money', 'para kaybettirir'), 's wait', 'middle') + text(x(150), y + 38, t('earns money', 'para kazandırır'), 's ok', 'middle');
-    svg += line(`M${x(100)} ${y - 30}V${y + 26}`, 'ink') + text(x(100), y + 56, t('100%: money back', '%100: para geri döndü'), 'b', 'middle');
+    let svg = box(x(0), y - 16, 100 * scale, 32, 'late', 0) + box(x(100), y - 16, 100 * scale, 32, 'good', 0) + text(x(50), y + 38, t('less than it cost', 'maliyetinden az'), 's wait', 'middle') + text(x(150), y + 38, t('more than it cost', 'maliyetinden çok'), 's ok', 'middle');
+    svg += line(`M${x(100)} ${y - (open ? 16 : 30)}V${y + 26}`, 'ink') + text(x(100), y + 56, t('100%: money back', '%100: para geri döndü'), 'b', 'middle');
     if (open) svg += line(`M${x(once)} ${y}H${x(raw)}`, 'stop dash') + (small ? '' : text((x(once) + x(raw)) / 2, y - 24, t('one delivery, counted twice', 'iki kez sayılan teslimat'), 's stop', 'middle'));
     svg += place('raw', x(raw), y, `<circle class="b-stop" r="11"/>` + text(0, -42, share(raw, 1), 'l', 'middle') + text(0, 5, '2', 'b w', 'middle'));
     if (open) svg += place('once', x(once), y, `<circle class="b-ok" r="11"/>` + text(0, -42, share(once, 1), 'l', raw - once < 45 && small ? 'end' : 'middle') + text(0, 5, '1', 'b w', 'middle'));
@@ -511,8 +530,8 @@ const roas = {
   tell({spend}) {
     const raw = REVENUE.raw / spend, once = REVENUE.once / spend;
     if (raw > 100 && once < 100) return t(`Counted right, ${money(REVENUE.once)} came back for ${money(spend * 100)}. One repeated delivery made a loss look like a gain.`, `Doğru sayınca ${money(spend * 100)} karşılığında ${money(REVENUE.once)} geri gelmiş. Tekrar gelen tek teslimat, zararı kâr gibi göstermiş.`);
-    return once >= 100 ? t('Here the campaign earns money either way. The mistake is just as big, but it changes no decision.', 'Burada kampanya iki durumda da kazandırıyor. Hata aynı büyüklükte, ama kararı değiştirmiyor.')
-      : t('Here the campaign loses money either way.', 'Burada kampanya iki durumda da kaybettiriyor.');
+    return once >= 100 ? t('Here the revenue covers the ad spend either way. The mistake is just as big, but it changes no decision.', 'Burada gelir iki durumda da reklam harcamasını karşılıyor. Hata aynı büyüklükte, ama kararı değiştirmiyor.')
+      : t('Here the ads cost more than they brought back either way.', 'Burada reklam iki durumda da geri getirdiğinden fazlasına mal oluyor.');
   },
 };
 
@@ -555,7 +574,8 @@ const doors = {
 
 /** The lesson shows the line of the real workflow. The picture reads the jobs from it, so that both always agree. */
 export const JOBS = lessons.find(entry => entry.id === 'ci').code.match(/needs: \[([^\]]+)\]/)[1].split(', ');
-export const JOB_NAMES = {test: 'Python + Chromium', airflow: 'Airflow', scala: 'Scala', terraform: 'Terraform', delta: 'Spark + Delta', warehouse: 'dbt', gate: t('Release', 'Yayın kapısı')};
+export const JOB_NAMES = {test: 'Python + Chromium', airflow: 'Airflow', scala: 'Scala', terraform: 'Terraform', delta: 'Spark + Delta', warehouse: 'dbt', gate: t('Release tests', 'Yayın testleri')};
+const inWords = (words, language) => typeof words === 'string' ? words : words[language];
 
 const jobs = {
   id: 'jobs', source: 'example', note: t('The jobs are those of the real workflow, the red one is made up', 'İşler gerçek iş akışından, kırmızı olan ise uydurma'),
@@ -578,8 +598,8 @@ const jobs = {
     svg += box(site, middle - 46, width - site, 92, 'card', 10) + box(site, middle - 46, width - site, 20, 'ink', 6) + text(site + 10, middle - 32, t('Live site', 'Canlı site'), 's w');
     const shown = open ? (green ? t('new', 'yeni') : t('last good', 'son sağlam')) : '?';
     svg += lines(site + (width - site) / 2, middle + 6, shown, width - site - 8, open && !green ? 'b' : 'b ok', 'middle', 17) + (open ? text(site + (width - site) / 2, middle + 36, green ? 'v2' : 'v1', 's m', 'middle') : '');
-    return {svg, height: y(JOBS.length - 1) + 22, label: t(`${JOBS.length} jobs side by side. ${failed.length ? `Red: ${failed.join(', ')}. The gate is shut and the last verified version stays online.` : 'All are green. The new version goes online.'}`,
-      `Yan yana ${JOBS.length} iş. ${failed.length ? `Kırmızı: ${failed.join(', ')}. Kapı kapalı, son doğrulanmış sürüm yayında kalıyor.` : 'Hepsi yeşil. Yeni sürüm yayına çıkıyor.'}`)};
+    return {svg, height: y(JOBS.length - 1) + 22, label: t(`${JOBS.length} jobs side by side. ${failed.length ? `Red: ${failed.map(job => inWords(JOB_NAMES[job], 'en')).join(', ')}. The gate is shut and the last verified version stays online.` : 'All are green. The new version goes online.'}`,
+      `Yan yana ${JOBS.length} iş. ${failed.length ? `Kırmızı: ${failed.map(job => inWords(JOB_NAMES[job], 'tr')).join(', ')}. Kapı kapalı, son doğrulanmış sürüm yayında kalıyor.` : 'Hepsi yeşil. Yeni sürüm yayına çıkıyor.'}`)};
   },
   tell: ({failed}) => failed.length
     ? t('The gate needs every job. Until all are green, visitors keep the version that passed last time. Nobody sees the fault.', 'Kapı bütün işleri ister. Hepsi yeşil olana kadar ziyaretçiler son geçen sürümde kalır. Hatayı kimse görmez.')
@@ -648,7 +668,7 @@ const lamps = {
   tell({case: name}) {
     const run = fixtures.incident[name];
     if (run.release) return t('Five sales, two broken packets with a reason: seven arrived, seven are accounted for. The number may go out.', 'Beş satış ve nedeniyle saklanan iki bozuk paket: yedi geldi, yedisi de hesapta. Sayı yayımlanabilir.');
-    if (run.discarded) return t('Seven packets arrived, five can be explained. The sales are right this time, but nobody can prove it any more. The number is held.', 'Yedi paket geldi, beşi açıklanabiliyor. Satışlar bu kez doğru, ama bunu artık kimse kanıtlayamaz. Sayı bekletilir.');
+    if (run.discarded) return t('Seven packets arrived, only five can be explained. The sales match, but nobody can say any more what the other two were. The number is held.', 'Yedi paket geldi, yalnızca beşi açıklanabiliyor. Satışlar tutuyor, ama diğer ikisinin ne olduğunu artık kimse söyleyemez. Sayı bekletilir.');
     return t('The restart skipped sale 4. Two checks notice it: the replay misses an ID, and the revenue does not match the source.', 'Yeniden başlama 4. satışı atladı. Bunu iki kontrol fark ediyor: tekrar okumada bir kimlik eksik ve gelir kaynakla uyuşmuyor.');
   },
 };
@@ -664,6 +684,7 @@ const circuit = {
   toLab: state => ({off: state.off}),
   draw({off}, {small, width, open}) {
     const per = small ? 3 : 6, room = (width - (small ? 0 : 92)) / per, y = 44, gap = 74, lit = SWITCHES.every(([key]) => !off.includes(key));
+    const skipped = language => [...SWITCHES, ...SIDE].filter(([key]) => off.includes(key)).map(([, words]) => words[language]).join(', ');
     let svg = '', alive = true;
     const one = (key, words, x, at, main) => {
       const open = off.includes(key), before = alive;
@@ -679,7 +700,7 @@ const circuit = {
     const by = small ? y + 2 * gap + 8 : y + gap + 12;
     SIDE.forEach(([key, words], index) => { svg += one(key, words, index * room * (small ? 1 : 1.2), by, false); });
     if (!small) svg += text(room * 2.5, by + 4, t('On their own wires: they do not light the lamp', 'Kendi hatlarında: lambayı etkilemezler'), 's');
-    return {svg, height: by + 40, label: t(`Six switches in one wire lead to the lamp of the KPI. Cut: ${off.join(', ') || 'none'}. The lamp is ${lit ? 'on' : 'off'}.`, `Tek hat üzerindeki altı anahtar KPI lambasına gider. Kopuk olan: ${off.join(', ') || 'yok'}. Lamba ${lit ? 'yanıyor' : 'sönük'}.`)};
+    return {svg, height: by + 40, label: t(`Six switches in one wire lead to the lamp of the KPI. Skipped: ${skipped('en') || 'none'}. The lamp is ${lit ? 'on' : 'off'}.`, `Tek hat üzerindeki altı anahtar KPI lambasına gider. Atlanan: ${skipped('tr') || 'yok'}. Lamba ${lit ? 'yanıyor' : 'sönük'}.`)};
   },
   tell({off}) {
     const broken = SWITCHES.filter(([key]) => off.includes(key));

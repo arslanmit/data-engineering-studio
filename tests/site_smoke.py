@@ -1147,16 +1147,21 @@ class SiteSmoke(unittest.TestCase):
 
         context.set_offline(True)
         status = page.get_by_role("status")
-        expect(status).to_contain_text("KPI released")
-        page.locator("#case").select_option("Balanced · discard · committed")
+        # The result would give the answer away, so it opens with the picture and shows the same case.
+        expect(status).to_have_count(0)
+        page.locator(".sc-choice").first.click()
         expect(status).to_contain_text("KPI blocked")
+        page.locator("#case").select_option("Balanced · quarantine · committed")
+        expect(status).to_contain_text("KPI released")
         for mission, expected in (
             ("traffic", "Peak lag"),
             ("packets", "packets"),
-            ("recovery", "Ledger verified"),
+            ("recovery", "sale-104 is missing"),
             ("revenue", "Report blocked"),
         ):
             page.locator("#mission").select_option(mission)
+            expect(status).to_have_count(0)
+            page.locator(".sc-choice").first.click()
             expect(status).to_contain_text(expected)
         page.locator("#case").select_option("available · restore")
         expect(status).to_contain_text("Verified sales")

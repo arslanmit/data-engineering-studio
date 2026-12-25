@@ -448,21 +448,31 @@ function drawPicture() {
   if (pictured === lesson.id) return;
   pictured = lesson.id;
   const scene = scenes[stopOf(lesson.id).scene], panel = el('lab');
-  let told = '';
+  const inLab = () => JSON.stringify(scene.fromLab?.(labState, panel) ?? {});
+  let told = '', heard = inLab();
   picture = null;
   picture = show(el('picture'), scene, {
+    level: 3,
     onOpen: () => { if (picture) render(); },
     onState(state) {
+      // "Ask me again" covers the lab as well.
+      if (picture && !picture.open) el('lab').hidden = el('lab-title').hidden = true;
       const choices = JSON.stringify(scene.toLab?.(state) ?? null);
       if (choices === told) return;
       told = choices;
       Object.assign(labState, scene.toLab?.(state));
+      heard = inLab();
       if (picture && mode !== 'challenge') renderLab(panel, lesson, tr, level, labState);
     },
   });
   const follow = event => {
-    const chosen = scene.fromLab?.(labState, panel);
-    if (chosen) picture.set(chosen, {replay: event.type === 'change'});
+    const now = inLab();
+    if (now === heard) return; // Another part of the lab has changed.
+    heard = now;
+    const chosen = JSON.parse(now);
+    // The lab shows this choice already. To draw it anew would take the focus away.
+    told = JSON.stringify(scene.toLab?.({...picture.state, ...chosen}) ?? null);
+    picture.set(chosen, {replay: event.type === 'change'});
   };
   panel.onchange = follow;
   panel.oninput = follow;

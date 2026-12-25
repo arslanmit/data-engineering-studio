@@ -53,7 +53,7 @@ const turkish = {
   text: {
     title: 'Görev Laboratuvarı', intro: 'Bir oyun stüdyosunda altı olay. Önce tahmin et, sonra Python veri hattının gerçekte ne yaptığını gör.',
     choose: 'Bütün durumları karşılaştır', mission: 'Görev', case: 'Senaryo', source: 'Python kaynak kodunu incele',
-    result: 'Sonuç', inspect: 'Veri hattı çıktısını incele (JSON)', noscript: 'Senaryoları karşılaştırmak için JavaScript’i etkinleştir.',
+    covered: 'Önce tahmin et. Sonuç resimle birlikte açılır.', result: 'Sonuç', inspect: 'Veri hattı çıktısını incele (JSON)', noscript: 'Senaryoları karşılaştırmak için JavaScript’i etkinleştir.',
   },
   traffic: {
     question: 'Hangi işleyici sayısı ve bölüm dağılımı bütçe içinde kuyruk gecikmesini azaltıyor?',
@@ -135,12 +135,26 @@ function drawTabs() {
 /* The picture and the list of cases always show the same case. */
 function drawPicture() {
   const scene = scenes[stopOf().scene];
+  const uncover = open => {
+    document.querySelector('#covered').hidden = open;
+    document.querySelector('#uncovered').hidden = !open;
+  };
   picture = null;
-  picture = show(document.querySelector('#picture'), scene, {onState(now) {
-    if (now.case === undefined || now.case === choice.value) return;
-    choice.value = now.case;
-    renderCase();
-  }});
+  picture = show(document.querySelector('#picture'), scene, {
+    onOpen: () => uncover(true),
+    onState(now) {
+      if (picture && !picture.open) uncover(false);
+      showCase(now.case);
+    },
+  });
+  uncover(picture.open);
+  showCase(picture.state.case);
+}
+
+function showCase(name) {
+  if (name === undefined || name === choice.value) return;
+  choice.value = name;
+  renderCase();
 }
 
 function openMission() {

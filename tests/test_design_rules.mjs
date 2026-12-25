@@ -204,6 +204,19 @@ test('every picture draws each state, for screens and phones, in both languages'
   state.setLanguage('en');
 });
 
+test('a control says what it has changed', () => {
+  // Whoever does not see the drawing hears its label and the sentence below it.
+  for (const [name, scene] of Object.entries(scenes)) for (const control of call(scene.controls, openedState(scene), {data: dataOf(scene)}) ?? []) {
+    const values = control.kind === 'pick' ? control.options.map(([value]) => value) : Array.from({length: Math.floor((control.max - control.min) / (control.step ?? 1)) + 1}, (_, index) => control.min + index * (control.step ?? 1));
+    let before;
+    for (const value of values) {
+      const now = {...openedState(scene), [control.key]: value}, {svg, label} = scene.draw(now, view(scene, 640, true)), words = label.en + ' ' + scene.tell(now, view(scene, 640, true)).en;
+      if (before && before.svg !== svg) assert.notEqual(words, before.words, `${name}: "${control.label.en}" at ${value} changes the drawing without a word`);
+      before = {svg, words};
+    }
+  }
+});
+
 test('a phone gets a drawing of its own, and only the guess opens the answer', () => {
   for (const [name, scene] of Object.entries(scenes)) {
     const opened = openedState(scene);
@@ -223,7 +236,7 @@ test('the numbers in the questions are the numbers of the project', async () => 
   assert.equal(scenes.offsets.choices[scenes.offsets.right].en, String(pictures.offsets.group_before));
   assert.match(ask('offsets'), new RegExp(`all ${pictures.offsets.events} events`));
   const [first, second] = pictures.runs.find(entry => entry.id === 'pruning').plans.map(({ms}) => ms.map(Math.round).sort((a, b) => a - b).join(', ').replace(/, (\d+)$/, ' and $1'));
-  assert.equal(ask('runs'), `One plan took ${second} ms. The other took ${first} ms. Which one is faster?`);
+  assert.equal(ask('runs'), `One plan took ${first} ms. The other took ${second} ms. Which one is faster?`);
   assert.equal(scenes.delta.choices[scenes.delta.right].en, String(pictures.delta.updated + pictures.delta.copied));
   assert.match(ask('delta'), new RegExp(`has ${pictures.delta.rows} rows`));
   assert.ok(pictures.kills.before_data.lost.some(names => names.length) && pictures.kills.after_data.lost.every(names => !names.length));

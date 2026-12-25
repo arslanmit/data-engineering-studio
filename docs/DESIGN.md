@@ -18,15 +18,15 @@ A page without a stop, a stop without a picture and a picture without a question
 
 ## A good picture
 
-1. **Ask first.** Two to four answers, one of them right, the wrong ones plausible. The picture opens after the guess. A learner may also skip the guess.
+1. **Ask first.** Two to four answers, one of them right, the wrong ones plausible. If an experienced engineer could defend a second answer, change the question. The picture opens after the guess. A learner may also skip the guess.
 2. **Draw the mechanism.** Show the thing that moves, waits, breaks or gets lost. Do not decorate. If a part does not help to answer the question, leave it out.
-3. **One picture, one idea.** Explain the answer in one to three short sentences. The idea of the stop appears only after a guess, because it would give the answer away.
+3. **One picture, one idea.** Explain the answer in one to three short sentences, and claim no more than the data shows. The idea of the stop appears only after a guess, because it would give the answer away.
 4. **Use the numbers of the project.** They come from the recorded evidence, from a simulation in this repository or from the same module that the page uses. Never type a result into a drawing. Teaching examples are allowed when they say so.
 5. **Name the source.** Every picture says whether its numbers were recorded, computed, read from this browser, made up as an example or follow from a rule.
 6. **Let the learner change something** wherever that shows the idea better than words: a slider, two designs side by side, another fault.
 7. **Keep the scale.** A control never changes the scale of a chart. Otherwise different values look equal. If a scale has to grow, the chart names it.
 8. **Never rely on colour alone.** A state always has a sign, a word or a shape as well.
-9. **Tell it without the picture too.** The label of the drawing and the sentence below it carry the same content for people who do not see it.
+9. **Tell it without the picture too.** The label of the drawing and the sentence below it carry the same content for people who do not see it. They follow every control, and before the guess they do not give the answer away.
 10. **Draw twice.** A scene gets a width of 640 or 330. The small drawing is a layout of its own and not a shrunken one.
 
 ## Look
@@ -44,6 +44,7 @@ A page without a stop, a stop without a picture and a picture without a question
 - Use these variables. Do not add a colour, a font, a radius or a shadow to a single page.
 - Text has a contrast of at least 4.5:1. A button is at least 44 pixels high.
 - Pages work at 1280, 390 and 320 pixels without a horizontal scroll bar, with the keyboard, offline after the first load, and with `prefers-reduced-motion`.
+- Drawings stay readable in a high-contrast theme of the system.
 - Words need room. A visitor may not have the font of your computer, and the words of a drawing do not wrap by themselves. The check gives them the width of DejaVu Sans.
 - Things move only after an action, for less than a second at a time, and never in a loop. They glide from the old place to the new one, so that the eye can follow. Only a small sign that a program is still running may repeat.
 - No library, font, image or script from another server.
