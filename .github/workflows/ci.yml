@@ -72,6 +72,8 @@ jobs:
         run: python -m unittest discover -s tests -p site_smoke.py -v
       - name: Verify the design rules on every stop in Chromium
         run: python -m unittest discover -s tests -p design_smoke.py -v
+      - name: Verify that no lab in Turkish has English words left
+        run: python -m unittest discover -s tests -p turkish_smoke.py -v
       - name: Verify the local workspace page in Chromium
         run: python -m unittest discover -s tests -p workspace_smoke.py -v
       - name: Verify the local ingestion page in Chromium

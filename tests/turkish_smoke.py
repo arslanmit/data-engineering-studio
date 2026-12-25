@@ -1,0 +1,225 @@
+"""Walk through every lab that speaks Turkish and look for words that stayed English. The rules are in docs/DESIGN.md."""
+
+import re
+import tempfile
+import threading
+import unittest
+from functools import partial
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+from scripts.build_site import build
+from tests.browser_smoke import QuietHandler as LocalHandler
+from tests.browser_smoke import Server as LocalServer
+from tests.design_smoke import STRETCH, stops
+from tests.site_smoke import SLUG, QuietHandler, Server
+
+# Names of people and tools, commands, units and words that Turkish engineers use as they are.
+NAMES = """
+    airflow amazon apply arslan aws broker bronze cd ci cloud cpu databricks dataproc dau dlq duckdb emr executor gb gcp gib hashicorp hcl json jvm kafka kappa
+    kpi lambda manifest mb merge parquet pub python rpo rto scala sh shuffle sigkill snowflake spark sql state storage sub terraform ümit usd utc
+"""
+# These words look the same in both languages. Some mean something else in Turkish: "on" is ten.
+TWINS = "disk on test"
+SAME = {word.casefold() for word in (NAMES + TWINS).split()}
+# An English term may stand in brackets behind its Turkish name. The learner will meet it again in an interview.
+TERMS = {"idempotence", "spill", "state"}
+
+# Everything that the lab says, also what is hidden now: the words of an element and what a screen reader says instead.
+# The frame and the picture have tests of their own. Code, and what the page itself marks as English, stays as it is.
+READ = """() => [document.querySelector('title'), ...document.querySelectorAll('body *')].flatMap(element => {
+  if (element.closest('script, style, noscript, code, pre, .st-bar, .st-strip, .st-scene, .st-next')) return [];
+  if (document.documentElement.lang === 'tr' && element.closest('[lang]').lang === 'en') return [];
+  return [...[...element.childNodes].filter(child => child.nodeType === Node.TEXT_NODE).map(child => child.data),
+    ...['aria-label', 'aria-valuetext', 'title', 'placeholder'].map(name => element.getAttribute(name) ?? '')].map(text => text.trim()).filter(Boolean);
+})"""
+# What somebody has set up and where a run stands.
+STATE = """() => [...document.querySelectorAll('main :is(a, button, details, input, select, textarea, [id], [class])')].filter(part => !part.closest('.st-scene'))
+  .map(part => [part.tagName, part.id, part.className, part.hidden, part.open, part.disabled, part.value, part.checked, part.href, part.getAttribute('aria-current'),
+    part.getAttribute('aria-pressed'), part.style.cssText, [...part.options ?? []].map(option => option.value)].join())"""
+# The way that another tab changes the language: no click, and the focus stays where it is.
+SPEAK = "async language => (await import(new URL('studio-state.js', document.baseURI))).setLanguage(language)"
+# Gives the focus to each part of the lab in turn and changes the language twice.
+FOCUS = """async () => {
+  const {language, setLanguage} = await import(new URL('studio-state.js', document.baseURI)), other = language() === 'tr' ? 'en' : 'tr', here = language();
+  const parts = () => [...document.querySelectorAll('main :is(a, button, input, select, summary)')], lost = [];
+  let tried = 0;
+  for (let index = 0; index < parts().length; index++) {
+    parts()[index].focus();
+    if (document.activeElement !== parts()[index]) continue;
+    tried++;
+    for (const next of [other, here]) {
+      setLanguage(next);
+      if (document.activeElement !== parts()[index]) lost.push(parts()[index].outerHTML.slice(0, 90));
+    }
+  }
+  return {tried, lost};
+}"""
+# Words that a narrow place has cut in the middle, that stick out of their box or that a list hides.
+ROOM = """() => {
+  const found = new Set(), box = element => element.getBoundingClientRect();
+  if (document.documentElement.scrollWidth > innerWidth) found.add('the page is wider than the window');
+  for (const element of document.querySelectorAll('main *, footer *, .st-tools *')) {
+    if (!box(element).width || element.closest('.st-scene, pre, option')) continue;
+    for (const child of element.childNodes) if (child.nodeType === Node.TEXT_NODE) for (const word of child.data.matchAll(/[\\p{L}\\d]+(?:[.,:]\\d+)*/gu)) {
+      if (word[0].length < 4) continue;
+      const range = document.createRange();
+      range.setStart(child, word.index);
+      range.setEnd(child, word.index + word[0].length);
+      const lines = [...range.getClientRects()];
+      if (new Set(lines.map(line => Math.round(line.top))).size > 1) found.add(`"${word[0]}" is cut`);
+      if (lines.some(line => line.right > box(element).right + 1)) found.add(`"${word[0]}" sticks out`);
+    }
+  }
+  for (const list of document.querySelectorAll('main select')) if (box(list).width && list.selectedOptions.length && !list.closest('.st-scene')) {
+    const style = getComputedStyle(list), words = document.createElement('span');
+    words.style.cssText = `position: absolute; white-space: nowrap; font: ${style.font}; letter-spacing: ${style.letterSpacing} !important`;
+    words.textContent = list.selectedOptions[0].text;
+    document.body.append(words);
+    if (box(words).width > list.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 16) found.add(`"${words.textContent}" does not fit into its list`);
+    words.remove();
+  }
+  return [...found];
+}"""
+
+
+def words_of(text):
+    """The words of a text without numbers, terms in brackets, identifiers such as event_id and endings such as in "Kafka’dan"."""
+    text = re.sub(r"\((\w+)\)", lambda found: "" if found[1] in TERMS else found[0], text)
+    return {word.casefold() for word in re.findall(r"\w+", re.sub(r"[’']\w+", "", text)) if word.isalpha()}
+
+
+# ---------- The walks. Each step says its name, and the test looks at the page. ----------
+# They work in both languages, so they find every control by its ID, its value or its place.
+
+
+def each(page, selector):
+    """Press every button of a group. The lab may draw the group again after a press."""
+    for index in range(page.locator(selector).count()):
+        page.locator(selector).nth(index).click()
+        yield f"{selector} {index}"
+
+
+def answer(page, pattern, press, *answers):
+    """Look at a lab while its data is on the way, and after each answer that it can get."""
+    for name, reply in answers:
+        held = []
+        page.route(pattern, lambda route: held.append(route))
+        press()
+        while not held:
+            page.wait_for_timeout(20)
+        yield name + ", on the way"
+        waiting = page.evaluate(READ)
+        held[0].fulfill(**reply)
+        page.unroute(pattern)
+        page.wait_for_function(f"waiting => JSON.stringify(({READ})()) !== JSON.stringify(waiting)", arg=waiting)
+        yield name
+
+
+WITHOUT = ("without data", {"status": 503})
+
+
+# Every lab that is not on the list ENGLISH in site/stops.js.
+WALKS = {}
+
+
+class TurkishSmoke(unittest.TestCase):
+    maxDiff = None
+
+    @classmethod
+    def serve(cls, server):
+        cls.addClassCleanup(server.server_close)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        cls.addClassCleanup(thread.join, 5)
+        cls.addClassCleanup(server.shutdown)
+        return f"http://127.0.0.1:{server.server_port}/"
+
+    @classmethod
+    def setUpClass(cls):
+        root = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
+        build(root / SLUG)
+        cls.url = cls.serve(Server(("127.0.0.1", 0), partial(QuietHandler, directory=root))) + SLUG + "/"
+        cls.local = cls.serve(LocalServer(("127.0.0.1", 0), LocalHandler))
+        playwright = cls.enterClassContext(sync_playwright())
+        cls.browser = playwright.chromium.launch()
+        cls.addClassCleanup(cls.browser.close)
+        cls.labs = {stop["page"]: stop for stop in stops() if stop["kind"] == "lab"}
+
+    def learner(self, language, address, width=1280, wide=False):
+        """Open a lab in a new browser that remembers a language. wide: with the wide font of CI, see design_smoke.py."""
+        context = self.browser.new_context(viewport={"width": width, "height": 900}, reduced_motion="reduce")
+        self.addCleanup(context.close)
+        context.add_init_script(f"localStorage.getItem('studio-language') ?? localStorage.setItem('studio-language', '{language}')")
+        if wide:
+            context.add_init_script(f"addEventListener('DOMContentLoaded', {STRETCH})")
+        page = context.new_page()
+        page.errors = []
+        page.on("pageerror", lambda error: page.errors.append(str(error)))
+        page.goto(address)
+        return page
+
+    def walks(self):
+        for name, walk in WALKS.items():
+            yield name, f"{self.url}{name}.html", walk
+
+    def test_no_english_is_left(self):
+        """The words of the English page may not stand on the Turkish one. Each step also changes the language and back."""
+        for name, address, walk in self.walks():
+            with self.subTest(lab=name):
+                page, english, changed = self.learner("en", address), set(), {}
+                for step in walk(page):
+                    texts, state = page.evaluate(READ), page.evaluate(STATE)
+                    english.update(*map(words_of, texts))
+                    page.evaluate(SPEAK, "tr")
+                    changed[step] = page.evaluate(READ)
+                    self.assertEqual(page.evaluate(STATE), state, f"{step}: the lab is another one after a change of the language")
+                    page.evaluate(SPEAK, "en")
+                    self.assertEqual(page.evaluate(READ), texts, f"{step}: the English words did not come back")
+                self.assertGreater(len(english), 100)
+                self.assertEqual(page.errors, [])
+                page, left = self.learner("tr", address), {}
+                self.assertEqual(page.locator("html").get_attribute("lang"), "tr")
+                expect(page.locator(".st-path")).not_to_contain_text("İngilizce")
+                for step in walk(page):
+                    texts = page.evaluate(READ)
+                    self.assertEqual(texts, changed[step], f"{step}: a change of the language gives other words than a new visit")
+                    for text in texts:
+                        for word in words_of(text) & english - SAME:
+                            left.setdefault(word, f"{step}: {text[:120]}")
+                self.assertEqual(left, {})
+                self.assertEqual(page.errors, [])
+
+    def test_turkish_words_have_room(self):
+        for name, address, walk in self.walks():
+            for width in (1280, 390, 320):
+                with self.subTest(lab=name, width=width):
+                    page, found = self.learner("tr", address, width=width, wide=True), {}
+                    for step in walk(page):
+                        for fault in page.evaluate(ROOM):
+                            found.setdefault(fault, step)
+                    self.assertEqual(found, {})
+                    self.assertEqual(page.errors, [])
+
+    def test_another_tab_changes_the_language_and_the_focus_stays(self):
+        for name, address, walk in self.walks():
+            with self.subTest(lab=name):
+                page = self.learner("tr", address)
+                next(walk(page))
+                result = page.evaluate(FOCUS)
+                self.assertGreater(result["tried"], 5)
+                self.assertEqual(result["lost"], [])
+
+    def test_the_strip_says_which_labs_are_still_english(self):
+        self.assertEqual({name for name, stop in self.labs.items() if not stop["english"]}, set(WALKS), "a lab that speaks Turkish needs a walk")
+        for name, stop in self.labs.items():
+            if stop["english"]:
+                page = self.learner("tr", f"{self.url}{name}.html")
+                expect(page.locator(".st-path")).to_contain_text("Düğmeler ve çıktılar İngilizce")
+                self.assertEqual(page.locator("html").get_attribute("lang"), "en")
+                break
+
+
+if __name__ == "__main__":
+    unittest.main()
