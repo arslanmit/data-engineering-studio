@@ -54,6 +54,12 @@ An independent portfolio for exploring how fictional game events become product 
 
 **Data Odyssey / Ultimate Incident** combines queue pressure, malformed payloads, and a lost acknowledgement. Change capacity, quarantine, and replay settings, then compare the four independent release checks.
 
+## Learn with pictures
+
+[Open the map](https://arslanmit.github.io/data-engineering-studio/). It has seven stations from the first event to the finished design, and 39 stops: 13 lessons, 6 missions and 20 labs. Every stop starts with a question. Guess first, then the picture opens and shows what really happens, with the recorded or computed numbers of this project. English and Turkish. The browser remembers your progress and brings wrong guesses back on another day. Nothing leaves your device.
+
+The [design rules](docs/DESIGN.md) keep every page visual, consistent, friendly and instructive. Tests check them on each stop, and a broken rule blocks the release. Read them before you change a page.
+
 ## Run locally
 
 Use Python 3.12 and Node.js with npm. The npm steps bundle DuckDB-Wasm for the analytics editor and static site. Other local labs can run independently.
@@ -204,9 +210,11 @@ The static site presents all six local missions and their verification records. 
 .venv/bin/python -m unittest discover -s tests -p browser_smoke.py -v
 .venv/bin/python -m unittest discover -s tests -p site_smoke.py -v
 .venv/bin/python -m unittest discover -s tests -p academy_smoke.py -v
+node --test tests/test_design_rules.mjs
+.venv/bin/python -m unittest discover -s tests -p design_smoke.py -v
 ```
 
-The [Portfolio CI workflow](https://github.com/arslanmit/data-engineering-studio/actions/workflows/ci.yml) runs the data and Chromium tests on Ubuntu 24.04 for pushes and pull requests to `main`. The browser tests start a loopback server on a free port and exercise all six missions. They check English and Turkish rendering at four widths and validate the main acceptance and refusal paths.
+The [Portfolio CI workflow](https://github.com/arslanmit/data-engineering-studio/actions/workflows/ci.yml) runs the data and Chromium tests on Ubuntu 24.04 for pushes and pull requests to `main`. The browser tests start a loopback server on a free port and exercise all six missions. They check English and Turkish rendering at four widths and validate the main acceptance and refusal paths. The last two commands check the [design rules](docs/DESIGN.md) on all 39 stops.
 
 Main releases depend on seven passing jobs for the same commit. The Pages workflow builds the static artifact and checks its public revision and Academy entry point. Pull requests only run checks. See [release verification and rollback](docs/evidence/ACADEMY.md#delivery).
 

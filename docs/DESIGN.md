@@ -1,0 +1,82 @@
+# Design rules
+
+The studio teaches with pictures. Whoever opens a page guesses first, then sees what really happens, and leaves with one idea.
+These rules keep every page visual, consistent, friendly and instructive. They are binding for each change to `site/` and `web/`.
+[`tests/test_design_rules.mjs`](../tests/test_design_rules.mjs) and [`tests/design_smoke.py`](../tests/design_smoke.py) check them and block the release.
+
+## What every page has
+
+| Part | Rule | Where it lives |
+|---|---|---|
+| Bar | The same bar on every page: map, Academy, missions, progress, language. | [`studio-shell.js`](../site/studio-shell.js) |
+| Place on the map | Every page is a stop of one of the seven stations. The strip under the bar shows which one. | [`stops.js`](../site/stops.js) |
+| Picture | Every stop has one picture of its own, and the picture starts with a question. It stands above the lab. | [`scenes-learn.js`](../site/scenes-learn.js), [`scenes-home.js`](../site/scenes-home.js), [`scenes-labs.js`](../site/scenes-labs.js) |
+| Next stop | Every page ends with the way to the next open stop. | [`studio-shell.js`](../site/studio-shell.js) |
+| Look | One stylesheet has the colours, the type, the width and the shape of a picture. It loads last. | [`studio-look.css`](../site/studio-look.css) |
+
+A page without a stop, a stop without a picture and a picture without a question do not get released.
+
+## A good picture
+
+1. **Ask first.** Two to four answers, one of them right, the wrong ones plausible. The picture opens after the guess. A learner may also skip the guess.
+2. **Draw the mechanism.** Show the thing that moves, waits, breaks or gets lost. Do not decorate. If a part does not help to answer the question, leave it out.
+3. **One picture, one idea.** Explain the answer in one to three short sentences. The idea of the stop appears only after a guess, because it would give the answer away.
+4. **Use the numbers of the project.** They come from the recorded evidence, from a simulation in this repository or from the same module that the page uses. Never type a result into a drawing. Teaching examples are allowed when they say so.
+5. **Name the source.** Every picture says whether its numbers were recorded, computed, read from this browser, made up as an example or follow from a rule.
+6. **Let the learner change something** wherever that shows the idea better than words: a slider, two designs side by side, another fault.
+7. **Keep the scale.** A control never changes the scale of a chart. Otherwise different values look equal. If a scale has to grow, the chart names it.
+8. **Never rely on colour alone.** A state always has a sign, a word or a shape as well.
+9. **Tell it without the picture too.** The label of the drawing and the sentence below it carry the same content for people who do not see it.
+10. **Draw twice.** A scene gets a width of 640 or 330. The small drawing is a layout of its own and not a shrunken one.
+
+## Look
+
+| Colour | Meaning |
+|---|---|
+| `--st-ok` green, ✓ | right, whole, done |
+| `--st-wait` orange, clock | late, waiting, missing |
+| `--st-stop` red, ✗ | wrong, lost, broken |
+| `--st-twin` blue | the second thing in a comparison |
+| `--st-rest` grey, dashed line | nothing here, not reached, not counted |
+| `--st-sun` yellow | the thing to look at |
+| `--st-plate` tint of the station | the place on the map, never the state of data |
+
+- Use these variables. Do not add a colour, a font, a radius or a shadow to a single page.
+- Text has a contrast of at least 4.5:1. A button is at least 44 pixels high.
+- Pages work at 1280, 390 and 320 pixels without a horizontal scroll bar, with the keyboard, offline after the first load, and with `prefers-reduced-motion`.
+- Things move only after an action, for less than half a second at a time, and never in a loop. They glide from the old place to the new one, so that the eye can follow.
+- No library, font, image or script from another server.
+
+## Friendly and fun
+
+- Speak to the learner. Short sentences, everyday words, one new term at a time.
+- Everything of the frame and the pictures is in English and Turkish. Fixed headings and paragraphs of a lab carry their Turkish twin in `data-tr`. Names of tools and code stay as they are.
+- `evt-042`, the yellow bead, is curious before the guess, happy about a right one and surprised by a wrong one. It is the only mascot.
+- A wrong guess costs nothing. The page explains the answer, and the question comes back on another day.
+- Progress, the row of days and the question of the day invite the learner back. They stay in this browser. No account, no tracking, no pressure.
+
+## Add a page or a picture
+
+1. Add a stop to [`stops.js`](../site/stops.js): station, name and idea in both languages, and the name of its scene.
+2. Write the scene. It needs `id`, `source`, `ask`, `choices`, `right`, `start`, `draw` and `tell`. Take the shapes from [`scene-kit.js`](../site/scene-kit.js).
+3. If the picture shows recorded numbers, collect them in [`scripts/pictures.py`](../scripts/pictures.py) under the name of the scene and set `recorded: true`.
+4. Copy the frame from a page like [`streaming.html`](../site/streaming.html): `class="studio"`, the bar, the strip, `<div class="st-scene"></div>`, the next stop, `studio-shell.js`, `lab-scene.js`, and `studio-look.css` as the last stylesheet.
+5. Add the files to [`scripts/build_site.py`](../scripts/build_site.py), and to `ASSETS` in [`web/server.py`](../web/server.py) if the local Studio shows the page.
+6. Run the checks:
+
+   ```bash
+   node --test tests/test_design_rules.mjs
+   python -m unittest discover -s tests -p design_smoke.py
+   ```
+
+7. Then look at the page yourself: at 1280, 390 and 320 pixels, in both languages, before and after the guess. Ask three questions. Do I see the answer without reading? Would I guess wrong for a good reason? Do I want to open the next stop?
+
+## What the checks cannot see
+
+They know whether a picture is there, has a size, fits the screen, speaks both languages and draws the recorded numbers.
+They do not know whether it is clear, or whether its question is worth asking. That stays the job of whoever changes the page.
+
+## Why it works this way
+
+- What learners do with a picture matters more than what it shows. An overview of 24 experiments found that pictures helped mostly when learners had to predict, answer or build something. [Hundhausen, Douglas and Stasko, 2002](https://doi.org/10.1006/jvlc.2002.0237).
+- Interesting additions that do not belong to the matter make learning worse. A review of 58 studies measured this effect of seductive details. [Sundararajan and Adesope, 2020](https://doi.org/10.1007/s10648-020-09522-4).

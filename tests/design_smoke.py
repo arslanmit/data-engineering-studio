@@ -1,0 +1,223 @@
+"""Open every stop like a learner: guess, look at the picture, go on. The rules are in docs/DESIGN.md."""
+
+import json
+import re
+import subprocess
+import tempfile
+import threading
+import unittest
+from functools import partial
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+from scripts.build_site import build
+from tests.site_smoke import SLUG, QuietHandler, Server
+
+ROOT = Path(__file__).resolve().parents[1]
+# What a person sees at a glance, in words. Each entry of the result is one broken rule.
+LOOK_AT = """open => {
+  const found = [], box = element => element?.getBoundingClientRect() ?? {width: 0, height: 0};
+  const say = (rule, broken) => { if (broken) found.push(rule); };
+  say('no bar', box(document.querySelector('.st-bar .st-links')).height < 40);
+  say('no place on the map', box(document.querySelector('.st-strip .st-title')).height < 10);
+  say('no way to the next stop', !document.querySelector('#studio-next a[href]'));
+  say('the page is wider than the window', document.documentElement.scrollWidth > innerWidth);
+  say('another ground', getComputedStyle(document.body).backgroundColor !== 'rgb(245, 245, 236)');
+  for (const heading of document.querySelectorAll('h1, h2')) if (box(heading).height) say('another type in ' + heading.textContent, !getComputedStyle(heading).fontFamily.startsWith('"Avenir Next"'));
+  const frames = [...document.querySelectorAll('.sc')].filter(frame => box(frame).height);
+  say(`${frames.length} pictures`, frames.length !== 1);
+  if (!frames.length) return found;
+  const [frame] = frames, picture = frame.querySelector('.sc-pic'), shown = box(picture);
+  say(`the picture is only ${Math.round(shown.width)} x ${Math.round(shown.height)}`, shown.width < 220 || shown.height < 60);
+  say('no question', !frame.querySelector('.sc-ask').textContent.trim());
+  say('no source', !frame.querySelector('.sc-source').textContent.trim());
+  say('no text for the picture', !picture.getAttribute('aria-label')?.trim());
+  for (const button of frame.querySelectorAll('button')) if (box(button).height) say('a small button: ' + button.textContent, box(button).height < 43.5);
+  say('the sentence is ' + (open ? 'missing' : 'there too early'), open === !frame.querySelector('.sc-say').textContent.trim() && !frame.querySelector('.sc-say').hidden);
+  // Words must not leave the drawing and must not cover each other.
+  const view = picture.viewBox.baseVal, scale = shown.width / view.width, words = [...picture.querySelectorAll('text')].filter(part => part.textContent.trim()).map(part => [part.textContent, box(part)]);
+  for (const [text, r] of words) say(`"${text}" sticks out`, r.left < shown.left - 4 * scale || r.right > shown.right + 4 * scale || r.top < shown.top - 4 * scale || r.bottom > shown.bottom + 5 * scale);
+  words.forEach(([text, a], index) => words.slice(index + 1).forEach(([other, b]) =>
+    say(`"${text}" and "${other}" cover each other`, Math.min(a.right, b.right) - Math.max(a.left, b.left) > 3 * scale
+      && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > .3 * Math.min(a.height, b.height))));
+  return found;
+}"""
+
+# Words of the map that a narrow place has cut in the middle.
+CUT = """() => [...document.querySelectorAll('#units a.stop *')].flatMap(part => [...part.childNodes]).filter(part => part.nodeType === Node.TEXT_NODE)
+  .flatMap(part => [...part.data.matchAll(/[\\p{L}\\d]{4,}/gu)].filter(word => {
+    const range = document.createRange();
+    range.setStart(part, word.index);
+    range.setEnd(part, word.index + word[0].length);
+    return new Set([...range.getClientRects()].map(line => Math.round(line.top))).size > 1;
+  }).map(([word]) => word))"""
+
+
+def stops():
+    """Read the map from its only source."""
+    script = "import('./site/stops.js').then(({stops}) => console.log(JSON.stringify(stops)))"
+    return json.loads(subprocess.run(["node", "-e", script], cwd=ROOT, check=True, capture_output=True, text=True).stdout)
+
+
+class DesignSmoke(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        root = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
+        build(root / SLUG)
+        server = Server(("127.0.0.1", 0), partial(QuietHandler, directory=root))
+        cls.addClassCleanup(server.server_close)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        cls.addClassCleanup(thread.join, 5)
+        cls.addClassCleanup(server.shutdown)
+        cls.url = f"http://127.0.0.1:{server.server_port}/{SLUG}/"
+        cls.stops = stops()
+        playwright = cls.enterClassContext(sync_playwright())
+        cls.browser = playwright.chromium.launch()
+        cls.addClassCleanup(cls.browser.close)
+
+    def visitor(self, language="en", **options):
+        context = self.browser.new_context(**options)
+        self.addCleanup(context.close)
+        context.add_init_script(f"localStorage.getItem('studio-language') ?? localStorage.setItem('studio-language', '{language}')")
+        page = context.new_page()
+        page.errors = []
+        page.on("pageerror", lambda error: page.errors.append(str(error)))
+        return page
+
+    def every_stop(self, language, widths):
+        page = self.visitor(language, viewport={"width": widths[0], "height": 900}, reduced_motion="reduce")
+        for stop in self.stops:
+            if stop["id"] == "mission-purchase":
+                continue  # It lives on the homepage, which has a test of its own.
+            page.set_viewport_size({"width": widths[0], "height": 900})
+            page.goto(self.url + stop["href"].removeprefix("./"))
+            expect(page.locator(".sc-choice").first).to_be_visible()
+            for opened in (False, True):
+                if opened:
+                    page.locator(".sc-choice").last.click()
+                    expect(page.locator(".sc-say")).not_to_be_empty()
+                for width in widths:
+                    page.set_viewport_size({"width": width, "height": 900})
+                    with self.subTest(stop=stop["id"], language=language, width=width, opened=opened):
+                        if width != widths[0]:
+                            page.wait_for_function("innerWidth === " + str(width))
+                        self.assertEqual(page.evaluate(LOOK_AT, opened), [])
+                page.set_viewport_size({"width": widths[0], "height": 900})
+            with self.subTest(stop=stop["id"], language=language):
+                self.assertEqual(page.locator(".st-title").inner_text(), stop[language])
+                self.assertEqual(page.locator('.sc-choice[data-verdict="right"]').count(), 1)
+                # The idea belongs to the learner after the guess, right or wrong.
+                expect(page.locator(".st-idea")).to_contain_text(stop["idea"][language])
+                self.assertEqual(page.errors, [])
+            page.errors.clear()
+
+    def test_every_stop_on_a_screen_in_english(self):
+        self.every_stop("en", (1280, 768))
+
+    def test_every_stop_on_a_phone_in_turkish(self):
+        self.every_stop("tr", (320, 390))
+
+    def test_the_way_through_the_studio(self):
+        """Language, guesses and progress follow the learner from the map to the labs and back."""
+        page = self.visitor(viewport={"width": 1100, "height": 900}, reduced_motion="reduce")
+        page.goto(self.url)
+        expect(page.locator("#units a.stop")).to_have_count(len(self.stops))
+        for width in (1280, 1100, 390, 320):
+            page.set_viewport_size({"width": width, "height": 900})
+            self.assertEqual(page.evaluate(CUT), [], width)
+        page.set_viewport_size({"width": 1100, "height": 900})
+        page.locator(".st-language").click()
+        expect(page.locator("html")).to_have_attribute("lang", "tr")
+        self.assertEqual(page.evaluate(CUT), [])
+        page.locator('#units a[data-stop="streaming"]').click()
+        expect(page.locator(".st-title")).to_have_text("Akış Laboratuvarı")
+        expect(page.locator("h1")).to_have_text("Akış Performansı Laboratuvarı")
+        expect(page.locator(".st-idea")).to_have_count(0)
+        page.get_by_role("button", name="600", exact=True).click()
+        expect(page.locator(".sc-say")).to_have_attribute("data-tone", "right")
+        expect(page.locator(".st-done")).to_be_visible()
+        expect(page.locator(".st-count")).to_contain_text(f"1 / {len(self.stops)}")
+        page.locator(".st-language").click()
+        expect(page.locator("h1")).to_have_text("Streaming Performance Lab")
+        expect(page.locator(".sc-ask")).to_contain_text("What is the lag of this group?")
+        page.locator("#studio-next a").click()
+        expect(page.locator(".st-title")).to_have_text("Resilience Lab")
+        page.get_by_role("button", name="It counts").click()
+        expect(page.locator(".sc-say")).to_have_attribute("data-tone", "wrong")
+        expect(page.locator(".st-done")).to_have_count(0)
+        page.locator(".st-path a").first.click()
+        expect(page.locator('#units a[data-stop="streaming"]')).to_have_attribute("data-state", "done")
+        expect(page.locator('#units a[data-stop="resilience"]')).to_have_attribute("data-state", "open")
+        self.assertEqual(page.errors, [])
+
+    def test_things_move_only_after_an_action(self):
+        moving = "() => document.getAnimations().filter(motion => motion.playState === 'running').length"
+        page = self.visitor(viewport={"width": 1100, "height": 900})
+        for name in ("", "learn.html", "simulator.html", "whiteboard.html", "release.html"):
+            with self.subTest(page=name):
+                page.goto(self.url + name)
+                expect(page.locator(".sc-choice").first).to_be_visible()
+                page.wait_for_timeout(700)
+                self.assertEqual(page.evaluate(moving), 0)
+        page.goto(self.url + "simulator.html")
+        page.locator(".sc-choice").first.click()
+        page.wait_for_function(moving)
+        expect(page.locator(".sc-say")).to_contain_text("Good guess", timeout=10000)
+        calm = self.visitor(viewport={"width": 1100, "height": 900}, reduced_motion="reduce")
+        calm.goto(self.url + "simulator.html")
+        calm.locator(".sc-choice").first.click()
+        self.assertEqual(calm.evaluate(moving), 0)
+        expect(calm.locator(".sc-say")).to_contain_text("Good guess")
+
+    def test_a_picture_works_with_the_keyboard_and_without_a_network(self):
+        page = self.visitor(viewport={"width": 1100, "height": 900}, reduced_motion="reduce")
+        page.goto(self.url + "ingestion.html")
+        choice = page.locator(".sc-choice").nth(1)
+        expect(choice).to_be_visible()
+        page.context.set_offline(True)
+        choice.focus()
+        page.keyboard.press("Enter")
+        expect(choice).to_be_focused()
+        expect(choice).to_have_attribute("data-verdict", "right")
+        slider = page.get_by_role("slider", name="Kill before statement")
+        before = page.locator(".sc-pic").inner_html()
+        slider.focus()
+        page.keyboard.press("ArrowRight")
+        expect(slider).to_be_focused()
+        self.assertNotEqual(page.locator(".sc-pic").inner_html(), before)
+        page.get_by_role("button", name="Ask me again").click()
+        expect(page.locator(".sc-tools")).to_be_hidden()
+        self.assertEqual(page.errors, [])
+
+    def test_a_lab_works_without_its_picture(self):
+        page = self.visitor(viewport={"width": 1100, "height": 900})
+        page.route("**/pictures.json", lambda route: route.fulfill(status=503))
+        page.goto(self.url + "streaming.html")
+        expect(page.locator(".st-scene")).to_contain_text("The picture did not load")
+        expect(page.locator("#partition-chart li")).to_have_count(3)
+        self.assertEqual(page.errors, [])
+
+    def test_presenter_view_and_paper_show_the_content_alone(self):
+        page = self.visitor(viewport={"width": 1100, "height": 900}, reduced_motion="reduce")
+        frame = page.locator(".st-bar, .st-strip, .st-next")
+        for name in ("architecture", "analytics", "warehouse", "whiteboard"):
+            with self.subTest(page=name):
+                page.goto(f"{self.url}{name}.html")
+                expect(page.locator(".sc-choice").first).to_be_visible()
+                page.locator("#present").click()
+                for part in frame.all():
+                    expect(part).to_be_hidden()
+                expect(page.locator(".sc")).to_be_visible()
+                page.locator("#present").click()
+                expect(frame.first).to_be_visible()
+        page.goto(self.url + "atlas.html")
+        page.emulate_media(media="print")
+        for part in (*frame.all(), page.locator(".st-scene"), page.locator(".st-tools")):
+            expect(part).to_be_hidden()
+        self.assertEqual(len(re.findall(rb"/Type\s*/Page\b", page.pdf(prefer_css_page_size=True))), 7)
+
+
+if __name__ == "__main__":
+    unittest.main()
