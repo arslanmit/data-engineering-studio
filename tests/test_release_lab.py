@@ -207,25 +207,25 @@ class ProgramTest(unittest.TestCase):
         tables = built(1)
         awards = tables["fct_award"]
         for change in ({"fct_award": [awards[0], *awards]}, {"team_points": []}, {"dim_player": []}):
-            with self.subTest(change=list(change)), self.assertRaisesRegex(program.Refused, "tests of window 1 failed"):
+            with self.subTest(change=list(change)), self.refused():
                 self.prepare({**tables, **change})
         self.assertEqual([*(self.store / "approved").iterdir()], [])
 
     def test_an_artifact_that_nobody_approved_is_refused(self):
         artifact = self.prepare(built(1))
         (self.store / "approved" / f"{artifact}.json").unlink()
-        with self.assertRaisesRegex(program.Refused, "Nobody has approved"):
+        with self.refused("ledger"):
             self.publish(artifact)
 
     def test_an_edited_ledger_does_not_help(self):
         artifact = self.prepare(built(1))
         folder, ledger = self.store / "artifacts" / artifact, self.store / "approved" / f"{artifact}.json"
-        (folder / "quarantine.jsonl").write_bytes(b"{}\n")
         changed = json.loads(ledger.read_bytes())
         changed["files"]["quarantine.jsonl"] = {"sha256": program.digest(b"{}\n"), "rows": 1}
-        ledger.write_bytes(program.canonical(changed))
-        (folder / "manifest.json").write_bytes(program.canonical(changed))
-        with self.assertRaisesRegex(program.Refused, "The ledger of the artifact .* has changed"):
+        for path, body in ((folder / "quarantine.jsonl", b"{}\n"), (ledger, program.canonical(changed)),
+                           (folder / "manifest.json", program.canonical(changed))):
+            self.overwrite(path, body)
+        with self.refused("ledger"):
             self.publish(artifact)
         self.assertEqual(self.prepare(built(1)), artifact)
         self.publish(artifact)
@@ -254,10 +254,34 @@ class ProgramTest(unittest.TestCase):
         }.items():
             with self.subTest(damage=name):
                 damage()
-                with self.assertRaisesRegex(program.Refused, "has changed"):
+                with self.assertRaises(program.Refused) as caught:
                     self.publish(artifact)
+                self.assertTrue(caught.exception.names)
                 self.assertEqual(self.prepare(built(1)), artifact)
                 program.check_artifact(self.store, artifact, "approved_digest")
+
+    def test_readers_keep_what_a_link_leads_to_until_the_artifact_is_complete(self):
+        """Somebody went back by hand. While packaging writes the artifact again, readers still need all tables."""
+        artifact = self.prepare(built(1))
+        folder, write, found = self.store / "artifacts" / artifact, program.write, []
+
+        def look_and_write(path, body):
+            found.append(sorted(path.name for path in folder.iterdir()))
+            write(path, body)
+
+        folder.rename(self.store / "moved")
+        folder.symlink_to(self.store / "moved")
+        with patch.object(program, "write", look_and_write):
+            self.assertEqual(self.prepare(built(1)), artifact)
+        self.assertEqual(found, [sorted([*(f"{name}.jsonl" for name in TABLES), "manifest.json"])] * 6)
+        self.assertFalse(folder.is_symlink())
+        self.publish(artifact)
+
+    @staticmethod
+    def overwrite(path, body):
+        """Put other bytes in the place of a file. The program may have made it read-only."""
+        path.unlink()
+        path.write_bytes(body)
 
     def restore(self, withdraw):
         program.restore(self.store, withdraw=withdraw, tables={}, restore="kept_artifact", switch="pointer",
@@ -315,7 +339,7 @@ class ProgramTest(unittest.TestCase):
         for body in ("null", "[]", "7", "{}", "x", None):
             for path in (self.store / "approved" / f"{artifact}.json",
                          self.store / "artifacts" / artifact / "manifest.json"):
-                path.unlink() if body is None else path.write_text(body)
+                path.unlink() if body is None else self.overwrite(path, body.encode())
             for check, name in (("approved_digest", "ledger"), ("own_manifest", "manifest.json")):
                 with self.subTest(body=body, check=check), self.refused(name):
                     program.check_artifact(self.store, artifact, check)
@@ -323,15 +347,15 @@ class ProgramTest(unittest.TestCase):
     def test_an_additional_file_is_a_change_and_packaging_removes_it(self):
         artifact = self.prepare(built(1))
         (self.store / "artifacts" / artifact / "notes.txt").write_text("x")
-        with self.assertRaisesRegex(program.Refused, "notes.txt"):
+        with self.refused("notes.txt"):
             self.publish(artifact)
         self.assertEqual(self.prepare(built(1)), artifact)
         self.publish(artifact)
 
     def test_the_first_release_has_nothing_to_go_back_to(self):
         self.publish(self.prepare(built(1)))
-        for release, reason in ((1, "no release before"), (7, "not the current one")):
-            with self.assertRaisesRegex(program.Refused, reason):
+        for release in (1, 7):
+            with self.subTest(release=release), self.refused():
                 self.restore(release)
 
 
@@ -395,14 +419,28 @@ class EvidenceTest(LocalCase):
         calm = lambda e, phase, command="restore", kind="maps": next(
             step for step in e[kind][0]["datasets"]["seen"] if (step["phase"], step["command"]) == (phase, command))
 
-        def touch(evidence, step, path, datasets):
+        again = lambda e: e["retries"][0]["datasets"]
+        hidden = lambda e, phase, place=0: [step for step in again(e)["seen"] if step["phase"] == phase][place]
+        made = lambda e, phase: next(entry for entry in again(e)["timeline"]
+                                     if (entry["event"], entry["phase"]) == ("changed", phase))
+
+        def touch(evidence, step, path, datasets, change="open"):
             datasets["timeline"].append({"step": step["step"], "phase": step["phase"], "actor": "file system",
-                                         "event": "change", "change": "open", "number": 1, "paths": [path]})
+                                         "event": "change", "change": change, "number": 1, "paths": [path]})
 
         def repair(evidence, **killed):
             point = next(point for point in evidence["maps"][0]["datasets"]["crash_map"]
                          if point["phase"] == "repair" and point["number"] == 2)
             point["killed"].update(killed)
+
+        def switched_early(evidence):
+            point = self.point(evidence, phase="restore", number=1)
+            point["killed"].update({name: value for name, value in point["successor"].items() if name != "status"})
+
+        def damaged_again(evidence):
+            points = [point for point in evidence["maps"][0]["datasets"]["crash_map"]
+                      if (point["phase"], point["command"]) == ("repair", "prepare")]
+            points[-1]["killed"].update(content=points[0]["killed"]["content"])
 
         def harmless(evidence):
             seen = evidence["designs"][8]["datasets"]["seen"]
@@ -428,6 +466,44 @@ class EvidenceTest(LocalCase):
                 e, self.step(e, "window_2_early"), "approved/x.json", rows(e))),
             "combination of loads that nobody tried": ("incomplete", lambda e: loads(e)["timeline"].remove(next(
                 entry for entry in loads(e)["timeline"] if entry["event"] == "failed" and entry["kind"] == "edited"))),
+            "accepted hidden change before the first release": ("changed_artifact", lambda e: hidden(
+                e, "hidden_first").update(status=0)),
+            "accepted second try": ("changed_artifact", lambda e: hidden(e, "hidden_next", 1).update(status=0)),
+            "accepted second try of a restore": ("changed_previous", lambda e: hidden(
+                e, "hidden_previous", 1).update(status=0)),
+            "hidden change that nobody made": ("changed_artifact", lambda e: made(e, "hidden_current").update(
+                kind="stray")),
+            "hidden change that readers saw too early": ("changed_artifact", lambda e: hidden(
+                e, "hidden_next").update(content=hidden(e, "window_2")["content"])),
+            "damaged release that stopped the next one": ("previous", lambda e: hidden(
+                e, "left_by_release").update(status=3)),
+            "damaged release that stopped a restore": ("previous", lambda e: hidden(
+                e, "left_by_restore", 2).update(status=1)),
+            "whole release that somebody left": ("previous", lambda e: made(e, "left_by_restore").update(
+                event="looked")),
+            "another artifact for rows in another order": ("repeated", lambda e: touch(
+                e, hidden(e, "window_2_prepared_again"), "artifacts/x", again(e))),
+            "late command that reported success": ("repeated", lambda e: tried(e, "late_release").update(status=0)),
+            "repeated restore that was refused": ("repeated", lambda e: tried(
+                e, "withdraw_5_again").update(status=3)),
+            "artifact that nobody wrote": ("previous", lambda e: rows(e).update(timeline=[
+                entry for entry in rows(e)["timeline"] if "artifacts/" not in str(entry.get("paths"))])),
+            "first release that was gone at the end": ("served", lambda e: tried(e, "first_again").update(status=3)),
+            "pointer that took its place without its bytes": ("every_kill", lambda e: next(
+                entry for entry in e["maps"][0]["datasets"]["timeline"] if entry["event"] == "change"
+                and entry["paths"][-1] == "served/current.json").update(bytes=0)),
+            "switch before its time": ("every_kill", switched_early),
+            "repair without an approval": ("every_kill", lambda e: repair(e, ledger=None)),
+            "damage after a finished repair": ("every_kill", damaged_again),
+            "table that was written in its place": ("every_kill", lambda e: touch(
+                e, tried(e, "damaged_current", 1), "artifacts/x/dim_date.jsonl", trial(e))),
+            "artifact that was taken away from its readers": ("every_kill", lambda e: touch(
+                e, step := tried(e, "damaged_current", 1), f"artifacts/{step['digest'][:12]}", trial(e), "rmdir")),
+            "old artifact that was removed": ("every_kill", lambda e: touch(
+                e, tried(e, "damaged_current", 1), "artifacts/x", trial(e), "rmdir")),
+            "artifact that took its place without its bytes": ("every_kill", lambda e: next(
+                entry for entry in e["maps"][0]["datasets"]["timeline"] if entry["event"] == "change"
+                and entry["change"] == "rename").update(bytes=0)),
             "accepted wrong release": ("repeated", lambda e: tried(e, "wrong_next", 3).update(status=0)),
             "wrong release that nobody named": ("repeated", lambda e: next(
                 entry for entry in trial(e)["timeline"] if entry["event"] == "named").update(release=5)),
@@ -599,7 +675,7 @@ class EvidenceTest(LocalCase):
         changes = {
             "missing design": lambda e: e["designs"].pop(), "missing map": lambda e: e["maps"].pop(),
             "missing damages": lambda e: e["damages"].pop(), "missing loads": lambda e: e["loads"].pop(),
-            "missing returns": lambda e: e["returns"].pop(),
+            "missing returns": lambda e: e["returns"].pop(), "missing retries": lambda e: e["retries"].pop(),
             "another request": lambda e: e["stories"][1]["request"].update(changed_load=False),
             "older checks": lambda e: e["host"].update(code=other),
             "another runner": lambda e: record(e)["code"].update(runner_digest=other),
@@ -731,6 +807,7 @@ class EvidenceTest(LocalCase):
             "false for status 0": seen(lambda step: step.update(status=step["status"] or False)),
             "2.0 for window 2": seen(lambda step: step.update(window=step["window"] and float(step["window"]))),
             "1 for a chosen fault": lambda e: e["stories"][0]["request"].update(crash=1),
+            "true for version 1": lambda e: e["stories"][0]["attempt"]["manifest"].update(manifest_version=True),
             "0 for a fault that nobody chose": lambda e: e["maps"][0]["attempt"]["manifest"][
                 "parameters"].update(crash=0),
             "1 for a removed container": lambda e: e["maps"][0]["attempt"]["cleanup"].update(container_removed=1),
@@ -746,6 +823,33 @@ class EvidenceTest(LocalCase):
         self.evidence["rows"].append({"note": "x"})
         with self.assertRaisesRegex(ValueError, "no run refers to"):
             acceptance.validate_evidence(acceptance.sealed(self.evidence))
+
+    def test_another_command_or_phase_in_a_long_story_is_rejected(self):
+        def renamed(name, **facts):
+            """Rename the only command of a phase, or the phase itself, in each row about it."""
+            def edit(evidence):
+                run = evidence[name][0]
+                number = next(step["step"] for step in run["datasets"]["seen"] if step["phase"] == "window_1_prepared")
+                for row in [*run["datasets"]["seen"], *run["datasets"]["timeline"]]:
+                    if row["step"] == number:
+                        row.update({name: value for name, value in facts.items() if name in row})
+                self.reseal(run)
+            return edit
+
+        def added(evidence):
+            run = evidence["damages"][0]
+            seen, timeline = run["datasets"]["seen"], run["datasets"]["timeline"]
+            step = {**seen[-1], "step": len(seen) + 1, "phase": "cleaning"}
+            seen.append(step)
+            timeline += [{"step": step["step"], "phase": "cleaning", "actor": "supervisor", "event": event,
+                          "command": step["command"], **facts}
+                         for event, facts in (("started", {}), ("ended", {"status": 0}))]
+            self.reseal(run)
+
+        for name, change in {"another command": renamed("damages", command="erase"),
+                             "another phase": renamed("retries", phase="window_1"), "one more phase": added}.items():
+            with self.subTest(change=name), self.assertRaisesRegex(ValueError, "other phases or commands"):
+                acceptance.validate_evidence(self.changed(change))
 
     def test_recorded_digests_follow_from_the_recorded_rows(self):
         """Compute the digests in another place, for each content that a pointer names and nobody has changed."""

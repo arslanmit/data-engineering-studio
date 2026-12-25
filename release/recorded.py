@@ -8,6 +8,7 @@ another way.
 
 import json
 from hashlib import sha256
+from itertools import groupby
 
 from release.reconcile import EMPTY, POINTER_FIELDS, TABLES, contents_of, files_in
 from warehouse import acceptance as warehouse
@@ -27,6 +28,21 @@ SEEN = LOOK | {"step", "phase", "command", "status", "files", "seal"}
 POINT = {"phase", "command", "number", "half", "change", "paths", "status", "killed_before", "bytes", "killed", "left",
          "successor", "leftovers", "repeated", "repeated_changes", "successor_ends", "repeated_ends"}
 MAPS = ("crash_map", "error_map")  # the modes that end a command at each of its changes
+# The phases of the long stories, one after another. The loads depend on the check of the window.
+LONG = {
+    "every_damage": ["no_awards", "window_1_prepared", "wrong_first", "window_1", "window_2_prepared", "damaged_next",
+                     "pointer_next", "wrong_next", "window_2", "damaged_current", "pointer_current", "wrong_current",
+                     "late_release", "damaged_previous", "unused", "first_again"],
+    "every_return": ["window_1", "window_2", "restore", "damaged_restored", "pointer_restored", "late_withdrawn",
+                     "late_first", "wrong_restored", "damaged_withdrawn", "after_restore", "late_restore",
+                     "damaged_withdraw_4", "withdraw_4", "withdraw_4_again", "damaged_withdraw_5", "withdraw_5",
+                     "withdraw_5_again", "withdraw_6", "withdraw_6_again", "late_withdraw"],
+    "every_retry": ["window_1_prepared", "window_2_prepared", "window_2_prepared_again", "hidden_first", "window_1",
+                    "hidden_next", "window_2", "hidden_current", "hidden_previous",
+                    *["left_by_release", "left_by_restore"] * 5],
+    "every_load": [f"{phase}{when}" for window in (1, 2) for phase, when in (
+        (f"window_{window}", "_load"), (f"contradiction_{window}", ""), (f"window_{window}", ""),
+        (f"window_{window}", "_late_load"), (f"contradiction_{window}", "_late"))]}
 MOMENTS = ("killed", "successor", "repeated")
 # The builds behind input/tables.jsonl. The last one repeats window 1 in a warehouse that already holds everything.
 WAREHOUSE_BUILDS = [("backfill", first, last, False) for first, last in ((1, 4), (8, 8), (4, 7), (1, 4))]
@@ -63,7 +79,8 @@ def unfounded(settings, datasets):
         yield f"The run published {sorted(datasets)}."
         return
     looks = [*datasets["seen"], *(point[moment] for point in datasets.get("crash_map", ()) for moment in MOMENTS)]
-    if not all(plain(datasets[name]) for name in wanted - {"contents"}):
+    said = [row for row in datasets["timeline"] if row.get("actor") != "release"]  # The program may use any value.
+    if not all(plain({**datasets, "timeline": said}[name]) for name in wanted - {"contents"}):
         yield "A row holds a value of another type."
     yield from unread(datasets, looks)
     cases = {}
@@ -118,9 +135,9 @@ def unread(datasets, looks):
 
 
 def read(line):
-    """Read a line that is written in another way than the program writes its rows."""
+    """Read a line that is written in another way than the program writes its rows. Each character stands for a byte."""
     try:
-        return json.loads(line)
+        return json.loads(line.encode("latin-1").decode())
     except ValueError:
         return {"unreadable": line.splitlines()[0].encode("latin-1").decode("ascii", "backslashreplace")}
 
@@ -138,12 +155,11 @@ def told(texts, digest):
 
 def outcomes(phase, command):
     """Return how a command of a long story may end. The checks judge the commands of the other stories."""
-    if phase.startswith("late_") or phase.startswith("withdraw_") and phase.endswith("_again"):
+    if phase in ("late_first", "late_restore", "late_withdraw") or phase.endswith("_load"):
+        # Readers already see this artifact, this release was withdrawn long ago, or an unsafe check accepts the window.
         return 0, REFUSED
-    if phase.endswith("_load"):  # An unsafe check accepts most of these windows.
-        return 0, REFUSED
-    refused = phase.startswith(("contradiction", "wrong_", "pointer_"))
-    return (REFUSED,) if refused or phase.startswith("damaged_") and command != "prepare" else (0,)
+    refused = phase.startswith(("contradiction", "wrong_", "pointer_", "late_"))
+    return (REFUSED,) if refused or phase.startswith(("damaged_", "hidden_")) and command != "prepare" else (0,)
 
 
 def notes_of(settings, case):
@@ -169,6 +185,11 @@ def unsaid(settings, case, seen, timeline, contents):
     if [step["step"] for step in seen] != [*range(1, len(seen) + 1)]:
         yield "The steps have gaps."
         return
+    order = [phase for phase in LONG.get(settings["mode"], ())
+             if not phase.startswith("contradiction") or settings["window_check"] == "source_note"]
+    if order and [phase for phase, _ in groupby(step["phase"] for step in seen)] != order or {
+            step["command"] for step in seen} - {"prepare", "publish", "restore"}:
+        yield "The story has other phases or commands."
     phases, entries = {step["step"]: step["phase"] for step in seen}, {step["step"]: [] for step in seen}
     notes, changes, number = [], [], 0
     for entry in timeline:
@@ -193,7 +214,8 @@ def unsaid(settings, case, seen, timeline, contents):
         if about == ("somebody", "changed"):
             changes.append([facts["kind"], facts["file"]])
             yield from untrue(facts, seen, contents)
-        elif facts.keys() != SAID.get(about):
+        elif about not in SAID or facts.keys() != SAID[about] | (
+                {"bytes"} if facts.get("change") in ("rename", "link") else set()):
             yield f"Step {number}: {' '.join(about)} with other fields."
         elif about == ("somebody", "put back") and facts["file"] != "pointer":
             yield f"Step {number}: somebody put back {facts['file']}."
@@ -217,11 +239,11 @@ def unsaid(settings, case, seen, timeline, contents):
                           [[step["command"], step["status"]]])
                 or len(found["refused"]) != (step["status"] == REFUSED)):
             yield f"{name}: the supervisor noted another command or another end."
-        if step["phase"].startswith(("contradiction", "wrong_", "late_")) and any(
+        # Before the last restore, somebody has changed the artifact that "late_withdraw" asks for.
+        if step["phase"].startswith(("contradiction", "wrong_", "late_")) and step["phase"] != "late_withdraw" and any(
                 entry["names"] for entry in found["refused"]):
             yield f"{name}: the refusal names a load or a file, but nothing is wrong with them."
-        if settings["mode"] in ("every_damage", "every_return", "every_load") and step["status"] not in outcomes(
-                step["phase"], step["command"]):
+        if settings["mode"] in LONG and step["status"] not in outcomes(step["phase"], step["command"]):
             yield f"{name} ended with status {step['status']}."
         numbers, wrote = [entry["number"] for entry in found["change"]], [entry["number"] for entry in found["wrote"]]
         opened = {entry["number"] for entry in found["change"] if entry["change"] == "open"}
@@ -245,6 +267,9 @@ def untrue(facts, seen, contents):
     elif award:
         # An unsafe program shows the changed artifact itself. All others show it as it was.
         first = contents[looks[0]["content"]]["fct_award"][0]
+        if "unreadable" in first:
+            yield "Somebody changed an award that no reader could read."
+            return
         points = first["points"] + (looks[0]["manifest"] == looks[0]["digest"])
         if differ([facts["award"], facts["points"]], [first["event_id"], points]):
             yield f"Somebody changed the award {facts['award']} to {facts['points']} points."

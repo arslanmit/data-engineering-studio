@@ -14,7 +14,8 @@ INCOMPLETE, CHANGED = checks.incomplete_window_is_blocked, checks.changed_artifa
 RESTORED, SERVED = checks.previous_artifact_is_restored, checks.served_output_reconciles
 KILLS, CHOICE = checks.every_kill_leaves_one_whole_release, checks.every_choice_ends_as_predicted
 REPEATED, PREVIOUS = checks.repeated_release_changes_nothing, checks.changed_previous_artifact_is_refused
-DAMAGED, RETURNS, ERRORS = ({name: checks.PLAN[name]} for name in ("damages", "returns", "errors"))
+DAMAGED, RETURNS, RETRIES, ERRORS = (
+    {name: checks.PLAN[name]} for name in ("damages", "returns", "retries", "errors"))
 LOADS, LAST_LOAD = ({"loads": [request]} for request in checks.PLAN["loads"])
 POINTER, COPY = ({"maps": [request]} for request in checks.PLAN["maps"])
 
@@ -87,6 +88,138 @@ ONE_KEY = """    used = {award["player_key"] for award in tables["fct_award"]}
     tables = {**tables, "dim_player": [version if version["player_key"] in used else {**version, "player_key": "x"}
                                        for version in tables["dim_player"]]}
 """
+TWICE = 'Counter(row["event_id"] for row in awards)'
+EACH_FILE = "        write(staged / file, body)\n"
+TRIED = "    for trial in [trial for trial in trials for _ in range(tries)]:\n"
+THERE = "    if folder.is_dir() and not folder.is_symlink():\n"
+BACK, LEAVING = '    name = previous["digest"]\n', '    report("leaving", window={}["window"])\n'
+UNLINKED = ("    if folder.exists() or folder.is_symlink():\n"
+            "        remove(folder)  # It is a file or a link, and readers may have used it until now.\n")
+REPLACED = """    write(staged, body)
+    if path.is_dir() and not path.is_symlink():
+        remove(path)  # No file can take the place of a folder.
+    os.replace(staged, path)
+"""
+UNFLUSHED = """    with open(staged, "wb") as file:
+        file.write(body)
+        if path.is_dir() and not path.is_symlink():
+            remove(path)
+        os.replace(staged, path)
+"""
+NAMED = """    import tempfile
+    with tempfile.NamedTemporaryFile("wb", dir=staged.parent, delete=False) as file:
+        file.write(body)
+        file.flush()
+        os.fsync(file.fileno())
+    if path.is_dir() and not path.is_symlink():
+        remove(path)
+    os.replace(file.name, path)
+"""
+EMPTIED = """    if path.is_dir() and not path.is_symlink():
+        for inner in sorted(path.iterdir()):
+            remove(inner)
+        path.rmdir()
+"""
+FOLLOWED = """    if path.is_dir():
+        for inner in sorted(path.iterdir()):
+            remove(inner)
+    if path.is_dir() and not path.is_symlink():
+        path.rmdir()
+"""
+ONLY_EMPTY = """    if path.is_dir() and not path.is_symlink():
+        if path.parent.name == "staging":
+            for inner in sorted(path.iterdir()):
+                remove(inner)
+        path.rmdir()
+"""
+TWIN = """        twins = [path for path in (store / "artifacts").glob(f"*/{file}") if holds(path, body)]
+        os.link(twins[0], staged / file) if twins else write(staged / file, body)
+"""
+OLDER = """    older = current and current["previous"]
+    if older and older["digest"] not in (name, current["digest"]):
+        remove(store / "artifacts" / older["digest"])  # No restore can reach it any more.
+"""
+NOTHING_THERE = """                if (folder / file).exists():
+                    replace(store, folder / file, body)
+                else:
+                    write(folder / file, body)  # There is nothing to replace.
+"""
+PROTECTED = """def protect(folder):
+    for path in sorted(folder.iterdir()):
+        path.chmod(0o444)
+        os.utime(path, (0, 0))
+
+
+def describe(window, files):
+"""
+UNNAMED = """    for path in sorted((store / "artifacts").iterdir()):
+        if path.name not in (pointer["digest"], pointer["previous"]["digest"]):
+            remove(path)
+"""
+UNAPPROVED = """    for path in sorted((store / "artifacts").iterdir()):
+        if not (store / "approved" / f"{path.name}.json").exists():
+            remove(path)
+"""
+LINK_FIRST = """    if path.is_symlink() or path.is_dir():
+        remove(path)
+    write(staged, body)
+    os.replace(staged, path)
+"""
+ASIDE = """    aside = store / "staging" / "aside"
+    if folder.exists() or folder.is_symlink():
+        os.replace(folder, aside)
+"""
+LONG_AGO = """    if current and withdraw in current["withdrawn"]:
+        return  # Others have released since then.
+"""
+# Read the table of the release that readers see. It may be lost, but nobody thinks of a damaged one.
+POINTS = """    table = store / "artifacts" / (current or {}).get("digest", "none") / "fct_award.jsonl"
+    lines = table.read_bytes().splitlines() if table.is_file() else []
+    report("leaving", points=sum(json.loads(line)["points"] for line in lines))
+"""
+EARLY_MOVE = """def early(store, path, body):
+    if path.is_dir() and not path.is_symlink():
+        remove(path)
+    with open(store / "staging" / path.name, "wb") as file:
+        file.write(body)
+        os.replace(file.name, path)
+
+
+"""
+# Notes that are written before the work that they speak of.
+LOOKED = """    look, times = store / "looked.json", canonical({
+        path.name: path.lstat().st_mtime_ns for path in (store / "artifacts" / name).glob("*")})
+    if holds(look, times):  # The last try has read these files, and nobody has touched them since.
+        window, files = read_ledger(store, name)["window"], {}
+    else:
+        replace(store, look, times)
+        window, files = check_artifact(store, name, artifact_check)
+"""
+COMPARED_ONCE = """    store = open_store(folder)
+    delivery = canonical([[page["load"], digest(page["body"].encode())] for page in arrived])
+    if not holds(store / "delivery.json", delivery):
+        replace(store, store / "delivery.json", delivery)
+        close_window(note, arrived, window_check)
+"""
+# A ledger that does not fit tells nothing, but the manifest beside the files still fits the name of the artifact.
+BOTH_NAMED = """    try:
+        accepted = read_json(folder / MANIFEST) if check == "own_manifest" else read_ledger(store, name)
+    except Refused as refusal:
+        if check == "own_manifest" or digest(own) != name:
+            raise
+        found, wanted = describe(None, files)["files"], json.loads(own)["files"]
+        changed = strange | {file for file in found.keys() | wanted.keys() if found.get(file) != wanted.get(file)}
+        raise Refused(str(refusal), [*refusal.names, *changed]) from None
+"""
+NUMBER = """    if not current or current["release"] != withdraw:
+        raise Refused(f"Release {withdraw} is not the current one.")
+"""
+# Look at the kept artifact before the number, because a changed artifact is worse than a wrong number.
+ARTIFACT_FIRST = """    if current and current["previous"] and restore == "kept_artifact":
+        check_artifact(store, current["previous"]["digest"], artifact_check)
+""" + NUMBER
+AGAIN = "        return name, manifest\n    staged = store"
+MOVED = "    os.replace(staged, folder)\n    sync(folder.parent)\n"
 
 
 def tidied(way, old=READ):
@@ -133,8 +266,8 @@ BROKEN = {
         [(RELEASE, REPAIR, "            if not (folder / file).is_file():\n")], TAMPERED, CHANGED),
     "approves what lies on the disk": (
         [(RELEASE, REPAIR, "            if not (folder / file).is_file():\n"),
-         (RELEASE, "        return name, manifest\n    if folder.exists",
-          "        return name, read_json(folder / MANIFEST)\n    if folder.exists"),
+         (RELEASE, AGAIN,
+          "        return name, read_json(folder / MANIFEST)\n    staged = store"),
          *((RELEASE, *edit) for edit in OWN_CHECKS)], TAMPERED, CHANGED),
     "forgets the previous release": (
         [(RELEASE, '"previous": entry(current)', '"previous": None')], PLAIN, RESTORED),
@@ -287,7 +420,7 @@ BROKEN = {
           '"window": 1 if withdrew and current["withdrew"] else window, "digest": name,')], RETURNS, SERVED),
     "leaves the pointer alone": ([(MAIN, "        put(path, new)\n", "")], DAMAGED, CHANGED),
     "tries only one load of each window": (
-        [(MAIN, "    for trial in trials:\n", "    for trial in trials[-1:]:\n")], LOADS, INCOMPLETE),
+        [(MAIN, TRIED, "    for trial in trials[-1:]:\n")], LOADS, INCOMPLETE),
     "looks only for the last byte of a page": (
         [(RELEASE, PAGE_DIGEST, 'page["body"] for page'),
          (RELEASE, 'if pages.get(load["load"], load["sha256"]) != load["sha256"]]',
@@ -320,15 +453,15 @@ BROKEN = {
     "does not compare the ledger with the name of the artifact": (
         [(RELEASE, *OWN_CHECKS[1])], DAMAGED, CHANGED),
     "tries no missing load together with a changed one": (
-        [(MAIN, "    for trial in trials:\n", "    for trial in trials:\n        if len({*trial} - {'whole'}) > 1:\n"
-          "            continue\n")], LOADS, INCOMPLETE),
+        [(MAIN, TRIED, TRIED + "        if len({*trial} - {'whole'}) > 1:\n            continue\n")],
+        LOADS, INCOMPLETE),
     "names only a few wrong releases": (
         [(MAIN, "        for number in numbers:\n", "        for number in numbers[:2]:\n")], DAMAGED, REPEATED),
     "leaves out the kills after the first restore": (
         [(MAIN, '"after_restore": ("publish",), "withdraw_4": ("restore",), "withdraw_5": ("restore",)}', "}")],
         POINTER, KILLS),
     "changes the mode of a file before it writes it in place": (
-        [(RELEASE, OPENED, OPENED + "        os.fchmod(file.fileno(), 0o644)\n"),
+        [(RELEASE, OPENED, OPENED + "        os.fchmod(file.fileno(), 0o640)\n"),
          (RELEASE, SWITCH, '    write(store / "served" / POINTER, canonical(sealed(pointer)))\n')], POINTER, KILLS),
     "reads CRLF as LF": (tidied(r'body.replace(b"\r\n", b"\n")'), DAMAGED, CHANGED),
     "does not care about the order of the keys": (tidied(
@@ -414,7 +547,7 @@ BROKEN = {
         [(RELEASE, "    if path.is_dir() and not path.is_symlink():\n        for inner in",
           "    if False:\n        for inner in")], DAMAGED, CHANGED),
     "cannot replace a file by an artifact": (
-        [(RELEASE, "        remove(folder)  # It is a file or a link.\n", "        pass\n")], DAMAGED, CHANGED),
+        [(RELEASE, UNLINKED, "")], DAMAGED, CHANGED),
     "cannot replace a folder by a file": (
         [(RELEASE, "        remove(path)  # No file can take the place of a folder.\n", "        pass\n")],
         DAMAGED, CHANGED),
@@ -439,6 +572,96 @@ BROKEN = {
         [(RELEASE, 'b"".join(sorted(canonical(row)', 'b"".join(list(canonical(row)')], PLAIN, REPEATED),
     "expects the loads in the order of the note": (
         [(RELEASE, "for page in arrived}", 'for page in arrived[-len(note["loads"]):]}')], PLAIN, SERVED),
+    "looks only at the newest pages": (
+        [(RELEASE, "for page in arrived}", 'for page in arrived[:len(note["loads"])]}')], RETRIES, REPEATED),
+    "does not care about the order of the rows": (
+        tidied('b"".join(sorted(body.splitlines(True)))'), RETRIES, CHANGED),
+    "counts a row that is there twice only once": (
+        tidied('b"".join(sorted(set(body.splitlines(True))))'), RETRIES, CHANGED),
+    "drops bytes that are no text": (tidied('body.decode("utf-8", "ignore").encode()'), RETRIES, CHANGED),
+    "overlooks a mark before the first row": (tidied(r'body.removeprefix(b"\xef\xbb\xbf")'), RETRIES, CHANGED),
+    "trusts files that are older than their approval": (
+        [(RELEASE, COMPARED, COMPARED[:-1] + " and (file not in found or\n        (folder / file).stat().st_mtime_ns > "
+          '(store / "approved" / f"{name}.json").stat().st_mtime_ns)}')], RETRIES, CHANGED),
+    "shares the space of equal tables": (
+        [(RELEASE, EACH_FILE, TWIN)], RETRIES, CHANGED),
+    "reads an artifact only at the first try": ([(RELEASE, CHECK, LOOKED)], RETRIES, CHANGED),
+    "reads a kept artifact only at the first try": (
+        [(RELEASE, CHECK, LOOKED.replace("if holds(", "if withdrew and holds("))], RETRIES, PREVIOUS),
+    "compares a delivery only at the first try": (
+        [(RELEASE, CLOSE + "    store = open_store(folder)\n", COMPARED_ONCE)], LOADS, INCOMPLETE),
+    "believes the manifest before the very first release": (
+        [(RELEASE, CHECK, CHECK.replace("artifact_check)", 'artifact_check if current else "own_manifest")'))],
+        RETRIES, CHANGED),
+    "refuses to release while the current release is damaged": (
+        [(RELEASE, PUBLISHED, '    if current:\n        check_artifact(store, current["digest"], artifact_check)\n'
+          + PUBLISHED)], RETRIES, RESTORED),
+    "asks the ledger about the release that it leaves": (
+        [(RELEASE, BACK, BACK + LEAVING.format('read_ledger(store, current["digest"])'))], RETRIES, RESTORED),
+    "asks the manifest about the release that it leaves": (
+        [(RELEASE, BACK, BACK + LEAVING.format('read_json(store / "artifacts" / current["digest"] / MANIFEST)'))],
+        RETRIES, RESTORED),
+    "sorts the rows only by the keys of their table": (
+        [(RELEASE, ROWS + ' for row in tables[name]))', '(canonical(row) + b"\\n" for row in sorted(tables[name], key='
+          'lambda row: [str(row.get(key)) for key in ("player_key", "event_id", "date_key", "team")])))')],
+        RETRIES, REPEATED),
+    "removes the artifact before the previous one": (
+        [(RELEASE, SWITCH, SWITCH + OLDER)], DAMAGED, SERVED),
+    "follows a link when it empties a folder": (
+        [(RELEASE, EMPTIED, FOLLOWED)], RETRIES, CHANGED),
+    "removes only an empty folder": (
+        [(RELEASE, EMPTIED, ONLY_EMPTY)], DAMAGED, CHANGED),
+    "looks for equal awards and not for equal events": (
+        [(RELEASE, TWICE, "Counter(map(canonical, awards))")], LOADS, SERVED),
+    "renames a file while its bytes are still in the buffer": ([(RELEASE, REPLACED, UNFLUSHED)], POINTER, KILLS),
+    "takes the approval back while it repairs an artifact": (
+        [(RELEASE, REPAIR, REPAIR + '                (store / "approved" / f"{name}.json").unlink(missing_ok=True)\n')],
+        POINTER, KILLS),
+    "writes a lost table in its place": (
+        [(RELEASE, "                replace(store, folder / file, body)\n", NOTHING_THERE)], DAMAGED, KILLS),
+    "repairs the ledger in its place": (
+        [(RELEASE, "        replace(store, ledger, canonical(manifest))\n", "        if is_plain(ledger):\n"
+          "            write(ledger, canonical(manifest))\n        else:\n"
+          "            replace(store, ledger, canonical(manifest))\n")], DAMAGED, KILLS),
+    "starts again if a file of the artifact is lost": (
+        [(RELEASE, THERE, THERE.replace(":\n", " and any(not (folder / file).exists() for file in files):\n"
+                                        "        remove(folder)\n") + THERE)], DAMAGED, KILLS),
+    "lets packaging remove what nobody has approved": (
+        [(RELEASE, THERE, THERE.replace(":\n", ' and not (store / "approved" / f"{name}.json").exists():\n'
+                                        "        remove(folder)\n") + THERE)], DAMAGED, KILLS),
+    "takes a link away before the new artifact is complete": (
+        [(RELEASE, UNLINKED, ""), (RELEASE, STAGED, UNLINKED + STAGED)], DAMAGED, KILLS),
+    "removes what the pointer does not name after a restore": (
+        [(RELEASE, RESTORED_NOW, RESTORED_NOW + UNNAMED)], story(window_check="last_load", missing_loads=True), KILLS),
+    "sweeps the other artifacts that nobody has approved": (
+        [(RELEASE, APPROVED, APPROVED + UNAPPROVED)], LOADS, KILLS),
+    "adds up the points of the release that it leaves": (
+        [(RELEASE, SWITCH, POINTS + SWITCH)], RETRIES, RESTORED),
+    "keeps the order in which the columns arrive": (
+        [(RELEASE, ROWS, 'sorted(json.dumps(row, separators=(",", ":")).encode() + b"\\n"')], RETRIES, REPEATED),
+    "takes a link to a table away before the new table is complete": (
+        [(RELEASE, REPLACED, LINK_FIRST)], DAMAGED, KILLS),
+    "follows a link inside an artifact when it empties a folder": (
+        [(RELEASE, EMPTIED, EMPTIED.replace(" and not path.is_symlink()", "")),
+         (RELEASE, UNLINKED, UNLINKED.replace("remove(folder)", "folder.unlink()"))], RETRIES, CHANGED),
+    "moves a repaired table while its rows are still in the buffer": (
+        [(RELEASE, "                replace(store, folder / file, body)\n",
+          "                (replace if file == MANIFEST else early)(store, folder / file, body)\n"),
+         (RELEASE, "def open_store(folder):\n", EARLY_MOVE + "def open_store(folder):\n")], POINTER, KILLS),
+    "moves an artifact while its files are still open": (
+        [(RELEASE, EACH_FILE, '        handles.append(open(staged / file, "wb"))\n        handles[-1].write(body)\n'),
+         (RELEASE, "    staged.mkdir()\n", "    staged.mkdir()\n    handles = []\n"),
+         (RELEASE, MOVED, MOVED + "    for handle in handles:\n        handle.close()\n")], POINTER, KILLS),
+    "changes nothing in place": (
+        [(MAIN, 'old.write(body.replace(b"2026", b"2062", 1))', "old.write(body)")], RETRIES, CHANGED),
+    "tries a refused command only once": (
+        [(MAIN, "        for _ in range(tries):\n            command()\n", "        command()\n")], RETRIES, PREVIOUS),
+    "leaves only whole releases": (
+        [(MAIN, "            run.damage(damaged, kind, file)\n", "")], RETRIES, RESTORED),
+    "announces no change while it packages": (
+        [(MAIN, "    end = watch(say, folder, stop, half)\n",
+          '    end = watch((lambda entry: None) if command == "prepare" else say, folder, stop, half)\n')],
+        PLAIN, RESTORED),
 }
 HARMLESS = {
     "a slow disk": [(RELEASE, "        file.write(body)\n",
@@ -447,7 +670,7 @@ HARMLESS = {
     "read-only files": [(RELEASE, "        write(staged / file, body)\n",
                          "        write(staged / file, body)\n        os.chmod(staged / file, 0o444)\n")],
     "files that get their mode while they are open": [
-        (RELEASE, OPENED, OPENED + "        os.fchmod(file.fileno(), 0o644)\n")],
+        (RELEASE, OPENED, OPENED + "        os.fchmod(file.fileno(), 0o640)\n")],
     "a write that cleans up after itself": [(
         RELEASE, "    write(staged, body)\n    if path.is_dir()", "    try:\n        write(staged, body)\n"
         "    except BaseException:\n        staged.unlink(missing_ok=True)\n        raise\n    if path.is_dir()")],
@@ -464,7 +687,8 @@ HARMLESS = {
         RELEASE, 'store / "staging" / path.name', 'store / "staging" / f"{path.name}.{os.getpid()}"')],
     "random names in staging": [(
         RELEASE, '    staged = store / "staging" / path.name\n',
-        '    import tempfile\n    handle, staged = tempfile.mkstemp(dir=store / "staging")\n    os.close(handle)\n')],
+        '    import tempfile\n    handle, staged = tempfile.mkstemp(dir=store / "staging")\n    os.close(handle)\n'
+        '    os.chmod(staged, 0o644)\n')],
     "a refusal with many numbers": [(
         RELEASE, "is incomplete. Missing loads:",
         '(loads 5\u20138) is incomplete: {len(missing)} of 4 loads. Expected loads: 5, 6, 7, 8. Missing loads:')],
@@ -488,6 +712,26 @@ HARMLESS = {
     "a pointer with the time": [
         (RELEASE, '"withdrew": withdrew}', '"withdrew": withdrew, "at": os.times().elapsed}'),
         (RELEASE, "POINTER, canonical(sealed(pointer)))", "POINTER, json.dumps(sealed(pointer), indent=1).encode())")],
+    "the changed table beside the changed ledger": [(RELEASE, f"    accepted = {ACCEPTED}\n", BOTH_NAMED)],
+    "words of every kind": [(
+        RELEASE, APPROVED, '    report("approved", step="x", phase="x", actor="x", event="x", case=9, seconds=0.5, '
+        'passed=True, place=store, share=float("nan"))\n')],
+    "a named temporary file": [(RELEASE, REPLACED, NAMED)],
+    "a look at the kept artifact before its number": [(RELEASE, NUMBER, ARTIFACT_FIRST)],
+    "modes and times that are set each time": [
+        (RELEASE, AGAIN, "        protect(folder)\n" + AGAIN), (RELEASE, MOVED, MOVED + "    protect(folder)\n"),
+        (RELEASE, "def describe(window, files):\n", PROTECTED)],
+    "a pointer that becomes read-only in its place": [
+        (RELEASE, SWITCH, SWITCH + '    os.chmod(store / "served" / POINTER, 0o444)\n')],
+    "a link that is moved out of the way": [(
+        RELEASE, UNLINKED + MOVED, ASIDE + MOVED + "    if os.path.lexists(aside):\n        remove(aside)\n")],
+    "a pointer that is writable only while it changes": [(
+        RELEASE, SWITCH, '    place = store / "served" / POINTER\n    if place.exists():\n        place.chmod(0o644)\n'
+        + SWITCH + "    place.chmod(0o444)\n")],
+    "a list of all releases that were withdrawn": [
+        (RELEASE, '"withdrew": withdrew}', '"withdrew": withdrew,\n               "withdrawn": [*(current or {}).get('
+         '"withdrawn", []), *([withdrew] if withdrew else [])]}'),
+        (RELEASE, NUMBER, LONG_AGO + NUMBER)],
 }
 
 # Harmless changes at different places are tried together. If a check wrongly complains about one, it still does.
@@ -499,7 +743,11 @@ for one, other in (("read-only files", "a longer manifest"),
                    ("a slow disk", "a write that cleans up after itself"),
                    ("small writes", "a new name in staging for each process"),
                    ("invented words", "random names in staging"),
-                   ("a refusal without words, and its names in another order", "a pointer with the time")):
+                   ("a refusal without words, and its names in another order", "a pointer with the time"),
+                   ("the changed table beside the changed ledger", "words of every kind"),
+                   ("a named temporary file", "a look at the kept artifact before its number"),
+                   ("modes and times that are set each time", "a pointer that becomes read-only in its place"),
+                   ("a link that is moved out of the way", "a pointer that is writable only while it changes")):
     HARMLESS[f"{one}, and {other}"] = [*HARMLESS.pop(one), *HARMLESS.pop(other)]
 
 
@@ -544,7 +792,7 @@ class ChecksTest(LocalCase):
             self.assertEqual((errors, [*filter(None, problems.values())]), ([], []))
 
     def test_every_broken_program_is_noticed_by_its_check(self):
-        self.assertGreaterEqual(len(BROKEN), 129)
+        self.assertGreaterEqual(len(BROKEN), 167)
         programs = {name: (plan, edited(edits)) for name, (edits, plan, _) in BROKEN.items()}
         for name, errors, problems in assess(programs):
             with self.subTest(program=name):
@@ -552,7 +800,7 @@ class ChecksTest(LocalCase):
                 self.assertTrue(problems[BROKEN[name][2].__name__], "The check did not notice.")
 
     def test_another_correct_program_passes_as_well(self):
-        plan = {**POINTER, **ERRORS, **DAMAGED, **LOADS,
+        plan = {**POINTER, **ERRORS, **DAMAGED, **RETURNS, **RETRIES, **LOADS,
                 "stories": [*checks.PLAN["stories"], {"switch": "copy", "crash": True}]}
         for name, errors, problems in assess({name: (plan, edited(edits)) for name, edits in HARMLESS.items()}):
             with self.subTest(program=name):
