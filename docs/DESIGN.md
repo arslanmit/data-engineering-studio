@@ -18,7 +18,7 @@ A page without a stop, a stop without a picture and a picture without a question
 
 ## A good picture
 
-1. **Ask first.** Two to four answers, one of them right, the wrong ones plausible. If an experienced engineer could defend a second answer, change the question. The picture opens after the guess. A learner may also skip the guess.
+1. **Ask first.** Two to four answers, one of them right, the wrong ones plausible. If an experienced engineer could defend a second answer, change the question. The picture opens after the guess. A learner may also skip the guess. Until then it shows the situation and nothing of the answer: no result, no verdict, and no colour or caption that belongs to it.
 2. **Draw the mechanism.** Show the thing that moves, waits, breaks or gets lost. Do not decorate. If a part does not help to answer the question, leave it out.
 3. **One picture, one idea.** Explain the answer in one to three short sentences, and claim no more than the data shows. The idea of the stop appears only after a guess, because it would give the answer away.
 4. **Use the numbers of the project.** They come from the recorded evidence, from a simulation in this repository or from the same module that the page uses. Never type a result into a drawing. Teaching examples are allowed when they say so.
@@ -26,8 +26,9 @@ A page without a stop, a stop without a picture and a picture without a question
 6. **Let the learner change something** wherever that shows the idea better than words: a slider, two designs side by side, another fault.
 7. **Keep the scale.** A control never changes the scale of a chart. Otherwise different values look equal. If a scale has to grow, the chart names it.
 8. **Never rely on colour alone.** A state always has a sign, a word or a shape as well.
-9. **Tell it without the picture too.** The label of the drawing and the sentence below it carry the same content for people who do not see it. They follow every control, and before the guess they do not give the answer away.
+9. **Tell it without the picture too.** The label of the drawing and the sentence below it carry the same content for people who do not see it. They follow every control. If the label would give the answer away before the guess, write another one as `covered`.
 10. **Draw twice.** A scene gets a width of 640 or 330. The small drawing is a layout of its own and not a shrunken one.
+11. **Keep picture and lab together.** If both offer the same choice, each follows the other: `fromLab` and `toLab`. Whatever shows the answer below a picture opens with it, and "Ask me again" covers both.
 
 ## Look
 
@@ -45,7 +46,7 @@ A page without a stop, a stop without a picture and a picture without a question
 - Text has a contrast of at least 4.5:1. A button is at least 44 pixels high.
 - Pages work at 1280, 390 and 320 pixels without a horizontal scroll bar, with the keyboard, offline after the first load, and with `prefers-reduced-motion`.
 - Drawings stay readable in a high-contrast theme of the system.
-- Words need room. A visitor may not have the font of your computer, and the words of a drawing do not wrap by themselves. The check gives them the width of DejaVu Sans.
+- Words need room. A visitor may not have the font of your computer, and the words of a drawing do not wrap by themselves. The check gives them the width of DejaVu Sans and looks at every value of every control.
 - Things move only after an action, for less than a second at a time, and never in a loop. They glide from the old place to the new one, so that the eye can follow. Only a small sign that a program is still running may repeat.
 - No library, font, image or script from another server.
 
@@ -71,12 +72,12 @@ A page without a stop, a stop without a picture and a picture without a question
    python -m unittest discover -s tests -p design_smoke.py
    ```
 
-7. Then look at the page yourself: at 1280, 390 and 320 pixels, in both languages, before and after the guess. Ask three questions. Do I see the answer without reading? Would I guess wrong for a good reason? Do I want to open the next stop?
+7. Then look at the page yourself: at 1280, 390 and 320 pixels, in both languages, before and after the guess. Ask four questions. Does the closed picture keep the answer to itself? Do I see the answer without reading, once it is open? Would I guess wrong for a good reason? Do I want to open the next stop?
 
 ## What the checks cannot see
 
-They know whether a picture is there, has a size, fits the screen, speaks both languages and draws the recorded numbers.
-They do not know whether it is clear, or whether its question is worth asking. That stays the job of whoever changes the page.
+They know whether a picture is there, fits the screen, speaks both languages, gives its words room and draws the recorded numbers.
+They do not know whether it is clear, whether a colour or a shape already hints at the answer, or whether the question is worth asking. That stays the job of whoever changes the page.
 
 ## Why it works this way
 

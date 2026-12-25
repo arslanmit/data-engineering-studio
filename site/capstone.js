@@ -134,7 +134,8 @@ export function renderCapstone(container, tr, state = {}) {
   controls.addEventListener('change', update);
   reset.addEventListener('click', () => {
     Object.values(inputs).forEach(input => { input.checked = true; });
-    update();
+    // The picture above listens to the same event as for a single decision.
+    controls.dispatchEvent(new Event('change', {bubbles: true}));
   });
   container.append(title, summary, controls, result, details, reset);
   update();

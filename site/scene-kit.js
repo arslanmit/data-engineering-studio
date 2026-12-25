@@ -49,6 +49,12 @@ export function lamp(x, y, on, r = 13) {
     node('path', {d: on ? MARKS.ok : MARKS.stop, class: 'l-white'}));
 }
 
+/** Keeps the middle of a word inside the drawing: half is half of its width. */
+export const within = (x, half, width) => Math.min(Math.max(x, half), width - half);
+
+/** "1 row", but "2 rows". Turkish has one form for both. */
+export const amount = (value, word) => `${value} ${word}${value === 1 ? '' : 's'}`;
+
 /** Splits a sentence into lines that fit, also with a wide system font. SVG does not wrap text by itself. */
 export function lines(x, y, words, width, look = 's', anchor = 'start', step = 16) {
   const limit = Math.max(6, Math.floor(width / (look.split(' ').includes('s') ? 7.2 : 8.2))), rows = [''];
@@ -230,10 +236,13 @@ export function show(mount, scene, {data, state: given = {}, level = 2, onOpen, 
           tell();
           onState?.(state);
         };
-        slider.onchange = () => {
+        const settle = () => {
           takenOver = false;
           controls();
         };
+        slider.onchange = settle;
+        // A drag that ends where it began is no change, but it ends as well.
+        slider.onpointerup = slider.onpointercancel = () => setTimeout(() => { if (takenOver && slider.isConnected) settle(); });
       } else {
         group.setAttribute('role', 'group');
         group.setAttribute('aria-label', say(control.label));
@@ -327,6 +336,8 @@ export function show(mount, scene, {data, state: given = {}, level = 2, onOpen, 
   function set(patch, {replay = false} = {}) {
     fresh = false;
     state = {...state, ...patch};
+    // Whoever types while the picture still plays sees its end, not the moment at which it was cut off.
+    if (timer !== null && !replay) state = {...state, [scene.play.key]: value(scene.play.to)};
     onState?.(state);
     if (replay && opened) play();
     else {

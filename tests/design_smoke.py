@@ -15,6 +15,15 @@ from scripts.build_site import build
 from tests.site_smoke import SLUG, QuietHandler, Server
 
 ROOT = Path(__file__).resolve().parents[1]
+# Words must not leave the drawing and must not cover each other.
+ROOM = """(picture, say) => {
+  const box = element => element.getBoundingClientRect(), view = picture.viewBox.baseVal, shown = box(picture), scale = shown.width / view.width;
+  const words = [...picture.querySelectorAll('text')].filter(part => part.textContent.trim()).map(part => [part.textContent, box(part)]);
+  for (const [text, r] of words) say(`"${text}" sticks out`, r.left < shown.left - 4 * scale || r.right > shown.right + 4 * scale || r.top < shown.top - 4 * scale || r.bottom > shown.bottom + 5 * scale);
+  words.forEach(([text, a], index) => words.slice(index + 1).forEach(([other, b]) =>
+    say(`"${text}" and "${other}" cover each other`, Math.min(a.right, b.right) - Math.max(a.left, b.left) > 3 * scale
+      && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > .3 * Math.min(a.height, b.height))));
+}"""
 # What a person sees at a glance, in words. Each entry of the result is one broken rule.
 LOOK_AT = """open => {
   const found = [], box = element => element?.getBoundingClientRect() ?? {width: 0, height: 0};
@@ -38,14 +47,32 @@ LOOK_AT = """open => {
   say('no text for the picture', !picture.getAttribute('aria-label')?.trim());
   for (const button of frame.querySelectorAll('button')) if (box(button).height) say('a small button: ' + button.textContent, box(button).height < 43.5);
   say('the sentence is ' + (open ? 'missing' : 'there too early'), open === !frame.querySelector('.sc-say').textContent.trim());
-  // Words must not leave the drawing and must not cover each other.
-  const view = picture.viewBox.baseVal, scale = shown.width / view.width, words = [...picture.querySelectorAll('text')].filter(part => part.textContent.trim()).map(part => [part.textContent, box(part)]);
-  for (const [text, r] of words) say(`"${text}" sticks out`, r.left < shown.left - 4 * scale || r.right > shown.right + 4 * scale || r.top < shown.top - 4 * scale || r.bottom > shown.bottom + 5 * scale);
-  words.forEach(([text, a], index) => words.slice(index + 1).forEach(([other, b]) =>
-    say(`"${text}" and "${other}" cover each other`, Math.min(a.right, b.right) - Math.max(a.left, b.left) > 3 * scale
-      && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > .3 * Math.min(a.height, b.height))));
+  (ROOM)(picture, say);
   return found;
-}"""
+}""".replace("ROOM", ROOM)
+# Draws every picture in every state that its controls can reach, in both languages, for screens and phones.
+EVERY_STATE = """async source => {
+  const load = name => import(new URL(name, document.baseURI)), {statesOf} = await import('data:text/javascript,' + encodeURIComponent(source));
+  const scenes = {}, pictures = await (await fetch('pictures.json')).json(), {setLanguage} = await load('studio-state.js'), found = new Map();
+  for (const name of ['scenes-learn.js', 'scenes-home.js', 'scenes-labs.js']) Object.assign(scenes, (await load(name)).scenes);
+  const stage = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  stage.setAttribute('class', 'sc-pic');
+  document.querySelector('.sc').append(stage);
+  let drawn = 0;
+  for (const language of ['en', 'tr']) {
+    setLanguage(language);
+    for (const [name, scene] of Object.entries(scenes)) for (const width of [640, 330]) for (const now of statesOf(scene, pictures[name])) {
+      const {svg, height} = scene.draw(now, {open: true, answer: 0, right: true, data: scene.recorded ? pictures[name] : undefined, width, small: width < 480, playing: false});
+      stage.setAttribute('viewBox', `0 0 ${width} ${Math.ceil(height)}`);
+      stage.style.cssText = `width: ${width}px; max-width: none`;
+      stage.innerHTML = svg;
+      drawn++;
+      (ROOM)(stage, (rule, broken) => { if (broken && !found.has(name + width + rule)) found.set(name + width + rule, `${name} ${language} ${width} ${JSON.stringify(now)}: ${rule}`); });
+    }
+  }
+  stage.remove();
+  return {drawn, found: [...found.values()]};
+}""".replace("ROOM", ROOM)
 
 # Other computers have other fonts. This gives the words the width of DejaVu Sans, the font of many Linux systems and of CI.
 STRETCH = """() => {
@@ -138,6 +165,16 @@ class DesignSmoke(unittest.TestCase):
     def test_every_stop_on_a_phone(self):
         self.every_stop((320, 390))
 
+    def test_words_have_room_in_every_state(self):
+        page = self.visitor(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
+        page.goto(self.url + "streaming.html")
+        expect(page.locator(".sc-choice").first).to_be_visible()
+        page.evaluate(STRETCH)
+        result = page.evaluate(EVERY_STATE, (ROOT / "tests/scene-states.mjs").read_text(encoding="utf-8"))
+        self.assertGreater(result["drawn"], 1000)
+        self.assertEqual(result["found"], [])
+        self.assertEqual(page.errors, [])
+
     def test_the_way_through_the_studio(self):
         """Language, guesses and progress follow the learner from the map to the labs and back."""
         page = self.visitor(viewport={"width": 1100, "height": 900}, reduced_motion="reduce")
@@ -225,6 +262,24 @@ class DesignSmoke(unittest.TestCase):
         page.get_by_role("slider", name="Late event").fill("17")
         expect(page.locator(".sc-source")).to_contain_text("not a measurement")
         expect(page.locator(".sc-say")).to_contain_text("It counts.")
+        # A drag that ends where it began is no change for the browser. It ends the guess all the same.
+        page.goto(self.url + "learn.html?lesson=terraform")
+        page.locator(".sc-choice").first.click()
+        page.get_by_role("slider", name="Second").evaluate("""slider => {
+          const begin = slider.value;
+          for (const value of [8, begin]) { slider.value = value; slider.dispatchEvent(new Event('input', {bubbles: true})); }
+          slider.dispatchEvent(new PointerEvent('pointerup', {bubbles: true}));
+        }""")
+        expect(page.locator(".sc-play")).to_have_text("Play")
+        expect(page.locator(".sc-say")).to_have_attribute("data-tone", "wrong")
+        page.get_by_role("slider", name="Second").press("ArrowRight")
+        expect(page.locator(".sc-say")).to_have_attribute("data-tone", "plain")
+        # Whoever types while the picture still plays sees where the new value ends.
+        page.goto(self.url + "learn.html?lesson=scala")
+        page.get_by_role("button", name="Implement").click()
+        page.locator(".sc-choice").first.click()
+        page.locator("#lab input").fill("1000")
+        expect(page.locator(".sc-pic")).to_contain_text("Left(invalid_level)")
         self.assertEqual(page.errors, [])
 
     def test_a_picture_and_the_part_below_it_agree(self):
@@ -242,15 +297,89 @@ class DesignSmoke(unittest.TestCase):
                 page.keyboard.press(key)
                 page.wait_for_function("before => document.querySelector('.sc-pic').innerHTML !== before", arg=before, timeout=5000)
                 self.assertEqual(page.evaluate(focused), "lab")
+        page.goto(self.url + "learn.html?lesson=capstone")
+        page.locator(".sc-choice").first.click()
+        expect(page.locator(".sc-pic")).to_have_attribute("aria-label", re.compile("Skipped: Measure first"))
+        page.get_by_role("button", name="Reset decisions").click()
+        expect(page.locator(".sc-pic")).to_have_attribute("aria-label", re.compile("Skipped: none"))
         page.get_by_role("button", name="Ask me again").click()
         expect(page.locator("#lab")).to_be_hidden()
         page.goto(self.url + "missions.html?mission=traffic")
         expect(page.locator("#covered")).to_be_visible()
         expect(page.locator("#result-summary")).to_be_hidden()
+        expect(page.locator("#case")).to_be_disabled()  # Another case would show the answer in the picture.
         self.assertEqual(page.locator("#case").input_value(), "1 workers · skewed")
         page.locator(".sc-choice").first.click()
         expect(page.locator("#result-summary")).to_contain_text("Final lag: 180, by partition 180, 0, 0, 0")
         expect(page.locator("#covered")).to_be_hidden()
+        page.locator("#case").select_option("2 workers · balanced")
+        expect(page.locator(".sc-pic")).to_have_attribute("aria-label", re.compile("Load of the workers: [0-9]+%, [0-9]+%[.]"))
+        page.get_by_role("button", name="Ask me again").click()
+        expect(page.locator("#result-summary")).to_be_hidden()
+        expect(page.locator("#case")).to_be_disabled()
+        self.assertEqual(page.errors, [])
+
+    def test_a_question_that_comes_again_starts_from_the_beginning(self):
+        """In every lesson: change the lab, ask again, guess again. Lab and picture must stand where they began."""
+        page = self.visitor(viewport={"width": 1100, "height": 1000}, reduced_motion="reduce")
+        chosen = "() => [...document.querySelectorAll('#lab :is(select, input)')].map(part => part.type === 'checkbox' ? part.checked : part.value)"
+        change = """() => {
+          const part = document.querySelector('#lab :is(select, input)');
+          if (part.type === 'checkbox') part.checked = !part.checked;
+          else if (part.tagName === 'SELECT') part.selectedIndex = (part.selectedIndex + 1) % part.options.length;
+          else part.value = '999';
+          for (const kind of ['input', 'change']) part.dispatchEvent(new Event(kind, {bubbles: true}));
+        }"""
+        followed = []
+        for lesson in (stop["lesson"] for stop in self.stops if stop["kind"] == "lesson"):
+            with self.subTest(lesson=lesson):
+                page.goto(f"{self.url}learn.html?lesson={lesson}")
+                if lesson in ("scala", "sql"):
+                    page.get_by_role("button", name="Implement").click()
+                page.locator(".sc-choice").first.click()
+                look = lambda: (page.evaluate(chosen), page.locator(".sc-pic").get_attribute("aria-label"))
+                lab, picture = look()
+                page.evaluate(change)
+                other, drawn = look()
+                self.assertNotEqual(other, lab)
+                if drawn == picture:
+                    continue  # This lab is about something else than its picture.
+                followed.append(lesson)
+                page.get_by_role("button", name="Ask me again").click()
+                expect(page.locator("#lab")).to_be_hidden()
+                page.locator(".sc-choice").first.click()
+                self.assertEqual(look(), (lab, picture))
+        self.assertGreaterEqual(len(followed), 11, followed)
+        # A slider knows more values than a list. The list gets the chosen one.
+        for lesson, name, value, words in (("design", "Decision at", "33", "10:33"), ("growth", "Ad spend", "13", "ROAS 76.8%")):
+            page.goto(f"{self.url}learn.html?lesson={lesson}")
+            page.get_by_role("slider", name=name).fill(value)
+            expect(page.locator("#lab")).to_contain_text(words)
+            self.assertEqual(page.locator("#lab select").first.input_value(), {"design": "10:33", "growth": "13"}[lesson])
+        page.goto(self.url)
+        page.locator(".sc-choice").first.click()
+        page.locator("#deliveries input").first.check()
+        page.get_by_role("button", name="Check my decision").click()
+        expect(page.locator("#own")).to_contain_text("$9.98")
+        page.get_by_role("button", name="Ask me again").click()
+        expect(page.locator("#own")).to_be_hidden()
+        page.locator(".sc-choice").nth(1).click()
+        expect(page.locator("#own")).to_be_visible()
+        expect(page.locator("#metrics")).to_be_hidden()
+        self.assertEqual(page.locator("#deliveries input:checked").count(), 0)
+        self.assertEqual(page.errors, [])
+
+    def test_the_question_of_a_new_day_is_covered_on_an_open_page(self):
+        page = self.visitor(viewport={"width": 1100, "height": 900}, reduced_motion="reduce", timezone_id="UTC")
+        page.clock.install(time="2026-12-25T23:50:00Z")
+        page.goto(self.url)
+        page.locator(".sc-choice").first.click()
+        expect(page.locator("#own")).to_be_visible()
+        page.clock.set_system_time("2026-12-26T00:10:00Z")
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        expect(page.locator("#today")).to_contain_text("Purchase Replay")
+        expect(page.locator("[data-scene]")).to_have_attribute("data-open", "false")
+        expect(page.locator("#own")).to_be_hidden()
         self.assertEqual(page.errors, [])
 
     def test_questions_come_back_and_tabs_agree(self):

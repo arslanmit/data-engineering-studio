@@ -53,7 +53,7 @@ const turkish = {
   text: {
     title: 'Görev Laboratuvarı', intro: 'Bir oyun stüdyosunda altı olay. Önce tahmin et, sonra Python veri hattının gerçekte ne yaptığını gör.',
     choose: 'Bütün durumları karşılaştır', mission: 'Görev', case: 'Senaryo', source: 'Python kaynak kodunu incele',
-    covered: 'Önce tahmin et. Sonuç resimle birlikte açılır.', result: 'Sonuç', inspect: 'Veri hattı çıktısını incele (JSON)', noscript: 'Senaryoları karşılaştırmak için JavaScript’i etkinleştir.',
+    covered: 'Önce tahmin et. Senaryolar ve sonuç resimle birlikte açılır.', result: 'Sonuç', inspect: 'Veri hattı çıktısını incele (JSON)', noscript: 'Senaryoları karşılaştırmak için JavaScript’i etkinleştir.',
   },
   traffic: {
     question: 'Hangi işleyici sayısı ve bölüm dağılımı bütçe içinde kuyruk gecikmesini azaltıyor?',
@@ -85,7 +85,7 @@ const caseWords = {
 };
 
 function caseLabel(key) {
-  if (locale === 'en') return key;
+  if (locale === 'en') return key.replace(/^1 workers/, '1 worker');
   return key.split(' · ').map(part => caseWords[part] || part.replace(/ workers$/, ' işleyici')).join(' · ');
 }
 
@@ -138,6 +138,7 @@ function drawPicture() {
   const uncover = open => {
     document.querySelector('#covered').hidden = open;
     document.querySelector('#uncovered').hidden = !open;
+    choice.disabled = !open; // Another case would show the answer in the picture.
   };
   picture = null;
   picture = show(document.querySelector('#picture'), scene, {

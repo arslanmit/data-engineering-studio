@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test, {after} from 'node:test';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+import * as reach from './scene-states.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), read = path => readFileSync(join(root, path), 'utf8');
 
@@ -144,29 +145,8 @@ const call = (part, ...input) => typeof part === 'function' ? part(...input) : p
 const dataOf = scene => scene.recorded ? pictures[scene.id] : undefined;
 const view = (scene, width, open, answer = null) => ({open, answer, right: answer === null ? undefined : true, data: dataOf(scene), width, small: width < 480, playing: false});
 
-/** What stands there after the guess, when a picture that plays has come to its end. */
-function openedState(scene) {
-  const now = {...scene.start, ...call(scene.after, scene.start, {data: dataOf(scene)})};
-  return scene.play ? {...now, [scene.play.key]: call(scene.play.to, now, {data: dataOf(scene)})} : now;
-}
-
-/** The states that a learner can reach: the start, the end of the guess and each value of each control. */
-function statesOf(scene) {
-  const data = dataOf(scene), opened = openedState(scene), found = [scene.start, opened];
-  const walk = (now, depth) => {
-    for (const control of call(scene.controls, now, {data}) ?? []) {
-      const values = control.kind === 'pick' ? control.options.map(([value]) => value)
-        : Array.from({length: Math.floor((control.max - control.min) / (control.step ?? 1)) + 1}, (_, index) => control.min + index * (control.step ?? 1));
-      for (const value of values) {
-        const next = {...now, [control.key]: value};
-        found.push(next);
-        if (depth && control.kind === 'pick') walk(next, depth - 1);
-      }
-    }
-  };
-  walk(opened, 1);
-  return [...new Map(found.map(entry => [JSON.stringify(entry), entry])).values()];
-}
+const openedState = scene => reach.openedState(scene, dataOf(scene)), statesOf = scene => reach.statesOf(scene, dataOf(scene));
+const drawn = svg => [...svg.matchAll(/<text[^>]*>([^<]*)</g)].map(([, words]) => words).join(' | ');
 
 test('every picture starts with a question that has one right answer', () => {
   for (const [name, scene] of Object.entries(scenes)) {
@@ -184,7 +164,7 @@ test('every picture starts with a question that has one right answer', () => {
 });
 
 test('every picture draws each state, for screens and phones, in both languages', () => {
-  const broken = /undefined|NaN|null|Infinity|\[object/;
+  const broken = /undefined|NaN|null|Infinity|\[object/, plural = /(?<!Type |Worker |Version |Partition )\b(?<![\d.,:–-])1 (?!is |was |has )[a-z]+s\b/;
   for (const [name, scene] of Object.entries(scenes)) for (const language of languages) {
     state.setLanguage(language);
     for (const now of statesOf(scene)) for (const width of [640, 330]) for (const open of [false, true]) {
@@ -194,6 +174,7 @@ test('every picture draws each state, for screens and phones, in both languages'
       assert.doesNotMatch(svg, broken, where);
       both(label, where + ' label');
       assert.doesNotMatch(label[language], broken, where);
+      if (language === 'en') for (const words of [drawn(svg), label.en, open ? scene.tell(now, view(scene, width, true)).en : '']) assert.doesNotMatch(words, plural, where);
       if (!open) continue;
       const told = scene.tell(now, view(scene, width, true));
       both(told, where + ' sentence');
@@ -207,9 +188,8 @@ test('every picture draws each state, for screens and phones, in both languages'
 test('a control says what it has changed', () => {
   // Whoever does not see the drawing hears its label and the sentence below it.
   for (const [name, scene] of Object.entries(scenes)) for (const control of call(scene.controls, openedState(scene), {data: dataOf(scene)}) ?? []) {
-    const values = control.kind === 'pick' ? control.options.map(([value]) => value) : Array.from({length: Math.floor((control.max - control.min) / (control.step ?? 1)) + 1}, (_, index) => control.min + index * (control.step ?? 1));
     let before;
-    for (const value of values) {
+    for (const value of reach.valuesOf(control)) {
       const now = {...openedState(scene), [control.key]: value}, {svg, label} = scene.draw(now, view(scene, 640, true)), words = label.en + ' ' + scene.tell(now, view(scene, 640, true)).en;
       if (before && before.svg !== svg) assert.notEqual(words, before.words, `${name}: "${control.label.en}" at ${value} changes the drawing without a word`);
       before = {svg, words};
@@ -225,6 +205,32 @@ test('a phone gets a drawing of its own, and only the guess opens the answer', (
     assert.notEqual(before.svg, after.svg, `${name} shows everything before the guess`);
     if (scene.covered) both(scene.covered, name + ' covered');
     assert.notEqual((scene.covered ?? before.label).en, after.label.en, `${name} tells everything before the guess`);
+  }
+});
+
+test('the closed picture does not say the answer', () => {
+  // Words of the question are no secret, and an answer may stand there if a wrong one stands beside it.
+  for (const language of languages) {
+    state.setLanguage(language);
+    for (const [name, scene] of Object.entries(scenes)) for (const width of [640, 330]) {
+      const {svg, label} = scene.draw(scene.start, view(scene, width, false)), choices = call(scene.choices, scene.start, {data: dataOf(scene)});
+      const right = call(scene.right, scene.start, dataOf(scene)), split = text => text.toLocaleLowerCase(language).match(/[\p{L}\d]+(?:[.,:]\d+)*/gu) ?? [];
+      for (const [place, text] of [['drawing', drawn(svg)], ['label', (scene.covered ?? label)[language]]]) {
+        const asked = new Set(split(call(scene.ask, scene.start, {data: dataOf(scene)})[language])), there = new Set(split(text));
+        const said = choices.map(words => split(words[language]).every(word => there.has(word))), known = split(choices[right][language]).every(word => asked.has(word));
+        assert.ok(!said[right] || known || said.some((found, index) => found && index !== right), `${name}: the ${place} says "${choices[right][language]}" before the guess`);
+      }
+    }
+  }
+  state.setLanguage('en');
+});
+
+test('a picture and its lab hold the same choices', () => {
+  const linked = Object.entries(scenes).filter(([, scene]) => scene.fromLab || scene.toLab);
+  assert.ok(linked.length >= 10);
+  for (const [name, scene] of linked) {
+    assert.ok(scene.fromLab && scene.toLab, `${name}: only one of the two follows the other`);
+    for (const now of statesOf(scene)) assert.deepEqual({...now, ...scene.fromLab(scene.toLab(now))}, now, `${name}: the lab understands something else`);
   }
 });
 
@@ -261,7 +267,14 @@ test('pictures of code and rules follow the code', async () => {
   assert.deepEqual(JSON.parse(interview.match(/\{15:.*?\}/)[0].replace(/(\d+):/g, '"$1":')), JSON.parse(JSON.stringify(labs.ASKED)), 'the interview asks another number of topics');
   const packets = read('pipeline/packets.py'), order = learn.GATES.map(([reason]) => packets.indexOf(`return "${reason}"`)).filter(at => at >= 0);
   assert.ok(order.length >= 3 && order.every((at, index) => !index || at > order[index - 1]), 'the gates stand in another order than the rules of the validator');
-  const {default: {sql}} = await load('mission-fixtures.js');
+  const {default: {sql, recovery}} = await load('mission-fixtures.js');
+  for (const [name, run] of Object.entries(recovery)) for (let step = 0; step <= 5 - run.resume_offset; step++) {
+    const at = learn.checkpointAt(name, step);
+    assert.ok(at >= run.checkpoint_before && at <= run.checkpoint_after, `${name}: the checkpoint stands at ${at} after ${step} sales`);
+    if (step === 5 - run.resume_offset) assert.equal(at, run.checkpoint_after, `${name}: the checkpoint ends somewhere else than in pipeline/recovery.py`);
+  }
+  pictures.signals.simulations.slow_consumer.timeline.forEach(({lag}, second, all) => assert.equal(
+    /pile up/.test(scenes.signals.tell({scenario: 'slow_consumer', second}, view(scenes.signals, 640, true)).en), lag > (all[second - 1]?.lag ?? 0), `second ${second}: ${lag} events wait`));
   for (const [strategy, {results}] of Object.entries(sql)) for (const [dataset, rows] of Object.entries(results)) {
     const drawn = learn.bucketsOf(strategy, dataset).reduce((sum, group) => sum + group.rows[0].cents, 0);
     assert.equal(drawn, rows.reduce((sum, [, cents]) => sum + cents, 0), `grouping by ${strategy} draws another revenue for ${dataset} than DuckDB computes`);

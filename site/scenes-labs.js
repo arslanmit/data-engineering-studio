@@ -1,7 +1,7 @@
 // The pictures of the labs. Recorded numbers come from pictures.json, which scripts/pictures.py builds from the evidence.
 import {createFlow, capacity} from './flow-model.js';
 import {batches} from './lakehouse-batches.js';
-import {arrow, bead, box, flag, lamp, line, lines, place, text} from './scene-kit.js';
+import {amount, arrow, bead, box, flag, lamp, line, lines, place, text, within} from './scene-kit.js';
 import {calculate, presets} from './sizing.js';
 import {language} from './studio-state.js';
 
@@ -12,7 +12,7 @@ const sum = values => values.reduce((total, value) => total + value, 0);
 
 /** Marks the kill that the slider has chosen: a bolt above the row. On a phone a frame, because a bolt would cover the words. */
 const struck = (x, y, wide, high, small) => place('kill', x, y, small
-  ? `<path class="b-ink" d="M${(wide / 2).toFixed(1)}-3l-4-7h8z"/><rect class="l-ink" x="-1.5" y="-1.5" width="${(wide + 3).toFixed(1)}" height="${high + 3}" rx="3"/>`
+  ? `<path class="b-ink" d="M${(wide / 2).toFixed(1)}-2.5l-3.5-5h7z"/><rect class="l-ink" x="-1.5" y="-1.5" width="${(wide + 3).toFixed(1)}" height="${high + 3}" rx="3"/>`
   : '<path class="b-sun" d="M0-3L-7-14H7Z"/><circle class="b-sun" cy="-20" r="10"/>' + line('M2-27l-5 8h6l-5 7', 'ink'));
 const both = (one, two) => t(`${one.en} ${two.en}`, `${one.tr} ${two.tr}`);
 
@@ -30,16 +30,16 @@ const kills = {
     {kind: 'slide', key: 'kill', label: t('Kill before statement', 'Şu deyimden önce durdur'), min: 1, max: data[state.order].lost.length},
   ],
   draw({order, kill}, {small, width, data, open}) {
-    const left = small ? 0 : 128, cell = (width - left - 4) / 40, tone = {tables: 'rest', cursor: 'sun', data: 'field', both: 'sun'};
+    const left = small ? 2 : 128, cell = (width - left - 4) / 40, tone = {tables: 'rest', cursor: 'sun', data: 'field', both: 'sun'};
     let svg = '';
     ORDERS.forEach(([name, words], row) => {
       const {lost, groups} = data[name], y = small ? 44 + row * 78 : 34 + row * 64, high = 26, at = Math.min(kill, lost.length), bad = lost.filter(names => names.length).length;
       const cost = open ? t(`${bad} of ${lost.length} lose data`, `${lost.length} yerden ${bad} kayıp`) : '';
-      svg += text(0, small ? y - 10 : y + 12, words, name === order ? 'b' : '') + text(small ? width : 0, small ? y - 10 : y + 29, cost, bad ? 's stop' : 's', small ? 'end' : 'start');
+      svg += text(0, small ? y - 14 : y + 12, words, name === order ? 'b' : '') + text(small ? width : 0, small ? y - 14 : y + 29, cost, bad ? 's stop' : 's', small ? 'end' : 'start');
       groups.forEach(([from, to, kind]) => {
         const x = left + (from - 1) * cell, wide = (to - from + 1) * cell;
         svg += box(x, y + high + 3, wide - 2, 5, tone[kind], 2);
-        if (name === order && kind !== 'tables') svg += text(x + wide / 2, y + high + 21, {cursor: small ? '' : t('bookmark', 'yer imi'), data: t('data', 'veri'), both: t('data and bookmark', 'veri ve yer imi')}[kind], 's', 'middle');
+        if (name === order && kind !== 'tables') svg += text(within(x + wide / 2, small ? 0 : 34, width), y + high + 21, {cursor: small ? '' : t('bookmark', 'yer imi'), data: t('data', 'veri'), both: small ? t('both', 'ikisi') : t('data and bookmark', 'veri ve yer imi')}[kind], 's', 'middle');
       });
       lost.forEach((names, index) => {
         const x = left + index * cell, wide = cell - 1.5, arm = Math.min(3, wide / 3);
@@ -132,20 +132,20 @@ const watermark = {
   id: 'watermark', recorded: true, source: state => [5, 21].includes(state.late) ? 'recorded' : 'rule', note: t('The test sent events for second 5 and 21 after the watermark had reached 15', 'Test, filigran 15’e ulaştıktan sonra 5. ve 21. saniyeye ait olaylar gönderdi'),
   ask: t('The newest event is from second 25, so the watermark stands 10 seconds behind it, at 15. Now an event from second 5 arrives. What happens to it?', 'En yeni olay 25. saniyeden, filigran 10 saniye geride, yani 15’te. Şimdi 5. saniyeye ait bir olay geliyor. Ona ne olur?'),
   choices: [t('It counts', 'Sayılır'), t('It is dropped', 'Düşer'), t('The watermark moves back', 'Filigran geri gider')], right: 1,
-  covered: t('Windows of ten seconds. The watermark stands at 15, and the window from 0 to 10 is closed. A late event from second 5 arrives.', 'On saniyelik pencereler. Filigran 15’te, 0–10 penceresi kapandı. 5. saniyeye ait geç bir olay geliyor.'),
+  covered: t('Four windows of ten seconds. The watermark stands at 15, and a late event from second 5 arrives. It is covered which windows are closed.', 'On saniyelik dört pencere. Filigran 15’te ve 5. saniyeye ait geç bir olay geliyor. Hangi pencerelerin kapandığı henüz gizli.'),
   start: {late: 5},
   controls: [{kind: 'slide', key: 'late', label: t('Late event from second', 'Geç gelen olayın saniyesi'), min: 0, max: 24}],
   draw({late}, {small, width, data, open}) {
-    const x = second => 6 + second * (width - 12) / 40, y = 60, high = 64, counts = closes(late) > data.behind;
+    const x = second => 6 + second * (width - 12) / 40, y = 60, high = 92, counts = closes(late) > data.behind;
     let svg = '';
     for (let from = 0; from < 40; from += 10) {
       const shut = closes(from) <= data.behind;
-      svg += box(x(from) + 2, y, x(10) - x(0) - 4, high, shut ? 'rest' : 'card', 9) + text(x(from) + (small ? 7 : 12), y + high - 9, shut ? t('closed', 'kapandı') : t('open', 'açık'), shut ? 's' : 's ok') + text(x(from), y + high + 18, from, 's', from ? 'middle' : 'start');
+      svg += box(x(from) + 2, y, x(10) - x(0) - 4, high, open && shut ? 'rest' : 'card', 9) + (open ? text(x(from) + (small ? 7 : 12), y + high - 8, shut ? t('closed', 'kapandı') : t('open', 'açık'), shut ? 's' : 's ok') : '') + text(x(from), y + high + 18, from, 's', from ? 'middle' : 'start');
     }
     svg += text(x(40), y + high + 18, t('40 s', '40 sn'), 's', 'end');
-    for (const second of data.batches[0]) svg += bead('seen' + second, x(second), y + 24, second, 'ok', {r: 13});
+    for (const second of data.batches[0]) svg += bead('seen' + second, x(second), y + 20, second, 'ok', {r: 13});
     svg += place('watermark', x(data.behind), y - 6, line(`M0 0V${high + 10}`, 'wait')) + text(x(data.behind), y - 13, t(`watermark ${data.behind}`, `filigran ${data.behind}`), 'b wait', 'middle');
-    const landed = open, ty = landed ? (counts ? y + 24 : y + high + 52) : 22;
+    const landed = open, ty = landed ? (counts ? y + 54 : y + high + 52) : 22;
     svg += bead('late', x(late), ty, late, landed ? (counts ? 'ok' : 'stop') : 'sun', {r: 14, mark: landed ? (counts ? 'ok' : 'stop') : 'wait'});
     if (landed && !counts) svg += text(x(late) + 26, y + high + 57, t('dropped', 'düştü'), 'b stop');
     return {svg, height: y + high + 74, label: t(`Windows of ten seconds. The watermark stands at ${data.behind}, so the window from 0 to 10 is closed. An event from second ${late} ${counts ? 'counts' : 'is dropped'}.`,
@@ -168,6 +168,7 @@ const runs = {
   id: 'runs', recorded: true, source: 'recorded', note: t('Each dot is one run on one computer', 'Her nokta tek bir bilgisayardaki tek bir koşudur'),
   ask: t('One plan took 310, 333 and 383 ms. The other took 259, 399 and 1026 ms. Which one is faster?', 'Bir plan 310, 333 ve 383 ms sürdü. Diğeri 259, 399 ve 1026 ms. Hangisi daha hızlı?'),
   choices: [t('The first', 'Birincisi'), t('The second', 'İkincisi'), t('Three runs cannot tell', 'Üç koşu bunu göstermez')], right: 2,
+  covered: t('Three runs of each plan as dots on one time scale. Five more experiments are covered.', 'Her planın üç koşusu, aynı zaman ölçeğinde birer nokta. Beş deney daha henüz kapalı.'),
   start: {},
   draw(state, {small, width, data, open}) {
     const shown = open ? data : data.filter(entry => entry.id === 'pruning'), left = small ? 0 : 118, right = small ? 0 : 108, x = ms => left + 8 + ms * (width - left - right - 16) / 1900, step = small ? 66 : 48;
@@ -175,7 +176,7 @@ const runs = {
     for (const ms of [0, 500, 1000, 1500]) svg += line(`M${x(ms)} 20V${24 + shown.length * step}`, 'hair') + text(x(ms), 13, ms ? count(ms) : '0 ms', 's', ms ? 'middle' : 'start');
     shown.forEach((entry, row) => {
       const y = 38 + row * step + (small ? 14 : 0), clear = apart(entry.plans);
-      svg += text(0, small ? y - 12 : y + 12, RUNS[entry.id], 'b') + (open ? text(width, small ? y - 12 : y + 12, clear ? t('clear', 'net') : t('undecided', 'belirsiz'), clear ? 'b ok' : 'b wait', 'end') : '');
+      svg += text(0, small ? y - 12 : y + 12, RUNS[entry.id], 'b halo') + (open ? text(width, small ? y - 12 : y + 12, clear ? t('clear', 'net') : t('undecided', 'belirsiz'), clear ? 'b ok' : 'b wait', 'end') : '');
       entry.plans.forEach((plan, index) => {
         const ly = y + index * 17, low = Math.min(...plan.ms), high = Math.max(...plan.ms);
         svg += line(`M${x(low)} ${ly}H${x(high)}`, index ? 'twin' : 'soft') + plan.ms.map(ms => `<circle class="b-${index ? 'twin' : 'rest'}" stroke="currentColor" stroke-width="1.4" cx="${x(ms).toFixed(1)}" cy="${ly}" r="5.5"/>`).join('');
@@ -184,7 +185,7 @@ const runs = {
     const base = 40 + shown.length * step + (small ? 14 : 0);
     svg += `<circle class="b-rest" stroke="currentColor" stroke-width="1.4" cx="${left + 14}" cy="${base}" r="5.5"/>` + text(left + 26, base + 5, t('first plan', 'ilk plan'), 's') +
       `<circle class="b-twin" stroke="currentColor" stroke-width="1.4" cx="${left + 118}" cy="${base}" r="5.5"/>` + text(left + 130, base + 5, t('changed plan', 'değiştirilen plan'), 's');
-    return {svg, height: base + 12, label: t(`Run times of two plans in ${shown.length} experiments. Clearly apart: ${shown.filter(entry => apart(entry.plans)).map(entry => RUNS[entry.id].en).join(', ') || 'none'}.`,
+    return {svg, height: base + 12, label: t(`Run times of two plans in ${amount(shown.length, 'experiment')}. Clearly apart: ${shown.filter(entry => apart(entry.plans)).map(entry => RUNS[entry.id].en).join(', ') || 'none'}.`,
       `${shown.length} deneyde iki planın süreleri. Net biçimde ayrılanlar: ${shown.filter(entry => apart(entry.plans)).map(entry => RUNS[entry.id].tr).join(', ') || 'yok'}.`)};
   },
   tell: (state, {data}) => {
@@ -202,7 +203,7 @@ const delta = {
   choices: [t('1', '1'), t('200', '200'), t('400', '400')], right: 1,
   start: {version: 1}, after: {version: 2}, play: {key: 'version', from: 1, to: 2, pace: 1000},
   controls: [{kind: 'slide', key: 'version', label: t('Table version', 'Tablo sürümü'), min: 0, max: 2, show: version => 'v' + version}],
-  draw({version}, {small, width, data}) {
+  draw({version}, {small, width, data, open}) {
     const files = [...Array.from({length: 8}, (_, index) => ({id: 's' + index, born: 0, gone: 1, rows: 50})), {id: 'big0', born: 1, gone: 2, rows: 200}, {id: 'big1', born: 1, gone: 9, rows: 200}, {id: 'new', born: 2, gone: 9, rows: 200, changed: true}];
     const unit = small ? 34 : 46, y = 26;
     let svg = '';
@@ -216,7 +217,7 @@ const delta = {
     svg += text(0, 15, t('8 small files', '8 küçük dosya'), 's');
     files.slice(0, 8).forEach((file, index) => { svg += tile(file, index % (small ? 8 : 4) * (unit + 5), y + (small ? 0 : Math.floor(index / 4) * (unit + 5)), unit, unit); });
     const left = small ? 0 : 232, top = small ? y + 72 : y, wide = small ? 104 : 126, high = 97;
-    if (version >= 1) svg += text(left, top - 11, t('2 larger files with 200 rows each', '200’er satırlık 2 büyük dosya'), 's');
+    if (version >= 1) svg += text(left, top - 11, open ? t('2 larger files with 200 rows each', '200’er satırlık 2 büyük dosya') : t('2 larger files', '2 büyük dosya'), 's');
     files.slice(8).forEach((file, index) => { svg += tile(file, left + index * (wide + 8), top, wide, high); });
     if (version === 2) svg += text(left + 3 * wide + 16, top + high + 19, t(`${data.copied} copied, ${data.updated} new`, `${data.copied} kopya, ${data.updated} yeni`), 'b wait', 'end');
     const now = version === 0 ? 8 : 2;
@@ -291,12 +292,12 @@ const layers = {
       else if (seen.has(row[0])) notes.set(index, 'ghost');
       else { seen.add(row[0]); silver.push({row, index}); }
     });
-    const r = small ? 13 : 16, gap = small ? 34 : 50, from = small ? 24 : 118, high = 52, y = [8, 82, 156];
-    const shelf = (row, name, sub) => box(small ? 0 : 88, y[row], width - (small ? 0 : 88), high, 'field', 10) + text(0, small ? y[row] - 4 : y[row] + 24, name, 'b') + (small ? '' : text(0, y[row] + 41, sub, 's'));
+    const r = small ? 13 : 16, gap = small ? 34 : 50, from = small ? 66 : 118, high = 52, y = [8, 82, 156]; // On a phone the name of a layer stands beside the lines.
+    const shelf = (row, name, sub) => box(small ? 0 : 88, y[row], width - (small ? 0 : 88), high, 'field', 10) + text(0, small ? y[row] - 4 : y[row] + 24, name, 'b') + (small || !sub ? '' : text(0, y[row] + 41, sub, 's'));
     const shift = small ? 14 : 0;
     y.forEach((_, row) => { y[row] += shift * (row + 1); });
-    let svg = shelf(0, 'Bronze', t('everything', 'her şey')) + shelf(1, 'Silver', t('each once', 'birer kez')) + shelf(2, 'Gold', t('the sum', 'toplam'));
-    bronze.forEach((row, index) => { svg += bead('bronze' + index, from + index * gap, y[0] + high / 2, row[0], notes.get(index) ?? 'ok', {r, mark: open && notes.has(index) ? (notes.get(index) === 'stop' ? 'stop' : 'wait') : undefined}); });
+    let svg = shelf(0, 'Bronze', t('everything', 'her şey')) + shelf(1, 'Silver', open ? t('each once', 'birer kez') : '') + shelf(2, 'Gold', t('the sum', 'toplam'));
+    bronze.forEach((row, index) => { svg += bead('bronze' + index, from + index * gap, y[0] + high / 2, row[0], open && notes.get(index) || 'ok', {r, mark: open && notes.has(index) ? (notes.get(index) === 'stop' ? 'stop' : 'wait') : undefined}); });
     if (open) {
       silver.forEach(({row, index}, place) => { svg += line(`M${from + index * gap} ${y[0] + high / 2 + r + 2}L${from + place * gap} ${y[1] + high / 2 - r - 2}`, 'soft') + bead('silver' + row[0], from + place * gap, y[1] + high / 2, row[0], 'ok', {r}); });
       svg += text(small ? 12 : 106, y[2] + 34, money(sum(silver.map(({row}) => row[2]))), 'l');
@@ -334,7 +335,7 @@ const pointer = {
     const px = open ? target + room / 2 : width / 2;
     svg += place('pointer', px, y + 90, line('M0 30V0M-7 9L0 0L7 9', 'ink') + box(-44, 30, 88, 24, 'sun', 7) + text(0, 47, t('current', 'güncel'), 'b', 'middle'));
     if (!open) svg += text(width / 2 + 56, y + 137, '?', 'l');
-    svg += open ? text(small ? 0 : px + 58, small ? y + 172 : y + 137, t(`Readers: ${data.points} points`, `Okuyucular: ${data.points} puan`), 'b ok') : '';
+    svg += open ? text(small ? 0 : target ? px - 58 : px + 58, small ? y + 172 : y + 137, t(`Readers: ${data.points} points`, `Okuyucular: ${data.points} puan`), 'b ok', target && !small ? 'end' : 'start') : '';
     return {svg, height: y + (small ? 182 : 152), label: t(`Two results. The first is whole. The second has ${written} of ${data.awards} rows. The pointer shows the ${done && open ? 'second' : 'first'} one.`, `İki sonuç. Birincisi bütün. İkincisinde ${data.awards} satırdan ${written} tanesi var. İşaretçi ${done && open ? 'ikinciyi' : 'birinciyi'} gösteriyor.`)};
   },
   tell: ({end}) => end === 'done'
@@ -364,7 +365,7 @@ const actives = {
     const base = top + players.length * high + 26, visits = daySum(players, days), people = activeIn(players, days);
     if (!small) svg += text(width - right + 34, top + 40, open ? people : '?', 'xl') + text(width - right + 34, top + 60, t('players', 'oyuncu'), 's') + text(width - right + 34, top + 110, visits, 'l') + text(width - right + 34, top + 128, t('active days', 'aktif gün'), 's');
     else svg += text(0, base, t(`${visits} active days, ${open ? people : '?'} players`, `${visits} aktif gün, ${open ? people : '?'} oyuncu`), 'b');
-    return {svg, height: small ? base + 8 : base - 10, label: t(`A grid of ${players.length} players and ${data.days} days. The last ${days} days hold ${visits} active days${open ? ` of ${people} different players` : ''}.`, `${players.length} oyuncu ve ${data.days} günlük tablo. Son ${days} günde ${visits} aktif gün var${open ? `, ${people} farklı oyuncudan` : ''}.`)};
+    return {svg, height: small ? base + 8 : base - 10, label: t(`A grid of ${players.length} players and ${data.days} days. In the last ${amount(days, 'day')}: ${amount(visits, 'active day')}${open ? ` of ${amount(people, 'different player')}` : ''}.`, `${players.length} oyuncu ve ${data.days} günlük tablo. Son ${days} günde ${visits} aktif gün var${open ? `, ${people} farklı oyuncudan` : ''}.`)};
   },
   tell({days}, {data}) {
     const visits = daySum(data.players, days), people = activeIn(data.players, days);
@@ -394,7 +395,7 @@ const versions = {
       const cx = open ? tower[home] : x(sale.day), cy = open ? base - 18 - counts[home] * 34 : y + 40;
       counts[home]++;
       totals[home] += sale.cents;
-      svg += `<circle class="b-ink" cx="${x(sale.day)}" cy="${y + 40}" r="4"/>` + (open ? line(`M${x(sale.day)} ${y + 46}L${cx} ${cy - 18}`, 'soft') : '') + bead('sale' + index, cx, cy, String(index + 1), home === 'US' || !open && sale.day < MOVE ? 'ok' : 'twin', {r: 15}) + (open ? text(cx + 24, cy + 5, money(sale.cents), 's') : '');
+      svg += `<circle class="b-ink" cx="${x(sale.day)}" cy="${y + 40}" r="4"/>` + (open ? line(`M${x(sale.day)} ${y + 46}L${cx} ${cy - 18}`, 'soft') : '') + bead('sale' + index, cx, cy, String(index + 1), !open ? 'rest' : home === 'US' ? 'ok' : 'twin', {r: 15}) + (open ? text(cx + 24, cy + 5, money(sale.cents), 's') : '');
     });
     if (open) for (const name of ['US', 'DE']) svg += text(tower[name], base + 45, money(totals[name]), 'l', 'middle');
     return {svg, height: base + 54, label: open ? t(`Joined by Type ${type}: US ${money(totals.US)}, Germany ${money(totals.DE)}.`, `Tip ${type} ile: ABD ${money(totals.US)}, Almanya ${money(totals.DE)}.`) : t('Three sales on a time line. The player moves on 1 February.', 'Zaman çizgisinde üç satış. Oyuncu 1 Şubat’ta taşınıyor.')};
@@ -465,12 +466,17 @@ const signals = {
     const now = timeline[Math.min(second, 7)], base = small ? 24 + 3 * 88 - 14 : 10 + 3 * 74 - 6;
     timeline.forEach((tick, index) => { svg += text(left + (index + .5) * cell, base + 4, index, index === second && open ? 'b' : 's', 'middle'); });
     if (open) svg += place('now', left + (second + .5) * cell, base + 9, line('M-9 0H9', 'ink'));
-    return {svg, height: base + 16, label: t(`Second ${second}: ${now.lag} events wait, the newest data is ${now.freshness_s} seconds old, ${now.arrivals} events arrive.`, `${second}. saniye: ${now.lag} olay bekliyor, en yeni veri ${now.freshness_s} saniyelik, ${now.arrivals} olay geliyor.`)};
+    return {svg, height: base + 16, label: t(`Second ${second}: ${amount(now.lag, 'event')} waiting, the newest data is ${amount(now.freshness_s, 'second')} old, ${amount(now.arrivals, 'event')} arriving.`, `${second}. saniye: ${now.lag} olay bekliyor, en yeni veri ${now.freshness_s} saniyelik, ${now.arrivals} olay geliyor.`)};
   },
   tell({scenario, second}, {data}) {
     const {timeline} = data.simulations[scenario], now = timeline[second], first = key => timeline.findIndex(tick => tick[key] > data.thresholds[key]);
-    if (scenario === 'slow_consumer') return t(`Second ${second}: ${now.lag} events wait, and the data is ${now.freshness_s} s old. Events keep arriving and pile up. The queue passes its limit first, at second ${first('lag')}, and the age follows at second ${first('freshness_s')}.`,
-      `${second}. saniye: ${now.lag} olay bekliyor, veri ${now.freshness_s} saniyelik. Olaylar gelmeye devam edip birikiyor. Sınırı önce ${first('lag')}. saniyede kuyruk aşıyor, ${first('freshness_s')}. saniyede de verinin yaşı.`);
+    if (scenario === 'slow_consumer') {
+      const before = timeline[second - 1]?.lag ?? 0, what = now.lag > before ? t('Events keep arriving and pile up.', 'Olaylar gelmeye devam edip birikiyor.')
+        : now.lag ? t('The consumer is fast again and works the queue off.', 'Tüketici yeniden hızlandı ve kuyruğu eritiyor.')
+          : timeline.slice(0, second).some(tick => tick.lag) ? t('The queue is empty again.', 'Kuyruk yeniden boş.') : t('The consumer still keeps up.', 'Tüketici henüz yetişiyor.');
+      return t(`Second ${second}: ${now.lag} events wait, and the data is ${now.freshness_s} s old. ${what.en} The queue passes its limit first, at second ${first('lag')}, and the age follows at second ${first('freshness_s')}.`,
+        `${second}. saniye: ${now.lag} olay bekliyor, veri ${now.freshness_s} saniyelik. ${what.tr} Sınırı önce ${first('lag')}. saniyede kuyruk aşıyor, ${first('freshness_s')}. saniyede de verinin yaşı.`);
+    }
     if (!now.arrivals) return t(`Second ${second}: nothing arrives any more, so nothing can wait. The queue looks perfect, but the newest data is ${now.freshness_s} s old. Watch the age and not only the queue.`,
       `${second}. saniye: artık hiçbir şey gelmiyor, o yüzden bekleyen de yok. Kuyruk kusursuz görünüyor, ama en yeni veri ${now.freshness_s} saniyelik. Yalnızca kuyruğa değil, yaşa da bak.`);
     return timeline.slice(0, second).some(tick => !tick.arrivals)
@@ -486,27 +492,29 @@ const outage = {
   id: 'outage', source: 'example', note: t('Planning values of the three scenarios on this page', 'Bu sayfadaki üç senaryonun planlama değerleri'),
   ask: t('During a live event the platform fails. It is back after 20 minutes, and the copy was 3 minutes behind. Which of the events that it had already stored are gone?', 'Canlı etkinlikte platform çöküyor. 20 dakikada geri geliyor, kopyası ise 3 dakika gerideydi. Daha önce sakladığı olaylardan hangileri kayboldu?'),
   choices: [t('None, the copy has them all', 'Hiçbiri, hepsi kopyada'), t('Those of the last 3 minutes', 'Son 3 dakikadakiler'), t('Those of the last 20 minutes', 'Son 20 dakikadakiler')], right: 1,
+  covered: t(`A time line with the failure. The copy was ${presets.liveops.inputs.replicationLagMinutes} minutes behind, and the platform is back after ${presets.liveops.inputs.restoreMinutes} minutes. It is covered what is lost.`,
+    `Çökmeyi gösteren bir zaman çizgisi. Kopya ${presets.liveops.inputs.replicationLagMinutes} dakika gerideydi, platform ${presets.liveops.inputs.restoreMinutes} dakika sonra geri geldi. Neyin kaybolduğu henüz gizli.`),
   start: {plan: 'liveops'},
   controls: [{kind: 'pick', key: 'plan', label: t('Scenario', 'Senaryo'), options: PLANS}],
   draw({plan}, {small, width, open}) {
     // The same scale for every plan. Otherwise 3 minutes and 10 minutes would look alike.
     const {inputs} = presets[plan], scale = (width - 12) / 92, zero = 6 + 16 * scale, y = 48, high = 32;
     const sides = [
-      {way: -1, now: inputs.replicationLagMinutes, most: inputs.targetRpoMinutes, words: t(`${inputs.replicationLagMinutes} min of data lost`, `${inputs.replicationLagMinutes} dk veri kayıp`), rule: 'RPO'},
-      {way: 1, now: inputs.restoreMinutes, most: inputs.targetRtoMinutes, words: t(`${inputs.restoreMinutes} min without service`, `${inputs.restoreMinutes} dk hizmet yok`), rule: 'RTO'},
+      {way: -1, now: inputs.replicationLagMinutes, most: inputs.targetRpoMinutes, words: open ? t(`${inputs.replicationLagMinutes} min of data lost`, `${inputs.replicationLagMinutes} dk veri kayıp`) : t('Data lost: ?', 'Kaybolan veri: ?'), rule: 'RPO'},
+      {way: 1, now: inputs.restoreMinutes, most: inputs.targetRtoMinutes, words: open ? t(`${inputs.restoreMinutes} min without service`, `${inputs.restoreMinutes} dk hizmet yok`) : t('Time without service: ?', 'Hizmetsiz süre: ?'), rule: 'RTO'},
     ];
     const bar = (way, from, to, tone) => to > from ? box(zero + (way > 0 ? from : -to) * scale, y, (to - from) * scale, high, tone, 3) : '';
     let svg = line(`M4 ${y + high + 14}H${width - 4}`, 'soft');
     sides.forEach(({way, now, most, words, rule}, row) => {
       const edge = zero + way * most * scale, over = now > most, ty = y + high + 44 + row * 44;
-      svg += bar(way, 0, Math.min(now, most), 'ok') + bar(way, most, now, 'stop') + line(`M${edge} ${y - 9}V${y + high + 14}`, 'ink dash') +
+      svg += (open ? bar(way, 0, Math.min(now, most), 'ok') + bar(way, most, now, 'stop') : bar(way, 0, now, 'free')) + line(`M${edge} ${y - 9}V${y + high + 14}`, 'ink dash') +
         text(4, ty, words, 'b') + text(4, ty + 18, t(`allowed: ${most} (${rule})`, `izin verilen: ${most} (${rule})`), 's') +
-        text(small ? width - 4 : 250, ty, over ? t('✗ too much', '✗ fazla') : t('✓ within the target', '✓ hedefin içinde'), over ? 'b stop' : 'b ok', small ? 'end' : 'start');
+        (open ? text(small ? width - 4 : 250, ty, over ? t('✗ too much', '✗ fazla') : t('✓ within the target', '✓ hedefin içinde'), over ? 'b stop' : 'b ok', small ? 'end' : 'start') : '');
     });
     svg += line(`M${zero} ${y - 34}l-8 17h14l-7 17`, 'stop') + text(zero + 14, y - 20, t('failure', 'çökme'), 'b stop');
     const lost = sides[0].now, peak = calculate(inputs).peakEventsPerSecond, base = y + high + 128;
     if (open) svg += lines(4, base, t(`At the peak these ${lost} minutes hold ${count(lost * 60 * peak)} events.`, `En yoğun anda bu ${lost} dakikada ${count(lost * 60 * peak)} olay var.`), width - 8);
-    return {svg, height: base + (open ? (small ? 22 : 8) : -16), label: t(`${lost} minutes of data are lost, ${inputs.targetRpoMinutes} are allowed. The service is away for ${inputs.restoreMinutes} minutes, ${inputs.targetRtoMinutes} are allowed.${open ? ` The lost minutes hold ${count(lost * 60 * peak)} events.` : ''}`,
+    return {svg, height: base + (open ? (small ? 22 : 8) : -16), label: t(`Data lost: ${amount(lost, 'minute')}, allowed: ${inputs.targetRpoMinutes}. Service away: ${amount(inputs.restoreMinutes, 'minute')}, allowed: ${inputs.targetRtoMinutes}.${open ? ` The lost minutes hold ${count(lost * 60 * peak)} events.` : ''}`,
       `${lost} dakikalık veri kayıp, ${inputs.targetRpoMinutes} dakikaya izin var. Hizmet ${inputs.restoreMinutes} dakika yok, ${inputs.targetRtoMinutes} dakikaya izin var.${open ? ` Kayıp dakikalarda ${count(lost * 60 * peak)} olay var.` : ''}`)};
   },
   tell({plan}) {
@@ -540,17 +548,21 @@ const backlog = {
     const shown = open ? queue : queue.slice(0, pause + 1);
     let svg = line(`M${left} ${base}H${width - 4}M${left} ${base}V20`, 'ink') + box(x(0), 24, x(pause) - x(0), base - 24, 'late', 0) + text(x(0), 17, t('stopped', 'durdu'), 's wait');
     svg += `<path class="b-wait" fill-opacity=".85" d="M${x(0)} ${base}${shown.map((value, second) => `L${x(second).toFixed(1)} ${y(value).toFixed(1)}`).join('')}L${x(shown.length - 1).toFixed(1)} ${base}Z"/>`;
-    for (const second of [0, 50, 100, 150]) svg += text(x(second), base + 18, t(`${second} s`, `${second} sn`), 's', second ? 'middle' : 'start');
+    for (const second of open ? [0, 50, 100, 150] : [0]) svg += text(x(second), base + 18, t(`${second} s`, `${second} sn`), 's', second ? 'middle' : 'start');
     const peak = Math.max(...queue);
-    if (peak) svg += text(x(pause) + 8, y(peak) + 2, t(`${count(peak)} events wait`, `${count(peak)} olay bekliyor`), 'b');
-    if (open && peak) svg += place('end', x(queue.length - 1), base, line('M0 0V-34', 'ok') + text(0, -42, t(`empty after ${queue.length - 1} s`, `${queue.length - 1}. saniyede boş`), 'b ok', small && queue.length > 120 ? 'end' : 'middle'));
+    if (peak) svg += text(x(pause) + 8, Math.min(40, y(peak) - 6), t(`${count(peak)} events wait`, `${count(peak)} olay bekliyor`), 'b');
+    if (open && peak) {
+      // The words stand above the slope, wherever the queue ends.
+      const end = x(queue.length - 1), middle = Math.max(left + 72, Math.min(end, width - 70)), under = queue[Math.max(0, Math.round((middle - 70 - left) / (x(1) - x(0))))] ?? 0, lift = Math.max(42, base - y(under) + 10);
+      svg += place('end', end, base, line(`M0 0V${(8 - lift).toFixed(1)}`, 'ok') + text(middle - end, -lift, t(`empty after ${queue.length - 1} s`, `${queue.length - 1}. saniyede boş`), 'b ok', 'middle'));
+    }
     if (!open) svg += text(x(110), 152, '?', 'xl', 'middle');
-    return {svg, height: base + 26, label: t(`Spark stops for ${pause} seconds. ${count(peak)} events pile up${open ? `, and the queue is empty after ${queue.length - 1} seconds` : ''}.`, `Spark ${pause} saniye duruyor. ${count(peak)} olay birikiyor${open ? ` ve kuyruk ${queue.length - 1}. saniyede boşalıyor` : ''}.`)};
+    return {svg, height: base + 26, label: t(`Spark stops for ${amount(pause, 'second')}. ${count(peak)} events pile up${open ? `, and the queue is empty after ${amount(queue.length - 1, 'second')}` : ''}.`, `Spark ${pause} saniye duruyor. ${count(peak)} olay birikiyor${open ? ` ve kuyruk ${queue.length - 1}. saniyede boşalıyor` : ''}.`)};
   },
   tell({pause}) {
     const arriving = GRAPH.dau * GRAPH.events * GRAPH.peak / 86400, spare = capacity('spark') - arriving, seconds = catchUp(pause).length - 1 - pause;
     if (!pause) return t('No stop, no queue. Spark keeps up, but with little to spare.', 'Duruş yoksa kuyruk da yok. Spark yetişiyor, ama payı az.');
-    return t(`${count(arriving)} events arrive every second, and Spark can do ${count(capacity('spark'))}. Only the difference of ${count(spare)} works off the queue. ${pause} seconds of standstill cost ${seconds} seconds of catching up.`,
+    return t(`${count(arriving)} events arrive every second, and Spark can do ${count(capacity('spark'))}. Only the difference of ${count(spare)} works off the queue. ${amount(pause, 'second')} of standstill ${pause === 1 ? 'costs' : 'cost'} ${amount(seconds, 'second')} of catching up.`,
       `Her saniye ${count(arriving)} olay geliyor, Spark ise ${count(capacity('spark'))} işleyebiliyor. Kuyruğu yalnızca aradaki ${count(spare)} olaylık fark eritir. ${pause} saniyelik duruşun kuyruğunu eritmek ${seconds} saniye sürer.`);
   },
 };
@@ -648,7 +660,8 @@ const TABLES = [t('days', 'günler'), t('players', 'oyuncular'), t('awards', 'ö
 function chosenKill(points, kill) {
   const at = Math.min(kill, points.length), {view, tables} = points[at - 1], cut = tables.indexOf('cut'), fresh = tables.filter(state => state === 'new').length;
   if (cut >= 0) return t(`Kill ${at}: the table "${TABLES[cut].en}" is cut off in the middle of a line.`, `${at}. durdurma: “${TABLES[cut].tr}” tablosu satırın ortasında kesik.`);
-  if (view === 'broken') return t(`Kill ${at}: ${fresh} tables are new, ${tables.length - fresh} are old.`, `${at}. durdurma: ${fresh} tablo yeni, ${tables.length - fresh} tablo eski.`);
+  const old = tables.length - fresh;
+  if (view === 'broken') return t(`Kill ${at}: ${amount(fresh, 'table')} ${fresh === 1 ? 'is' : 'are'} new, ${old} ${old === 1 ? 'is' : 'are'} old.`, `${at}. durdurma: ${fresh} tablo yeni, ${old} tablo eski.`);
   if (view === 'new') return t(`Kill ${at}: the readers have the whole new release.`, `${at}. durdurma: okuyucularda yeni sürümün tamamı var.`);
   return fresh ? t(`Kill ${at}: only the table "${TABLES[0].en}" is new, and it is the same in both releases.`, `${at}. durdurma: yalnızca “${TABLES[0].tr}” tablosu yeni, o da iki sürümde aynı.`)
     : t(`Kill ${at}: the readers still have the whole old release.`, `${at}. durdurma: okuyucularda hâlâ eski sürümün tamamı var.`);
@@ -664,11 +677,11 @@ const swap = {
     {kind: 'slide', key: 'kill', label: t('Kill', 'Durdurma'), min: 1, max: data[state.way].length},
   ],
   draw({way, kill}, {small, width, data, open}) {
-    const left = small ? 0 : 176, cell = (width - left - 4) / 14, tone = {old: 'rest', new: 'ok', broken: 'stop'};
+    const left = small ? 2 : 176, cell = (width - left - 4) / 14, tone = {old: 'rest', new: 'ok', broken: 'stop'};
     let svg = '';
     SWITCH.forEach(([name, words], row) => {
       const y = small ? 50 + row * 70 : 34 + row * 56, high = 26, points = data[name], bad = points.filter(({view}) => view === 'broken').length, at = Math.min(kill, points.length);
-      svg += text(0, small ? y - 10 : y + 12, words, name === way ? 'b' : '') + (open ? text(small ? width : 0, small ? y - 10 : y + 29, t(`${bad} of ${points.length} broken`, `${points.length} yerden ${bad} bozuk`), bad ? 's stop' : 's', small ? 'end' : 'start') : '');
+      svg += text(0, small ? y - 14 : y + 12, words, name === way ? 'b' : '') + (open ? text(small ? width : 0, small ? y - 14 : y + 29, t(`${bad} of ${points.length} broken`, `${points.length} yerden ${bad} bozuk`), bad ? 's stop' : 's', small ? 'end' : 'start') : '');
       points.forEach(({view}, index) => {
         const x = left + index * cell, cx = x + (cell - 3) / 2, cy = y + high / 2;
         svg += box(x, y, cell - 3, high, open ? tone[view] : 'rest', 4) + (open && view === 'broken' ? line(`M${cx - 4} ${cy - 4}l8 8m0-8l-8 8`, 'white') : open && view === 'new' ? line(`M${cx - 5} ${cy}l4 4 7-8`, 'white') : '');
@@ -723,7 +736,7 @@ const gate = {
     svg += box(x(WORKERS.min) - 12, y - 11, x(WORKERS.max) - x(WORKERS.min) + 24, 22, 'good', 11) + line(`M${x(0)} ${y}H${x(6)}`, 'soft');
     for (let value = 0; value <= 6; value++) svg += `<circle class="b-${allowed(value) ? 'ok' : 'rest'}" cx="${x(value)}" cy="${y}" r="5"/>` + text(x(value), y + 28, value, allowed(value) ? 'b' : 's', 'middle');
     svg += place('chosen', x(workers), y - 14, '<path class="b-ink" d="M0 0l-6-10h12z"/>');
-    return {svg, height: y + 36, label: t(`${workers} workers. ${fine ? 'The value passes the check and reaches the end.' : 'The check of the input stops the value, and nothing after it runs.'}`, `${number(workers)} işleyici. ${fine ? 'Değer denetimden geçip sona ulaşıyor.' : 'Girdi denetimi değeri durduruyor, sonrası hiç çalışmıyor.'}`)};
+    return {svg, height: y + 36, label: t(`${amount(workers, 'worker')}. ${fine ? 'The value passes the check and reaches the end.' : 'The check of the input stops the value, and nothing after it runs.'}`, `${number(workers)} işleyici. ${fine ? 'Değer denetimden geçip sona ulaşıyor.' : 'Girdi denetimi değeri durduruyor, sonrası hiç çalışmıyor.'}`)};
   },
   tell: ({workers}) => allowed(workers)
     ? t('The value fits the rule. The plan is saved, and exactly this plan is applied.', 'Değer kurala uyuyor. Plan kaydedilir ve tam olarak bu plan uygulanır.')

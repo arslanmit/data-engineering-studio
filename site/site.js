@@ -3,7 +3,7 @@ import {show} from './scene-kit.js';
 import {scenes} from './scenes-home.js';
 import {art, evt, sign} from './stop-art.js';
 import {kind} from './studio-shell.js';
-import {daily, following, guessed, language, learned, onChange, progress, say, state, streak, today, visit} from './studio-state.js';
+import {askedAgain, daily, following, guessed, language, learned, onChange, progress, say, state, streak, today, visit} from './studio-state.js';
 import {stations, stops, stopsOf} from './stops.js';
 
 const form = document.querySelector('#purchase');
@@ -222,11 +222,30 @@ form.addEventListener('submit', event => {
 });
 form.querySelector('button').disabled = conflict;
 daily(stops); // The picture on this page may be the question of today.
-const picture = show(el('picture'), scenes.receipts, {level: 3, onOpen: () => {
-  el('own').hidden = false;
-  visit('mission-purchase');
-}});
-el('own').hidden = !picture.open;
+let picture;
+/* The own try below the picture shows the answer as well, so it opens and closes with it. */
+function cover() {
+  el('own').hidden = true;
+  form.reset();
+  selectedRows = undefined;
+}
+function ask() {
+  picture = null;
+  picture = show(el('picture'), scenes.receipts, {
+    level: 3,
+    onOpen: () => {
+      el('own').hidden = false;
+      visit('mission-purchase');
+    },
+    onState: () => {
+      if (!picture || picture.open) return;
+      cover();
+      render();
+    },
+  });
+  if (!picture.open) cover();
+}
+ask();
 onChange(render);
 render();
 let drawnOn = today();
@@ -234,6 +253,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden || drawnOn === today()) return;
   drawnOn = today();
   render();
+  if (picture.open && askedAgain('receipts')) ask();
 });
 // The map comes from a script, so the browser could not find the place of the address yet.
 if (location.hash.length > 1) document.getElementById(location.hash.slice(1))?.scrollIntoView();

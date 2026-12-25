@@ -6,7 +6,7 @@ This file is for people and for coding agents.
 
 The studio has to stay visual, consistent, friendly, fun and instructive. **[docs/DESIGN.md](docs/DESIGN.md) is binding for each change to `site/` and `web/`.** Read it before you touch a page. In short:
 
-- Every page is a stop on the map in `site/stops.js`, and every stop has a picture that starts with a question.
+- Every page is a stop on the map in `site/stops.js`, and every stop has a picture that starts with a question. Before the guess it shows the situation and never the answer.
 - Pictures draw the numbers of the project and name their source. No decoration, no typed results.
 - Bar, strip, picture frame, next stop, colours and type come from the shared files. No page gets its own.
 - Everything new works in English and Turkish, at 1280, 390 and 320 pixels, with the keyboard and with reduced motion.

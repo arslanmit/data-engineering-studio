@@ -41,15 +41,19 @@ function packetLab(panel, tr, state) {
   const inspect = element(panel, 'button', tr ? 'Kararı göster' : 'Reveal decision');
   const result = element(panel, 'output');
   function show() {
+    if (state.line !== picker.value) state.revealed = false;
     state.line = picker.value;
     const record = records[Number(picker.value) - 1];
     raw.textContent = record.raw ?? JSON.stringify(record.event);
-    result.textContent = '';
-    inspect.onclick = () => {
+    const decide = () => {
+      state.revealed = true;
       result.textContent = record.reason
         ? (tr ? 'Karantina' : 'Quarantine') + ' · ' + record.reason
         : (tr ? 'Kabul edildi' : 'Accepted');
     };
+    result.textContent = '';
+    if (state.revealed) decide();
+    inspect.onclick = decide;
   }
   picker.onchange = show;
   show();
@@ -181,9 +185,9 @@ function growthLab(panel, tr, state) {
     : 'Synthetic campaign · Change ad spend and the revenue source.');
   const controls = element(panel, 'div');
   controls.className = 'controls';
-  const spend = select(controls, tr ? 'Harcama (USD)' : 'Spend (USD)', {
-    0: '0', 10: '10', 20: '20',
-  }, state.spend ?? '10');
+  // The slider of the picture knows more amounts than this list. The chosen one is always in it.
+  const amounts = [...new Set([0, 10, 20, Number(state.spend ?? 10)])];
+  const spend = select(controls, tr ? 'Harcama (USD)' : 'Spend (USD)', Object.fromEntries(amounts.map(value => [value, String(value)])), state.spend ?? '10');
   const source = select(controls, tr ? 'Gelir kaynağı' : 'Revenue source', tr
     ? {raw: 'Ham teslimatlar', transaction: 'Tekilleştirilmiş işlemler'}
     : {raw: 'Raw deliveries', transaction: 'Deduplicated transactions'}, state.revenueSource ?? 'transaction');
@@ -211,9 +215,9 @@ function featureLab(panel, tr, state) {
   element(panel, 'pre', tr
     ? 'Olay (UTC) | Erişilebilir (UTC) | Seviye\n10:00      | 10:05             | 4\n10:20      | 10:45             | 8'
     : 'Event (UTC) | Available (UTC) | Level\n10:00       | 10:05           | 4\n10:20       | 10:45           | 8');
-  const time = select(panel, tr ? 'Karar saati (UTC)' : 'Decision time (UTC)', {
-    '10:02': '10:02', '10:25': '10:25', '10:40': '10:40', '10:50': '10:50',
-  }, state.decision ?? '10:25');
+  // The slider of the picture knows every minute. The chosen one is always in this list.
+  const times = [...new Set(['10:02', '10:25', '10:40', '10:50', state.decision ?? '10:25'])].sort();
+  const time = select(panel, tr ? 'Karar saati (UTC)' : 'Decision time (UTC)', Object.fromEntries(times.map(value => [value, value])), state.decision ?? '10:25');
   const result = element(panel, 'output');
   function update() {
     state.decision = time.value;

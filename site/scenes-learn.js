@@ -2,7 +2,7 @@
 // The numbers come from mission-fixtures.js, which scripts/public_missions.py writes with the Python pipeline.
 import fixtures from './mission-fixtures.js';
 import {lessons} from './curriculum.js';
-import {arrow, bead, box, flag, lamp, line, lines, place, text} from './scene-kit.js';
+import {amount, arrow, bead, box, flag, lamp, line, lines, place, text, within} from './scene-kit.js';
 import {language} from './studio-state.js';
 
 const t = (en, tr) => ({en, tr});
@@ -135,7 +135,8 @@ const contract = {
   covered: t('The token “6” in front of two gates, the type gate and the range gate. The result is covered.', '“6” değeri iki kapının önünde: tip kapısı ve aralık kapısı. Sonuç henüz kapalı.'),
   start: {token: '"6"', at: 0}, play: {key: 'at', from: 0, to: 2, pace: 520}, after: {at: 2},
   controls: [{kind: 'pick', key: 'token', label: t('Try', 'Dene'), options: ['6', '"6"', '1.0', '0', '999', '1000'].map(token => [token, token])}],
-  fromLab: lab => lab.token === undefined ? {} : {token: lab.token.trim()},
+  fromLab: lab => ({token: (lab.token ?? '"6"').trim()}),
+  toLab: ({token}) => ({token}),
   draw({token, at}, {small, width, open}) {
     const {gate, result} = readLevel(token), first = small ? 104 : 210, second = small ? 206 : 400, y = small ? 74 : 70, passed = gate === null;
     const stopAt = {json: 0, type: 1, range: 2}[gate] ?? 3, shown = open ? at : 0, halted = shown >= Math.min(2, stopAt - 1) && open;
@@ -149,7 +150,7 @@ const contract = {
     });
     const x = down ? (stopAt ? (stopAt === 1 ? first : second) - (small ? 30 : 46) : spots[0]) : spots[where];
     svg += place('token', x, down ? y + 73 : y, box(-(small ? 28 : 38), -18, small ? 56 : 76, 36, !open || !halted && !passed ? 'card' : passed && shown === 2 ? 'good' : down ? 'bad' : 'card', 9) + text(0, 5, name, 'b m', 'middle'));
-    if (open && (down || shown === 2)) svg += text(width - 10, down ? y + 78 : y - 24, result, down ? 'b m stop' : 'b m ok', 'end');
+    if (open && (down || shown === 2)) svg += text(small ? width : width - 10, !down ? y - 24 : small ? y + 114 : y + 78, result, down ? 'b m stop' : 'b m ok', 'end');
     return {svg, height: y + (small ? 122 : 104), label: t(`The token ${token} ${passed ? 'passes both gates' : gate === 'type' ? 'stops at the type gate' : gate === 'range' ? 'stops at the range gate' : 'is no valid JSON'}. Result ${result}.`,
       `${token} değeri ${passed ? 'iki kapıdan da geçer' : gate === 'type' ? 'tip kapısında durur' : gate === 'range' ? 'aralık kapısında durur' : 'geçerli JSON değil'}. Sonuç ${result}.`)};
   },
@@ -247,7 +248,7 @@ const buckets = {
     groups.forEach((group, index) => {
       const x = left + index * (room + gap), counted = fixtures.sql[strategy].results[dataset][index];
       svg += box(x, y, room, high, 'field', 12) + text(x + room / 2, y + high + 17, strategy === 'raw' ? t(`row ${index + 1}`, `satır ${index + 1}`) : strategy === 'amount' ? money(group.key) : 'ID ' + group.key, 'b', 'middle') +
-        text(x + room / 2, y + high + 33, t(`counts ${money(counted[1])}`, `${money(counted[1])} sayılır`), 's', 'middle');
+        text(x + room / 2, y + high + 33, room < 90 ? money(counted[1]) : t(`counts ${money(counted[1])}`, `${money(counted[1])} sayılır`), 's', 'middle');
       const names = new Set(group.rows.map(row => row.id));
       if (strategy === 'amount' && names.size > 1) svg += text(x + room / 2, y - 7, t('two sales in one!', 'iki satış birleşti!'), 's stop', 'middle');
       group.rows.forEach((row, inside) => {
@@ -259,7 +260,7 @@ const buckets = {
     svg += text(0, small ? by - 6 : by + 14, t('Revenue', 'Gelir'), 'b') + box(from, small ? by + 2 : by, total * scale, 20, total === truth ? 'ok' : 'stop', 6) +
       line(`M${from + truth * scale} ${by - 6}V${by + 28}`, 'ink') + text(from + truth * scale, by + 43, t(`true ${money(truth)}`, `gerçek ${money(truth)}`), 's', 'middle') +
       (from + Math.max(total, truth) * scale + 60 > width ? text(from + total * scale - 9, by + (small ? 17 : 15), money(total), 'b w', 'end') : text(from + Math.max(total, truth) * scale + 9, by + (small ? 17 : 15), money(total), total === truth ? 'b ok' : 'b stop'));
-    return {svg, height: by + 50, label: t(`Grouped by ${KEYS[strategy].en}: ${groups.length} rows, revenue ${money(total)}. The true revenue is ${money(truth)}.`,
+    return {svg, height: by + 50, label: t(`Grouped by ${KEYS[strategy].en}: ${amount(groups.length, 'row')}, revenue ${money(total)}. The true revenue is ${money(truth)}.`,
       `${KEYS[strategy].tr} başına bir satır: ${groups.length} satır, gelir ${money(total)}. Gerçek gelir ${money(truth)}.`)};
   },
   tell({strategy, dataset}) {
@@ -276,6 +277,7 @@ const towers = {
   choices: [t('Yes', 'Evet'), t('Yes, if the number of rows matches too', 'Evet, satır sayısı da aynıysa'), t('No', 'Hayır')], right: 2,
   start: {scenario: 'identity'},
   fromLab: lab => ({scenario: lab.warehouse ?? 'identity'}),
+  toLab: ({scenario}) => ({warehouse: scenario}),
   draw({scenario}, {small, width, open}) {
     const local = fixtures.sql.transaction.results.replay.map(([id, cents]) => ({id, cents}));
     const other = scenario === 'cutoff' ? local.slice(0, -1) : scenario === 'identity' ? [...local.slice(0, -1), {id: 'C', cents: local.at(-1).cents}] : local;
@@ -396,7 +398,7 @@ const drawers = {
         svg += open && slot >= hour.target_after ? `<circle class="b-hole" cx="${place}" cy="${y + 38}" r="${small ? 12 : 14}"/>`
           : slot < hour.target_after ? bead(`hour${index}-${slot}`, place, y + 38, '', 'ok', {r: small ? 12 : 14}) : '';
       }
-      svg += text(x + room / 2, y + high - 12, open ? t(`${hour.target_after} of ${hour.expected}`, `${hour.target_after} / ${hour.expected}`) : t(`${hour.target_after} rows`, `${hour.target_after} satır`), 's', 'middle');
+      svg += text(x + room / 2, y + high - 12, open ? t(`${hour.target_after} of ${hour.expected}`, `${hour.target_after} / ${hour.expected}`) : t(amount(hour.target_after, 'row'), `${hour.target_after} satır`), 's', 'middle');
       if (open) svg += lines(x + room / 2, y + high + 17, STATUS[hour.status], room + 8, fine ? 's ok' : 's stop', 'middle', 14);
     });
     let height = y + high + (open ? small ? 48 : 34 : 8);
@@ -426,6 +428,13 @@ const drawers = {
 
 /* ---------- Bookmark: mission recovery ---------- */
 
+/** Where the checkpoint stands after some sales of a restart. Like advance_checkpoint in pipeline/recovery.py it never passes a gap. */
+export function checkpointAt(name, step) {
+  const {resume_offset: from, persisted_before: before, checkpoint_before: old} = fixtures.recovery[name], here = index => index < before.length || index >= from && index < from + step;
+  let offset = old;
+  if (step) while (here(offset)) offset++;
+  return offset;
+}
 const tape = {
   id: 'tape', source: 'simulation',
   ask: t('The process died after sale 3, but its checkpoint still stands after sale 2. Which restart loses a sale?', 'İşlem 3. satıştan sonra öldü, ama kontrol noktası hâlâ 2. satışın ardında. Hangi başlangıç satış kaybettirir?'),
@@ -445,19 +454,21 @@ const tape = {
       else svg += `<circle class="${lost ? 'b-hole' : 'b-free'}" cx="${x(index) + room / 2}" cy="${y + 23}" r="${small ? 12 : 14}"/>` + text(x(index) + room / 2, y + 28, lost ? '?' : String(index + 1), lost ? 'b stop' : 's', 'middle');
       if (now && before) svg += bead('again' + index, x(index) + room / 2 + (small ? 13 : 20), y + 13, '', 'ghost', {r: 8}) + text(x(index) + room / 2, y + high + 16, t('again', 'yine'), 's', 'middle');
     });
-    svg += flag('checkpoint', x(2), y - 2, t('Checkpoint', 'Kontrol noktası'), 'ink', {height: 14, left: small});
+    const mark = checkpointAt(name, open ? step : 0);
+    svg += flag('checkpoint', x(mark), y - 2, t('Checkpoint', 'Kontrol noktası'), 'ink', {height: small ? 26 : 14, left: small || mark === 3 || mark === 5});
     svg += line(`M${x(3)} ${y - 6}l-7 13h12l-8 14`, 'stop') + text(x(3) + (small ? 6 : 10), y - 14, t('crash', 'çökme'), 's stop');
     if (open) svg += place('restart', x(from), y + high + 26, line(`M0 0V24M-6 8L0 0L6 8`, 'ok') + text(from > 2 ? -13 : 13, 20, t('restart here', 'buradan başla'), 'b ok', from > 2 ? 'end' : 'start'));
     const have = all.filter((sale, index) => run.persisted_before.includes(sale.event_id) || open && index >= from && index < reached), total = sum(have.map(sale => sale.cents));
     const by = y + high + (open ? 74 : 44);
     svg += text(0, by, t(`In the ledger: ${have.length} sales, ${money(total)}`, `Defterde: ${have.length} satış, ${money(total)}`), 'b') + (small ? '' : text(width, by, t(`Expected: 5 sales, ${money(sum(all.map(sale => sale.cents)))}`, `Beklenen: 5 satış, ${money(sum(all.map(sale => sale.cents)))}`), 's', 'end'));
-    return {svg, height: by + 12, label: t(`Five sales in a row. Three were written before the crash, the checkpoint stands after two. ${open ? `The restart begins after sale ${from}. ${have.length} sales are in the ledger.` : ''}`,
-      `Yan yana beş satış. Çökmeden önce üçü yazıldı, kontrol noktası ikinin ardında. ${open ? `Yeniden başlama ${from}. satışın ardından. Defterde ${have.length} satış var.` : ''}`)};
+    return {svg, height: by + 12, label: open ? t(`Five sales in a row. Three were written before the crash. The restart begins ${from ? `after sale ${from}` : 'before sale 1'}. ${have.length} sales are in the ledger, and the checkpoint stands after sale ${mark}.`,
+      `Yan yana beş satış. Çökmeden önce üçü yazıldı. Yeniden başlama ${from ? `${from}. satışın ardından` : '1. satıştan önce'}. Defterde ${have.length} satış var, kontrol noktası ${mark}. satışın ardında.`)
+      : t('Five sales in a row. Three were written before the crash, the checkpoint stands after two.', 'Yan yana beş satış. Çökmeden önce üçü yazıldı, kontrol noktası ikinin ardında.')};
   },
   tell({case: name}) {
     const run = fixtures.recovery[name], again = run.replayed_ids.length;
-    if (run.missing_ids.length) return t(`Nothing is read twice, which looks cheap. But sale 4 is skipped, and ${money(199)} is missing. The checkpoint stays at ${run.checkpoint_after}, so the gap can still be read again.`,
-      `Hiçbir şey iki kez okunmuyor, ucuz görünüyor. Ama 4. satış atlanıyor ve ${money(199)} eksik kalıyor. Kontrol noktası ${run.checkpoint_after}’te kaldığı için boşluk yeniden okunabilir.`);
+    if (run.missing_ids.length) return t(`Nothing is read twice, which looks cheap. But sale 4 is skipped, and ${money(199)} is missing. The checkpoint moves on to sale ${run.checkpoint_after} and stops in front of the gap. A restart from there still finds sale 4.`,
+      `Hiçbir şey iki kez okunmuyor, ucuz görünüyor. Ama 4. satış atlanıyor ve ${money(199)} eksik kalıyor. Kontrol noktası ${run.checkpoint_after}. satışa ilerleyip boşluğun önünde duruyor. Oradan başlatınca 4. satış yine bulunur.`);
     return t(`${again === 1 ? 'One sale is' : `${again} sales are`} read again. The ledger knows the IDs and writes each of them only once, so nothing is lost and nothing counts twice.`,
       `${again} satış yeniden okunuyor. Defter kimlikleri tanıyor ve her birini yalnızca bir kez yazıyor. Kayıp da yok, çift sayım da.`);
   },
@@ -482,6 +493,7 @@ const known = {
   start: {minute: 25},
   controls: [{kind: 'slide', key: 'minute', label: t('Decision at', 'Karar anı'), min: 0, max: 59, show: time}],
   fromLab: lab => ({minute: Number((lab.decision ?? '10:25').slice(3))}),
+  toLab: ({minute}) => ({decision: time(minute)}),
   draw({minute}, {small, width, open}) {
     const left = small ? 8 : 90, scale = (width - left - 12) / 60, x = value => left + value * scale, top = 50, gap = 64;
     let svg = '';
@@ -492,7 +504,8 @@ const known = {
       svg += box(x(feature.event), y, (feature.known - feature.event) * scale, 24, 'free', 5) + (end > feature.known ? box(x(feature.known), y, (end - feature.known) * scale, 24, active ? 'ok' : 'rest', 5) : '');
       svg += text(x(feature.event) + (small && !index ? 74 : 2), y - 6, t(`happened ${time(feature.event)}`, `oldu ${time(feature.event)}`), 's halo') + text(x(feature.known) + (index ? 0 : 2), y + 39, t(`known ${time(feature.known)}`, `biliniyor ${time(feature.known)}`), 's halo', index && small ? 'middle' : 'start');
     });
-    svg += place('now', x(minute), top - 16, line(`M0 0V${2 * gap + 16}`, 'stop') + box(-24, -22, 48, 22, 'ink', 6) + text(0, -6, time(minute), 'b w', 'middle'));
+    const aside = within(x(minute), 25, width) - x(minute);
+    svg += place('now', x(minute), top - 16, line(`M0 0V${2 * gap + 16}`, 'stop') + box(aside - 25, -22, 50, 22, 'ink', 6) + text(aside, -6, time(minute), 'b w', 'middle'));
     const state = knownAt(minute);
     return {svg, height: top + 2 * gap + 24, label: t(`At ${time(minute)} ${state.why ? 'no usable value is known' : `level ${state.level} is known`}. Hollow bars show the time between an event and its arrival.`,
       `${time(minute)} anında ${state.why ? 'kullanılabilir bir değer yok' : `seviye ${state.level} biliniyor`}. İçi boş çubuklar, olay ile ulaşması arasındaki süreyi gösterir.`)};
@@ -516,18 +529,22 @@ const roas = {
   choices: [t('Yes, more', 'Evet, fazlasını'), t('No, less', 'Hayır, daha azını')], right: 1,
   start: {spend: 10},
   controls: [{kind: 'slide', key: 'spend', label: t('Ad spend', 'Reklam harcaması'), min: 8, max: 20, show: value => money(value * 100)}],
-  fromLab: lab => Number(lab.spend ?? 10) >= 8 ? {spend: Number(lab.spend ?? 10)} : {},
+  fromLab: lab => ({spend: Number(lab.spend ?? 10)}),
+  toLab: ({spend}) => ({spend: String(spend)}),
   draw({spend}, {small, width, open}) {
     const scale = (width - 20) / 200, x = value => 10 + value * scale, y = 92, raw = REVENUE.raw / spend, once = REVENUE.once / spend;
+    if (!spend) return {svg: box(x(0), y - 16, 200 * scale, 32, 'free', 0) + text(x(100), y + 5, t('no spend, no ROAS', 'harcama yok, ROAS yok'), 'b', 'middle'), height: y + 66,
+      label: t('No ad spend. The scale is empty, because there is nothing to divide by.', 'Reklam harcaması yok. Bölünecek bir şey olmadığı için ölçek boş.')};
     let svg = box(x(0), y - 16, 100 * scale, 32, 'late', 0) + box(x(100), y - 16, 100 * scale, 32, 'good', 0) + text(x(50), y + 38, t('less than it cost', 'maliyetinden az'), 's wait', 'middle') + text(x(150), y + 38, t('more than it cost', 'maliyetinden çok'), 's ok', 'middle');
     svg += line(`M${x(100)} ${y - (open ? 16 : 30)}V${y + 26}`, 'ink') + text(x(100), y + 56, t('100%: money back', '%100: para geri döndü'), 'b', 'middle');
     if (open) svg += line(`M${x(once)} ${y}H${x(raw)}`, 'stop dash') + (small ? '' : text((x(once) + x(raw)) / 2, y - 24, t('one delivery, counted twice', 'iki kez sayılan teslimat'), 's stop', 'middle'));
-    svg += place('raw', x(raw), y, `<circle class="b-stop" r="11"/>` + text(0, -42, share(raw, 1), 'l', 'middle') + text(0, 5, '2', 'b w', 'middle'));
-    if (open) svg += place('once', x(once), y, `<circle class="b-ok" r="11"/>` + text(0, -42, share(once, 1), 'l', raw - once < 45 && small ? 'end' : 'middle') + text(0, 5, '1', 'b w', 'middle'));
+    svg += place('raw', x(raw), y, `<circle class="b-stop" r="11"/>` + text(within(x(raw), 42, width) - x(raw), -42, share(raw, 1), 'l', 'middle') + text(0, 5, '2', 'b w', 'middle'));
+    if (open) svg += place('once', x(once), y, `<circle class="b-ok" r="11"/>` + text(0, -42, share(once, 1), 'l', raw - once < 60 && small ? 'end' : 'middle') + text(0, 5, '1', 'b w', 'middle'));
     return {svg, height: y + 66, label: t(`Return on ad spend of ${money(spend * 100)}. Every delivery counted: ${share(raw, 1)}.${open ? ` Every sale counted once: ${share(once, 1)}.` : ''}`,
       `${money(spend * 100)} harcamanın getirisi. Her teslimat sayılınca ${share(raw, 1)}.${open ? ` Her satış bir kez sayılınca ${share(once, 1)}.` : ''}`)};
   },
   tell({spend}) {
+    if (!spend) return t('Without ad spend there is nothing to divide by. A report has to say so. Neither 0% nor an endless number would be true.', 'Reklam harcaması yoksa bölünecek bir şey de yok. Rapor bunu söylemeli. Ne %0 doğru olur ne de sonsuz bir sayı.');
     const raw = REVENUE.raw / spend, once = REVENUE.once / spend;
     if (raw > 100 && once < 100) return t(`Counted right, ${money(REVENUE.once)} came back for ${money(spend * 100)}. One repeated delivery made a loss look like a gain.`, `Doğru sayınca ${money(spend * 100)} karşılığında ${money(REVENUE.once)} geri gelmiş. Tekrar gelen tek teslimat, zararı kâr gibi göstermiş.`);
     return once >= 100 ? t('Here the revenue covers the ad spend either way. The mistake is just as big, but it changes no decision.', 'Burada gelir iki durumda da reklam harcamasını karşılıyor. Hata aynı büyüklükte, ama kararı değiştirmiyor.')
@@ -584,6 +601,7 @@ const jobs = {
   covered: t('Jobs side by side in front of a gate. One of them is red. The version online is covered.', 'Bir kapının önünde yan yana işler. Biri kırmızı. Yayındaki sürüm henüz kapalı.'),
   start: {failed: ['scala']},
   fromLab: lab => ({failed: JOBS.filter(job => (lab[job] ?? job !== 'scala') === false)}),
+  toLab: ({failed}) => Object.fromEntries(JOBS.map(job => [job, !failed.includes(job)])),
   draw({failed}, {small, width, open}) {
     const y = index => 20 + index * 27, middle = y((JOBS.length - 1) / 2), left = small ? 26 : 70, right = small ? 176 : 350, green = failed.length === 0;
     let svg = JOBS.map((job, index) => {
@@ -594,7 +612,7 @@ const jobs = {
     }).join('');
     const gate = small ? 200 : 400, site = small ? 240 : 470;
     svg += place('commit', left - (small ? 12 : 30), middle, `<circle class="b-sun" r="13"/>`) + (small ? '' : text(left - 30, middle + 32, t('change', 'değişiklik'), 's', 'middle'));
-    svg += box(gate - 8, middle - 44, 16, 88, 'card', 5) + line(green ? `M${gate} ${middle - 36}l18 -12` : `M${gate} ${middle - 36}V${middle + 36}`, green ? 'ok' : 'stop');
+    svg += box(gate - 8, middle - 44, 16, 88, 'card', 5) + line(open && green ? `M${gate} ${middle - 36}l18 -12` : `M${gate} ${middle - 36}V${middle + 36}`, !open ? 'gate' : green ? 'ok' : 'stop');
     svg += box(site, middle - 46, width - site, 92, 'card', 10) + box(site, middle - 46, width - site, 20, 'ink', 6) + text(site + 10, middle - 32, t('Live site', 'Canlı site'), 's w');
     const shown = open ? (green ? t('new', 'yeni') : t('last good', 'son sağlam')) : '?';
     svg += lines(site + (width - site) / 2, middle + 6, shown, width - site - 8, open && !green ? 'b' : 'b ok', 'middle', 17) + (open ? text(site + (width - site) / 2, middle + 36, green ? 'v2' : 'v1', 's m', 'middle') : '');
@@ -610,13 +628,16 @@ const tags = {
   id: 'tags', source: 'example',
   ask: t('Today’s image is broken. You go back by pulling the tag "latest". Which image do you get?', 'Bugünkü imaj bozuk. Geri dönmek için “latest” etiketini çekiyorsun. Hangi imaj gelir?'),
   choices: [t('Yesterday’s', 'Dünkü'), t('Today’s, the broken one', 'Bugünkü, bozuk olan'), t('Neither', 'Hiçbiri')], right: 1,
+  covered: t('Yesterday’s image, today’s image and the tag latest. It is covered which image the tag hangs on.', 'Dünkü ve bugünkü imaj, bir de latest etiketi. Etiketin hangi imajda asılı olduğu henüz kapalı.'),
   start: {image: 'tag', schema: 'v2'},
   fromLab: lab => ({image: lab.image ?? 'tag', schema: lab.schema ?? 'v2'}),
+  toLab: ({image, schema}) => ({image, schema}),
   draw({image, schema}, {small, width, open}) {
     const room = small ? 140 : 210, one = small ? 6 : 60, two = width - room - one, y = 74, high = 74, pick = image === 'tag' ? two : one;
     const card = (x, title, digest, reads, broken) => box(x, y, room, high, 'card', 12) + text(x + 14, y + 26, title, 'b') + text(x + 14, y + 46, `sha256:${digest}`, 's m') + text(x + 14, y + 63, t(`reads ${reads}`, `${reads} okur`), 's') + (broken ? lamp(x + room - 18, y + 20, false, 11) : lamp(x + room - 18, y + 20, true, 11));
     let svg = card(one, t('Yesterday', 'Dün'), '4e1f…', 'v1', false) + card(two, t('Today', 'Bugün'), '9c07…', 'v1, v2', true);
-    svg += line(`M${two + room / 2} ${y}v-14`, 'ink') + place('latest', two + room / 2, y - 26, box(-36, -13, 72, 26, 'sun', 7) + text(0, 5, 'latest', 'b m', 'middle'));
+    const hangs = open ? two + room / 2 : (one + two + room) / 2;
+    svg += (open ? line(`M${hangs} ${y}v-14`, 'ink') : text(hangs + 46, y - 20, '?', 'b')) + place('latest', hangs, y - 26, box(-36, -13, 72, 26, 'sun', 7) + text(0, 5, 'latest', 'b m', 'middle'));
     if (open) {
       svg += line(`M${one + room / 2 + 28} ${y - 26}H${two + room / 2 - 42}`, 'soft dash') + text(one + room / 2 + 22, y - 21, t('moved', 'taşındı'), 's', 'end');
       svg += place('hook', pick + room / 2, y + high + 8, line('M0 0V20M-6 7L0 0L6 7', image === 'tag' ? 'stop' : 'ok')) + text(pick + room / 2, y + high + 44, image === 'tag' ? t('you get this one', 'gelen bu') : t('pinned by digest', 'digest ile sabit'), image === 'tag' ? 'b stop' : 'b ok', 'middle');
@@ -625,7 +646,7 @@ const tags = {
       return {svg, height: by + 42, label: t(`The tag latest hangs on today's image. ${image === 'tag' ? 'The tag brings the broken image.' : 'The digest brings yesterday\'s image.'} The data has schema ${schema}.`,
         `latest etiketi bugünkü imajda. ${image === 'tag' ? 'Etiket bozuk imajı getirir.' : 'Digest dünkü imajı getirir.'} Verinin şeması ${schema}.`)};
     }
-    return {svg, height: y + high + 10, label: t('Two images, yesterday and today. The tag latest hangs on the image of today.', 'İki imaj: dün ve bugün. latest etiketi bugünkü imajda asılı.')};
+    return {svg, height: y + high + 10, label: tags.covered};
   },
   tell: ({image, schema}) => image === 'tag'
     ? t('The tag moved on when today’s image was built. Going back needs the digest, which never moves.', 'Bugünkü imaj üretilince etiket ona taşındı. Geri dönmek için hiç yer değiştirmeyen digest gerekir.')
@@ -675,32 +696,38 @@ const lamps = {
 
 const SWITCHES = [['invalid', t('Keep bad packets', 'Bozukları sakla')], ['duplicate', t('Count once', 'Bir kez say')], ['lag', t('Balance keys', 'Anahtarı dengele')], ['missing', t('Restore the hour', 'Saati geri yükle')], ['kpi', t('Quality gate', 'Kalite kapısı')], ['ci', t('Checks pass', 'Testler geçsin')]];
 const SIDE = [['cost', t('Measure first', 'Önce ölç')], ['ai', t('Review the text', 'Metni incele')]];
+const LOOSE = ['lag', 'cost', 'kpi', 'duplicate', 'ci', 'missing', 'ai', 'invalid']; // The order before the guess. It tells nothing about the wires.
 const circuit = {
   id: 'circuit', source: 'rule',
   ask: t('Which of these decisions can you skip, and the report still goes out?', 'Bu kararlardan hangisini atlarsan rapor yine de yayımlanır?'),
   choices: [t('Restore the missing hour', 'Eksik saati geri yükle'), t('Measure the query before resizing', 'Ambarı büyütmeden önce sorguyu ölç'), t('Balance the Kafka keys', 'Kafka anahtarlarını dengele')], right: 1,
+  covered: t('Eight decisions as loose switches, and a lamp for the KPI. The wires between them are covered.', 'Bağlanmamış sekiz anahtar olarak sekiz karar ve KPI için bir lamba. Aralarındaki teller henüz kapalı.'),
   start: {off: []}, after: {off: ['cost']},
   fromLab: lab => ({off: lab.off ?? []}),
   toLab: state => ({off: state.off}),
   draw({off}, {small, width, open}) {
-    const per = small ? 3 : 6, room = (width - (small ? 0 : 92)) / per, y = 44, gap = 74, lit = SWITCHES.every(([key]) => !off.includes(key));
+    const per = small ? 3 : 6, room = (width - (small ? 0 : 92)) / per, y = 44, gap = 74, low = small ? y + 2 * gap + 8 : y + gap + 12, lit = SWITCHES.every(([key]) => !off.includes(key));
     const skipped = language => [...SWITCHES, ...SIDE].filter(([key]) => off.includes(key)).map(([, words]) => words[language]).join(', ');
+    const names = new Map([...SWITCHES, ...SIDE]), left = (room * .3).toFixed(1), right = (room * .7).toFixed(1);
     let svg = '', alive = true;
-    const one = (key, words, x, at, main) => {
-      const open = off.includes(key), before = alive;
-      if (main && open) alive = false;
-      const tone = (main ? before : true) ? 'ok' : 'rest', after = main ? (alive ? 'ok' : 'rest') : open ? 'rest' : 'ok';
-      return line(`M${x} ${at}H${x + room * .3}`, tone) + line(open ? `M${x + room * .3} ${at}L${x + room * .62} ${at - 18}` : `M${x + room * .3} ${at}H${x + room * .7}`, open ? 'stop' : tone) + line(`M${x + room * .7} ${at}H${x + room}`, after) +
-        `<circle class="b-ink" cx="${x + room * .3}" cy="${at}" r="4"/><circle class="b-ink" cx="${x + room * .7}" cy="${at}" r="4"/>` + lines(x + room / 2, at + 21, words, room - 4, open ? 's stop' : 's', 'middle', 15);
+    const one = (key, x, at, main) => {
+      const cut = off.includes(key), before = alive;
+      if (main && cut) alive = false;
+      const tone = !open ? 'ink' : !main || before ? 'ok' : 'rest', after = main ? (alive ? 'ok' : 'rest') : cut ? 'rest' : 'ok';
+      return place('switch-' + key, x, at, (open ? line(`M0 0H${left}`, tone) + line(`M${right} 0H${room.toFixed(1)}`, after) : '') + line(cut ? `M${left} 0L${(room * .62).toFixed(1)} -18` : `M${left} 0H${right}`, cut ? 'stop' : tone) +
+        `<circle class="b-ink" cx="${left}" r="4"/><circle class="b-ink" cx="${right}" r="4"/>` + lines(room / 2, 21, names.get(key), room - 4, cut ? 's stop' : 's', 'middle', 15));
     };
-    SWITCHES.forEach(([key, words], index) => { svg += one(key, words, index % per * room, y + Math.floor(index / per) * gap, true); });
-    const bulbX = small ? width - 26 : width - 44, bulbY = small ? y + 2 * gap + 8 : y;
-    if (small) svg += line(`M${width} ${y + gap}V${bulbY - 24}`, lit ? 'ok' : 'rest');
+    if (open) SWITCHES.forEach(([key], index) => { svg += one(key, index % per * room, y + Math.floor(index / per) * gap, true); });
+    else LOOSE.forEach((key, index) => {
+      const columns = small ? 3 : 4, cell = (width - (small ? 0 : 92)) / columns;
+      svg += one(key, index % columns * cell + (cell - room) / 2, small ? [y, y + gap, low][Math.floor(index / 3)] : [y, low][Math.floor(index / 4)], false);
+    });
+    const bulbX = small ? width - 26 : width - 44, bulbY = small ? low : y;
+    if (small && open) svg += line(`M${width} ${y + gap}V${bulbY - 24}`, lit ? 'ok' : 'rest');
     svg += `<circle class="${!open ? 'b-free' : lit ? 'b-sun' : 'b-rest'}" cx="${bulbX}" cy="${bulbY}" r="${small ? 24 : 32}"/>` + text(bulbX, bulbY + 5, open ? 'KPI' : '?', 'b', 'middle');
-    const by = small ? y + 2 * gap + 8 : y + gap + 12;
-    SIDE.forEach(([key, words], index) => { svg += one(key, words, index * room * (small ? 1 : 1.2), by, false); });
-    if (!small) svg += text(room * 2.5, by + 4, t('On their own wires: they do not light the lamp', 'Kendi hatlarında: lambayı etkilemezler'), 's');
-    return {svg, height: by + 40, label: t(`Six switches in one wire lead to the lamp of the KPI. Skipped: ${skipped('en') || 'none'}. The lamp is ${lit ? 'on' : 'off'}.`, `Tek hat üzerindeki altı anahtar KPI lambasına gider. Atlanan: ${skipped('tr') || 'yok'}. Lamba ${lit ? 'yanıyor' : 'sönük'}.`)};
+    if (open) SIDE.forEach(([key], index) => { svg += one(key, index * room * (small ? 1 : 1.2), low, false); });
+    if (open && !small) svg += text(room * 2.5, low + 4, t('On their own wires: they do not light the lamp', 'Kendi hatlarında: lambayı etkilemezler'), 's');
+    return {svg, height: low + 40, label: t(`Six switches in one wire lead to the lamp of the KPI. Skipped: ${skipped('en') || 'none'}. The lamp is ${lit ? 'on' : 'off'}.`, `Tek hat üzerindeki altı anahtar KPI lambasına gider. Atlanan: ${skipped('tr') || 'yok'}. Lamba ${lit ? 'yanıyor' : 'sönük'}.`)};
   },
   tell({off}) {
     const broken = SWITCHES.filter(([key]) => off.includes(key));
