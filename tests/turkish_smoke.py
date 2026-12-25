@@ -12,6 +12,7 @@ from playwright.sync_api import expect, sync_playwright
 
 from pipeline.operations import THRESHOLDS, alerts_for
 from pipeline.operations import run as measure
+from pipeline.reliability import run as recover
 from scripts.build_site import build
 from tests.browser_smoke import QuietHandler as LocalHandler
 from tests.browser_smoke import Server as LocalServer
@@ -29,7 +30,7 @@ NAMES = """
 TWINS = "an disk on test"
 SAME = {word.casefold() for word in (NAMES + TWINS).split()}
 # An English term may stand in brackets behind its Turkish name. The learner will meet it again in an interview.
-TERMS = {"driver", "failover", "idempotence", "lag", "rebalance", "spill", "state", "watermark"}
+TERMS = {"checksum", "driver", "failover", "idempotence", "lag", "rebalance", "spill", "state", "watermark"}
 
 # Everything that the lab says, also what is hidden now: the words of an element and what a screen reader says instead.
 # The frame and the picture have tests of their own. Code, and what the page itself marks as English, stays as it is.
@@ -45,21 +46,23 @@ STATE = """() => [...document.querySelectorAll('main :is(a, button, details, inp
     part.getAttribute('aria-current'), part.getAttribute('aria-pressed'), part.style.cssText, [...part.options ?? []].map(option => option.value)].join())"""
 # The way that another tab changes the language: no click, and the focus stays where it is.
 SPEAK = "async language => (await import(new URL('studio-state.js', document.baseURI))).setLanguage(language)"
-# Gives the focus to each part of the lab in turn and changes the language twice.
+# Gives the focus to each part of the lab that has not had it yet, and changes the language twice.
 FOCUS = """async () => {
-  const {language, setLanguage} = await import(new URL('studio-state.js', document.baseURI)), other = language() === 'tr' ? 'en' : 'tr', here = language();
-  const parts = () => [...document.querySelectorAll('main :is(a, button, input, select, summary)')], lost = [];
-  let tried = 0;
+  const {language, setLanguage} = await import(new URL('studio-state.js', document.baseURI)), here = language(), other = here === 'tr' ? 'en' : 'tr';
+  const parts = () => [...document.querySelectorAll('main :is(a, button, input, select, summary)')], tried = window.tried ??= new Set(), lost = [];
+  const place = part => part.parentElement ? place(part.parentElement) + '/' + [...part.parentElement.children].indexOf(part) : '';
+  for (const part of document.querySelectorAll('main details')) part.open = true;
   for (let index = 0; index < parts().length; index++) {
-    parts()[index].focus();
-    if (document.activeElement !== parts()[index]) continue;
-    tried++;
+    const part = parts()[index];
+    part.focus();
+    if (tried.has(place(part)) || document.activeElement !== part) continue;
+    tried.add(place(part));
     for (const next of [other, here]) {
       setLanguage(next);
       if (document.activeElement !== parts()[index]) lost.push(parts()[index].outerHTML.slice(0, 90));
     }
   }
-  return {tried, lost};
+  return {tried: tried.size, lost};
 }"""
 # Words that a narrow place has cut in the middle, that stick out of their box or that a list hides.
 ROOM = """() => {
@@ -218,10 +221,23 @@ def resilience(page):
     yield from answer(page, "**/resilience.json", lambda: page.reload(wait_until="commit"), WITHOUT)
 
 
+def reliability(page, data="**/reliability.json"):
+    yield "start"
+    for case in ("missing", "corrupt", "late"):
+        page.check(f"[name=scenario][value={case}]")
+        yield "chosen: " + case
+        page.click("#reliability button[type=submit]")
+        expect(page.locator("#reliability-trace")).to_be_visible()
+        yield "result: " + case
+    failed = {**recover("late"), "blocked": False, "recovered": False, "idempotent": False}
+    yield from answer(page, data, lambda: page.click("#reliability button[type=submit]"),
+                      ("failed", {"json": {"late": failed} if data.endswith(".json") else failed}), WITHOUT)
+
+
 # Every lab that is not on the list ENGLISH in site/stops.js.
-WALKS = {"architecture": architecture, "operations": operations, "streaming": streaming, "resilience": resilience}
-# The local Studio runs these labs itself and has other words for that. The test gives it the answer, so that both walks see the same numbers.
-LOCAL = {"operations": partial(operations, data="**/api/operations")}
+WALKS = {"architecture": architecture, "operations": operations, "streaming": streaming, "resilience": resilience, "reliability": reliability}
+# The local Studio runs these labs itself and has other words for that. The test gives the measured answers, so that both walks see the same numbers.
+LOCAL = {"operations": partial(operations, data="**/api/operations"), "reliability": partial(reliability, data="**/api/reliability")}
 
 
 class TurkishSmoke(unittest.TestCase):
@@ -311,10 +327,8 @@ class TurkishSmoke(unittest.TestCase):
                 for step in walk(page):
                     result = page.evaluate(FOCUS)
                     self.assertEqual(result["lost"], [], step)
-                    tried += result["tried"]
-                    if tried > 20 and not step.endswith("on the way"):
-                        break
-                self.assertGreater(tried, 20)
+                    tried = max(tried, result["tried"])
+                self.assertGreater(tried, 8)
 
     def test_the_strip_says_which_labs_are_still_english(self):
         self.assertEqual({name for name, stop in self.labs.items() if not stop["english"]}, set(WALKS), "a lab that speaks Turkish needs a walk")

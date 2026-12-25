@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Failure Recovery &amp; Data Reliability Lab · Data Engineering Studio</title>
+  <title data-tr="Hata Kurtarma ve Veri Güvenilirliği Laboratuvarı · Data Engineering Studio">Failure Recovery &amp; Data Reliability Lab · Data Engineering Studio</title>
   <link rel="stylesheet" href="./studio.css">
-  <script src="./reliability.js" defer></script>
+  <script type="module" src="./reliability.js"></script>
   <style>
     .reliability-page h1 { max-width: 18ch; }
     .reliability-page .intro { max-width: 66ch; }
@@ -33,10 +33,10 @@
 <main class="reliability-page">
   <h1 data-tr="Hata Kurtarma ve Veri Güvenilirliği Laboratuvarı">Failure Recovery &amp; Data Reliability Lab</h1>
   <p class="intro" data-tr="Saatlik çalışan uydurma bir veri hattında bir hata seç. Onu hangi kontrolün yakaladığını, sınırlı onarımın o saati nasıl kurtardığını ve yeniden denemede ne olduğunu gör.">Choose a fault in a synthetic hourly pipeline. See which check detects it, how the bounded repair recovers the affected hour, and what happens on retry.</p>
-  <ol class="reliability-path" aria-label="Data flow">
-    <li><span>SQLite source</span></li>
+  <ol class="reliability-path" aria-label="Data flow" data-tr-aria-label="Veri akışı">
+    <li><span data-tr="SQLite kaynağı">SQLite source</span></li>
     <li><span class="arrow" aria-hidden="true">→</span><span>Bronze Parquet</span></li>
-    <li><span class="arrow" aria-hidden="true">→</span><span>DuckDB report</span></li>
+    <li><span class="arrow" aria-hidden="true">→</span><span data-tr="DuckDB raporu">DuckDB report</span></li>
   </ol>
   <div class="st-scene"></div>
   <div class="workspace">
@@ -44,26 +44,26 @@
       <h2 id="scenario-heading" data-tr="Bir hata ekle">Inject a fault</h2>
       <form id="reliability" aria-describedby="reliability-mode">
         <fieldset>
-          <legend>Choose one scenario</legend>
-          <label><input name="scenario" type="radio" value="late" checked><span><strong>Late arrival</strong><small>An event arrives after its UTC hour has been archived.</small></span></label>
-          <label><input name="scenario" type="radio" value="missing"><span><strong>Missing partition</strong><small>The report requires an hour that is no longer present.</small></span></label>
-          <label><input name="scenario" type="radio" value="corrupt"><span><strong>Corrupt partition</strong><small>An archived file changes after its manifest is written.</small></span></label>
+          <legend data-tr="Bir senaryo seç">Choose one scenario</legend>
+          <label><input name="scenario" type="radio" value="late" checked><span><strong data-tr="Geç gelen olay">Late arrival</strong><small data-tr="Olay, ait olduğu UTC saati arşivlendikten sonra geliyor.">An event arrives after its UTC hour has been archived.</small></span></label>
+          <label><input name="scenario" type="radio" value="missing"><span><strong data-tr="Eksik bölüm">Missing partition</strong><small data-tr="Raporun istediği saat artık yerinde yok.">The report requires an hour that is no longer present.</small></span></label>
+          <label><input name="scenario" type="radio" value="corrupt"><span><strong data-tr="Bozuk bölüm">Corrupt partition</strong><small data-tr="Arşivdeki dosya, manifest’i yazıldıktan sonra değişiyor.">An archived file changes after its manifest is written.</small></span></label>
         </fieldset>
-        <button class="run" type="submit" disabled>Run recovery lab</button>
+        <button class="run" type="submit" disabled data-tr="Kurtarmayı çalıştır">Run recovery lab</button>
       </form>
     </section>
     <section class="report" aria-labelledby="result-heading">
-      <p class="source" id="reliability-mode">Isolated synthetic data · Local DuckDB</p>
+      <p class="source" id="reliability-mode" data-tr="Ayrı ortamda uydurma veri · Yerel DuckDB">Isolated synthetic data · Local DuckDB</p>
       <h2 id="result-heading" data-tr="Kurtarma raporu">Recovery report</h2>
-      <p id="feedback" role="status">Choose a scenario and run it to inspect the result.</p>
+      <p id="feedback" role="status" data-tr="Sonucu görmek için bir senaryo seç ve çalıştır.">Choose a scenario and run it to inspect the result.</p>
       <noscript><p>Enable JavaScript to select a scenario and view its trace.</p></noscript>
       <dl id="reliability-totals" hidden>
-        <div><dt>Verified events before fault</dt><dd id="events-before"></dd></div>
-        <div><dt>Quality gate after fault</dt><dd id="gate-status"></dd></div>
-        <div><dt>Check that detected the fault</dt><dd id="gate-check"></dd></div>
-        <div><dt>Recovery verification</dt><dd id="recovery-status"></dd></div>
-        <div><dt>Verified events after repair</dt><dd id="events-after"></dd></div>
-        <div><dt>Repeat repair</dt><dd id="retry-status"></dd></div>
+        <div><dt data-tr="Hatadan önce doğrulanan olay">Verified events before fault</dt><dd id="events-before"></dd></div>
+        <div><dt data-tr="Hatadan sonra kalite kapısı">Quality gate after fault</dt><dd id="gate-status"></dd></div>
+        <div><dt data-tr="Hatayı yakalayan kontrol">Check that detected the fault</dt><dd id="gate-check"></dd></div>
+        <div><dt data-tr="Kurtarmanın sonucu">Recovery verification</dt><dd id="recovery-status"></dd></div>
+        <div><dt data-tr="Onarımdan sonra doğrulanan olay">Verified events after repair</dt><dd id="events-after"></dd></div>
+        <div><dt data-tr="Onarım tekrarlanınca">Repeat repair</dt><dd id="retry-status"></dd></div>
       </dl>
     </section>
   </div>
@@ -73,8 +73,8 @@
     <details id="reliability-walkthrough">
       <summary data-tr="Onarım mantığını göster">Show the repair logic</summary>
       <p id="lab-concept"></p>
-      <pre><code id="lab-code"></code></pre>
-      <p>Conceptual pseudocode. <a href="https://github.com/arslanmit/data-engineering-studio/blob/main/pipeline/reliability.py">Read the Python implementation</a>.</p>
+      <pre lang="en"><code id="lab-code"></code></pre>
+      <p data-tr="Fikri anlatan sözde kod. {0:Python kodunu oku}.">Conceptual pseudocode. <a href="https://github.com/arslanmit/data-engineering-studio/blob/main/pipeline/reliability.py">Read the Python implementation</a>.</p>
     </details>
   </section>
 </main>
