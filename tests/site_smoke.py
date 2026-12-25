@@ -16,6 +16,7 @@ from playwright.sync_api import expect, sync_playwright
 from ingestion.acceptance import CHECKS as INGESTION_CHECKS
 from release.acceptance import CHECKS as RELEASE_CHECKS
 from scripts.build_site import build
+from scripts.site_look import LOOK
 from tests.workspace_support import ROOT, WIDE_TEXT
 from warehouse.acceptance import CHECKS as WAREHOUSE_CHECKS
 from warehouse.lab import questions
@@ -48,6 +49,10 @@ class SiteSmoke(unittest.TestCase):
         playwright = cls.enterClassContext(sync_playwright())
         cls.browser = playwright.chromium.launch()
         cls.addClassCleanup(cls.browser.close)
+
+    def leave(self, page, stop):
+        """Go from the map on the homepage to a stop, as a learner does."""
+        page.locator(f'#units a[data-stop="{stop}"]').click()
 
     def test_interview_center(self):
         page = self.browser.new_page(viewport={"width": 390, "height": 844})
@@ -791,7 +796,7 @@ class SiteSmoke(unittest.TestCase):
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(self.url)
-        page.click('[data-text="board"]')
+        self.leave(page, "whiteboard")
         expect(page.locator(".board-node")).to_have_count(0)
         page.fill("#brief", "Retain game events for 60 days")
         page.fill("#days", "60")
@@ -840,7 +845,7 @@ class SiteSmoke(unittest.TestCase):
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(self.url)
-        page.click('[data-text="simulator"]')
+        self.leave(page, "simulator")
         expect(page.locator("#title")).to_contain_text("evt-042")
         page.select_option("#speed", "4")
         page.click("#play")
@@ -895,7 +900,7 @@ class SiteSmoke(unittest.TestCase):
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(self.url)
-        page.click('[data-text="technical"]')
+        self.leave(page, "technical")
         root = Path(__file__).resolve().parents[1]
         for topic, count, outcome in [
             ("terraform", 5, "Rejected"), ("scala", 4, "$9.98"),
@@ -942,7 +947,7 @@ class SiteSmoke(unittest.TestCase):
         page = self.browser.new_page()
         self.addCleanup(page.close)
         page.goto(self.url)
-        page.click(".atlas-cta")
+        self.leave(page, "atlas")
         for width in (320, 768, 1366):
             page.set_viewport_size({"width": width, "height": 860})
             self.assertFalse(page.evaluate("document.documentElement.scrollWidth > innerWidth"))
@@ -1000,7 +1005,7 @@ class SiteSmoke(unittest.TestCase):
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(self.url)
-        page.locator('a[href="./architecture.html"]').click()
+        self.leave(page, "architecture")
         expect(page.locator("#kpis")).to_contain_text("400,000,000")
         expect(page.locator("#cost")).to_contain_text("1,391.25")
         expect(page.locator("#evidence")).to_contain_text("SIGKILL")
@@ -1055,8 +1060,7 @@ class SiteSmoke(unittest.TestCase):
         self.addCleanup(page.close)
         page.goto(self.url)
         with page.expect_response(self.url + "resilience.json") as reply:
-            page.click(".lab-menu summary")
-            page.locator('a[href="./resilience.html"]').click()
+            self.leave(page, "resilience")
         self.assertEqual(reply.value.json()["source"], "measured")
         expect(page.locator("#evidence-status")).to_contain_text("Measured on an isolated runner")
         for width in (320, 390, 768, 1366):
@@ -1077,7 +1081,7 @@ class SiteSmoke(unittest.TestCase):
         self.addCleanup(page.close)
         page.goto(self.url)
         with page.expect_response(self.url + "streaming.json") as reply:
-            page.locator('a.journey-node[href="./streaming.html"]').click()
+            self.leave(page, "streaming")
         self.assertEqual(reply.value.json()["source"], "measured")
         expect(page.locator("#report-status")).to_contain_text("Measured on an isolated runner")
         for width in (320, 390, 768, 1366):
@@ -1104,8 +1108,7 @@ class SiteSmoke(unittest.TestCase):
         page.on("request", lambda request: requests.append(request.url))
         page.goto(self.url)
         with page.expect_response(self.url + "operations.json") as reply:
-            page.click(".lab-menu summary")
-            page.locator('a[href="./operations.html"]').click()
+            self.leave(page, "operations")
         self.assertEqual(reply.value.json()["measured"]["source"], "measured")
         expect(page.locator("#measured-p95")).to_be_visible()
         page.locator("#stage-measurements summary").click()
@@ -1124,7 +1127,7 @@ class SiteSmoke(unittest.TestCase):
         requests = []
         page.on("request", lambda request: requests.append(request.url))
         page.goto(self.url)
-        page.locator('a.journey-node[href="./reliability.html"]').click()
+        self.leave(page, "reliability")
         for case, count in (("corrupt", 6), ("late", 7), ("missing", 6)):
             page.locator(f'[name=scenario][value={case}]').check()
             page.locator("#reliability button[type=submit]").click()
@@ -1139,21 +1142,26 @@ class SiteSmoke(unittest.TestCase):
         self.addCleanup(context.close)
         page = context.new_page()
         page.goto(self.url)
-        page.locator('a[href="./missions.html?mission=incident"]').click()
+        self.leave(page, "mission-incident")
         expect(page.locator("#mission")).to_have_value("incident")
 
         context.set_offline(True)
         status = page.get_by_role("status")
-        expect(status).to_contain_text("KPI released")
-        page.locator("#case").select_option("Balanced · discard · committed")
+        # The result would give the answer away, so it opens with the picture and shows the same case.
+        expect(status).to_have_count(0)
+        page.locator(".sc-choice").first.click()
         expect(status).to_contain_text("KPI blocked")
+        page.locator("#case").select_option("Balanced · quarantine · committed")
+        expect(status).to_contain_text("KPI released")
         for mission, expected in (
             ("traffic", "Peak lag"),
             ("packets", "packets"),
-            ("recovery", "Ledger verified"),
+            ("recovery", "sale-104 is missing"),
             ("revenue", "Report blocked"),
         ):
             page.locator("#mission").select_option(mission)
+            expect(status).to_have_count(0)
+            page.locator(".sc-choice").first.click()
             expect(status).to_contain_text(expected)
         page.locator("#case").select_option("available · restore")
         expect(status).to_contain_text("Verified sales")
@@ -1176,6 +1184,11 @@ class SiteSmoke(unittest.TestCase):
         page.on("request", lambda request: requests.append(request.url))
         self.assertEqual(page.goto(self.url).status, 200)
         self.assertEqual(page.locator(".missions li").count(), 6)
+        # The picture asks first. The form opens with the guess, and nothing gives the answer away before.
+        expect(page.get_by_role("checkbox")).to_have_count(0)
+        self.assertNotIn("repeats", page.locator("#deliveries").text_content())
+        page.locator("#picture .sc-choice").nth(1).click()
+        expect(page.locator("#picture .sc-say")).to_contain_text("Good guess", timeout=8000)
         expect(page.get_by_role("checkbox")).to_have_count(3)
         choices = page.get_by_role("checkbox")
         context.set_offline(True)
@@ -1199,4 +1212,5 @@ class SiteSmoke(unittest.TestCase):
         expect(page.locator("#verified")).to_contain_text("9,98")
         self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
         self.assertEqual(errors, [])
-        self.assertCountEqual(requests, [self.url, self.url + "site.css", self.url + "site.js", self.url + "fixture.js"])
+        self.assertCountEqual(requests, [self.url, *(self.url + name for name in (
+            "site.css", "site.js", "fixture.js", "scenes-home.js", *LOOK))])

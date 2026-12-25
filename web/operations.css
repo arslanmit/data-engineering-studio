@@ -55,7 +55,8 @@ input[type="range"] { width: 100%; accent-color: #287863; margin: 5px 0 0; }
 #timeline { display: grid; grid-template-columns: repeat(auto-fit,minmax(34px,1fr)); gap: 4px; padding: 0; margin: 12px 0 0; list-style: none; }
 #timeline button { display: grid; width: 100%; min-width: 0; justify-items: center; align-content: end; grid-template-rows: 68px 1fr; gap: 6px; padding: 6px 2px; font-size: .73rem; line-height: 1.15; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 #timeline button[aria-current="step"] { box-shadow: inset 0 0 0 2px #206a55; background: #daf0e4; }
-.bar-track { align-self: end; display: grid; align-items: end; height: 100%; width: min(17px, 65%); }
+.bar-track { position: relative; align-self: end; display: grid; grid-template-rows: 100%; align-items: end; height: 100%; width: min(26px, 80%); }
+.bar-track::after { content: ""; position: absolute; inset: auto -6px var(--limit); border-top: 2px dashed #56756a; }
 .bar { display: block; height: max(3px, var(--lag-height)); border-radius: 4px 4px 2px 2px; background: #468673; }
 #timeline button[data-alert] .bar { background: #b6662e; }
 .chart-caption, .muted { color: var(--muted); font-size: .85rem; }

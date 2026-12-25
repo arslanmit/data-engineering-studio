@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="studio">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -24,23 +24,24 @@
     #reliability-walkthrough summary { cursor: pointer; font-weight: 650; }
     #reliability-walkthrough p { margin-bottom: 0; }
   </style>
+<link rel="stylesheet" href="./studio-look.css">
+<script type="module" src="./studio-shell.js"></script><script type="module" src="./lab-scene.js"></script>
 </head>
 <body>
-<header>
-  <div><strong>Ümit Arslan</strong><span>Data Engineering Studio</span></div>
-  <a href="./">Studio home</a>
-</header>
+<header class="st-bar" id="studio-bar"><a class="st-name" href="./"><strong>Ümit Arslan</strong></a></header>
+<nav class="st-strip" id="studio-strip"></nav>
 <main class="reliability-page">
-  <h1>Failure Recovery &amp; Data Reliability Lab</h1>
-  <p class="intro">Choose a fault in a synthetic hourly pipeline. See which check detects it, how the bounded repair recovers the affected hour, and what happens on retry.</p>
+  <h1 data-tr="Hata Kurtarma ve Veri Güvenilirliği Laboratuvarı">Failure Recovery &amp; Data Reliability Lab</h1>
+  <p class="intro" data-tr="Saatlik çalışan uydurma bir veri hattında bir hata seç. Onu hangi kontrolün yakaladığını, sınırlı onarımın o saati nasıl kurtardığını ve yeniden denemede ne olduğunu gör.">Choose a fault in a synthetic hourly pipeline. See which check detects it, how the bounded repair recovers the affected hour, and what happens on retry.</p>
   <ol class="reliability-path" aria-label="Data flow">
     <li><span>SQLite source</span></li>
     <li><span class="arrow" aria-hidden="true">→</span><span>Bronze Parquet</span></li>
     <li><span class="arrow" aria-hidden="true">→</span><span>DuckDB report</span></li>
   </ol>
+  <div class="st-scene"></div>
   <div class="workspace">
     <section class="console" aria-labelledby="scenario-heading">
-      <h2 id="scenario-heading">Inject a fault</h2>
+      <h2 id="scenario-heading" data-tr="Bir hata ekle">Inject a fault</h2>
       <form id="reliability" aria-describedby="reliability-mode">
         <fieldset>
           <legend>Choose one scenario</legend>
@@ -53,7 +54,7 @@
     </section>
     <section class="report" aria-labelledby="result-heading">
       <p class="source" id="reliability-mode">Isolated synthetic data · Local DuckDB</p>
-      <h2 id="result-heading">Recovery report</h2>
+      <h2 id="result-heading" data-tr="Kurtarma raporu">Recovery report</h2>
       <p id="feedback" role="status">Choose a scenario and run it to inspect the result.</p>
       <noscript><p>Enable JavaScript to select a scenario and view its trace.</p></noscript>
       <dl id="reliability-totals" hidden>
@@ -67,15 +68,16 @@
     </section>
   </div>
   <section class="lineage" id="reliability-trace" aria-labelledby="trace-heading" hidden>
-    <h2 id="trace-heading">Execution trace</h2>
+    <h2 id="trace-heading" data-tr="Adım adım ne oldu">Execution trace</h2>
     <ol id="lab-steps"></ol>
     <details id="reliability-walkthrough">
-      <summary>Show the repair logic</summary>
+      <summary data-tr="Onarım mantığını göster">Show the repair logic</summary>
       <p id="lab-concept"></p>
       <pre><code id="lab-code"></code></pre>
       <p>Conceptual pseudocode. <a href="https://github.com/arslanmit/data-engineering-studio/blob/main/pipeline/reliability.py">Read the Python implementation</a>.</p>
     </details>
   </section>
 </main>
+<div class="st-next" id="studio-next" role="navigation"></div>
 </body>
 </html>

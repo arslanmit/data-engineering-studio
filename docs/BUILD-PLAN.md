@@ -34,6 +34,20 @@ The [Academy](https://arslanmit.github.io/data-engineering-studio/learn.html) co
 
 Each topic has Understand, Implement and Engineer views, guided feedback and an independent timed question. Personal progress and imported local checks are separate from release evidence. The architecture explorer distinguishes design topics from runnable fixtures. Live distributed services, private grading and dedicated deployment identities retain their separate acceptance gates.
 
+## Visual learning track · 2026-12-25
+
+Goal: whoever opens the studio wants to stay, and understands more by seeing than by reading. The [design rules](DESIGN.md) are binding for every page. `tests/test_design_rules.mjs` and `tests/design_smoke.py` check them in the job `test`, so a broken rule blocks the release.
+
+- [x] One map with seven stations and 39 stops, one bar, one place on the map and one way to the next stop on every page.
+- [x] A picture with a question for each lesson, mission and lab. Recorded numbers come from `scripts/pictures.py`, and a test compares the numbers in the questions with the data.
+- [x] Progress, question of the day and repeated wrong guesses, stored in the browser only.
+- [x] Charts that hid their point: routing in the Traffic Storm lesson, bars without a size in the Streaming Lab, and queues that were scaled to their own peak in the Operations Lab and on the whiteboard.
+- [x] Turkish twins for the fixed headings and paragraphs of the labs.
+- [ ] Buttons, results and generated texts of the labs in Turkish.
+- [ ] Pictures inside the missions of the local Studio. They share the colours and the type, but not the pictures of the public Mission Lab.
+
+A new page or lab, for example for the stages S5 to S8 below, starts with its stop, its question and its picture.
+
 ## System design interview simulator
 
 [Architecture Studio](evidence/ARCHITECTURE-STUDIO.md) provides three gaming workloads, editable capacity and cost inputs, AWS and GCP diagrams, recovery target checks, design comparison, ten engineering notes, timed challenges and a presenter view. Public and local browser checks cover the simulator. Formula tests run in Portfolio CI. Existing Academy, Kafka, Spark, Airflow, Terraform, warehouse and release evidence remain separate from scenario assumptions. Cloud provisioning, provider pricing validation and production capacity sign-off remain outside this simulator.

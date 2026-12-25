@@ -75,6 +75,12 @@ function validateGraph(nodes, edges) {
   return {byId, connections, order, outgoing, sources};
 }
 
+/** The next 1, 2 or 5 with zeros behind it. A chart that names this top shows equal bars only for equal queues. */
+export function scaleTop(value) {
+  const power = 10 ** Math.floor(Math.log10(Math.max(1, value)));
+  return [1, 2, 5, 10].map(step => step * power).find(top => top >= value);
+}
+
 export function createFlow({nodes, edges, dau, events, peak}) {
   if (![dau, events, peak].every(value => Number.isFinite(value) && value > 0)) {
     throw new Error('Enter positive workload values for daily users, events and peak multiplier.');

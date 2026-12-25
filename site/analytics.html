@@ -1,27 +1,25 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="studio">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Practice gaming analytics with real DuckDB queries, query plans and timed SQL exercises.">
   <title>Gaming Analytics Lab · Data Engineering Studio</title>
   <link rel="stylesheet" href="./analytics.css">
+<link rel="stylesheet" href="./studio-look.css">
+<script type="module" src="./studio-shell.js"></script><script type="module" src="./lab-scene.js"></script>
   <script type="module" src="./analytics.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to the workbench</a>
-  <header class="shell topbar">
-    <a class="brand" href="./"><strong>Ümit Arslan</strong><span>Data Engineering Studio</span></a>
-    <nav aria-label="Studio navigation">
-      <a href="./modeling.html">Data modeling &amp; dbt</a>
-      <button id="present" type="button" aria-pressed="false">Presenter view</button>
-    </nav>
-  </header>
+<header class="st-bar" id="studio-bar"><a class="st-name" href="./"><strong>Ümit Arslan</strong></a></header>
+<nav class="st-strip" id="studio-strip"></nav>
+<div class="st-tools st-apart"><a href="./modeling.html">Data modeling &amp; dbt</a><button id="present" type="button" aria-pressed="false">Presenter view</button></div>
   <main id="main" class="shell">
     <section class="hero" aria-labelledby="page-title">
       <div>
-        <h1 id="page-title">Gaming Analytics Lab</h1>
-        <p>Write SQL for product and economy decisions. Run each query in DuckDB, inspect its plan and compare the result with the exercise target.</p>
+        <h1 id="page-title" data-tr="Oyun Analitiği Laboratuvarı">Gaming Analytics Lab</h1>
+        <p data-tr="Ürün ve oyun ekonomisi kararları için SQL yaz. Her sorguyu DuckDB’de çalıştır, planına bak ve sonucu hedefle karşılaştır.">Write SQL for product and economy decisions. Run each query in DuckDB, inspect its plan and compare the result with the exercise target.</p>
       </div>
       <dl class="environment">
         <div><dt>Execution</dt><dd>DuckDB in this browser</dd></div>
@@ -30,6 +28,7 @@
       </dl>
     </section>
     <p id="load-status" role="status">Loading exercises and the synthetic dataset…</p>
+    <div class="st-scene"></div>
     <div id="workspace" class="workspace" hidden>
       <aside id="reference" class="panel reference" aria-label="Exercise reference">
         <label for="exercise">Exercise</label>
@@ -45,7 +44,7 @@
           <button id="use-solution" type="button">Use reference query</button>
         </div>
         <details class="dataset">
-          <summary>Dataset schema</summary>
+          <summary data-tr="Veri kümesinin şeması">Dataset schema</summary>
           <pre><code id="schema"></code></pre>
         </details>
       </aside>
@@ -74,21 +73,22 @@
         </section>
         <p id="feedback" role="status" class="feedback">Run the starter query or replace it with your own.</p>
         <section id="results" class="panel" aria-labelledby="results-heading" hidden>
-          <h2 id="results-heading">Result</h2>
+          <h2 id="results-heading" data-tr="Sonuç">Result</h2>
           <p id="result-info" class="muted"></p>
           <div id="chart"></div>
           <div id="result-table" class="table-scroll"></div>
         </section>
         <section id="plan" class="panel" aria-labelledby="plan-heading" hidden>
-          <h2 id="plan-heading">Executed query plan</h2>
+          <h2 id="plan-heading" data-tr="Çalışan sorgunun planı">Executed query plan</h2>
           <p id="plan-info" class="muted"></p>
-          <p class="muted">Read operators from the input scans toward the result. Compare rows and filters before comparing runtimes. The displayed runtime belongs to this browser and fixture.</p>
+          <p class="muted" data-tr="Planı girdiden sonuca doğru oku. Sürelerden önce satır sayılarını ve filtreleri karşılaştır. Gösterilen süre bu tarayıcıya ve bu veriye aittir.">Read operators from the input scans toward the result. Compare rows and filters before comparing runtimes. The displayed runtime belongs to this browser and fixture.</p>
           <pre><code id="plan-text"></code></pre>
         </section>
       </div>
     </div>
     <noscript><p>Enable JavaScript to run DuckDB and open the exercises.</p></noscript>
   </main>
+<div class="st-next" id="studio-next" role="navigation"></div>
   <footer class="shell"><a href="./modeling.html">Explore the data model and dbt checks</a><span>Synthetic inputs · Measured execution times</span></footer>
 </body>
 </html>

@@ -20,9 +20,9 @@ const cases = {
     ['Retry', [['Committed offset',2],['Sales',2],['Revenue','$9.98']], 'Replaying purchase A against the in-memory business key keeps revenue stable. This models a partition without a broker.']
   ]],
   ci: ['Can this revision reach Pages?', '.github/workflows/ci.yml', [
-    ['All checks pass', [['Branch','main'],['Test jobs','6 passed'],['Release','Eligible']], 'A push to main can proceed to build. Confirm the deployed revision separately.'],
+    ['All checks pass', [['Branch','main'],['Test jobs','7 passed'],['Release','Eligible']], 'A push to main can proceed to build. Confirm the deployed revision separately.'],
     ['Scala fails', [['Branch','main'],['Scala','Failed'],['Release','Blocked']], 'The release requires all seven jobs. Fix the contract failure and rerun the checks before deploying.'],
-    ['Pull request', [['Trigger','PR'],['Test jobs','6 passed'],['Release','Skipped']], 'The release condition excludes pull requests, even when verification succeeds.']
+    ['Pull request', [['Trigger','PR'],['Test jobs','7 passed'],['Release','Skipped']], 'The release condition excludes pull requests, even when verification succeeds.']
   ]]
 };
 
@@ -158,3 +158,5 @@ fetch('./resilience.json').then(r=>r.json()).then(data=>{
   const id = location.hash.slice(1);
   if (id==='spark'||id==='kafka') scenario(id);
 }).catch(()=>{ /* The source inspector remains usable without the capture. */ });
+// An address with a topic leads to the diagram, not to the question above it.
+if (topics.some(topic => '#' + topic.id === location.hash)) el('topics').scrollIntoView();

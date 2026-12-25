@@ -1,4 +1,4 @@
-import {createFlow, capacity} from './flow-model.js';
+import {createFlow, capacity, scaleTop} from './flow-model.js';
 
 const el = id => document.getElementById(id);
 const fmt = n => n.toLocaleString('en-US',{maximumFractionDigits:1});
@@ -12,6 +12,7 @@ const text = (tag,value) => {
 export function createPlayer(canvas, read) {
   let signature, model, timer, failed, snapshot, targets=[], limits={}, previous='';
   const history=[];
+  let highest=0;
   const target = () => targets.find(n=>n.id===el('target').value);
   const announce = value => { el('outcome').textContent=value; };
   function log(value) {
@@ -38,6 +39,8 @@ export function createPlayer(canvas, read) {
     snapshot=null;
     previous='';
     history.length=0;
+    highest=0;
+    el('traceTop').textContent='';
     pause();
     el('time').textContent='0 s';
     for (const id of ['trace','stats','incidents']) el(id).replaceChildren();
@@ -100,10 +103,12 @@ export function createPlayer(canvas, read) {
     announce(status+' · '+fmt(backlog)+' queued');
     history.push(backlog);
     if (history.length>30) history.shift();
-    const peak=Math.max(1,...history);
+    highest=Math.max(highest,backlog);
+    const top=scaleTop(highest);
+    el('traceTop').textContent='0 to '+fmt(top);
     el('trace').replaceChildren(...history.map((value,index)=>{
       const bar=document.createElement('i');
-      bar.style.height=Math.max(2,30*value/peak)+'px';
+      bar.style.height=Math.max(2,44*value/top)+'px';
       bar.title=(snapshot.time-history.length+index+1)+' s · '+fmt(value)+' queued';
       return bar;
     }));

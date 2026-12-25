@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="studio">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -63,6 +63,7 @@ figure { margin: .75rem 0; }
 .svg-chart { display: block; width: 100%; max-width: 34rem; margin-inline: auto; height: auto; }
 .svg-chart text { font: 700 13px system-ui,sans-serif; fill: var(--ink); }
 .svg-chart .sum { font-size: 17px; }
+@media screen { #waterfall[data-count="raw"] .after { opacity: .28; } }
 figcaption { font-size: .88rem; margin-top: .3rem; }
 .funnel { display: grid; gap: .3rem; padding: 0; list-style: none; }
 .funnel li { display: grid; gap: .5rem; grid-template-columns: 7.4rem 1fr 2rem; align-items: center; }
@@ -116,14 +117,13 @@ figcaption { font-size: .88rem; margin-top: .3rem; }
   .print-only .source { font-family: ui-monospace, monospace; }
 }
 </style>
+<link rel="stylesheet" href="./studio-look.css">
+<script type="module" src="./studio-shell.js"></script><script type="module" src="./lab-scene.js"></script>
 </head>
 <body>
-<header>
-  <div class="bar">
-    <a href="./" aria-label="Data Engineering Studio home">Ümit Arslan <span>· Data Engineering Studio</span></a>
-    <button type="button" id="print">Print / Save PDF</button>
-  </div>
-</header>
+<header class="st-bar" id="studio-bar"><a class="st-name" href="./"><strong>Ümit Arslan</strong></a></header>
+<nav class="st-strip" id="studio-strip"></nav>
+<div class="st-tools st-apart"><button type="button" id="print">Print / Save PDF</button></div>
 <main>
   <section class="chapter hero" id="overview" aria-labelledby="title">
     <p class="overline">Ümit Arslan · Data Engineering Studio</p>
@@ -158,26 +158,28 @@ figcaption { font-size: .88rem; margin-top: .3rem; }
     <p class="print-only">Portfolio · <span class="source">arslanmit.github.io/data-engineering-studio/atlas.html</span></p>
   </section>
 
+  <div class="st-scene"></div>
+
   <section class="chapter" id="revenue" aria-labelledby="revenue-title">
     <p class="overline">Collection &amp; reconciliation <span class="tag fixture">Synthetic input</span></p>
     <h2 id="revenue-title">Three deliveries. Two sales.</h2>
     <div class="split">
       <figure>
-        <svg class="svg-chart" viewBox="0 0 360 180" role="img" aria-labelledby="waterfall-title waterfall-desc">
+        <svg class="svg-chart" id="waterfall" data-count="verified" viewBox="0 0 360 180" role="img" aria-labelledby="waterfall-title waterfall-desc">
           <title id="waterfall-title">Purchase revenue waterfall</title>
           <desc id="waterfall-desc">Raw deliveries total 14 dollars and 97 cents. A duplicate confirmation accounts for 4 dollars and 99 cents. Verified purchase revenue is 9 dollars and 98 cents.</desc>
           <path d="M15 145H344" stroke="#607b76"/>
           <text x="15" y="137" text-anchor="middle">0</text>
           <rect x="27" y="33" width="76" height="112" rx="4" fill="#88b6ae"/>
-          <path d="M103 33H141M217 70H255" stroke="#607b76" stroke-dasharray="3 3"/>
-          <rect x="141" y="33" width="76" height="37" rx="4" fill="#f9cb7f"/>
-          <rect x="255" y="70" width="76" height="75" rx="4" fill="#236456"/>
+          <path class="after" d="M103 33H141M217 70H255" stroke="#607b76" stroke-dasharray="3 3"/>
+          <rect class="after" x="141" y="33" width="76" height="37" rx="4" fill="#f9cb7f"/>
+          <rect class="after" x="255" y="70" width="76" height="75" rx="4" fill="#236456"/>
           <text class="sum" x="65" y="27" text-anchor="middle">$14.97</text>
-          <text class="sum" x="179" y="27" text-anchor="middle">−$4.99</text>
-          <text class="sum" x="293" y="63" text-anchor="middle">$9.98</text>
+          <text class="sum after" x="179" y="27" text-anchor="middle">−$4.99</text>
+          <text class="sum after" x="293" y="63" text-anchor="middle">$9.98</text>
           <text x="65" y="166" text-anchor="middle">Deliveries</text>
-          <text x="179" y="166" text-anchor="middle">Duplicate</text>
-          <text x="293" y="166" text-anchor="middle">Sales</text>
+          <text class="after" x="179" y="166" text-anchor="middle">Duplicate</text>
+          <text class="after" x="293" y="166" text-anchor="middle">Sales</text>
         </svg>
         <figcaption>Revenue (USD). The floating bar deducts one duplicate from raw deliveries. The sales bar starts at zero and shows the verified total.</figcaption>
       </figure>
@@ -319,6 +321,7 @@ figcaption { font-size: .88rem; margin-top: .3rem; }
     <ul class="links"><li><a href="./learn.html">Open the Academy</a></li><li><a href="https://github.com/arslanmit/data-engineering-studio/actions/workflows/ci.yml">GitHub Actions</a></li><li><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/README.md">Local setup and evidence</a></li></ul>
   </section>
 </main>
+<div class="st-next" id="studio-next" role="navigation"></div>
 <script>
 document.getElementById('print').addEventListener('click', () => window.print());
 
@@ -329,6 +332,7 @@ for (const selected of revenueButtons) {
     for (const button of revenueButtons) {
       button.setAttribute('aria-pressed', String(button === selected));
     }
+    document.getElementById('waterfall').dataset.count = selected.dataset.revenue;
     revenueState.textContent = selected.dataset.revenue === 'raw'
       ? '3 deliveries × $4.99 = $14.97 before reconciliation.'
       : '2 purchase IDs × $4.99 = $9.98 revenue.';

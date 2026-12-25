@@ -39,13 +39,17 @@ from web.script_runner import run_script
 
 ROOT = Path(__file__).resolve().parent
 from scripts.analytics_assets import ASSETS as SQL_FILES, payload
+from scripts.build_site import FILES
+from scripts.pictures import payload as pictures
+from scripts.site_look import LABS, LOOK
 
 ASSETS = {
+    **{"/" + name: ("../site/" + name, "text/css" if name.endswith(".css") else "text/javascript") for name in (*LOOK, *LABS)},
     "/whiteboard.html": ("../site/whiteboard.html", "text/html; charset=utf-8"),
     "/whiteboard.css": ("../site/whiteboard.css", "text/css"),
     "/board-canvas.css": ("../site/board-canvas.css", "text/css"),
     **{"/" + name: ("../site/" + name, "text/javascript")
-       for name in ("flow-model.js", "flow-player.js", "board-review.js", "board-canvas.js", "whiteboard.js")},
+       for name in ("flow-player.js", "board-review.js", "board-canvas.js", "whiteboard.js")},
     "/simulator.html": ("../site/simulator.html", "text/html; charset=utf-8"),
     "/simulator.css": ("../site/simulator.css", "text/css"),
     "/sim-stage.css": ("../site/sim-stage.css", "text/css"),
@@ -61,7 +65,6 @@ ASSETS = {
     "/architecture": ("../site/architecture.html", "text/html; charset=utf-8"),
     "/architecture.css": ("../site/architecture.css", "text/css; charset=utf-8"),
     "/architecture.js": ("../site/architecture.js", "text/javascript; charset=utf-8"),
-    "/sizing.js": ("../site/sizing.js", "text/javascript; charset=utf-8"),
     "/design-lessons.js": ("../site/design-lessons.js", "text/javascript; charset=utf-8"),
     "/resilience": ("../site/resilience.html", "text/html; charset=utf-8"),
     "/resilience.css": ("../site/resilience.css", "text/css; charset=utf-8"),
@@ -107,6 +110,10 @@ ASSETS = {
     "/studio.css": ("studio.css", "text/css; charset=utf-8"),
     "/studio.js": ("studio.js", "text/javascript; charset=utf-8"),
 }
+# These pages have a short address here. The links between the stops use the name of the public file.
+SHORT = {"/" + name + ".html" for name in ("architecture", "streaming", "resilience", "operations", "reliability")}
+# And these pages exist only on the public site.
+PUBLIC = {"/" + name for name in FILES if name.endswith(".html") and name != "index.html"} - ASSETS.keys() - SHORT
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -116,13 +123,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlsplit(self.path)
-        if url.path in {"/learn.html", "/missions.html"}:
+        if url.path in PUBLIC:
             self.send_response(302)
             self.send_header("Location", "https://arslanmit.github.io/data-engineering-studio" + url.path)
             self.end_headers()
             return
-        if url.path in {"/architecture.html", "/streaming.html", "/resilience.html",
-                        "/operations.html", "/reliability.html"}:
+        if url.path in SHORT:
             self.send_response(302)
             self.send_header("Location", url.path.removesuffix(".html"))
             self.end_headers()
@@ -143,6 +149,8 @@ class Handler(BaseHTTPRequestHandler):
             self.bronze(url.query, csv_export=url.path.endswith(".csv"))
         elif url.path == "/analytics.json":
             self.respond("application/json", payload())
+        elif url.path == "/pictures.json":
+            self.respond("application/json", pictures())
         elif url.path in ASSETS:
             filename, content_type = ASSETS[url.path]
             self.respond(content_type, (ROOT / filename).read_bytes())

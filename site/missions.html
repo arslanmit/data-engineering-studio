@@ -1,27 +1,27 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="studio">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Mission Lab · Data Engineering Studio</title>
   <link rel="stylesheet" href="./site.css">
+  <link rel="stylesheet" href="./studio-look.css">
+  <script type="module" src="./studio-shell.js"></script>
   <script type="module" src="./missions.js"></script>
 </head>
 <body>
-  <header class="shell">
-    <a class="identity" href="./"><strong>Ümit Arslan</strong><span>Data Engineering Studio</span></a>
-    <nav aria-label="Site">
-      <a href="./learn.html" data-text="academy">Academy</a>
-      <a href="./#play">Purchase Replay</a><button id="language" type="button" lang="tr" aria-label="Türkçe">TR</button></nav>
-  </header>
+  <header class="st-bar" id="studio-bar"><a class="st-name" href="./"><strong>Ümit Arslan</strong></a></header>
+  <nav class="st-strip" id="studio-strip"></nav>
   <main class="shell">
     <div class="intro">
       <h1 data-text="title">Mission Lab</h1>
-      <p data-text="intro">Compare decisions using synthetic results produced by the Python pipeline when this site was built.</p>
+      <p data-text="intro">Six incidents in a game studio. Guess first, then see what the Python pipeline really did.</p>
     </div>
+    <div id="tabs" role="group"></div>
+    <div id="picture"></div>
     <section class="play" aria-labelledby="lab-title">
       <div class="inputs lab-controls">
-        <h2 id="lab-title" data-text="choose">Choose a scenario</h2>
+        <h2 id="lab-title" data-text="choose">Compare all cases</h2>
         <label for="mission" data-text="mission">Mission</label>
         <select id="mission"></select>
         <p id="question"></p>
@@ -31,11 +31,15 @@
       </div>
       <div class="results">
         <h3 data-text="result">Result</h3>
-        <p role="status" id="result-summary"></p>
-        <details><summary data-text="inspect">Inspect pipeline output (JSON)</summary><pre id="result-json" tabindex="0"></pre></details>
+        <p id="covered" data-text="covered">Guess first. The cases and the result open together with the picture.</p>
+        <div id="uncovered">
+          <p role="status" id="result-summary"></p>
+          <details><summary data-text="inspect">Inspect pipeline output (JSON)</summary><pre id="result-json" tabindex="0"></pre></details>
+        </div>
       </div>
     </section>
     <noscript data-text="noscript">Enable JavaScript to compare scenarios.</noscript>
   </main>
+  <div class="st-next" id="studio-next" role="navigation"></div>
 </body>
 </html>

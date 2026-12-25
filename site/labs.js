@@ -1,5 +1,6 @@
 import fixtures from './mission-fixtures.js';
 import {renderCapstone} from './capstone.js';
+import {JOBS, JOB_NAMES, knownAt, readLevel} from './scenes-learn.js';
 
 function element(parent, tag, text = '') {
   const node = document.createElement(tag);
@@ -28,13 +29,7 @@ function editLevel(panel, tr, state) {
     result.textContent = '';
   };
   check.onclick = () => {
-    const token = input.value.trim();
-    try {
-      JSON.parse(token);
-      result.textContent = /^[1-9][0-9]{0,2}$/.test(token) ? 'Right(' + token + ')' : 'Left(invalid_level)';
-    } catch {
-      result.textContent = 'Left(invalid_json)';
-    }
+    result.textContent = readLevel(input.value.trim()).result;
   };
 }
 
@@ -46,15 +41,19 @@ function packetLab(panel, tr, state) {
   const inspect = element(panel, 'button', tr ? 'Kararı göster' : 'Reveal decision');
   const result = element(panel, 'output');
   function show() {
+    if (state.line !== picker.value) state.revealed = false;
     state.line = picker.value;
     const record = records[Number(picker.value) - 1];
     raw.textContent = record.raw ?? JSON.stringify(record.event);
-    result.textContent = '';
-    inspect.onclick = () => {
+    const decide = () => {
+      state.revealed = true;
       result.textContent = record.reason
         ? (tr ? 'Karantina' : 'Quarantine') + ' · ' + record.reason
         : (tr ? 'Kabul edildi' : 'Accepted');
     };
+    result.textContent = '';
+    if (state.revealed) decide();
+    inspect.onclick = decide;
   }
   picker.onchange = show;
   show();
@@ -186,9 +185,9 @@ function growthLab(panel, tr, state) {
     : 'Synthetic campaign · Change ad spend and the revenue source.');
   const controls = element(panel, 'div');
   controls.className = 'controls';
-  const spend = select(controls, tr ? 'Harcama (USD)' : 'Spend (USD)', {
-    0: '0', 10: '10', 20: '20',
-  }, state.spend ?? '10');
+  // The slider of the picture knows more amounts than this list. The chosen one is always in it.
+  const amounts = [...new Set([0, 10, 20, Number(state.spend ?? 10)])];
+  const spend = select(controls, tr ? 'Harcama (USD)' : 'Spend (USD)', Object.fromEntries(amounts.map(value => [value, String(value)])), state.spend ?? '10');
   const source = select(controls, tr ? 'Gelir kaynağı' : 'Revenue source', tr
     ? {raw: 'Ham teslimatlar', transaction: 'Tekilleştirilmiş işlemler'}
     : {raw: 'Raw deliveries', transaction: 'Deduplicated transactions'}, state.revenueSource ?? 'transaction');
@@ -216,24 +215,22 @@ function featureLab(panel, tr, state) {
   element(panel, 'pre', tr
     ? 'Olay (UTC) | Erişilebilir (UTC) | Seviye\n10:00      | 10:05             | 4\n10:20      | 10:45             | 8'
     : 'Event (UTC) | Available (UTC) | Level\n10:00       | 10:05           | 4\n10:20       | 10:45           | 8');
-  const time = select(panel, tr ? 'Karar saati (UTC)' : 'Decision time (UTC)', {
-    '10:02': '10:02', '10:25': '10:25', '10:40': '10:40', '10:50': '10:50',
-  }, state.decision ?? '10:25');
+  // The slider of the picture knows every minute. The chosen one is always in this list.
+  const times = [...new Set(['10:02', '10:25', '10:40', '10:50', state.decision ?? '10:25'])].sort();
+  const time = select(panel, tr ? 'Karar saati (UTC)' : 'Decision time (UTC)', Object.fromEntries(times.map(value => [value, value])), state.decision ?? '10:25');
   const result = element(panel, 'output');
-  const features = [{event: 0, available: 5, level: 4}, {event: 20, available: 45, level: 8}];
   function update() {
     state.decision = time.value;
-    const minute = Number(time.value.slice(3));
-    const feature = features.findLast(row => row.event <= minute && row.available <= minute);
-    if (!feature) {
+    const {why, level, age} = knownAt(Number(time.value.slice(3)));
+    if (why === 'early') {
       result.textContent = tr ? 'Varsayılan teklif · Özellik henüz erişilebilir değil.'
         : 'Default offer · Feature unavailable at decision time.';
-    } else if (minute - feature.event > 30) {
+    } else if (why === 'stale') {
       result.textContent = tr ? 'Varsayılan teklif · Özellik eski.'
         : 'Default offer · Feature is stale.';
     } else {
-      result.textContent = tr ? `Seviye ${feature.level} · Özellik yaşı ${minute - feature.event} dakika`
-        : `Level ${feature.level} · Feature age ${minute - feature.event} minutes`;
+      result.textContent = tr ? `Seviye ${level} · Özellik yaşı ${age} dakika`
+        : `Level ${level} · Feature age ${age} minutes`;
     }
   }
   time.onchange = update;
@@ -296,7 +293,7 @@ function warehouseLab(panel, tr, state) {
     if (scenario.value === 'identity') {
       const [id, cents] = source.at(-1);
       target.delete(id);
-      target.set(id + '-other', cents);
+      target.set('C', cents); // The same made-up sale as in the picture.
     }
     const local = new Map(source);
     const ids = [...new Set([...local.keys(), ...target.keys()])].sort();
@@ -362,21 +359,21 @@ function rollbackLab(panel, tr, state) {
 function gateLab(panel, tr, state) {
   const controls = element(panel, 'div');
   controls.className = 'controls';
-  const jobs = ['Python + Chromium', 'Airflow', 'Scala', 'Terraform'];
-  const switches = jobs.map(name => {
+  const nameOf = job => typeof JOB_NAMES[job] === 'string' ? JOB_NAMES[job] : JOB_NAMES[job][tr ? 'tr' : 'en'];
+  const switches = JOBS.map(job => {
     const label = element(controls, 'label');
     const input = element(label, 'input');
     input.type = 'checkbox';
-    input.checked = state[name] ?? name !== 'Scala';
-    label.append(name);
+    input.checked = state[job] ?? job !== 'scala';
+    label.append(nameOf(job));
     return input;
   });
   const result = element(panel, 'output');
   function update() {
-    const failed = jobs.filter((name, index) => {
-      state[name] = switches[index].checked;
-      return !state[name];
-    });
+    const failed = JOBS.filter((job, index) => {
+      state[job] = switches[index].checked;
+      return !state[job];
+    }).map(nameOf);
     result.textContent = failed.length
       ? (tr ? 'Yayın engellendi' : 'Release blocked') + ' · ' + failed.join(', ')
       : (tr ? 'main üzerinde dağıtıma hazır' : 'Ready for deployment on main');
@@ -402,7 +399,7 @@ export function renderLab(panel, lesson, tr, level, state) {
     element(panel, 'pre', lesson.code);
   }
   if (lesson.id === 'capstone') {
-    renderCapstone(panel, tr);
+    renderCapstone(panel, tr, state);
     return;
   }
   if (lesson.id === 'scala' && level === 1) {

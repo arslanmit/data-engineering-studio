@@ -74,8 +74,9 @@ li{margin-bottom:6px}
 #tune {margin:10px 0;border-block:1px solid #457169;padding:10px 0}
 #time {margin-left:auto;font:700 1rem monospace}
 #outcome {font-size:.94rem;flex:1 1 230px}
-#trace {display:flex;align-items:end;gap:2px;height:30px;max-width:180px;flex:1 0 140px}
+#trace {display:flex;align-items:end;gap:2px;height:44px;max-width:180px;flex:1 0 140px}
 #trace i {background:#ffc989;width:4px}
+#traceTop {white-space:nowrap}
 #telemetry {background:#fffefa;border-radius:10px;margin-top:12px;padding:12px}
 .table-scroll {overflow:auto}
 #telemetry table {width:100%;text-align:left;font-variant-numeric:tabular-nums}

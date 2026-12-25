@@ -1,19 +1,26 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="studio">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Technical diagrams · Ümit Arslan</title>
 <link rel="stylesheet" href="./technical.css">
+<link rel="stylesheet" href="./studio-look.css">
+<script type="module" src="./studio-shell.js"></script><script type="module" src="./lab-scene.js"></script>
 <script type="module" src="./technical.js"></script>
-<header><a href="./">Ümit Arslan / Studio</a><a href="./atlas.html">Portfolio Atlas</a><a id="simulate" href="./simulator.html">Animate this flow</a><button id="present" aria-pressed="false">Presenter view</button></header>
+<header class="st-bar" id="studio-bar"><a class="st-name" href="./"><strong>Ümit Arslan</strong></a></header>
+<nav class="st-strip" id="studio-strip"></nav>
 <main>
+<div class="st-tools"><a href="./atlas.html">Portfolio Atlas</a><a id="simulate" href="./simulator.html">Animate this flow</a><button id="present" aria-pressed="false">Presenter view</button></div>
+<h1 data-tr="Teknik diyagramlar">Technical diagrams</h1>
+<p data-tr="Bir sistemi koduyla ve kanıtıyla birlikte adım adım izle.">Follow one system step by step, with its code and its evidence.</p>
+<div class="st-scene"></div>
 <nav aria-label="Technology" id="topics"></nav>
 <section class="board">
 <small id="kind"></small>
-<h1 id="headline"></h1>
+<h2 id="headline"></h2>
 <p id="summary"></p>
 <ol id="diagram" aria-label="Select a step"></ol>
-<p class="legend">Arrows label the next transfer or dependency. Select a numbered step or use the left and right arrow keys for its source and failure case.</p>
+<p class="legend" data-tr="Oklar bir sonraki aktarımı ya da bağımlılığı adlandırır. Kaynağını ve hata durumunu görmek için numaralı bir adım seç ya da sol ve sağ ok tuşlarını kullan.">Arrows label the next transfer or dependency. Select a numbered step or use the left and right arrow keys for its source and failure case.</p>
 </section>
 <section class="grid">
 <article id="inspect" aria-live="polite">
@@ -22,7 +29,7 @@
 <p id="detail"></p>
 <a id="file"></a>
 <pre tabindex="0"><code id="code"></code></pre>
-<h3>Evidence &amp; scope</h3>
+<h3 data-tr="Kanıt ve kapsam">Evidence &amp; scope</h3>
 <p id="evidence"></p>
 <a id="proof">Inspect repository evidence ↗</a>
 </article>
@@ -37,10 +44,11 @@
 <article class="drill">
 <small>Interview · hypothetical failure</small>
 <h2 id="failure"></h2>
-<details id="answer"><summary>Reveal recovery approach</summary><p id="action"></p></details>
+<details id="answer"><summary data-tr="Kurtarma yolunu göster">Reveal recovery approach</summary><p id="action"></p></details>
 </article>
 </aside>
 </section>
 <footer>Read-only walkthrough · No infrastructure is provisioned and no processes are stopped. Press Escape to leave Presenter view.</footer>
 </main>
+<div class="st-next" id="studio-next" role="navigation"></div>
 </html>

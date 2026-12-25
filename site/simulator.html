@@ -1,17 +1,24 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="studio">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Execution simulator · Data Engineering Studio</title>
 <link rel="stylesheet" href="./technical.css">
 <link rel="stylesheet" href="./simulator.css">
 <link rel="stylesheet" href="./sim-stage.css">
+<link rel="stylesheet" href="./studio-look.css">
+<script type="module" src="./studio-shell.js"></script><script type="module" src="./lab-scene.js"></script>
 <script type="module" src="./simulator.js"></script>
-<header><a href="./">Ümit Arslan / Studio</a><a href="./atlas.html">Portfolio Atlas</a><button id="present" aria-pressed="false">Presenter view</button></header>
+<header class="st-bar" id="studio-bar"><a class="st-name" href="./"><strong>Ümit Arslan</strong></a></header>
+<nav class="st-strip" id="studio-strip"></nav>
 <main>
+<div class="st-tools"><a href="./atlas.html">Portfolio Atlas</a><button id="present" aria-pressed="false">Presenter view</button></div>
+<h1 data-tr="Akış simülatörü">Execution simulator</h1>
+<p data-tr="Uydurma bir olayı adım adım izle. Sonra bir hata ekle ve onarımını gör.">Follow a synthetic event step by step. Then add a fault and watch the repair.</p>
+<div class="st-scene"></div>
 <nav aria-label="Select a walkthrough" id="topics"></nav>
 <section class="canvas">
-<div class="toolbar"><div><small>Simulation · synthetic inputs</small><h1 id="title"></h1></div>
+<div class="toolbar"><div><small>Simulation · synthetic inputs</small><h2 id="title"></h2></div>
 <label>Run <select id="mode"><option value="normal">Normal</option><option value="incident">Failure &amp; recovery</option><option value="interview">Interview challenge</option></select></label></div>
 <p id="scenario"></p>
 <div id="stage"></div>
@@ -33,4 +40,5 @@
 </section>
 <footer>Playback uses a scripted clock. Timing and state changes are illustrative. No infrastructure, jobs or live records are modified. Use ← and → to step, Space to play and Escape to exit presentation.</footer>
 </main>
+<div class="st-next" id="studio-next" role="navigation"></div>
 </html>

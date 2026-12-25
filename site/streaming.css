@@ -62,8 +62,8 @@ input[type="range"] { width: 100%; accent-color: var(--teal); margin: 6px 0; }
 .partition-chart, .timeline { list-style: none; padding: 0; margin: 10px 0 0; }
 .partition-chart { display: grid; gap: 8px; }
 .partition-chart li { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; align-items: center; gap: 6px; font-size: .84rem; }
-.track { background: #e0ede9; height: 10px; border-radius: 10px; overflow: hidden; }
-.bar { height: 100%; width: var(--size, 0%); background: var(--teal); border-radius: 10px; }
+.track { display: block; background: #e0ede9; height: 14px; border-radius: 10px; overflow: hidden; }
+.bar { display: block; height: 100%; width: var(--size, 0%); background: var(--teal); border-radius: 10px; }
 table { border-collapse: collapse; width: 100%; table-layout: fixed; font-size: .84rem; font-variant-numeric: tabular-nums; }
 caption { text-align: left; color: var(--muted); font-size: .78rem; padding-block: 5px; }
 th, td { padding: 5px 2px; text-align: right; border-bottom: 1px solid var(--line); }

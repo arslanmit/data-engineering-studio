@@ -7,7 +7,12 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from scripts.site_look import LABS, LOOK, SCENES
+
 FILES = (
+    *dict.fromkeys((*LOOK, *SCENES, *LABS)),
     "interview.html", "interview.css", "interview.js", "interview-bank.js",
     "interview-code.js", "interview-voice.js", "interview-review.js",
     "delivery.html", "delivery.js", "delivery.css", "release-flow.js", "release-flow.css",
@@ -18,12 +23,12 @@ FILES = (
     "session.js", "execution.html", "execution.js", "execution.css",
     "notebook.html", "notebook.js", "notebook.css", "spark-dag.js", "spark-dag.css",
     "lakehouse.html", "lakehouse.css", "lakehouse.js",
-    "flow-model.js", "flow-player.js",
+    "flow-player.js",
     "whiteboard.html", "whiteboard.css", "whiteboard.js", "board-review.js", "board-canvas.js", "board-canvas.css",
     "simulator.html", "simulator.css", "simulator.js", "sim-data.js", "sim-stage.js", "sim-stage.css",
     "technical.html", "technical.css", "technical.js", "delivery-nodes.js", "stream-nodes.js",
     "atlas.html",
-    "architecture.html", "architecture.css", "architecture.js", "sizing.js", "design-lessons.js",
+    "architecture.html", "architecture.css", "architecture.js", "design-lessons.js",
     "resilience.html", "resilience.js", "resilience.css",
     "streaming.html", "streaming.js", "streaming.css",
     "index.html", "site.css", "site.js", "missions.html", "missions.js",
@@ -89,12 +94,20 @@ def release_page():
     }
 
 
-def build(output):
+def modules():
+    """Return the modules that pages import and that no source file has: the missions and the purchase fixture."""
     from scripts.public_missions import build_missions
+
+    rows = [json.loads(line) for line in FIXTURE.read_text(encoding="utf-8").splitlines()]
+    return {name: "export default " + json.dumps(data, separators=(",", ":")) + ";\n"
+            for name, data in (("mission-fixtures.js", build_missions()), ("fixture.js", rows))}
+
+
+def build(output):
+    from scripts.pictures import encode as pictures
     from pipeline.reliability import run
     from pipeline.operations import run as run_operations
 
-    rows = [json.loads(line) for line in FIXTURE.read_text(encoding="utf-8").splitlines()]
     output.mkdir(parents=True)
     shutil.copyfile(ROOT / "lakehouse/performance/evidence.json", output / "performance.json")
     for lab in ("execution", "incidents"):
@@ -153,6 +166,7 @@ def build(output):
         if not all(result[key] for key in ("blocked", "recovered", "idempotent")):
             raise ValueError(f"Unverified recovery replay for {case}")
     (output / "reliability.json").write_text(json.dumps(reports), encoding="utf-8")
+    (output / "pictures.json").write_bytes(pictures(reports))
     capture = run_operations()
     measured = capture["measured"]
     scenarios = capture["simulations"]
@@ -173,14 +187,8 @@ def build(output):
     streaming = ROOT / "docs" / "evidence" / "streaming.json"
     validate(json.loads(streaming.read_text(encoding="utf-8")))
     shutil.copyfile(streaming, output / "streaming.json")
-    (output / "mission-fixtures.js").write_text(
-        "export default " + json.dumps(build_missions(), separators=(",", ":")) + ";\n",
-        encoding="utf-8",
-    )
-    (output / "fixture.js").write_text(
-        "export default " + json.dumps(rows, separators=(",", ":")) + ";\n",
-        encoding="utf-8",
-    )
+    for name, text in modules().items():
+        (output / name).write_text(text, encoding="utf-8")
 
 
 if __name__ == "__main__":

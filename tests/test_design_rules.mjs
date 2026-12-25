@@ -1,0 +1,327 @@
+// The rules of docs/DESIGN.md that need no browser. tests/design_smoke.py looks at the pages themselves.
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {existsSync, mkdtempSync, readFileSync, readdirSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import test, {after} from 'node:test';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+import * as reach from './scene-states.mjs';
+
+const root = fileURLToPath(new URL('..', import.meta.url)), read = path => readFileSync(join(root, path), 'utf8');
+
+/* The scenes import data that the build writes. This makes just enough of the site to load them. */
+const site = mkdtempSync(join(tmpdir(), 'studio-rules-'));
+after(() => rmSync(site, {recursive: true}));
+const venv = join(root, '.venv/bin/python');
+execFileSync(process.env.PYTHON ?? (existsSync(venv) ? venv : 'python3'), ['-c', `
+import shutil, sys
+from pathlib import Path
+from scripts.build_site import FILES, modules
+from scripts.pictures import encode
+site = Path(sys.argv[1])
+for name in FILES:
+    shutil.copyfile(Path("site") / name, site / name)
+for name, text in modules().items():
+    (site / name).write_text(text, encoding="utf-8")
+(site / "pictures.json").write_bytes(encode())
+(site / "package.json").write_text('{"type": "module"}')
+`, site], {cwd: root});
+const load = name => import(pathToFileURL(join(site, name)));
+const {stations, stops, stopAt} = await load('stops.js');
+const state = await load('studio-state.js');
+const learn = await load('scenes-learn.js'), home = await load('scenes-home.js'), labs = await load('scenes-labs.js');
+const pictures = JSON.parse(readFileSync(join(site, 'pictures.json'), 'utf8'));
+const scenes = {...learn.scenes, ...home.scenes, ...labs.scenes};
+
+const HUBS = ['index', 'learn', 'missions'];
+const pages = Object.fromEntries([...readdirSync(join(root, 'site')).filter(name => name.endsWith('.html')).map(name => 'site/' + name), 'web/operations.html', 'web/reliability.html']
+  .map(path => [path.split('/')[1].replace('.html', ''), read(path)]));
+const languages = ['en', 'tr'];
+const both = (words, where) => {
+  for (const language of languages) assert.ok(typeof words?.[language] === 'string' && words[language].trim(), `${where} has no text in "${language}"`);
+};
+
+/* ---------- The map ---------- */
+
+test('every stop has a station, a page, both languages and a picture of its own', () => {
+  assert.equal(new Set(stops.map(stop => stop.id)).size, stops.length, 'two stops share an ID');
+  assert.equal(new Set(stops.map(stop => stop.scene)).size, stops.length, 'two stops share a picture');
+  for (const place of stations) {
+    both(place, place.id);
+    both(place.idea, place.id);
+    assert.ok(stops.some(stop => stop.station === place.id), `no stop at ${place.id}`);
+  }
+  for (const stop of stops) {
+    both(stop, stop.id);
+    both(stop.idea, stop.id + ' idea');
+    assert.ok(stations.some(place => place.id === stop.station), `${stop.id} has no station`);
+    assert.ok(scenes[stop.scene], `${stop.id} has no picture`);
+    const [page] = stop.href.replace('./', '').split(/[?#]/), name = page.replace('.html', '') || 'index';
+    assert.ok(pages[name], `${stop.id} leads to the unknown page ${stop.href}`);
+    if (stop.deeper) assert.ok(stops.some(other => other.kind === 'lab' && other.page === stop.deeper), `${stop.id} goes deeper into the unknown lab ${stop.deeper}`);
+  }
+  assert.deepEqual(Object.keys(scenes).filter(name => !stops.some(stop => stop.scene === name)), [], 'a picture belongs to no stop');
+});
+
+test('every page is a stop on the map', () => {
+  for (const name of Object.keys(pages)) if (!HUBS.includes(name)) {
+    assert.equal(stopAt(`/data-engineering-studio/${name}.html`)?.page, name, `${name}.html is missing in site/stops.js`);
+    assert.equal(stopAt('/' + name)?.page, name, `the short address of the local Studio does not find ${name}`);
+  }
+});
+
+/* ---------- The pages ---------- */
+
+const count = (text, pattern) => [...text.matchAll(pattern)].length;
+
+test('every page has the shared frame, and the shared look has the last word', () => {
+  for (const [name, html] of Object.entries(pages)) {
+    assert.match(html, /<html[^>]*class="studio"/, `${name}: class="studio" is missing`);
+    assert.equal(count(html, /id="studio-bar"/g), 1, `${name}: one bar`);
+    assert.equal(count(html, /studio-shell\.js"/g), 1, `${name}: studio-shell.js`);
+    const styles = [...html.matchAll(/<link[^>]*rel="stylesheet"[^>]*>|<style\b/g)].map(([tag]) => tag);
+    assert.match(styles.at(-1), /studio-look\.css/, `${name}: studio-look.css is not the last stylesheet`);
+    if (name === 'index') continue;
+    assert.equal(count(html, /id="studio-strip"/g), 1, `${name}: the place on the map`);
+    assert.equal(count(html, /id="studio-next"/g), 1, `${name}: the way to the next stop`);
+    if (HUBS.includes(name)) continue;
+    assert.equal(count(html, /class="st-scene"/g), 1, `${name}: one place for the picture`);
+    assert.equal(count(html, /lab-scene\.js"/g), 1, `${name}: lab-scene.js`);
+  }
+});
+
+test('fixed headings of a lab have a Turkish twin', () => {
+  // The atlas is an English document for print.
+  for (const [name, html] of Object.entries(pages)) if (![...HUBS, 'atlas'].includes(name)) {
+    for (const [, level, attributes, words] of html.slice(html.indexOf('<main')).matchAll(/<(h1|h2)\b([^>]*)>(.*?)<\/\1>/gs)) {
+      if (!words.replace(/<[^>]+>/g, '').trim() || /id="exercise-title"/.test(attributes)) continue;
+      assert.match(attributes, /data-tr="[^"]+"/, `${name}: <${level}> "${words}" has no data-tr`);
+    }
+    for (const [, twin, inside] of html.matchAll(/data-tr="([^"]+)"[^>]*>(.*?)<\/(?:h1|h2|h3|p|summary)>/gs))
+      for (const [, number] of twin.matchAll(/\{(\d)/g)) assert.ok(count(inside, /<(?!\/)/g) > Number(number), `${name}: "${twin}" asks for an element that is not there`);
+  }
+});
+
+test('nothing on a page comes from another server', () => {
+  const files = readdirSync(join(root, 'site')).filter(name => /\.(css|js)$/.test(name)).map(name => [name, read('site/' + name)]);
+  for (const [name, html] of Object.entries(pages)) {
+    assert.doesNotMatch(html, /<(?:script|img|iframe|source|video|audio|embed)\b[^>]*\bsrc="(?:https?:)?\/\//, name);
+    assert.doesNotMatch(html, /<link\b[^>]*\bhref="(?:https?:)?\/\//, name);
+  }
+  for (const [name, text] of [...files, ...Object.entries(pages)]) {
+    assert.doesNotMatch(text, /@import\s+(?:url\()?["']?(?:https?:)?\/\/|url\(["']?(?:https?:)?\/\//, name);
+    assert.doesNotMatch(text, /\bimport\s*(?:\(|[^'"]*from)\s*["']https?:\/\//, name);
+  }
+});
+
+test('words can be read on every colour that they stand on', () => {
+  const css = read('site/studio-look.css'), hex = Object.fromEntries([...css.matchAll(/--st-([a-z]+): (#[0-9a-f]{6})/g)].map(([, name, value]) => [name, value]));
+  const fill = name => css.match(new RegExp(`\\.b-${name} \\{ fill: (#[0-9a-f]{6})`))[1], word = name => css.match(new RegExp(`\\.t-${name} \\{ fill: (#[0-9a-f]{6}|var\\(--st-([a-z]+)\\))`));
+  const plates = [...css.matchAll(/--st-plate: (#[0-9a-f]{6})/g)].map(([, value]) => value), signal = name => word(name)[2] ? hex[word(name)[2]] : word(name)[1];
+  assert.equal(plates.length, stations.length, 'every station has a tint');
+  const light = colour => {
+    const [red, green, blue] = [1, 3, 5].map(at => parseInt(colour.slice(at, at + 2), 16) / 255).map(part => part <= .04045 ? part / 12.92 : ((part + .055) / 1.055) ** 2.4);
+    return .2126 * red + .7152 * green + .0722 * blue;
+  };
+  const contrast = (one, other) => {
+    const [bright, dark] = [light(one), light(other)].sort((a, b) => b - a);
+    return (bright + .05) / (dark + .05);
+  };
+  const boxes = [hex.card, hex.field, hex.rest, hex.sun, fill('good'), fill('bad'), fill('late')];
+  const pairs = [
+    ...[hex.paper, hex.mint, ...plates, ...boxes].map(ground => ['ink', hex.ink, ground]),
+    ...[hex.paper, ...boxes].map(ground => ['soft', hex.soft, ground]),
+    ...['ok', 'wait', 'stop', 'twin', 'ink', 'deep'].map(name => ['white', '#ffffff', hex[name]]),
+    ...['ok', 'wait', 'stop'].flatMap(name => [hex.card, hex.paper, hex.field, fill({ok: 'good', wait: 'late', stop: 'bad'}[name])].map(ground => [name, signal(name), ground])),
+  ];
+  for (const [name, one, ground] of pairs) assert.ok(contrast(one, ground) >= 4.5, `${name} ${one} on ${ground}: ${contrast(one, ground).toFixed(2)}`);
+});
+
+/* ---------- The pictures ---------- */
+
+const SOURCES = ['simulation', 'recorded', 'example', 'rule', 'yours'];
+const call = (part, ...input) => typeof part === 'function' ? part(...input) : part;
+const dataOf = scene => scene.recorded ? pictures[scene.id] : undefined;
+const view = (scene, width, open, answer = null) => ({open, answer, right: answer === null ? undefined : true, data: dataOf(scene), width, small: width < 480, playing: false});
+
+const openedState = scene => reach.openedState(scene, dataOf(scene)), statesOf = scene => reach.statesOf(scene, dataOf(scene));
+const drawn = svg => [...svg.matchAll(/<text[^>]*>([^<]*)</g)].map(([, words]) => words).join(' | ');
+
+test('every picture starts with a question that has one right answer', () => {
+  for (const [name, scene] of Object.entries(scenes)) {
+    const data = dataOf(scene), choices = call(scene.choices, scene.start, {data}), right = call(scene.right, scene.start, data);
+    assert.equal(scene.id, name);
+    both(call(scene.ask, scene.start, {data}), name + ' question');
+    assert.ok(choices.length >= 2 && choices.length <= 4, `${name}: ${choices.length} answers`);
+    choices.forEach((words, index) => both(words, `${name} answer ${index + 1}`));
+    for (const language of languages) assert.equal(new Set(choices.map(words => words[language])).size, choices.length, `${name}: two answers are the same`);
+    assert.ok(Number.isInteger(right) && right in choices, `${name}: the right answer is not one of the choices`);
+    for (const now of statesOf(scene)) assert.ok(SOURCES.includes(call(scene.source, now, {data})), `${name}: unknown source`);
+    if (scene.note) both(call(scene.note, scene.start, {data}), name + ' note');
+    if (scene.recorded) assert.ok(data, `${name}: scripts/pictures.py has no data`);
+  }
+});
+
+test('every picture draws each state, for screens and phones, in both languages', () => {
+  const broken = /undefined|NaN|null|Infinity|\[object/, plural = /(?<!Type |Worker |Version |Partition )\b(?<![\d.,:–-])1 (?!is |was |has )[a-z]+s\b/;
+  for (const [name, scene] of Object.entries(scenes)) for (const language of languages) {
+    state.setLanguage(language);
+    for (const now of statesOf(scene)) for (const width of [640, 330]) for (const open of [false, true]) {
+      const where = `${name} ${language} ${width} ${open ? 'open' : 'closed'} ${JSON.stringify(now)}`;
+      const {svg, height, label} = scene.draw(now, view(scene, width, open));
+      assert.ok(svg.length > 80 && Number.isFinite(height) && height > 40 && height < 1200, where);
+      assert.doesNotMatch(svg, broken, where);
+      both(label, where + ' label');
+      assert.doesNotMatch(label[language], broken, where);
+      if (language === 'en') for (const words of [drawn(svg), label.en, open ? scene.tell(now, view(scene, width, true)).en : '']) assert.doesNotMatch(words, plural, where);
+      if (!open) continue;
+      const told = scene.tell(now, view(scene, width, true));
+      both(told, where + ' sentence');
+      assert.doesNotMatch(told[language], broken, where);
+      assert.ok(told[language].length < 420, `${where}: ${told[language].length} letters are too many to read`);
+    }
+  }
+  state.setLanguage('en');
+});
+
+test('a control says what it has changed', () => {
+  // Whoever does not see the drawing hears its label and the sentence below it.
+  for (const [name, scene] of Object.entries(scenes)) for (const control of call(scene.controls, openedState(scene), {data: dataOf(scene)}) ?? []) {
+    let before;
+    for (const value of reach.valuesOf(control)) {
+      const now = {...openedState(scene), [control.key]: value}, {svg, label} = scene.draw(now, view(scene, 640, true)), words = label.en + ' ' + scene.tell(now, view(scene, 640, true)).en;
+      if (before && before.svg !== svg) assert.notEqual(words, before.words, `${name}: "${control.label.en}" at ${value} changes the drawing without a word`);
+      before = {svg, words};
+    }
+  }
+});
+
+test('a phone gets a drawing of its own, and only the guess opens the answer', () => {
+  for (const [name, scene] of Object.entries(scenes)) {
+    const opened = openedState(scene);
+    assert.notEqual(scene.draw(opened, view(scene, 640, true)).svg, scene.draw(opened, view(scene, 330, true)).svg, `${name} looks the same on a phone`);
+    const before = scene.draw(scene.start, view(scene, 640, false)), after = scene.draw(opened, view(scene, 640, true));
+    assert.notEqual(before.svg, after.svg, `${name} shows everything before the guess`);
+    if (scene.covered) both(scene.covered, name + ' covered');
+    // What the drawing hides, its label hides as well.
+    const same = scene.draw(scene.start, view(scene, 640, true));
+    if (before.svg !== same.svg) for (const language of languages) assert.notEqual((scene.covered ?? before.label)[language], same.label[language], `${name}: the drawing hides something that its label says`);
+    assert.notEqual((scene.covered ?? before.label).en, after.label.en, `${name} tells everything before the guess`);
+  }
+});
+
+test('the closed picture does not say the answer', () => {
+  // Words of the question are no secret, and an answer may stand there if a wrong one stands beside it.
+  for (const language of languages) {
+    state.setLanguage(language);
+    for (const [name, scene] of Object.entries(scenes)) for (const width of [640, 330]) {
+      const {svg, label} = scene.draw(scene.start, view(scene, width, false)), choices = call(scene.choices, scene.start, {data: dataOf(scene)});
+      const right = call(scene.right, scene.start, dataOf(scene)), split = text => text.toLocaleLowerCase(language).match(/[\p{L}\d]+(?:[.,:]\d+)*/gu) ?? [];
+      for (const [place, text] of [['drawing', drawn(svg)], ['label', (scene.covered ?? label)[language]]]) {
+        const asked = new Set(split(call(scene.ask, scene.start, {data: dataOf(scene)})[language])), there = new Set(split(text));
+        const said = choices.map(words => split(words[language]).every(word => there.has(word))), known = split(choices[right][language]).every(word => asked.has(word));
+        assert.ok(!said[right] || known || said.some((found, index) => found && index !== right), `${name}: the ${place} says "${choices[right][language]}" before the guess`);
+      }
+    }
+  }
+  state.setLanguage('en');
+  // A card that only drops into the shelf below it was never a question.
+  const places = open => [...scenes.kinds.draw(scenes.kinds.start, view(scenes.kinds, 640, open)).svg.matchAll(/data-key="card(\d)" data-x="([\d.]+)"/g)].map(([, card, x]) => card + ':' + x);
+  assert.equal(new Set([...places(false), ...places(true)]).size, 6, 'kinds: a card stands above its shelf before the guess');
+});
+
+test('a picture and its lab hold the same choices', async () => {
+  const {default: fixtures} = await load('mission-fixtures.js');
+  for (const [name, mission] of [['traffic', 'traffic'], ['tape', 'recovery'], ['drawers', 'revenue'], ['lamps', 'incident']])
+    assert.deepEqual([...new Set(statesOf(scenes[name]).map(now => now.case))].sort(), Object.keys(fixtures[mission]).sort(), `${name}: tests/scene-states.mjs knows other cases than the mission`);
+  const linked = Object.entries(scenes).filter(([, scene]) => scene.fromLab || scene.toLab);
+  assert.ok(linked.length >= 10);
+  for (const [name, scene] of linked) {
+    assert.ok(scene.fromLab && scene.toLab, `${name}: only one of the two follows the other`);
+    for (const now of statesOf(scene)) assert.deepEqual({...now, ...scene.fromLab(scene.toLab(now))}, now, `${name}: the lab understands something else`);
+  }
+  // On the page of a lab the picture names the control that makes the same choice.
+  for (const [name, scene] of Object.entries(scenes)) for (const [key, place] of Object.entries(scene.lab ?? {})) {
+    const {page} = stops.find(stop => stop.scene === name), [, id] = place.match(/^#([\w-]+)/) ?? [], [, group] = place.match(/\[name=(\w+)\]/) ?? [];
+    assert.ok(key in scene.start && call(scene.controls, openedState(scene), {data: dataOf(scene)}).some(control => control.key === key), `${name}: the picture has no control for ${key}`);
+    assert.ok(pages[page].includes(id ? `id="${id}"` : `name="${group}"`), `${page}: ${place} is missing`);
+  }
+});
+
+test('the numbers in the questions are the numbers of the project', async () => {
+  const {calculate, presets} = await load('sizing.js');
+  const ask = name => scenes[name].ask.en, {players} = pictures.actives;
+  assert.match(ask('actives'), new RegExp(`7 days and you get ${labs.daySum(players, 7)}\\b`));
+  assert.equal(scenes.actives.choices[scenes.actives.right].en, String(labs.activeIn(players, 7)));
+  assert.equal(scenes.offsets.choices[scenes.offsets.right].en, String(pictures.offsets.group_before));
+  assert.match(ask('offsets'), new RegExp(`all ${pictures.offsets.events} events`));
+  const [first, second] = pictures.runs.find(entry => entry.id === 'pruning').plans.map(({ms}) => ms.map(Math.round).sort((a, b) => a - b).join(', ').replace(/, (\d+)$/, ' and $1'));
+  assert.equal(ask('runs'), `One plan took ${first} ms. The other took ${second} ms. Which one is faster?`);
+  assert.equal(scenes.delta.choices[scenes.delta.right].en, String(pictures.delta.updated + pictures.delta.copied));
+  assert.match(ask('delta'), new RegExp(`has ${pictures.delta.rows} rows`));
+  assert.ok(pictures.kills.before_data.lost.some(names => names.length) && pictures.kills.after_data.lost.every(names => !names.length));
+  assert.ok(pictures.swap.copy.some(({view}) => view === 'broken') && pictures.swap.pointer.every(({view}) => view !== 'broken'));
+  assert.deepEqual([pictures.late.late.gate, pictures.late.missing.gate, pictures.late.corrupt.gate], ['archive', 'report', 'report']);
+  assert.equal(pictures.drift.exits[2], 2);
+  assert.ok(labs.catchUp(10).length - 11 > 80 && scenes.backlog.choices[scenes.backlog.right].en === 'More than 80 seconds');
+  const {inputs} = presets.liveops;
+  assert.match(ask('outage'), new RegExp(`after ${inputs.restoreMinutes} minutes, and the copy was ${inputs.replicationLagMinutes} minutes behind`));
+  const peak = Math.round(calculate(inputs).peakEventsPerSecond).toLocaleString('en-US');
+  assert.match(ask('kinds'), new RegExp(`shows ${pictures.kinds.events} events in the sink, a peak of ${peak} events`));
+  assert.equal(ask('watermark').match(/second (\d+), so/)[1], String(Math.max(...pictures.watermark.batches[0])));
+  assert.match(ask('watermark'), new RegExp(`${pictures.watermark.delay} seconds behind it, at ${pictures.watermark.behind}\\.`));
+  assert.match(ask('teams'), new RegExp(`At ${pictures.teams.arrived} late news`));
+});
+
+test('pictures of code and rules follow the code', async () => {
+  const needs = read('.github/workflows/ci.yml').match(/^ {2}release:\n(?:.*\n)*? {4}needs: \[([^\]]+)\]/m)[1].split(', ');
+  assert.deepEqual(learn.JOBS, needs, 'the CI lesson shows other jobs than the workflow');
+  assert.deepEqual(Object.keys(learn.JOB_NAMES).sort(), [...needs].sort());
+  const interview = read('site/interview.js');
+  assert.deepEqual(JSON.parse(interview.match(/\{15:.*?\}/)[0].replace(/(\d+):/g, '"$1":')), JSON.parse(JSON.stringify(labs.ASKED)), 'the interview asks another number of topics');
+  const packets = read('pipeline/packets.py'), order = learn.GATES.map(([reason]) => packets.indexOf(`return "${reason}"`)).filter(at => at >= 0);
+  assert.ok(order.length >= 3 && order.every((at, index) => !index || at > order[index - 1]), 'the gates stand in another order than the rules of the validator');
+  const {default: {sql, recovery}} = await load('mission-fixtures.js');
+  for (const [name, run] of Object.entries(recovery)) for (let step = 0; step <= 5 - run.resume_offset; step++) {
+    const at = learn.checkpointAt(name, step);
+    assert.ok(at >= run.checkpoint_before && at <= run.checkpoint_after, `${name}: the checkpoint stands at ${at} after ${step} sales`);
+    if (step === 5 - run.resume_offset) assert.equal(at, run.checkpoint_after, `${name}: the checkpoint ends somewhere else than in pipeline/recovery.py`);
+  }
+  pictures.signals.simulations.slow_consumer.timeline.forEach(({lag}, second, all) => assert.equal(
+    /pile up/.test(scenes.signals.tell({scenario: 'slow_consumer', second}, view(scenes.signals, 640, true)).en), lag > (all[second - 1]?.lag ?? 0), `second ${second}: ${lag} events wait`));
+  for (const [strategy, {results}] of Object.entries(sql)) for (const [dataset, rows] of Object.entries(results)) {
+    const drawn = learn.bucketsOf(strategy, dataset).reduce((sum, group) => sum + group.rows[0].cents, 0);
+    assert.equal(drawn, rows.reduce((sum, [, cents]) => sum + cents, 0), `grouping by ${strategy} draws another revenue for ${dataset} than DuckDB computes`);
+  }
+  assert.deepEqual(['6', '"6"', '1000', '1.0', '{'].map(token => learn.readLevel(token).gate), [null, 'type', 'range', 'type', 'json']);
+  assert.deepEqual([2, 25, 40, 50].map(minute => learn.knownAt(minute).why ?? learn.knownAt(minute).level), ['early', 4, 'stale', 8]);
+  const {bank} = await load('interview-bank.js');
+  assert.deepEqual(Object.keys(bank), labs.TOPICS, 'the interview has other topics, or another order');
+  const rule = read('infra/modules/traffic/main.tf');
+  assert.ok(rule.includes(`workers >= ${labs.WORKERS.min} && var.traffic.workers <= ${labs.WORKERS.max}`), 'Terraform allows other numbers of workers');
+});
+
+/* ---------- What the browser remembers ---------- */
+
+test('progress, guesses and the question of the day', () => {
+  const [first, second, third] = stops, day = '2026-12-25';
+  assert.equal(state.state(first), 'new');
+  state.visit(first.id, day);
+  assert.equal(state.state(first), 'open');
+  assert.equal(state.learned(second), false, 'the idea would give the answer away');
+  state.guess(second.scene, false, day);
+  assert.equal(state.learned(second), true);
+  assert.equal(state.state(second), 'open', 'a wrong guess does not finish a stop');
+  state.guess(second.scene, true, day);
+  assert.deepEqual(state.guessed(second.scene), {first: false, right: true, tries: 2, day}, 'the first guess stays');
+  assert.equal(state.state(second), 'done');
+  assert.equal(state.following(stops).id, first.id);
+  const old = {[third.scene]: {first: false, right: false, tries: 1, day: '2026-12-24'}};
+  assert.equal(state.choose(stops, old, day), third, 'a wrong answer comes back on another day');
+  assert.notEqual(state.choose(stops, {[third.scene]: {...old[third.scene], day}}, day), third, 'but not on the same day');
+  assert.equal(state.daily(stops, day), state.daily(stops, day));
+  assert.equal(state.streak({days: ['2026-12-22', '2026-12-24', '2026-12-25']}, new Date(2026, 11, 25)), 2);
+  assert.equal(state.streak({days: ['2026-12-23', '2026-12-24']}, new Date(2026, 11, 25)), 2, 'today is not over');
+  assert.equal(state.streak({days: ['2026-12-22']}, new Date(2026, 11, 25)), 0);
+});

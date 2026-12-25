@@ -159,7 +159,7 @@ function showScenario() {
   };
   const speed = delta(baseline.throughput_eps, optimized.throughput_eps);
   const tail = delta(baseline.stages_ms.end_to_end.p95, optimized.stages_ms.end_to_end.p95);
-  set('comparison', `Balanced vs. baseline · Restart throughput: ${number(baseline.throughput_eps)} → ${number(optimized.throughput_eps)} events/s (${speed}). End-to-end P95: ${tail}. Which trade-off matters for your SLA?`);
+  set('comparison', `Skewed → balanced · Restart throughput: ${number(baseline.throughput_eps)} → ${number(optimized.throughput_eps)} events/s (${speed}). End-to-end P95: ${tail}. Which trade-off matters for your SLA?`);
 }
 
 async function loadReport() {

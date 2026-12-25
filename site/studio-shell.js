@@ -1,0 +1,145 @@
+// The bar, the place on the map and the way to the next stop. The same on every page.
+import {language, learned, onChange, say, setLanguage, state, visit} from './studio-state.js';
+import {station, stopAt, stops} from './stops.js';
+import {art, evt} from './stop-art.js';
+
+const KINDS = {lesson: {en: 'Lesson', tr: 'Ders'}, mission: {en: 'Mission', tr: 'Görev'}, lab: {en: 'Lab', tr: 'Laboratuvar'}};
+const TEXTS = {
+  map: {en: 'Map', tr: 'Harita'}, academy: {en: 'Academy', tr: 'Akademi'}, missions: {en: 'Missions', tr: 'Görevler'},
+  main: {en: 'Studio', tr: 'Stüdyo'}, place: {en: 'Place on the map', tr: 'Haritadaki yerin'},
+  next: {en: 'Next stop', tr: 'Sıradaki durak'}, go: {en: 'Go on', tr: 'Devam et'},
+  done: {en: 'Done', tr: 'Tamam'}, idea: {en: 'What you found out', tr: 'Öğrendiğin fikir'}, all: {en: 'stops done', tr: 'durak tamam'},
+  other: {en: 'Türkçe', tr: 'English'},
+  english: {en: '', tr: 'Düğmeler ve çıktılar İngilizce'},
+};
+export const kind = stop => say(KINDS[stop.kind]);
+
+const bar = document.getElementById('studio-bar');
+const strip = document.getElementById('studio-strip');
+const foot = document.getElementById('studio-next');
+let here = null;
+
+function make(tag, look, words) {
+  const element = document.createElement(tag);
+  if (look) element.className = look;
+  if (words !== undefined) element.textContent = words;
+  return element;
+}
+
+function link(words, href, current) {
+  const element = make('a', '', words);
+  element.href = href;
+  if (current) element.setAttribute('aria-current', 'page');
+  return element;
+}
+
+const page = () => location.pathname.split('/').pop().replace(/\.html$/, '');
+
+function drawBar() {
+  const name = make('a', 'st-name'), words = make('span'), count = make('div', 'st-count'), meter = make('i');
+  name.href = './';
+  name.innerHTML = evt('curious', 42);
+  words.append(make('strong', '', 'Ümit Arslan'), make('span', '', 'Data Engineering Studio'));
+  name.append(words);
+  const links = make('div', 'st-links');
+  links.setAttribute('role', 'navigation');
+  links.setAttribute('aria-label', say(TEXTS.main));
+  links.append(link(say(TEXTS.map), './', page() === '' || page() === 'index'), link(say(TEXTS.academy), './learn.html', page() === 'learn'),
+    link(say(TEXTS.missions), './missions.html', page() === 'missions'));
+  const finished = stops.filter(stop => state(stop) === 'done').length;
+  meter.style.setProperty('--done', `${100 * finished / stops.length}%`);
+  meter.setAttribute('aria-hidden', 'true');
+  count.append(make('span', '', `${finished} / ${stops.length}`), meter);
+  count.title = `${finished} / ${stops.length} ${say(TEXTS.all)}`;
+  const other = make('button', 'st-language', language() === 'tr' ? 'EN' : 'TR');
+  other.type = 'button';
+  other.lang = language() === 'tr' ? 'en' : 'tr';
+  other.setAttribute('aria-label', say(TEXTS.other));
+  // Two pages use this ID for the language of a program.
+  if (bar.querySelector('#language') || !document.getElementById('language')) other.id = 'language';
+  other.onclick = () => {
+    setLanguage(language() === 'tr' ? 'en' : 'tr');
+    bar.querySelector('.st-language').focus();
+  };
+  bar.lang = language();
+  bar.replaceChildren(name, links, count, other);
+}
+
+function drawStrip() {
+  if (!strip) return;
+  strip.hidden = !here;
+  if (!here) return;
+  const from = station(here.station), where = make('div', 'st-where'), path = make('div', 'st-path');
+  strip.dataset.station = from.id;
+  strip.lang = language();
+  strip.setAttribute('aria-label', say(TEXTS.place));
+  path.append(link(say(TEXTS.map), './'), make('span', '', '›'), link(say(from), './#' + from.id), make('span', '', '› ' + kind(here)));
+  if (here.kind === 'lab' && say(TEXTS.english)) path.append(make('span', '', '· ' + say(TEXTS.english)));
+  where.append(path, make('p', 'st-title', say(here)));
+  if (learned(here)) where.append(make('p', 'st-idea', `${say(TEXTS.idea)}: ${say(here.idea)}`));
+  const picture = make('div');
+  picture.innerHTML = art(from.id);
+  strip.replaceChildren(picture, where);
+  if (state(here) === 'done') strip.append(make('span', 'st-done', '✓ ' + say(TEXTS.done)));
+}
+
+/** The next stop on the way that is still open. After the last one the way starts again. */
+function nextAfter(stop) {
+  const at = stops.indexOf(stop), way = [...stops.slice(at + 1), ...stops.slice(0, at)];
+  return way.find(other => state(other) !== 'done') ?? way[0];
+}
+
+function drawFoot() {
+  if (!foot) return;
+  foot.hidden = !here;
+  if (!here) return;
+  const next = nextAfter(here), words = make('div'), picture = make('div');
+  foot.dataset.station = next.station;
+  foot.lang = language();
+  foot.setAttribute('aria-label', say(TEXTS.next));
+  picture.innerHTML = art(next.station);
+  words.append(make('small', '', `${say(TEXTS.next)} · ${say(station(next.station))} · ${kind(next)}`), make('strong', '', say(next)), make('p', '', say(learned(next) ? next.idea : station(next.station).idea)));
+  const go = link(say(TEXTS.go) + ' →', next.href);
+  go.setAttribute('aria-label', `${say(TEXTS.go)}: ${say(next)}`);
+  foot.replaceChildren(picture, words, go);
+}
+
+const originals = new Map();
+
+/** Fixed words of a lab carry their Turkish twin in data-tr. {0} stands for the first element inside, {0:words} gives it new words. */
+function translate() {
+  for (const element of document.querySelectorAll('[data-tr]')) {
+    if (!originals.has(element)) originals.set(element, [...element.childNodes]);
+    const nodes = originals.get(element), inside = nodes.filter(node => node.nodeType === Node.ELEMENT_NODE);
+    if (language() === 'tr') {
+      element.lang = 'tr';
+      element.replaceChildren(...element.dataset.tr.split(/(\{\d(?::[^}]*)?\})/).map(part => {
+        const [, number, words] = /^\{(\d)(?::(.*))?\}$/.exec(part) ?? [];
+        if (number === undefined) return part;
+        const copy = inside[number].cloneNode(true);
+        if (words) copy.textContent = words;
+        return copy;
+      }));
+    } else if (element.lang) {
+      element.removeAttribute('lang');
+      element.replaceChildren(...nodes);
+    }
+  }
+}
+
+function draw() {
+  drawBar();
+  drawStrip();
+  drawFoot();
+  translate();
+}
+
+/** Pages with several stops call this whenever the learner moves on. */
+export function arrive(stop) {
+  here = stop ?? null;
+  if (here) visit(here.id);
+  draw();
+}
+
+onChange(draw);
+arrive(['learn', 'missions'].includes(page()) ? null : stopAt(location.pathname, location.search));
