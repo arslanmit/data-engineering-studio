@@ -419,7 +419,7 @@ class DesignSmoke(unittest.TestCase):
         page.get_by_role("slider", name="Second", exact=True).fill("6")
         self.assertEqual(page.locator("#time-step").input_value(), "6")
         expect(page.locator("#time-label")).to_have_text("t+6s")
-        # An answer keeps the numbers that somebody has typed. A choice in the picture is a new scenario.
+        # An answer keeps what somebody has set up. A choice in the picture is a new scenario.
         page.evaluate("localStorage.clear()")
         page.goto(self.url + "architecture.html")
         page.locator("#inputs summary").filter(has_text="Recovery").click()
@@ -428,6 +428,14 @@ class DesignSmoke(unittest.TestCase):
         self.assertEqual((page.locator("#replicationLagMinutes").input_value(), page.locator("#preset").input_value()), ("7", "global"))
         page.locator(".sc-tools").get_by_role("button", name="New launch").click()
         self.assertEqual(page.locator("#preset").input_value(), "launch")
+        page.goto(self.url + "interview.html")
+        page.locator('#times button[value="60"]').click()
+        page.locator("#topics input").nth(1).uncheck()
+        page.locator(".sc-choice").first.click()
+        expect(page.locator("#schedule")).to_contain_text("8 topics")
+        self.assertEqual(page.evaluate(chosen, "#times button"), "60")
+        page.locator("#topics input").nth(1).check()  # The next step in the lab brings both together again.
+        expect(page.locator(".sc-tools").get_by_role("button", name="60 min", exact=True)).to_have_attribute("aria-pressed", "true")
         self.assertEqual(page.errors, [])
 
     def test_the_question_of_a_new_day_is_covered_on_an_open_page(self):

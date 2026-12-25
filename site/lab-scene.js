@@ -24,8 +24,8 @@ function together(mount, picture, links) {
     const found = parts(key);
     return (found.length > 1 ? found.find(part => part.checked || part.getAttribute('aria-pressed') === 'true') : found[0])?.value;
   };
-  const start = picture.state;
-  let telling = false, typed = false;
+  const start = picture.state, linked = Object.values(links).join(', ');
+  let telling = false, own = false;
 
   function choose(key) {
     const value = String(picture.state[key]), found = parts(key), part = found.length > 1 ? found.find(one => one.value === value) : found[0];
@@ -37,8 +37,8 @@ function together(mount, picture, links) {
   }
 
   function tell(byHand = false) {
-    // An answer must not throw away what somebody has typed into the lab. A choice in the picture may.
-    if (!picture.open || picture.playing || typed && !byHand) return;
+    // An answer must not throw away what somebody has set up in the lab. A choice in the picture may.
+    if (!picture.open || picture.playing || own && !byHand) return;
     telling = true;
     Object.keys(links).forEach(choose);
     telling = false;
@@ -52,7 +52,7 @@ function together(mount, picture, links) {
 
   for (const kind of ['input', 'change', 'click']) document.addEventListener(kind, event => {
     if (telling || event.composedPath().includes(mount)) return;
-    if (kind === 'input' && event.target.matches('textarea, input:not([type=range], [type=radio], [type=checkbox])')) typed = true;
+    if (kind !== 'click' && !event.target.closest(linked)) own = true;
     setTimeout(follow); // The lab answers first. It may move its other controls.
   });
   const lists = new MutationObserver(() => tell());
