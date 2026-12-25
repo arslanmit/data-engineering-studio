@@ -327,9 +327,12 @@ export function show(mount, scene, {data, state: given = {}, onOpen, onState} = 
     }
   }
 
-  /* A drawing for a phone is not a small drawing for a screen: scenes get the real width. */
+  /* A drawing for a phone is not a small drawing for a screen: scenes get the width that fits, from the first drawing on. */
+  const fitting = room => room > 0 && room < 480 ? 330 : 640;
+  const {paddingLeft, paddingRight} = getComputedStyle(frame);
+  width = fitting(frame.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight));
   const watch = new ResizeObserver(([entry]) => {
-    const next = entry.contentRect.width < 480 ? 330 : 640;
+    const next = fitting(entry.contentRect.width);
     if (next === width) return;
     width = next;
     draw();
