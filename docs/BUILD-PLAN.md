@@ -218,7 +218,7 @@ Claim a stage here before starting it. A stage passes after its reviewer reprodu
 | S1 | Passed on 2026-12-23 | Claude (AI agent) | Codex (AI agent) | [Evidence and handoff](evidence/WORKSPACE.md) |
 | S2 | Passed on 2026-12-23 | Claude (AI agent) | Codex (AI agent) | [Evidence and handoff](evidence/INGESTION.md) |
 | S3 | Passed on 2026-12-24 | Claude (AI agent) | Codex (AI agent) | [Evidence and handoff](evidence/WAREHOUSE.md) |
-| S4 | In review | Claude (AI agent) | Codex (AI agent) | [Evidence and handoff](evidence/RELEASE.md) |
+| S4 | Passed on 2026-12-25 | Claude (AI agent) | Codex (AI agent), closing review by other Claude agents | [Evidence and handoff](evidence/RELEASE.md) |
 | S5–S8 | Unclaimed | | | |
 
 ### Experiment design
