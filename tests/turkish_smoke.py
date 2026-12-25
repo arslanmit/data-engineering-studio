@@ -9,6 +9,8 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+from pipeline.operations import THRESHOLDS, alerts_for
+from pipeline.operations import run as measure
 from scripts.build_site import build
 from tests.browser_smoke import QuietHandler as LocalHandler
 from tests.browser_smoke import Server as LocalServer
@@ -17,14 +19,15 @@ from tests.site_smoke import SLUG, QuietHandler, Server
 
 # Names of people and tools, commands, units and words that Turkish engineers use as they are.
 NAMES = """
-    airflow amazon apply arslan aws broker bronze cd ci cloud cpu databricks dataproc dau dlq duckdb emr executor gb gcp gib hashicorp hcl json jvm kafka kappa
-    kpi lambda manifest mb merge parquet pub python rpo rto scala sh shuffle sigkill snowflake spark sql state storage sub terraform ümit usd utc
+    airflow amazon apply arslan aws broker bronze cd ci cloud commit cpu databricks dataproc dau dlq duckdb emr executor gb gcp gib hashicorp hcl json jvm kafka
+    kappa kpi lambda manifest mb merge ms offset parquet pub python rpo rto scala sh shuffle sigkill sla slo snowflake spark sql sqlite state storage sub t
+    terraform ümit usd utc
 """
-# These words look the same in both languages. Some mean something else in Turkish: "on" is ten.
-TWINS = "disk on test"
+# These words look the same in both languages. Some mean something else in Turkish: "an" is a moment and "on" is ten.
+TWINS = "an disk on test"
 SAME = {word.casefold() for word in (NAMES + TWINS).split()}
 # An English term may stand in brackets behind its Turkish name. The learner will meet it again in an interview.
-TERMS = {"idempotence", "spill", "state"}
+TERMS = {"idempotence", "lag", "spill", "state"}
 
 # Everything that the lab says, also what is hidden now: the words of an element and what a screen reader says instead.
 # The frame and the picture have tests of their own. Code, and what the page itself marks as English, stays as it is.
@@ -36,8 +39,8 @@ READ = """() => [document.querySelector('title'), ...document.querySelectorAll('
 })"""
 # What somebody has set up and where a run stands.
 STATE = """() => [...document.querySelectorAll('main :is(a, button, details, input, select, textarea, [id], [class])')].filter(part => !part.closest('.st-scene'))
-  .map(part => [part.tagName, part.id, part.className, part.hidden, part.open, part.disabled, part.value, part.checked, part.href, part.getAttribute('aria-current'),
-    part.getAttribute('aria-pressed'), part.style.cssText, [...part.options ?? []].map(option => option.value)].join())"""
+  .map(part => [part.tagName, part.id, part.className, part.hidden, part.open, part.disabled, part.tagName === 'OUTPUT' || part.value, part.checked, part.href,
+    part.getAttribute('aria-current'), part.getAttribute('aria-pressed'), part.style.cssText, [...part.options ?? []].map(option => option.value)].join())"""
 # The way that another tab changes the language: no click, and the focus stays where it is.
 SPEAK = "async language => (await import(new URL('studio-state.js', document.baseURI))).setLanguage(language)"
 # Gives the focus to each part of the lab in turn and changes the language twice.
@@ -86,7 +89,7 @@ ROOM = """() => {
 
 def words_of(text):
     """The words of a text without numbers, terms in brackets, identifiers such as event_id and endings such as in "Kafka’dan"."""
-    text = re.sub(r"\((\w+)\)", lambda found: "" if found[1] in TERMS else found[0], text)
+    text = re.sub(r"\((\w+)\)", lambda found: "" if found[1] in TERMS else found[0], text.replace("Data Engineering Studio", ""))
     return {word.casefold() for word in re.findall(r"\w+", re.sub(r"[’']\w+", "", text)) if word.isalpha()}
 
 
@@ -166,8 +169,26 @@ def architecture(page):
     yield from answer(page, "**/resilience.json", lambda: page.reload(wait_until="commit"), WITHOUT)
 
 
+MEASURED = measure()
+ALERTS = {"health": "degraded", "error_rate": .25, "alerts": [*alerts_for(9, 9, 900, THRESHOLDS), "One or more consumer commits failed"]}
+
+
+def operations(page, data="**/operations.json"):
+    if data.endswith(".json"):
+        expect(page.locator("#simulation")).to_be_visible()
+    yield "start"
+    alarm = {**MEASURED, "measured": {**MEASURED["measured"], **ALERTS}}
+    yield from answer(page, data, lambda: page.click("#run-measurement"), ("alarm", {"json": alarm}), WITHOUT, ("measured", {"json": MEASURED}))
+    for scenario in ("slow_consumer", "stale_source"):
+        page.select_option("#scenario", scenario)
+        for step in each(page, "#timeline button"):
+            yield f"{scenario} {step}"
+
+
 # Every lab that is not on the list ENGLISH in site/stops.js.
-WALKS = {"architecture": architecture}
+WALKS = {"architecture": architecture, "operations": operations}
+# The local Studio runs these labs itself and has other words for that. The test gives it the answer, so that both walks see the same numbers.
+LOCAL = {"operations": partial(operations, data="**/api/operations")}
 
 
 class TurkishSmoke(unittest.TestCase):
@@ -209,6 +230,8 @@ class TurkishSmoke(unittest.TestCase):
     def walks(self):
         for name, walk in WALKS.items():
             yield name, f"{self.url}{name}.html", walk
+        for name, walk in LOCAL.items():
+            yield name + " in the local Studio", self.local + name, walk
 
     def test_no_english_is_left(self):
         """The words of the English page may not stand on the Turkish one. Each step also changes the language and back."""
@@ -251,11 +274,14 @@ class TurkishSmoke(unittest.TestCase):
     def test_another_tab_changes_the_language_and_the_focus_stays(self):
         for name, address, walk in self.walks():
             with self.subTest(lab=name):
-                page = self.learner("tr", address)
-                next(walk(page))
-                result = page.evaluate(FOCUS)
-                self.assertGreater(result["tried"], 5)
-                self.assertEqual(result["lost"], [])
+                page, tried = self.learner("tr", address), 0
+                for step in walk(page):
+                    result = page.evaluate(FOCUS)
+                    self.assertEqual(result["lost"], [], step)
+                    tried += result["tried"]
+                    if tried > 20 and not step.endswith("on the way"):
+                        break
+                self.assertGreater(tried, 20)
 
     def test_the_strip_says_which_labs_are_still_english(self):
         self.assertEqual({name for name, stop in self.labs.items() if not stop["english"]}, set(WALKS), "a lab that speaks Turkish needs a walk")

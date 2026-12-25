@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Observability &amp; Operations Lab · Data Engineering Studio</title>
+  <title data-tr="Gözlem ve Operasyon Laboratuvarı · Data Engineering Studio">Observability &amp; Operations Lab · Data Engineering Studio</title>
   <link rel="stylesheet" href="./operations.css">
 <link rel="stylesheet" href="./studio-look.css">
 <script type="module" src="./studio-shell.js"></script><script type="module" src="./lab-scene.js"></script>
-  <script src="./operations.js" defer></script>
+  <script type="module" src="./operations.js"></script>
 </head>
 <body>
 <header class="st-bar" id="studio-bar"><a class="st-name" href="./"><strong>Ümit Arslan</strong></a></header>
@@ -18,10 +18,10 @@
         <h1 id="title" data-tr="Gözlem ve{0} Operasyon Laboratuvarı">Observability &amp;<br> Operations Lab</h1>
         <p data-tr="Bir olayı kaynaktan hedefe kadar izle, sonra sinyallere bakarak veri hattındaki sorunu bul.">Follow an event from source to sink, then use the signals to diagnose a pipeline incident.</p>
       </div>
-      <ol class="flow" aria-label="Pipeline flow">
-        <li><strong>Source</strong><span>Event timestamp</span></li>
-        <li><strong>Queue</strong><span>Pending events</span></li>
-        <li><strong>Consumer</strong><span>Commit and checkpoint</span></li>
+      <ol class="flow" aria-label="Pipeline flow" data-tr-aria-label="Veri hattının akışı">
+        <li><strong data-tr="Kaynak">Source</strong><span data-tr="Olayın zaman damgası">Event timestamp</span></li>
+        <li><strong data-tr="Kuyruk">Queue</strong><span data-tr="Bekleyen olaylar">Pending events</span></li>
+        <li><strong data-tr="Tüketici">Consumer</strong><span data-tr="Commit ve kontrol noktası">Commit and checkpoint</span></li>
       </ol>
     </section>
 
@@ -29,27 +29,27 @@
     <section class="panel measured" aria-labelledby="measurement-heading">
       <div class="section-heading">
         <div>
-          <p class="origin">Measured · Isolated SQLite run</p>
+          <p class="origin" data-tr="Ölçüldü · Ayrı bir SQLite koşusu">Measured · Isolated SQLite run</p>
           <h2 id="measurement-heading" data-tr="Veri hattı ölçümü">Pipeline measurement</h2>
         </div>
-        <button class="primary" id="run-measurement" type="button" disabled>Run isolated measurement</button>
+        <button class="primary" id="run-measurement" type="button" disabled data-tr="Ayrı ortamda ölç">Run isolated measurement</button>
       </div>
-      <p id="measurement-status" role="status">Run the lab to measure a disposable pipeline and load the incident scenarios.</p>
+      <p id="measurement-status" role="status" data-tr="Geçici bir veri hattını ölçmek ve olay senaryolarını yüklemek için laboratuvarı çalıştır.">Run the lab to measure a disposable pipeline and load the incident scenarios.</p>
       <dl id="measured-metrics" class="metrics" hidden>
-        <div><dt>Pipeline health</dt><dd id="measured-health"></dd><dd id="measured-alerts" hidden></dd></div>
-        <div><dt>Data freshness</dt><dd id="measured-freshness"></dd></div>
-        <div><dt>Consumer lag</dt><dd id="measured-lag"></dd></div>
-        <div><dt>Peak lag</dt><dd id="measured-peak"></dd></div>
-        <div><dt>Throughput</dt><dd id="measured-throughput"></dd></div>
-        <div><dt>P50 latency</dt><dd id="measured-p50"></dd></div>
-        <div><dt>P95 latency</dt><dd id="measured-p95"></dd></div>
-        <div><dt>P99 latency</dt><dd id="measured-p99"></dd></div>
+        <div><dt data-tr="Veri hattının sağlığı">Pipeline health</dt><dd id="measured-health"></dd><dd id="measured-alerts" hidden></dd></div>
+        <div><dt data-tr="Verinin tazeliği">Data freshness</dt><dd id="measured-freshness"></dd></div>
+        <div><dt data-tr="Tüketici gecikmesi">Consumer lag</dt><dd id="measured-lag"></dd></div>
+        <div><dt data-tr="En yüksek gecikme">Peak lag</dt><dd id="measured-peak"></dd></div>
+        <div><dt data-tr="Verim">Throughput</dt><dd id="measured-throughput"></dd></div>
+        <div><dt data-tr="P50 gecikme süresi">P50 latency</dt><dd id="measured-p50"></dd></div>
+        <div><dt data-tr="P95 gecikme süresi">P95 latency</dt><dd id="measured-p95"></dd></div>
+        <div><dt data-tr="P99 gecikme süresi">P99 latency</dt><dd id="measured-p99"></dd></div>
       </dl>
       <details id="stage-measurements" hidden>
         <summary data-tr="Aşamalara göre gecikme ve hata oranı">Per-stage latency and error rate</summary>
         <p id="measured-samples"></p>
-        <table aria-label="Latency by pipeline stage">
-          <thead><tr><th scope="col">Stage</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th></tr></thead>
+        <table aria-label="Latency by pipeline stage" data-tr-aria-label="Aşamalara göre gecikme süresi">
+          <thead><tr><th scope="col" data-tr="Aşama">Stage</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th></tr></thead>
           <tbody id="measured-stages"></tbody>
         </table>
       </details>
@@ -63,33 +63,33 @@
     <section id="simulation" class="panel simulation" aria-labelledby="simulation-heading" hidden>
       <div class="section-heading">
         <div>
-          <p class="origin">Simulation · Deterministic teaching trace</p>
+          <p class="origin" data-tr="Simülasyon · Her seferinde aynı olan öğretici kayıt">Simulation · Deterministic teaching trace</p>
           <h2 id="simulation-heading" data-tr="Olayın zaman çizgisi">Incident timeline</h2>
         </div>
-        <label class="scenario-label" for="scenario">Incident scenario
+        <label class="scenario-label" for="scenario"><span data-tr="Olay senaryosu">Incident scenario</span>
           <select id="scenario"></select>
         </label>
       </div>
       <div class="incident-grid">
         <div class="timeline-panel">
-          <label class="range-label" for="time-step">Timeline checkpoint <output id="time-label" for="time-step"></output></label>
+          <label class="range-label" for="time-step"><span data-tr="Zaman çizgisindeki an">Timeline checkpoint</span> <output id="time-label" for="time-step"></output></label>
           <input type="range" id="time-step" min="0" value="0">
-          <ol id="timeline" aria-label="Lag at each checkpoint"></ol>
-          <p class="chart-caption">Bar height shows pending events, on the same scale for both incidents. The dashed line is the limit. Select a checkpoint to inspect its metrics and alerts.</p>
+          <ol id="timeline" aria-label="Lag at each checkpoint" data-tr-aria-label="Her andaki gecikme"></ol>
+          <p class="chart-caption" data-tr="Çubuğun boyu bekleyen olayları gösterir, ölçek iki senaryoda da aynıdır. Kesikli çizgi sınırdır. Ölçümleri ve uyarıları görmek için bir an seç.">Bar height shows pending events, on the same scale for both incidents. The dashed line is the limit. Select a checkpoint to inspect its metrics and alerts.</p>
         </div>
         <div class="checkpoint">
           <div class="checkpoint-header"><h3 id="stage"></h3><span id="pipeline-health"></span></div>
           <dl class="metrics compact">
-            <div><dt>Input rate</dt><dd id="sim-arrivals"></dd></div>
-            <div><dt>Capacity</dt><dd id="sim-capacity"></dd></div>
-            <div><dt>Freshness</dt><dd id="sim-freshness"></dd></div>
-            <div><dt>Consumer lag</dt><dd id="sim-lag"></dd></div>
-            <div><dt>Throughput</dt><dd id="sim-throughput"></dd></div>
-            <div><dt>P50 latency</dt><dd id="sim-p50"></dd></div>
-            <div><dt>P95 latency</dt><dd id="sim-p95"></dd></div>
-            <div><dt>P99 latency</dt><dd id="sim-p99"></dd></div>
+            <div><dt data-tr="Girdi hızı">Input rate</dt><dd id="sim-arrivals"></dd></div>
+            <div><dt data-tr="Kapasite">Capacity</dt><dd id="sim-capacity"></dd></div>
+            <div><dt data-tr="Tazelik">Freshness</dt><dd id="sim-freshness"></dd></div>
+            <div><dt data-tr="Tüketici gecikmesi">Consumer lag</dt><dd id="sim-lag"></dd></div>
+            <div><dt data-tr="Verim">Throughput</dt><dd id="sim-throughput"></dd></div>
+            <div><dt data-tr="P50 gecikme süresi">P50 latency</dt><dd id="sim-p50"></dd></div>
+            <div><dt data-tr="P95 gecikme süresi">P95 latency</dt><dd id="sim-p95"></dd></div>
+            <div><dt data-tr="P99 gecikme süresi">P99 latency</dt><dd id="sim-p99"></dd></div>
           </dl>
-          <h4>Active alerts</h4>
+          <h4 data-tr="Açık uyarılar">Active alerts</h4>
           <ul id="alerts"></ul>
         </div>
       </div>
@@ -97,8 +97,8 @@
         <h3 id="objectives-heading" data-tr="Hizmet hedefleri">Service targets</h3>
         <p id="thresholds"></p>
         <div class="target-grid">
-          <div><h4>Internal SLO</h4><p id="slo"></p></div>
-          <div><h4>Example SLA</h4><p id="sla"></p></div>
+          <div><h4 data-tr="Ekibin kendi SLO’su">Internal SLO</h4><p id="slo"></p></div>
+          <div><h4 data-tr="Örnek SLA">Example SLA</h4><p id="sla"></p></div>
         </div>
         <p class="muted" data-tr="SLO ve SLA sonuçları simüle edilen olayın tamamını özetler. Hedefler bu laboratuvar için örnektir.">SLO and SLA results summarize the complete simulated incident window. The targets are examples for this lab.</p>
       </section>
@@ -113,7 +113,7 @@
       <details>
         <summary data-tr="Yayın kararını tartış">Discuss the release decision</summary>
         <p data-tr="Veri hattının sorumlusunu hangi noktada arardın? Teşhisi açmadan önce tüketici gecikmesini ve tazeliği karşılaştır. Onarımdan sonra hangi ölçümü doğrulardın?">At which checkpoint would you page the pipeline owner? Compare consumer lag and freshness before revealing the diagnosis. Which metric would you verify after the repair?</p>
-        <p><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/pipeline/operations.py">Read the Python implementation</a></p>
+        <p><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/pipeline/operations.py" data-tr="Python kodunu oku">Read the Python implementation</a></p>
       </details>
     </footer>
   </main>

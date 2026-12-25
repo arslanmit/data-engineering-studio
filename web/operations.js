@@ -1,32 +1,48 @@
-'use strict';
+import {count, said, t, write} from './lab-words.js';
 
 const element = id => document.getElementById(id);
-const set = (id, value) => { element(id).textContent = value; };
+const set = (id, words) => write(element(id), words);
 const recorded = location.pathname.endsWith('/operations.html');
 const button = element('run-measurement');
 const feedback = element('measurement-status');
 const scenario = element('scenario');
 const slider = element('time-step');
 const timeline = element('timeline');
-const formatter = new Intl.NumberFormat('en', { maximumFractionDigits: 3 });
 const action = {
-  slow_consumer: 'Restore drain capacity, then check whether lag returns to zero while throughput keeps up with incoming events.',
-  stale_source: 'Investigate upstream delivery and verify that the latest committed event becomes fresh again when input resumes.',
+  slow_consumer: t('Restore drain capacity, then check whether lag returns to zero while throughput keeps up with incoming events.',
+    'Kuyruğu eritecek kapasiteyi geri getir. Sonra gecikmenin sıfıra dönüp dönmediğine ve verimin gelen olaylara yetişip yetişmediğine bak.'),
+  stale_source: t('Investigate upstream delivery and verify that the latest committed event becomes fresh again when input resumes.',
+    'Kaynağın neden göndermediğini araştır. Girdi yeniden başlayınca commit edilen son olayın yine taze olduğunu doğrula.'),
 };
+// The report comes from pipeline/operations.py and has these words in English only.
+const TURKISH = {
+  'Consumer slowdown and recovery': 'Tüketici yavaşlıyor',
+  'Upstream delivery stalls': 'Kaynaktan veri gelmiyor',
+  'Input rate stayed flat while consumer capacity fell. The queue grew and older events took longer to reach the consumer. Restored capacity above the input rate cleared the backlog.':
+    'Girdi hızı aynı kaldı ama tüketicinin kapasitesi düştü. Kuyruk büyüdü ve eski olaylar tüketiciye daha geç ulaştı. Kapasite girdi hızının üstüne çıkınca kuyruk eridi.',
+  'The source stopped producing events while consumer capacity stayed available. Lag remained at zero even as published data grew stale. Delivery resumed after the source recovered.':
+    'Tüketicinin kapasitesi yerindeyken kaynak olay üretmeyi bıraktı. Yayımlanan veri eskidi ama gecikme sıfırda kaldı. Kaynak toparlanınca veri yeniden gelmeye başladı.',
+  Baseline: 'Normal durum', 'Consumer slows': 'Tüketici yavaşlıyor', 'Queue grows': 'Kuyruk büyüyor', 'Capacity restored': 'Kapasite geri geldi',
+  'Backlog cleared': 'Kuyruk eridi', Recovered: 'Toparlandı', 'Source pauses': 'Kaynak duruyor', 'Freshness warning': 'Tazelik uyarısı',
+  'Source still paused': 'Kaynak hâlâ duruyor', 'Freshness breach': 'Tazelik sınırı aşıldı', 'Delivery resumes': 'Veri yeniden geliyor',
+  'Data freshness exceeded the SLO': 'Verinin yaşı SLO sınırını aştı', 'Consumer lag exceeded the SLO': 'Tüketici gecikmesi SLO sınırını aştı',
+  'P95 latency exceeded the SLO': 'P95 gecikme süresi SLO sınırını aştı', 'One or more consumer commits failed': 'Tüketicinin en az bir commit’i başarısız oldu',
+  Healthy: 'Sağlıklı', Degraded: 'Aksıyor', Critical: 'Kritik',
+};
+const reported = words => t(words, TURKISH[words] ?? words);
+const SECONDS = t('s', 'sn'), EVENTS = t('events', 'olay'), RATE = t('events/s', 'olay/sn');
 let report;
 
-function metric(value, unit = '') {
-  return Number.isFinite(value) ? `${formatter.format(value)}${unit ? ` ${unit}` : ''}` : '—';
-}
+const metric = (value, unit) => () => Number.isFinite(value) ? `${count(value, 3)} ${said(unit)}` : '—';
 
 function healthLabel(value) {
-  return value.charAt(0).toUpperCase() + value.slice(1);
+  return reported(value.charAt(0).toUpperCase() + value.slice(1));
 }
 
 function showMetrics(prefix, sample) {
-  set(`${prefix}-freshness`, metric(sample.freshness_s, 's'));
-  set(`${prefix}-lag`, metric(sample.lag, 'events'));
-  set(`${prefix}-throughput`, metric(sample.throughput_eps, 'events/s'));
+  set(`${prefix}-freshness`, metric(sample.freshness_s, SECONDS));
+  set(`${prefix}-lag`, metric(sample.lag, EVENTS));
+  set(`${prefix}-throughput`, metric(sample.throughput_eps, RATE));
   for (const percentile of ['p50', 'p95', 'p99']) {
     set(`${prefix}-${percentile}`, metric(sample.latency_ms[percentile], 'ms'));
   }
@@ -36,23 +52,24 @@ function showMeasurement(measured) {
   showMetrics('measured', measured);
   set('measured-health', healthLabel(measured.health));
   element('measured-alerts').hidden = measured.alerts.length === 0;
-  set('measured-alerts', measured.alerts.join(' · '));
-  set('measured-peak', metric(measured.peak_lag, 'events'));
+  set('measured-alerts', () => measured.alerts.map(message => said(reported(message))).join(' · '));
+  set('measured-peak', metric(measured.peak_lag, EVENTS));
   const captured = new Date(measured.captured_at).toISOString();
-  const capture = recorded ? 'Build-time measurement' : 'Measurement completed';
-  feedback.textContent = `${capture} · ${captured} · ${measured.events} events committed.`;
+  const capture = recorded ? t('Build-time measurement', 'Derleme sırasında ölçüldü') : t('Measurement completed', 'Ölçüm tamamlandı');
+  write(feedback, t(`${capture.en} · ${captured} · ${measured.events} events committed.`, `${capture.tr} · ${captured} · ${measured.events} olay commit edildi.`));
   element('measured-metrics').hidden = false;
-  set('measured-samples', `${measured.samples} latency samples · ${measured.attempts} attempts · ${metric(measured.error_rate * 100, '%')} errors.`);
-  const rows = [['Queue', measured.stages_ms.queue], ['Processing', measured.stages_ms.processing]];
+  set('measured-samples', () => t(`${measured.samples} latency samples · ${measured.attempts} attempts · ${count(measured.error_rate * 100, 3)} % errors.`,
+    `${measured.samples} süre örneği · ${measured.attempts} deneme · %${count(measured.error_rate * 100, 3)} hata.`));
+  const rows = [[t('Queue', 'Kuyruk'), measured.stages_ms.queue], [t('Processing', 'İşleme'), measured.stages_ms.processing]];
   element('measured-stages').replaceChildren(...rows.map(([name, latencies]) => {
     const row = document.createElement('tr');
     const label = document.createElement('th');
     label.scope = 'row';
-    label.textContent = name;
+    write(label, name);
     row.append(label);
     for (const percentile of ['p50', 'p95', 'p99']) {
       const cell = document.createElement('td');
-      cell.textContent = metric(latencies[percentile], 'ms');
+      write(cell, metric(latencies[percentile], 'ms'));
       row.append(cell);
     }
     return row;
@@ -61,33 +78,28 @@ function showMeasurement(measured) {
 }
 
 function showWindow(index) {
-  const window = report.simulations[scenario.value].timeline[index];
+  const window = report.simulations[scenario.value].timeline[index], stage = reported(window.stage);
   slider.value = index;
-  slider.setAttribute('aria-valuetext', `Second ${window.second}, ${window.stage}`);
-  set('time-label', `t+${window.second}s`);
-  set('stage', window.stage);
+  write(slider, t(`Second ${window.second}, ${stage.en}`, `${window.second}. saniye, ${stage.tr}`), 'aria-valuetext');
+  set('time-label', t(`t+${window.second}s`, `t+${window.second} sn`));
+  set('stage', stage);
   const health = element('pipeline-health');
-  health.textContent = healthLabel(window.health);
+  write(health, healthLabel(window.health));
   health.toggleAttribute('data-alert', window.alerts.length > 0);
   showMetrics('sim', window);
-  set('sim-arrivals', metric(window.arrivals, 'events/s'));
-  set('sim-capacity', metric(window.capacity, 'events/s'));
-  const alerts = window.alerts.length ? window.alerts : ['No active alerts'];
-  element('alerts').replaceChildren(...alerts.map(message => {
-    const item = document.createElement('li');
-    item.textContent = message;
-    return item;
-  }));
+  set('sim-arrivals', metric(window.arrivals, RATE));
+  set('sim-capacity', metric(window.capacity, RATE));
+  const alerts = window.alerts.length ? window.alerts.map(reported) : [t('No active alerts', 'Açık uyarı yok')];
+  element('alerts').replaceChildren(...alerts.map(message => write(document.createElement('li'), message)));
   for (const item of timeline.querySelectorAll('button')) {
     if (Number(item.dataset.index) === index) item.setAttribute('aria-current', 'step');
     else item.removeAttribute('aria-current');
   }
 }
 
-function targetSummary(target) {
-  const verdict = target.met ? 'Met' : 'Missed';
-  return `${verdict} · ${target.good}/${target.eligible} good windows · ${target.percent}% vs. ${target.target}% target`;
-}
+const targetSummary = ({met, good, eligible, percent, target}) => () => t(
+  `${met ? 'Met' : 'Missed'} · ${good}/${eligible} good windows · ${percent}% vs. ${target}% target`,
+  `${met ? 'Tutturuldu' : 'Kaçırıldı'} · ${good}/${eligible} iyi pencere · %${count(percent)}, hedef %${count(target)}`);
 
 function showScenario() {
   const incident = report.simulations[scenario.value];
@@ -103,13 +115,14 @@ function showScenario() {
     step.type = 'button';
     step.dataset.index = index;
     step.toggleAttribute('data-alert', window.alerts.length > 0);
-    step.setAttribute('aria-label', `Second ${window.second}, ${window.stage}, lag ${window.lag}`);
+    const stage = reported(window.stage);
+    write(step, t(`Second ${window.second}, ${stage.en}, lag ${window.lag}`, `${window.second}. saniye, ${stage.tr}, gecikme ${window.lag}`), 'aria-label');
     track.className = 'bar-track';
     track.setAttribute('aria-hidden', 'true');
     bar.className = 'bar';
     bar.style.setProperty('--lag-height', `${window.lag / peak * 100}%`);
     track.style.setProperty('--limit', `${report.thresholds.lag / peak * 100}%`);
-    label.textContent = `+${window.second}s`;
+    write(label, t(`+${window.second}s`, `+${window.second} sn`));
     track.append(bar);
     step.append(track, label);
     step.addEventListener('click', () => showWindow(index));
@@ -117,10 +130,11 @@ function showScenario() {
     return item;
   }));
   const thresholds = report.thresholds;
-  set('thresholds', `The SLO requires freshness ≤ ${thresholds.freshness_s} s, lag ≤ ${thresholds.lag} events and observed P95 ≤ ${thresholds.p95_ms} ms. The example SLA allows freshness up to ${thresholds.sla_freshness_s} s.`);
+  set('thresholds', t(`The SLO requires freshness ≤ ${thresholds.freshness_s} s, lag ≤ ${thresholds.lag} events and observed P95 ≤ ${thresholds.p95_ms} ms. The example SLA allows freshness up to ${thresholds.sla_freshness_s} s.`,
+    `SLO’ya göre verinin yaşı ≤ ${thresholds.freshness_s} sn, gecikme ≤ ${thresholds.lag} olay ve gözlenen P95 ≤ ${thresholds.p95_ms} ms olmalı. Örnek SLA, verinin ${thresholds.sla_freshness_s} saniyeye kadar eskimesine izin verir.`));
   set('slo', targetSummary(incident.slo));
   set('sla', targetSummary(incident.sla));
-  set('root-cause', incident.root_cause);
+  set('root-cause', reported(incident.root_cause));
   set('next-step', action[scenario.value]);
   element('diagnosis').open = false;
   showWindow(0);
@@ -132,7 +146,7 @@ async function loadReport() {
   element('measured-metrics').hidden = true;
   element('stage-measurements').hidden = true;
   element('simulation').hidden = true;
-  feedback.textContent = recorded ? 'Loading the published build capture…' : 'Measuring the isolated pipeline…';
+  write(feedback, recorded ? t('Loading the published build capture…', 'Yayımlanan derleme kaydı yükleniyor…') : t('Measuring the isolated pipeline…', 'Ayrı veri hattı ölçülüyor…'));
 
   try {
     const response = recorded
@@ -151,7 +165,7 @@ async function loadReport() {
     }
     report = payload;
     const previous = scenario.value;
-    scenario.replaceChildren(...incidents.map(([id, incident]) => new Option(incident.title, id)));
+    scenario.replaceChildren(...incidents.map(([id, incident]) => write(new Option('', id), reported(incident.title))));
     if (Object.hasOwn(report.simulations, previous)) scenario.value = previous;
     showMeasurement(report.measured);
     showScenario();
@@ -160,9 +174,9 @@ async function loadReport() {
     element('measured-metrics').hidden = true;
     element('stage-measurements').hidden = true;
     element('simulation').hidden = true;
-    feedback.textContent = recorded
-      ? 'Could not load the build capture. Reload the evidence to try again.'
-      : 'Could not complete the isolated measurement. Check the Studio server and try again.';
+    write(feedback, recorded
+      ? t('Could not load the build capture. Reload the evidence to try again.', 'Derleme kaydı yüklenemedi. Yeniden denemek için kanıtı bir daha yükle.')
+      : t('Could not complete the isolated measurement. Check the Studio server and try again.', 'Ölçüm tamamlanamadı. Stüdyo’nun sunucusuna bak ve yeniden dene.'));
     feedback.setAttribute('data-error', '');
   } finally {
     button.disabled = false;
@@ -174,6 +188,6 @@ slider.addEventListener('input', () => showWindow(Number(slider.value)));
 button.addEventListener('click', loadReport);
 button.disabled = false;
 if (recorded) {
-  button.textContent = 'Reload published evidence';
+  write(button, t('Reload published evidence', 'Yayımlanan kanıtı yeniden yükle'));
   loadReport();
 }
