@@ -17,8 +17,9 @@ async function recorded(name) {
 /**
  * Some labs offer the same choice as their picture. Then a choice in one of them is a choice in both.
  * links: a key of the scene and its control in the lab, which is a list, a slider or a group of buttons with a value.
+ * form: the numbers of the lab that the picture draws. place: its element, drawn(state): what the picture shows, take(state, numbers): the new state.
  */
-function together(mount, picture, links) {
+function together(mount, picture, links, form) {
   const parts = key => [...document.querySelectorAll(links[key])].filter(part => !part.closest('[hidden]'));
   const chosen = key => {
     const found = parts(key);
@@ -42,18 +43,31 @@ function together(mount, picture, links) {
     telling = true;
     Object.keys(links).forEach(choose);
     telling = false;
+    if (form) setTimeout(follow); // Another choice brings other numbers into the form.
+  }
+
+  function numbers(state) {
+    const fields = form ? [...document.querySelectorAll(`${form.place} input`)] : [], shown = form?.drawn(state);
+    if (fields.every(field => field.valueAsNumber === shown[field.id])) return {};
+    return form.take(state, Object.fromEntries(fields.map(field => [field.id, field.valueAsNumber])));
   }
 
   function follow() {
-    if (!picture.open) return; // The closed picture stays with its question.
-    const news = Object.keys(links).map(key => [key, chosen(key)]).filter(([key, value]) => value && value !== String(picture.state[key]));
-    if (news.length) picture.set(Object.fromEntries(news.map(([key, value]) => [key, typeof start[key] === 'number' ? Number(value) : value])));
+    if (!picture.open) return;
+    const news = {};
+    for (const key of Object.keys(links)) {
+      const value = chosen(key);
+      if (value && value !== String(picture.state[key])) news[key] = typeof start[key] === 'number' ? Number(value) : value;
+    }
+    Object.assign(news, numbers({...picture.state, ...news}));
+    if (Object.keys(news).length) picture.set(news);
   }
 
   for (const kind of ['input', 'change', 'click']) document.addEventListener(kind, event => {
     if (telling || event.composedPath().includes(mount)) return;
     if (kind !== 'click' && !event.target.closest(linked)) own = true;
-    setTimeout(follow); // The lab answers first. It may move its other controls.
+    // What happens before the guess must not change the answer. A field also reports its change when it loses the focus to a guess.
+    if (picture.open) setTimeout(follow); // The lab answers first. It may move its other controls.
   });
   const lists = new MutationObserver(() => tell());
   for (const place of Object.values(links)) {
@@ -70,7 +84,7 @@ if (mount && scene) {
     let tell;
     const picture = show(mount, scene, {data: scene.recorded ? await recorded(scene.id) : undefined, onState: (state, byHand) => tell?.(byHand)});
     if (scene.lab) {
-      tell = together(mount, picture, scene.lab);
+      tell = together(mount, picture, scene.lab, scene.form);
       tell();
     }
   } catch (error) {

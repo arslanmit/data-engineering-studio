@@ -33,7 +33,7 @@ LOOK_AT = """open => {
   say('no way to the next stop', !document.querySelector('#studio-next a[href]'));
   say('the page is wider than the window', document.documentElement.scrollWidth > innerWidth);
   say('another ground', getComputedStyle(document.body).backgroundColor !== 'rgb(245, 245, 236)');
-  for (const heading of document.querySelectorAll('h1, h2')) if (box(heading).height) say('another type in ' + heading.textContent, !getComputedStyle(heading).fontFamily.startsWith('"Avenir Next"'));
+  for (const heading of document.querySelectorAll('h1, h2')) if (box(heading).height) say('another type in ' + heading.textContent, !/^"?Avenir Next/.test(getComputedStyle(heading).fontFamily));
   const titles = [...document.querySelectorAll('h1, h2, h3')].filter(title => box(title).height), question = titles.findIndex(title => title.classList.contains('sc-ask'));
   say('the title of the page does not come first', titles[0]?.tagName !== 'H1');
   say('the question skips a level of headings', question > 0 && Number(titles[question].tagName[1]) > Number(titles[question - 1].tagName[1]) + 1);
@@ -129,6 +129,8 @@ class DesignSmoke(unittest.TestCase):
         context = self.browser.new_context(**options)
         self.addCleanup(context.close)
         context.add_init_script(f"localStorage.getItem('studio-language') ?? localStorage.setItem('studio-language', '{language}')")
+        # The browser reports some faults to the page only, for example a drawing that changes the size that it watches.
+        context.add_init_script("window.faults = []; addEventListener('error', event => faults.push(event.message))")
         page = context.new_page()
         page.errors = []
         page.on("pageerror", lambda error: page.errors.append(str(error)))
@@ -162,7 +164,7 @@ class DesignSmoke(unittest.TestCase):
                             self.assertIn(stop["idea"][language], page.locator(".st-idea").inner_text())
                     page.locator(".st-language").click()
             with self.subTest(stop=stop["id"]):
-                self.assertEqual(page.errors, [])
+                self.assertEqual(page.errors + page.evaluate("faults"), [])
             page.errors.clear()
 
     def test_every_stop_on_a_screen(self):
@@ -426,8 +428,21 @@ class DesignSmoke(unittest.TestCase):
         page.locator("#replicationLagMinutes").fill("7")
         page.locator(".sc-choice").first.click()
         self.assertEqual((page.locator("#replicationLagMinutes").input_value(), page.locator("#preset").input_value()), ("7", "global"))
+        expect(page.locator(".sc-pic")).to_have_attribute("aria-label", re.compile("Data lost: 3 minutes"))
+        # From the next number on, the picture draws what stands in the lab. It leaves out what the lab cannot compute.
+        page.locator("#restoreMinutes").fill("500")
+        expect(page.locator(".sc-pic")).to_have_attribute("aria-label", re.compile("Data lost: 7 minutes, allowed: 5. Service away: 500 minutes"))
+        expect(page.locator(".sc-source")).to_contain_text("Your own numbers")
+        page.locator("#restoreMinutes").fill("")
+        page.wait_for_timeout(50)
+        expect(page.locator(".sc-pic")).to_have_attribute("aria-label", re.compile("Service away: 500 minutes"))
         page.locator(".sc-tools").get_by_role("button", name="New launch").click()
-        self.assertEqual(page.locator("#preset").input_value(), "launch")
+        self.assertEqual((page.locator("#preset").input_value(), page.locator("#replicationLagMinutes").input_value()), ("launch", "10"))
+        expect(page.locator(".sc-pic")).to_have_attribute("aria-label", re.compile("Data lost: 10 minutes, allowed: 15"))
+        page.locator(".sc-tools").get_by_role("button", name="Global game").click()
+        self.assertEqual(page.locator("#replicationLagMinutes").input_value(), "2")
+        expect(page.locator(".sc-pic")).to_have_attribute("aria-label", re.compile("Data lost: 2 minutes, allowed: 5"))
+        expect(page.locator(".sc-source")).to_contain_text("Planning values")
         page.goto(self.url + "interview.html")
         page.locator('#times button[value="60"]').click()
         page.locator("#topics input").nth(1).uncheck()

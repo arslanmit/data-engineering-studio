@@ -10,7 +10,16 @@ export function openedState(scene, data) {
   return scene.play ? {...now, [scene.play.key]: call(scene.play.to, now, {data})} : now;
 }
 
-/** The start, the end of the guess and each value of each control, also after another choice. */
+/** States that only somebody who types into the lab can reach. The picture draws them too. */
+const minutes = (targetRpoMinutes, replicationLagMinutes, targetRtoMinutes, restoreMinutes) => ({targetRpoMinutes, replicationLagMinutes, targetRtoMinutes, restoreMinutes});
+const TYPED = {
+  contract: ['', '{"a": 1}', '123456789012345', '<b>', 'true'].map(token => ({token})),
+  roas: [{spend: 0}],
+  outage: [minutes(1, .5, 10, 9.5), minutes(1, 1, 10, 1), minutes(0, 0, 0, 0), minutes(5, 7.25, 240, 90), minutes(10080, 10080, 10080, 10080), minutes(0, 10080, 0, 10080)]
+    .map(own => ({own: {plan: 'liveops', inputs: {dau: 3000000, eventsPerPlayer: 60, peakMultiplier: 20, ...own}}})),
+};
+
+/** The start, the end of the guess, each value of each control, also after another choice, and what can be typed. */
 export function statesOf(scene, data) {
   const opened = openedState(scene, data), found = [scene.start, opened];
   const walk = (now, depth) => {
@@ -21,5 +30,6 @@ export function statesOf(scene, data) {
     }
   };
   walk(opened, 1);
+  for (const patch of TYPED[scene.id] ?? []) found.push({...opened, ...patch});
   return [...new Map(found.map(entry => [JSON.stringify(entry), entry])).values()];
 }

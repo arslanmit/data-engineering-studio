@@ -487,39 +487,57 @@ const signals = {
 
 /* ---------- Architecture: two kinds of loss ---------- */
 
+const planOf = ({plan, own}) => own?.plan === plan ? own.inputs : presets[plan].inputs;
+/** The numbers that somebody has typed into the lab, as long as the lab can compute with them. */
+function ownPlan({plan}, inputs) {
+  if (Object.entries(presets[plan].inputs).every(([key, value]) => inputs[key] === value)) return {own: undefined};
+  try {
+    calculate(inputs);
+    return {own: {plan, inputs}};
+  } catch {
+    return {};
+  }
+}
 const PLANS = [['global', t('Global game', 'Küresel oyun')], ['launch', t('New launch', 'Yeni çıkış')], ['liveops', t('Live event', 'Canlı etkinlik')]];
 const outage = {
-  id: 'outage', source: 'example', note: t('Planning values of the three scenarios on this page', 'Bu sayfadaki üç senaryonun planlama değerleri'),
+  id: 'outage', source: 'example',
+  note: ({plan, own}) => own?.plan === plan ? t('Your own numbers from the lab below', 'Aşağıdaki laboratuvara yazdığın sayılar') : t('Planning values of the three scenarios on this page', 'Bu sayfadaki üç senaryonun planlama değerleri'),
   ask: t('During a live event the platform fails. It is back after 20 minutes, and the copy was 3 minutes behind. Which of the events that it had already stored are gone?', 'Canlı etkinlikte platform çöküyor. 20 dakikada geri geliyor, kopyası ise 3 dakika gerideydi. Daha önce sakladığı olaylardan hangileri kayboldu?'),
   choices: [t('None, the copy has them all', 'Hiçbiri, hepsi kopyada'), t('Those of the last 3 minutes', 'Son 3 dakikadakiler'), t('Those of the last 20 minutes', 'Son 20 dakikadakiler')], right: 1,
   covered: t(`A time line with the failure. The copy was ${presets.liveops.inputs.replicationLagMinutes} minutes behind, and the platform is back after ${presets.liveops.inputs.restoreMinutes} minutes. It is covered what is lost.`,
     `Çökmeyi gösteren bir zaman çizgisi. Kopya ${presets.liveops.inputs.replicationLagMinutes} dakika gerideydi, platform ${presets.liveops.inputs.restoreMinutes} dakika sonra geri geldi. Neyin kaybolduğu henüz gizli.`),
-  start: {plan: 'liveops'}, lab: {plan: '#preset'},
+  start: {plan: 'liveops'}, lab: {plan: '#preset'}, form: {place: '#inputs', drawn: planOf, take: ownPlan},
   controls: [{kind: 'pick', key: 'plan', label: t('Scenario', 'Senaryo'), options: PLANS}],
-  draw({plan}, {small, width, open}) {
-    // The same scale for every plan. Otherwise 3 minutes and 10 minutes would look alike.
-    const {inputs} = presets[plan], scale = (width - 12) / 92, zero = 6 + 16 * scale, y = 48, high = 32;
+  draw(state, {small, width, open}) {
+    // The same scale for every plan. Otherwise 3 minutes and 10 minutes would look alike. A longer bar is cut and marked.
+    const inputs = planOf(state), scale = (width - 12) / 92, zero = 6 + 16 * scale, y = 48, high = 32, room = way => way < 0 ? 15.5 : 75.5;
+    const short = value => value.toLocaleString(language() === 'tr' ? 'tr-TR' : 'en-US', {maximumFractionDigits: 2});
     const sides = [
-      {way: -1, now: inputs.replicationLagMinutes, most: inputs.targetRpoMinutes, words: open ? t(`${inputs.replicationLagMinutes} min of data lost`, `${inputs.replicationLagMinutes} dk veri kayıp`) : t('Data lost: ?', 'Kaybolan veri: ?'), rule: 'RPO'},
-      {way: 1, now: inputs.restoreMinutes, most: inputs.targetRtoMinutes, words: open ? t(`${inputs.restoreMinutes} min without service`, `${inputs.restoreMinutes} dk hizmet yok`) : t('Time without service: ?', 'Hizmetsiz süre: ?'), rule: 'RTO'},
+      {way: -1, now: inputs.replicationLagMinutes, most: inputs.targetRpoMinutes, words: open ? t(`${short(inputs.replicationLagMinutes)} min of data lost`, `${short(inputs.replicationLagMinutes)} dk veri kayıp`) : t('Data lost: ?', 'Kaybolan veri: ?'), rule: 'RPO'},
+      {way: 1, now: inputs.restoreMinutes, most: inputs.targetRtoMinutes, words: open ? t(`${short(inputs.restoreMinutes)} min without service`, `${short(inputs.restoreMinutes)} dk hizmet yok`) : t('Time without service: ?', 'Hizmetsiz süre: ?'), rule: 'RTO'},
     ];
-    const bar = (way, from, to, tone) => to > from ? box(zero + (way > 0 ? from : -to) * scale, y, (to - from) * scale, high, tone, 3) : '';
+    const bar = (way, begin, end, tone) => {
+      const from = Math.min(begin, room(way)), to = Math.min(end, room(way));
+      return to > from ? box(zero + (way > 0 ? from : -to) * scale, y, (to - from) * scale, high, tone, 3) : '';
+    };
     let svg = line(`M4 ${y + high + 14}H${width - 4}`, 'soft');
     sides.forEach(({way, now, most, words, rule}, row) => {
       const edge = zero + way * most * scale, over = now > most, ty = y + high + 44 + row * 44;
-      svg += (open ? bar(way, 0, Math.min(now, most), 'ok') + bar(way, most, now, 'stop') : bar(way, 0, now, 'free')) + line(`M${edge} ${y - 9}V${y + high + 14}`, 'ink dash') +
-        text(4, ty, words, 'b') + text(4, ty + 18, t(`allowed: ${most} (${rule})`, `izin verilen: ${most} (${rule})`), 's') +
-        (open ? text(small ? width - 4 : 250, ty, over ? t('✗ too much', '✗ fazla') : t('✓ within the target', '✓ hedefin içinde'), over ? 'b stop' : 'b ok', small ? 'end' : 'start') : '');
+      svg += (open ? bar(way, 0, Math.min(now, most), 'ok') + bar(way, most, now, 'stop') : bar(way, 0, now, 'free')) + (most > room(way) ? '' : line(`M${edge} ${y - 9}V${y + high + 14}`, 'ink dash')) +
+        (open && now > room(way) ? text(zero + way * (room(way) - (small ? 3 : 1.6)) * scale, y + high / 2 + 5, way < 0 ? '«' : '»', 'b w', 'middle') : '') +
+        text(4, ty, words, 'b') + text(4, ty + 18, t(`allowed: ${short(most)} (${rule})`, `izin verilen: ${short(most)} (${rule})`), 's') +
+        (open ? text(small ? width - 4 : 250, small ? ty + 18 : ty, over ? t('✗ too much', '✗ fazla') : t('✓ within the target', '✓ hedefin içinde'), over ? 'b stop' : 'b ok', small ? 'end' : 'start') : '');
     });
     svg += line(`M${zero} ${y - 34}l-8 17h14l-7 17`, 'stop') + text(zero + 14, y - 20, t('failure', 'çökme'), 'b stop');
     const lost = sides[0].now, peak = calculate(inputs).peakEventsPerSecond, base = y + high + 128;
-    if (open) svg += lines(4, base, t(`At the peak these ${lost} minutes hold ${count(lost * 60 * peak)} events.`, `En yoğun anda bu ${lost} dakikada ${count(lost * 60 * peak)} olay var.`), width - 8);
-    return {svg, height: base + (open ? (small ? 22 : 8) : -16), label: t(`Data lost: ${amount(lost, 'minute')}, allowed: ${inputs.targetRpoMinutes}. Service away: ${amount(inputs.restoreMinutes, 'minute')}, allowed: ${inputs.targetRtoMinutes}.${open ? ` The lost minutes hold ${count(lost * 60 * peak)} events.` : ''}`,
-      `${lost} dakikalık veri kayıp, ${inputs.targetRpoMinutes} dakikaya izin var. Hizmet ${inputs.restoreMinutes} dakika yok, ${inputs.targetRtoMinutes} dakikaya izin var.${open ? ` Kayıp dakikalarda ${count(lost * 60 * peak)} olay var.` : ''}`)};
+    if (open && lost) svg += lines(4, base, t(`At the peak ${lost === 1 ? 'this minute holds' : `these ${short(lost)} minutes hold`} ${count(lost * 60 * peak)} events.`, `En yoğun anda bu ${short(lost)} dakikada ${count(lost * 60 * peak)} olay var.`), width - 8);
+    return {svg, height: base + (open && lost ? (small ? 38 : 8) : -16), label: t(`Data lost: ${amount(lost, 'minute')}, allowed: ${inputs.targetRpoMinutes}. Service away: ${amount(inputs.restoreMinutes, 'minute')}, allowed: ${inputs.targetRtoMinutes}.${open && lost ? ` The lost minutes hold ${count(lost * 60 * peak)} events.` : ''}`,
+      `${short(lost)} dakikalık veri kayıp, ${short(inputs.targetRpoMinutes)} dakikaya izin var. Hizmet ${short(inputs.restoreMinutes)} dakika yok, ${short(inputs.targetRtoMinutes)} dakikaya izin var.${open && lost ? ` Kayıp dakikalarda ${count(lost * 60 * peak)} olay var.` : ''}`)};
   },
-  tell({plan}) {
-    const {inputs} = presets[plan], lost = inputs.replicationLagMinutes > inputs.targetRpoMinutes, back = inputs.restoreMinutes > inputs.targetRtoMinutes;
-    const verdict = lost && back ? t('This plan misses both targets.', 'Bu plan iki hedefi de kaçırıyor.') : back ? t('This plan loses little data but comes back too late.', 'Bu plan az veri kaybediyor ama çok geç geri geliyor.') : t('This plan meets both targets.', 'Bu plan iki hedefi de tutturuyor.');
+  tell(state) {
+    const inputs = planOf(state), lost = inputs.replicationLagMinutes > inputs.targetRpoMinutes, back = inputs.restoreMinutes > inputs.targetRtoMinutes;
+    const verdict = lost && back ? t('This plan misses both targets.', 'Bu plan iki hedefi de kaçırıyor.') : back ? t('This plan loses little data but comes back too late.', 'Bu plan az veri kaybediyor ama çok geç geri geliyor.')
+      : lost ? t('This plan comes back in time but loses too much data.', 'Bu plan zamanında geri geliyor ama fazla veri kaybediyor.') : t('This plan meets both targets.', 'Bu plan iki hedefi de tutturuyor.');
     return t(`Service that was away comes back. Data that was never copied does not. RPO limits the lost data, RTO the lost time. ${verdict.en}`, `Giden hizmet geri gelir, hiç kopyalanmamış veri gelmez. RPO kaybolan veriyi, RTO kaybolan zamanı sınırlar. ${verdict.tr}`);
   },
 };

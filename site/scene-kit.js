@@ -98,7 +98,7 @@ const lives = new WeakMap(); // One picture in each place. A new one ends the ol
  * Shows a scene in an element.
  * scene: {id, source, ask, choices, right, start, play?, controls?, covered?, draw(state, view), tell(state, view)}
  * covered: the label of the drawing before the guess, if the label of the scene would give the answer away
- * lab, fromLab, toLab: the same choice in the lab below, see lab-scene.js and learn.js
+ * lab, form, fromLab, toLab: the same choice in the lab below, see lab-scene.js and learn.js
  * options: {data, state, level, onOpen, onState}. The level is that of the heading, one below the heading above the picture.
  * onState(state, byHand): byHand is true after a choice, and not while the picture opens or plays.
  */
@@ -361,7 +361,7 @@ export function show(mount, scene, {data, state: given = {}, level = 2, onOpen, 
     width = next;
     draw();
   });
-  watch.observe(frame);
+  watch.observe(choices); // As wide as the picture, but not as high. The frame itself would grow with each drawing and call again.
   onChange(event => {
     if (event.type === 'studio-language') render();
   }, signal);

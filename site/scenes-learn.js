@@ -141,18 +141,18 @@ const contract = {
     const {gate, result} = readLevel(token), first = small ? 104 : 210, second = small ? 206 : 400, y = small ? 74 : 70, passed = gate === null;
     const stopAt = {json: 0, type: 1, range: 2}[gate] ?? 3, shown = open ? at : 0, halted = shown >= Math.min(2, stopAt - 1) && open;
     const spots = [small ? 44 : 84, (first + second) / 2, small ? 286 : 545], where = Math.min(shown, stopAt - (stopAt ? 1 : 0));
-    const down = halted && !passed && shown >= stopAt - 1, name = token.length > 8 ? token.slice(0, 7) + '…' : token;
+    const down = halted && !passed && shown >= stopAt - 1, most = small ? 6 : 8, name = !token ? t('empty', 'boş') : token.length > most ? token.slice(0, most - 1) + '…' : token;
     const gates = [[first, t('Type', 'Tip'), t('whole number?', 'tam sayı mı?')], [second, t('Range', 'Aralık'), t('1 to 999?', '1–999 mu?')]];
     let svg = line(`M0 ${y}H${width}`, 'hair') + box(0, y + 48, width, 50, 'field', 9) + text(small ? 0 : 12, small ? y + 114 : y + 78, t('Quarantine', 'Karantina'), 's');
     gates.forEach(([x, title, question], index) => {
       const shut = down && stopAt === index + 1;
       svg += line(`M${x} ${y - 34}V${y + 34}`, shut ? 'stop' : open && shown > index && !down ? 'ok' : 'gate') + text(x, y - 56, title, 'b', 'middle') + text(x, y - 41, question, 's', 'middle');
     });
-    const x = down ? (stopAt ? (stopAt === 1 ? first : second) - (small ? 30 : 46) : spots[0]) : spots[where];
+    const x = down ? (stopAt ? (stopAt === 1 ? first : second) - (small ? 30 : 46) : small ? 44 : 136) : spots[where]; // Beside the word in the quarantine.
     svg += place('token', x, down ? y + 73 : y, box(-(small ? 28 : 38), -18, small ? 56 : 76, 36, !open || !halted && !passed ? 'card' : passed && shown === 2 ? 'good' : down ? 'bad' : 'card', 9) + text(0, 5, name, 'b m', 'middle'));
     if (open && (down || shown === 2)) svg += text(small ? width : width - 10, !down ? y - 24 : small ? y + 114 : y + 78, result, down ? 'b m stop' : 'b m ok', 'end');
-    return {svg, height: y + (small ? 122 : 104), label: t(`The token ${token} ${passed ? 'passes both gates' : gate === 'type' ? 'stops at the type gate' : gate === 'range' ? 'stops at the range gate' : 'is no valid JSON'}. Result ${result}.`,
-      `${token} değeri ${passed ? 'iki kapıdan da geçer' : gate === 'type' ? 'tip kapısında durur' : gate === 'range' ? 'aralık kapısında durur' : 'geçerli JSON değil'}. Sonuç ${result}.`)};
+    return {svg, height: y + (small ? 122 : 104), label: t(`The token ${token || 'in an empty field'} ${passed ? 'passes both gates' : gate === 'type' ? 'stops at the type gate' : gate === 'range' ? 'stops at the range gate' : 'is no valid JSON'}. Result ${result}.`,
+      `${token || 'Boş alanın'} değeri ${passed ? 'iki kapıdan da geçer' : gate === 'type' ? 'tip kapısında durur' : gate === 'range' ? 'aralık kapısında durur' : 'geçerli JSON değil'}. Sonuç ${result}.`)};
   },
   tell({token}) {
     const {gate, result} = readLevel(token);
