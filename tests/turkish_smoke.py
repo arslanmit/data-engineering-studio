@@ -117,8 +117,12 @@ def answer(page, pattern, press, *answers):
         held = []
         page.route(pattern, lambda route: held.append(route))
         press()
-        while not held:
+        for _ in range(500):
+            if held:
+                break
             page.wait_for_timeout(20)
+        else:
+            raise AssertionError(f"The lab never asked for {pattern}")
         yield name + ", on the way"
         waiting = page.evaluate(READ)
         held[0].fulfill(**reply)
