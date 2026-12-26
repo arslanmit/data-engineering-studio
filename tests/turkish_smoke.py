@@ -70,7 +70,7 @@ ROOM = """() => {
   // What is one pixel wide is there for screen readers only.
   const hidden = element => element !== document.body && (box(element).width < 2 || hidden(element.parentElement));
   if (document.documentElement.scrollWidth > innerWidth) found.add('the page is wider than the window');
-  for (const element of document.querySelectorAll('main *, footer *, .st-tools *')) {
+  for (const element of document.querySelectorAll('main *, footer *, .st-tools *, .st-strip *, .st-next *')) {
     if (hidden(element) || element.closest('.st-scene, pre, option')) continue;
     for (const child of element.childNodes) if (child.nodeType === Node.TEXT_NODE) for (const word of child.data.matchAll(/[\\p{L}\\d]+(?:[.,:]\\d+)*/gu)) {
       if (word[0].length < 4) continue;
@@ -263,11 +263,15 @@ class TurkishSmoke(unittest.TestCase):
         cls.addClassCleanup(cls.browser.close)
         cls.labs = {stop["page"]: stop for stop in stops() if stop["kind"] == "lab"}
 
-    def learner(self, language, address, width=1280, wide=False):
-        """Open a lab in a new browser that remembers a language. wide: with the wide font of CI, see design_smoke.py."""
+    def learner(self, language, address, width=1280, wide=False, answered=None):
+        """Open a lab in a new browser that remembers a language. wide: with the wide font of CI, see design_smoke.py.
+        answered: the picture that this browser has answered before, so that the strip has more to say."""
         context = self.browser.new_context(viewport={"width": width, "height": 900}, reduced_motion="reduce")
         self.addCleanup(context.close)
         context.add_init_script(f"localStorage.getItem('studio-language') ?? localStorage.setItem('studio-language', '{language}')")
+        if answered:
+            saved = {"guesses": {answered: {"first": True, "right": True, "tries": 1, "day": "2026-01-01"}}}
+            context.add_init_script(f"localStorage.setItem('studio-progress-v1', '{json.dumps(saved)}')")
         if wide:
             context.add_init_script(f"addEventListener('DOMContentLoaded', {STRETCH})")
         page = context.new_page()
@@ -313,7 +317,8 @@ class TurkishSmoke(unittest.TestCase):
         for name, walk in WALKS.items():
             for width in (1280, 390, 320):
                 with self.subTest(lab=name, width=width):
-                    page, found = self.learner("tr", f"{self.url}{name}.html", width=width, wide=True), {}
+                    page, found = self.learner("tr", f"{self.url}{name}.html", width=width, wide=True, answered=self.labs[name]["scene"]), {}
+                    expect(page.locator(".st-done")).to_be_visible()
                     for step in walk(page):
                         for fault in page.evaluate(ROOM):
                             found.setdefault(fault, step)

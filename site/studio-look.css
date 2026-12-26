@@ -247,6 +247,7 @@ html.studio main { box-sizing: border-box; width: min(1180px, calc(100% - 32px))
   .studio .st-bar .st-links a { padding: 4px 8px; }
   .studio .st-strip { min-height: 0; flex-wrap: wrap; }
   .st-strip .art { width: 68px; height: 51px; }
+  .st-strip .st-where { flex-basis: 150px; } /* Long names keep in one piece. Without room beside them the sign for "done" goes below. */
   .studio .st-next { grid-template-columns: auto minmax(0, 1fr); padding: 14px; }
   .studio .hero:not(.chapter) :is(ol, dl) { grid-auto-flow: row; gap: 24px; }
   .studio .hero:not(.chapter) dl { gap: 8px; }
@@ -256,6 +257,8 @@ html.studio main { box-sizing: border-box; width: min(1180px, calc(100% - 32px))
 }
 @media (max-width: 480px) {
   .studio .st-bar .st-name span span { display: none; }
+  .st-next .art { width: 68px; height: 51px; }
+  .st-next strong { font-size: 19px; }
 }
 @media (max-width: 370px) {
   .st-bar .st-count i { display: none; }
