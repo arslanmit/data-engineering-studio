@@ -1,7 +1,7 @@
 """The files that the pages of the studio share. The public build and the local Studio both read this list."""
 
 # The bar, the map, the frame of the pictures and the look. Every page needs them. See docs/DESIGN.md.
-LOOK = ("studio-look.css", "studio-shell.js", "studio-state.js", "stops.js", "stop-art.js", "scene-kit.js")
+LOOK = ("studio-look.css", "studio-shell.js", "home.js", "studio-state.js", "stops.js", "stop-art.js", "scene-kit.js")
 # The pictures themselves.
 SCENES = ("scenes-learn.js", "scenes-home.js", "scenes-labs.js")
 # The labs load their picture with lab-scene.js. Some pictures draw the numbers of pictures.json, see scripts/pictures.py.

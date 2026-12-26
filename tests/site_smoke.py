@@ -1151,7 +1151,7 @@ class SiteSmoke(unittest.TestCase):
         expect(status).to_have_count(0)
         page.locator(".sc-choice").first.click()
         expect(status).to_contain_text("KPI blocked")
-        page.locator("#case").select_option("Balanced · quarantine · committed")
+        page.locator("#case").select_option("2 workers · balanced · quarantine · committed")
         expect(status).to_contain_text("KPI released")
         for mission, expected in (
             ("traffic", "Peak lag"),

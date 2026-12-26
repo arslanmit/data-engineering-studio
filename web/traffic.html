@@ -1,78 +1,76 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="studio">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Data Odyssey · Traffic Storm</title>
+  <title>Traffic Storm · Data Engineering Studio</title>
   <link rel="stylesheet" href="/studio.css">
-  <script src="/traffic.js" defer></script>
+  <link rel="stylesheet" href="/studio-look.css">
+  <script type="module" src="/studio-shell.js"></script>
+  <script type="module" src="/traffic.js"></script>
 </head>
 <body>
-  <header>
-    <div><strong>Ümit Arslan</strong><span>Data Engineering Studio</span></div>
-    <button type="button" id="language" lang="tr" aria-label="Türkçe">TR</button>
-  </header>
+  <header class="st-bar" id="studio-bar"><a class="st-name" href="/map"><strong>Ümit Arslan</strong></a></header>
+  <nav class="st-strip" id="studio-strip"></nav>
   <main>
-    <nav class="mission-nav" aria-label="Data Odyssey">
-      <a href="/" data-copy="purchaseLink">Purchase Replay</a>
-      <a href="/traffic" aria-current="page" data-copy="trafficLink">Traffic Storm</a>
-      <a href="/packets" data-copy="packetsLink">Corrupted Packets</a>
-      <a href="/recovery" data-copy="recoveryLink">Frozen Pipeline</a>
-      <a href="/revenue" data-copy="revenueLink">Missing Revenue</a>
-      <a href="/incident" data-copy="incidentLink">Ultimate Incident</a>
-    </nav>
-    <p class="breadcrumb" data-copy="context">Data Odyssey / Pipeline capacity</p>
+    <nav class="mission-nav st-tabs" aria-label="Missions"></nav>
     <h1 data-copy="heading">The event queue is growing.</h1>
-    <p class="intro" data-copy="brief">A campaign drives traffic to 240 events per second for six seconds. Clear the queue by second 10 with at most 36 simulated cost units.</p>
-    <div class="workspace">
-      <section class="console" aria-labelledby="controls">
-        <p class="source source-light" data-copy="mode">Partition and consumer simulation</p>
-        <h2 id="controls" data-copy="controls">Choose a response</h2>
-        <form id="simulation">
-          <fieldset>
-            <legend data-copy="settings">Four partitions · 90 events per consumer per second</legend>
-            <label class="control" for="workers">
-              <span data-copy="workers">Consumers</span>
-              <select id="workers" name="workers">
-                <option>1</option><option>2</option><option>3</option><option>4</option>
-              </select>
-            </label>
-            <label class="control" for="routing">
-              <span data-copy="routing">Routing</span>
-              <select id="routing" name="routing">
-                <option value="skewed" data-copy="skewed">Skewed key (75% to P0)</option>
-                <option value="balanced" data-copy="balanced">Balanced keys</option>
-              </select>
-            </label>
-          </fieldset>
-          <button class="run" data-copy="run">Run simulation</button>
-        </form>
-      </section>
-      <section class="report" aria-labelledby="results-title">
-        <h2 id="results-title" data-copy="results">Recovery report</h2>
-        <p id="feedback" role="status"></p>
-        <dl id="measures" hidden>
-          <div><dt data-copy="peak">Peak lag</dt><dd id="peak"></dd></div>
-          <div><dt data-copy="remaining">Remaining lag</dt><dd id="remaining"></dd></div>
-          <div><dt data-copy="drain">Queue cleared</dt><dd id="drain"></dd></div>
-          <div><dt data-copy="cost">Cost units</dt><dd id="cost"></dd></div>
-          <div><dt data-copy="balance">Arrived / processed</dt><dd id="balance"></dd></div>
-          <div><dt data-copy="unaccounted">Unaccounted records</dt><dd id="unaccounted"></dd></div>
-        </dl>
-      </section>
+    <p class="intro" data-copy="brief">A campaign drives traffic to 240 events per second for six seconds. Empty the queue by second 10, for at most 36 cost units.</p>
+    <div class="desk">
+      <div class="st-scene"></div>
+      <div class="side">
+        <section class="console" aria-labelledby="controls">
+          <p class="source source-light" data-copy="mode">Partition and worker simulation</p>
+          <h2 id="controls" data-copy="controls">Choose a response</h2>
+          <p id="covered"></p>
+          <form id="simulation" autocomplete="off" data-lab hidden>
+            <fieldset>
+              <legend data-copy="settings">Four partitions · 90 events per worker per second</legend>
+              <label class="control" for="workers">
+                <span data-copy="workers">Workers</span>
+                <select id="workers" name="workers">
+                  <option>1</option><option>2</option><option>3</option><option>4</option>
+                </select>
+              </label>
+              <label class="control" for="routing">
+                <span data-copy="routing">Routing</span>
+                <select id="routing" name="routing">
+                  <option value="skewed" data-copy="skewed">Skewed, 75% to partition 0</option>
+                  <option value="balanced" data-copy="balanced">Balanced keys</option>
+                </select>
+              </label>
+            </fieldset>
+            <button class="run" data-copy="run">Run simulation</button>
+          </form>
+        </section>
+        <section class="report" aria-labelledby="results-title" data-lab hidden>
+          <h2 id="results-title" data-copy="results">Recovery report</h2>
+          <p id="feedback" role="status"></p>
+          <dl id="measures" data-report hidden>
+            <div><dt data-copy="peak">Peak lag</dt><dd id="peak"></dd></div>
+            <div><dt data-copy="remaining">Remaining lag</dt><dd id="remaining"></dd></div>
+            <div><dt data-copy="drain">Queue cleared</dt><dd id="drain"></dd></div>
+            <div><dt data-copy="cost">Cost units</dt><dd id="cost"></dd></div>
+            <div><dt data-copy="balance">Arrived / processed</dt><dd id="balance"></dd></div>
+            <div><dt data-copy="unaccounted">Unaccounted records</dt><dd id="unaccounted"></dd></div>
+          </dl>
+        </section>
+      </div>
+      <div class="below">
+        <section class="lineage" id="history" aria-labelledby="lag-title" data-report hidden>
+          <h2 id="lag-title" data-copy="lagTitle">Waiting events by second</h2>
+          <p data-copy="lagHelp">Select a second, and the picture shows the queues at that moment. A full bar stands for 900 events.</p>
+          <div id="trace" class="trace"></div>
+          <p id="tick-summary" aria-live="polite"></p>
+        </section>
+        <details class="lineage" data-lab hidden>
+          <summary data-copy="details">How the simulation works</summary>
+          <p data-copy="assumptions">Each worker owns a distinct set of partitions. An idle worker cannot process the partitions of another one. Traffic drops to 40 events per second after second 6. One worker running for one simulated second costs one unit, idle or not.</p>
+          <pre><code>lag[t] = lag[t - 1] + arrivals[t] - processed[t]</code></pre>
+        </details>
+      </div>
     </div>
-    <section class="lineage" id="history" aria-labelledby="lag-title" hidden>
-      <h2 id="lag-title" data-copy="lagTitle">Consumer lag by second</h2>
-      <p data-copy="lagHelp">Select a second to inspect the backlog by partition. The amber bars mark the traffic spike.</p>
-      <div id="trace" class="trace"></div>
-      <p id="tick-summary" aria-live="polite"></p>
-      <div id="partition-lag" class="partitions"></div>
-    </section>
-    <details class="lineage">
-      <summary data-copy="details">How the simulation works</summary>
-      <p data-copy="assumptions">Each consumer owns a distinct set of partitions. Idle consumers cannot process another consumer’s partitions. Traffic drops to 40 events per second after second 6. One consumer running for one simulation second costs one unit.</p>
-      <pre><code>lag[t] = lag[t - 1] + arrivals[t] - processed[t]</code></pre>
-    </details>
   </main>
+  <div class="st-next" id="studio-next" role="navigation"></div>
 </body>
 </html>

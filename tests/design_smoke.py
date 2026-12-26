@@ -51,17 +51,18 @@ LOOK_AT = """open => {
   return found;
 }""".replace("ROOM", ROOM)
 # Draws every picture in every state that its controls can reach, in both languages, for screens and phones.
-EVERY_STATE = """async source => {
+EVERY_STATE = """async ({source, only, local}) => {
   const load = name => import(new URL(name, document.baseURI)), {statesOf} = await import('data:text/javascript,' + encodeURIComponent(source));
   const scenes = {}, pictures = await (await fetch('pictures.json')).json(), {setLanguage} = await load('studio-state.js'), found = new Map();
   for (const name of ['scenes-learn.js', 'scenes-home.js', 'scenes-labs.js']) Object.assign(scenes, (await load(name)).scenes);
+  if (only) for (const name of Object.keys(scenes)) if (!only.includes(name)) delete scenes[name];
   const stage = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   stage.setAttribute('class', 'sc-pic');
   document.querySelector('.sc').append(stage);
   let drawn = 0;
   for (const language of ['en', 'tr']) {
     setLanguage(language);
-    for (const [name, scene] of Object.entries(scenes)) for (const width of [640, 330]) for (const now of statesOf(scene, pictures[name])) {
+    for (const [name, scene] of Object.entries(scenes)) for (const width of [640, 330]) for (const now of statesOf(scene, pictures[name], local)) {
       const {svg, height} = scene.draw(now, {open: true, answer: 0, right: true, data: scene.recorded ? pictures[name] : undefined, width, small: width < 480, playing: false});
       stage.setAttribute('viewBox', `0 0 ${width} ${Math.ceil(height)}`);
       stage.style.cssText = `position: fixed; z-index: 99; top: 20px; left: 20px; margin: 0; width: ${width}px; max-width: none`;
@@ -182,7 +183,7 @@ class DesignSmoke(unittest.TestCase):
         page.goto(self.url + "streaming.html")
         expect(page.locator(".sc-choice").first).to_be_visible()
         page.evaluate(STRETCH)
-        result = page.evaluate(EVERY_STATE, (ROOT / "tests/scene-states.mjs").read_text(encoding="utf-8"))
+        result = page.evaluate(EVERY_STATE, {"source": (ROOT / "tests/scene-states.mjs").read_text(encoding="utf-8")})
         self.assertGreater(result["drawn"], 1000)
         self.assertEqual(result["found"], [])
         self.assertEqual(page.errors, [])

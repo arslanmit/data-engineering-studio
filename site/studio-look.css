@@ -122,6 +122,17 @@ html.studio main { box-sizing: border-box; width: min(1180px, calc(100% - 32px))
 .studio .st-tools a:first-child { margin-right: 0; }
 .studio .st-apart { box-sizing: border-box; width: min(1180px, calc(100% - 32px)); margin-inline: auto; }
 
+/* ---------- One tab for each mission, in the Mission Lab and in the local Studio ---------- */
+
+.studio .st-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 18px; }
+.studio .st-tabs :is(button, a) {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 48px; padding: 6px 12px; border: 2px solid var(--st-line); border-radius: 14px;
+  background: var(--st-plate); color: var(--st-ink); font: 700 15px/1.3 var(--st-font); text-decoration: none; cursor: pointer;
+}
+.studio .st-tabs .sign { flex: none; }
+.studio .st-tabs :is(button, a):hover { border-color: var(--st-ink); }
+.studio .st-tabs :is([aria-pressed="true"], [aria-current]) { border-color: var(--st-ink); box-shadow: inset 0 -5px var(--st-ink); }
+
 /* ---------- Way to the next stop ---------- */
 
 .studio .st-next {
@@ -165,6 +176,7 @@ html.studio main { box-sizing: border-box; width: min(1180px, calc(100% - 32px))
 .studio .sc-choices button[data-verdict="right"]::before { content: "✓"; margin-right: 8px; }
 .studio .sc-choices button[data-verdict="wrong"] { border-color: var(--st-wait); background: #fff; color: var(--st-ink); text-decoration: line-through; }
 .studio .sc-choices .sc-skip { border-color: transparent; background: none; color: var(--st-soft); text-decoration: underline; text-underline-offset: 3px; font-weight: 600; }
+.sc-pic { scroll-margin: 12px 0 104px; }
 .studio .sc-pic { display: block; width: 100%; max-width: 860px; height: auto; margin: 14px auto 4px; overflow: visible; }
 .studio .sc .sc-say { max-width: none; margin: 10px 0 0; padding: 11px 15px; border-left: 5px solid var(--st-line); background: var(--st-paper); color: var(--st-ink); font-size: 16px; }
 .studio .sc .sc-say:empty { margin: 0; padding: 0; border: 0; }
@@ -172,7 +184,7 @@ html.studio main { box-sizing: border-box; width: min(1180px, calc(100% - 32px))
 .studio .sc .sc-say[data-tone="wrong"] { border-color: var(--st-wait); background: #ffeed8; }
 .studio .sc-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin-top: 14px; }
 .studio .sc-set { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: 100%; }
-.studio .sc-set :is(label, .sc-label) { display: inline; margin: 0 4px 0 0; color: var(--st-ink); font: 600 15px/1.3 var(--st-font); }
+.studio .sc-set :is(label, .sc-label) { display: inline; min-height: 0; margin: 0 4px 0 0; padding: 0; border: 0; background: none; color: var(--st-ink); font: 600 15px/1.3 var(--st-font); }
 .studio .sc-set input[type="range"] { width: 150px; min-width: 90px; min-height: 32px; margin: 0; padding: 0; border: 0; background: transparent; accent-color: var(--st-ok); }
 .studio .sc-set b { display: inline; min-width: 2.2ch; font: 700 15px/1.3 var(--st-font); }
 .studio .sc .sc-source { margin-top: 12px; color: var(--st-soft); font-size: 13.5px; }
@@ -215,6 +227,7 @@ html.studio main { box-sizing: border-box; width: min(1180px, calc(100% - 32px))
   .sc-pic, .st-strip .art, .st-next .art, .unit-art .art, .evt { forced-color-adjust: none; }
   .sc-pic { background: var(--st-card); outline: 6px solid var(--st-card); }
   .studio .sc button[aria-pressed="true"], .studio .sc-choices button[data-verdict="right"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .studio .st-tabs :is([aria-pressed="true"], [aria-current]) { outline: 3px solid Highlight; outline-offset: -7px; }
   .disc { forced-color-adjust: none; }
 }
 /* Words for people who do not see the sign beside them. */
@@ -246,6 +259,9 @@ html.studio main { box-sizing: border-box; width: min(1180px, calc(100% - 32px))
 }
 @media (max-width: 370px) {
   .st-bar .st-count i { display: none; }
+}
+@media (max-width: 480px) {
+  .studio .st-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 420px) {
   .studio .sc-face svg { width: 44px; height: 44px; }

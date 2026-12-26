@@ -1,4 +1,5 @@
 import deliveries from './fixture.js';
+import {offered} from './home.js';
 import {show} from './scene-kit.js';
 import {scenes} from './scenes-home.js';
 import {art, evt, sign} from './stop-art.js';
@@ -66,6 +67,7 @@ const messages = {
   },
 };
 const t = (en, tr) => say({en, tr});
+const mine = stops.filter(offered); // The local Studio has some of the stops. The others lead to the public site.
 
 /* ---------- The way: seven stations with their stops ---------- */
 
@@ -77,7 +79,7 @@ function make(tag, look, words) {
 }
 
 function drawWay() {
-  const saved = progress(), next = following(stops);
+  const saved = progress(), next = following(mine);
   el('way-key').replaceChildren(...[['new', t('new', 'yeni')], ['open', t('opened', 'açıldı')], ['done', t('done', 'tamam')]].map(([look, words]) => {
     const part = make('span', '', words), disc = make('i', 'disc');
     disc.dataset.state = look;
@@ -87,16 +89,16 @@ function drawWay() {
     const part = make('span', '', kind({kind: name}));
     part.insertAdjacentHTML('afterbegin', sign(name));
     return part;
-  }));
+  }), ...mine.length < stops.length ? [make('span', '', t('↗ on the public site, with a progress of its own', '↗ genel sitede, ilerlemesi ayrı'))] : []);
   el('units').replaceChildren(...stations.map(place => {
     const unit = make('section', 'unit'), head = make('div', 'unit-head'), picture = make('div', 'unit-art'), words = make('div'), title = make('h3', '', say(place)), list = make('ol', 'path');
-    const own = stopsOf(place.id), done = own.filter(stop => state(stop) === 'done').length;
+    const own = stopsOf(place.id), count = own.filter(offered), done = count.filter(stop => state(stop) === 'done').length;
     unit.id = place.id;
     unit.dataset.station = place.id;
     title.id = 'unit-' + place.id;
     unit.setAttribute('aria-labelledby', title.id);
     picture.innerHTML = art(place.id);
-    words.append(title, make('p', '', say(place.idea)), make('small', '', `${done} / ${own.length}`));
+    words.append(title, make('p', '', say(place.idea)), make('small', '', count.length ? `${done} / ${count.length}` : t('↗ on the public site', '↗ genel sitede')));
     head.append(picture, words);
     list.setAttribute('role', 'list');
     list.append(...own.map(stop => {
@@ -106,7 +108,8 @@ function drawWay() {
       way.dataset.stop = stop.id;
       disc.dataset.state = look;
       disc.innerHTML = look === 'done' ? '<b aria-hidden="true">✓</b>' : sign(stop.kind);
-      way.append(disc, make('strong', '', say(stop)), make('small', '', kind(stop) + (look === 'done' ? ', ' + t('done', 'tamam') : '')));
+      way.append(disc, make('strong', '', say(stop)), make('small', '', kind(stop) + (look === 'done' ? ', ' + t('done', 'tamam') : offered(stop) ? '' : ' ↗')));
+      if (!offered(stop)) way.append(make('span', 'unseen', t('on the public site', 'genel sitede')));
       if (look === 'open') way.append(make('span', 'unseen', t('opened', 'açıldı')));
       if (stop === next) {
         way.classList.add('next');
@@ -122,11 +125,11 @@ function drawWay() {
 }
 
 function drawGuide() {
-  const next = following(stops) ?? stops[0], stop = daily(stops), saved = progress(), answers = Object.values(saved.guesses);
-  const finished = stops.filter(entry => state(entry) === 'done').length, returning = saved.days.length > 0;
+  const next = following(mine) ?? mine[0], stop = daily(mine), saved = progress(), answers = Object.values(saved.guesses);
+  const finished = mine.filter(entry => state(entry) === 'done').length, returning = saved.days.length > 0;
   const answeredToday = guessed(stop.scene)?.day === today();
   el('guide').innerHTML = evt(finished ? 'happy' : 'curious', 112);
-  el('bubble').textContent = finished === stops.length
+  el('bubble').textContent = finished === mine.length
     ? t('You have been everywhere. The question of the day keeps the ideas awake.', 'Her durağa uğradın. Günün sorusu fikirleri canlı tutar.')
     : returning ? t(`Good to see you again. Your next stop is ${say(next)}.`, `Yeniden hoş geldin. Sıradaki durağın: ${say(next)}.`)
       : t('Hello, I am evt-042, a purchase in a game. Come with me and see what happens to me on the way.', 'Merhaba, ben evt-042, oyundaki bir satın alma olayıyım. Benimle gel, yolda başıma neler geldiğini gör.');
@@ -136,7 +139,7 @@ function drawGuide() {
   el('today').textContent = answeredToday ? t('Question of the day: answered ✓', 'Günün sorusu: yanıtlandı ✓') : `${t('Question of the day', 'Günün sorusu')}: ${say(stop)}`;
   const first = answers.filter(entry => entry.first).length;
   el('counts').replaceChildren(...[
-    [t('Stops done', 'Tamamlanan durak'), `${finished} / ${stops.length}`],
+    [t('Stops done', 'Tamamlanan durak'), `${finished} / ${mine.length}`],
     [t('Days in a row', 'Gün üst üste'), String(streak(saved))],
     [t('Right at first guess', 'İlk tahminde doğru'), answers.length ? `${first} / ${answers.length}` : '–'],
   ].map(([name, value]) => {
@@ -221,7 +224,7 @@ form.addEventListener('submit', event => {
   render();
 });
 form.querySelector('button').disabled = conflict;
-daily(stops); // The picture on this page may be the question of today.
+daily(mine); // The picture on this page may be the question of today.
 let picture;
 /* The own try below the picture shows the answer as well, so it opens and closes with it. */
 function cover() {

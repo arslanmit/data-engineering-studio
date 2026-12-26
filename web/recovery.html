@@ -1,63 +1,65 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="studio">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Data Odyssey · Frozen Pipeline</title>
+  <title>Frozen Pipeline · Data Engineering Studio</title>
   <link rel="stylesheet" href="/studio.css">
-  <script src="/recovery.js" defer></script>
+  <link rel="stylesheet" href="/studio-look.css">
+  <script type="module" src="/studio-shell.js"></script>
+  <script type="module" src="/recovery.js"></script>
 </head>
 <body>
-  <header>
-    <div><strong>Ümit Arslan</strong><span>Data Engineering Studio</span></div>
-    <button type="button" id="language" lang="tr" aria-label="Türkçe">TR</button>
-  </header>
+  <header class="st-bar" id="studio-bar"><a class="st-name" href="/map"><strong>Ümit Arslan</strong></a></header>
+  <nav class="st-strip" id="studio-strip"></nav>
   <main>
-    <nav class="mission-nav" aria-label="Data Odyssey">
-      <a href="/" data-copy="purchaseLink">Purchase Replay</a>
-      <a href="/traffic" data-copy="trafficLink">Traffic Storm</a>
-      <a href="/packets" data-copy="packetsLink">Corrupted Packets</a>
-      <a href="/recovery" aria-current="page" data-copy="recoveryLink">Frozen Pipeline</a>
-      <a href="/revenue" data-copy="revenueLink">Missing Revenue</a>
-      <a href="/incident" data-copy="incidentLink">Ultimate Incident</a>
-    </nav>
-    <p><a href="/reliability">Reliability Lab</a></p>
-    <p class="breadcrumb" data-copy="context">Data Odyssey / Recovery</p>
+    <nav class="mission-nav st-tabs" aria-label="Missions"></nav>
     <h1 data-copy="title">The sale posted. Its receipt never arrived.</h1>
     <p class="intro" data-copy="brief">The ledger contains three sales, but the durable checkpoint is 2. Choose how to restart the stream and verify the revenue.</p>
-    <div class="workspace">
-      <section class="console" aria-labelledby="controls">
-        <p class="source source-light" data-copy="source">Synthetic sales · Local SQLite ledger</p>
-        <h2 id="controls" data-copy="controls">Pick a restart point</h2>
-        <form id="recovery">
-          <fieldset>
-            <legend data-copy="choose">Choose the last completed offset</legend>
-            <label><input type="radio" name="restore" value="committed" checked><strong>2</strong><span data-copy="committed">Durable checkpoint</span></label>
-            <label><input type="radio" name="restore" value="beginning"><strong>0</strong><span data-copy="beginning">Full rewind</span></label>
-            <label><input type="radio" name="restore" value="optimistic"><strong>4</strong><span data-copy="optimistic">Assume processing reached offset 4</span></label>
-          </fieldset>
-          <button type="submit" class="run" data-copy="run">Restart and verify</button>
-        </form>
-      </section>
-      <section class="report" aria-labelledby="report">
-        <h2 id="report" data-copy="report">Recovery report</h2>
-        <p id="feedback" role="status"></p>
-        <dl id="totals" hidden>
-          <div><dt data-copy="checkpoint">Checkpoint before / after</dt><dd id="checkpoint"></dd></div>
-          <div><dt data-copy="replayed">Duplicate deliveries</dt><dd id="replayed"></dd></div>
-          <div><dt data-copy="coverage">Observed / expected IDs</dt><dd id="coverage"></dd></div>
-          <div><dt data-copy="revenue">Verified revenue</dt><dd id="revenue"></dd></div>
-        </dl>
-      </section>
+    <div class="desk">
+      <div class="st-scene"></div>
+      <div class="side">
+        <section class="console" aria-labelledby="controls">
+          <p class="source source-light" data-copy="source">Synthetic sales · Local SQLite ledger</p>
+          <h2 id="controls" data-copy="controls">Pick a restart point</h2>
+          <p id="covered"></p>
+          <form id="recovery" autocomplete="off" data-lab hidden>
+            <fieldset>
+              <legend data-copy="choose">Choose the last completed offset</legend>
+              <label><input type="radio" name="restore" value="committed" checked><strong>2</strong><span data-copy="committed">Durable checkpoint</span></label>
+              <label><input type="radio" name="restore" value="beginning"><strong>0</strong><span data-copy="beginning">Full rewind</span></label>
+              <label><input type="radio" name="restore" value="optimistic"><strong>4</strong><span data-copy="optimistic">Assume processing reached offset 4</span></label>
+            </fieldset>
+            <button type="submit" class="run" data-copy="run">Restart and verify</button>
+          </form>
+        </section>
+        <section class="report" aria-labelledby="report" data-lab hidden>
+          <h2 id="report" data-copy="report">Recovery report</h2>
+          <p id="feedback" role="status"></p>
+          <dl id="totals" data-report hidden>
+            <div><dt data-copy="checkpoint">Checkpoint before / after</dt><dd id="checkpoint"></dd></div>
+            <div><dt data-copy="replayed">Duplicate deliveries</dt><dd id="replayed"></dd></div>
+            <div><dt data-copy="coverage">Observed / expected IDs</dt><dd id="coverage"></dd></div>
+            <div><dt data-copy="revenue">Verified revenue</dt><dd id="revenue"></dd></div>
+          </dl>
+        </section>
+      </div>
+      <div class="below">
+        <section class="lineage" id="reconciliation" aria-labelledby="trace-title" data-report hidden>
+          <h2 id="trace-title" data-copy="trace">Reconcile the source with the ledger</h2>
+          <ol id="trace-list" class="recovery-trace"></ol>
+          <details>
+            <summary data-copy="code">Show checkpoint code</summary>
+            <pre id="checkpoint-code"></pre>
+          </details>
+        </section>
+      </div>
     </div>
-    <section class="lineage" id="reconciliation" hidden aria-labelledby="trace-title">
-      <h2 id="trace-title" data-copy="trace">Reconcile the source with the ledger</h2>
-      <ol id="trace-list" class="recovery-trace"></ol>
-      <details>
-        <summary data-copy="code">Show checkpoint code</summary>
-        <pre id="checkpoint-code"></pre>
-      </details>
-    </section>
+    <nav class="more" aria-labelledby="more">
+      <h2 id="more" data-copy="more">The same idea with files and a manifest</h2>
+      <a href="/reliability" data-copy="lab">Reliability Lab</a>
+    </nav>
   </main>
+  <div class="st-next" id="studio-next" role="navigation"></div>
 </body>
 </html>

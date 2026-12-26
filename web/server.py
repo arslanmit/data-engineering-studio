@@ -10,11 +10,13 @@ import os
 import secrets
 import sqlite3
 import subprocess
+import sys
 import time
-from contextlib import ExitStack, closing
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from contextlib import ExitStack, closing, nullcontext
+from functools import lru_cache
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from threading import Thread
+from threading import Lock, Thread
 from urllib.parse import parse_qs, urlsplit
 
 import duckdb
@@ -39,12 +41,17 @@ from web.script_runner import run_script
 
 ROOT = Path(__file__).resolve().parent
 from scripts.analytics_assets import ASSETS as SQL_FILES, payload
-from scripts.build_site import FILES
+from scripts.build_site import FILES, modules
 from scripts.pictures import payload as pictures
-from scripts.site_look import LABS, LOOK
+from scripts.site_look import LABS, LOOK, SCENES
 
 ASSETS = {
-    **{"/" + name: ("../site/" + name, "text/css" if name.endswith(".css") else "text/javascript") for name in (*LOOK, *LABS)},
+    **{"/" + name: ("../site/" + name, "text/css" if name.endswith(".css") else "text/javascript")
+       for name in (*LOOK, *SCENES, *LABS, "curriculum.js", "topics.js", "site.css", "site.js")},
+    # This Studio opens with a mission. The homepage of the public site with its map stands beside it.
+    "/map": ("../site/index.html", "text/html; charset=utf-8"),
+    "/home.js": ("home.js", "text/javascript; charset=utf-8"),
+    "/mission.js": ("mission.js", "text/javascript; charset=utf-8"),
     "/whiteboard.html": ("../site/whiteboard.html", "text/html; charset=utf-8"),
     "/whiteboard.css": ("../site/whiteboard.css", "text/css"),
     "/board-canvas.css": ("../site/board-canvas.css", "text/css"),
@@ -112,28 +119,54 @@ ASSETS = {
 }
 # These pages have a short address here. The links between the stops use the name of the public file.
 SHORT = {"/" + name + ".html" for name in ("architecture", "streaming", "resilience", "operations", "reliability")}
+# The missions run here for real, and each of them has a page. The links use the names of the public Mission Lab.
+MISSIONS = {"purchase": "/", **{name: "/" + name for name in ("traffic", "packets", "recovery", "revenue", "incident")}}
 # And these pages exist only on the public site.
-PUBLIC = {"/" + name for name in FILES if name.endswith(".html") and name != "index.html"} - ASSETS.keys() - SHORT
+PUBLIC = {"/" + name for name in FILES if name.endswith(".html")} - ASSETS.keys() - SHORT - {"/index.html", "/missions.html"}
+NUMBERS = {"/mission-fixtures.js", "/fixture.js"}
+
+
+@lru_cache
+def numbers():
+    """The pictures of the missions draw what the pipeline computes here. The last mission has every choice of its form."""
+    return {"/" + name: text.encode() for name, text in modules(every_choice=True).items()}
+
+
+class Studio(ThreadingHTTPServer):
+    """A browser opens connections before it knows what to ask for. A silent one must not keep the others waiting."""
+    request_queue_size = 64  # A page asks for many files at once. A short queue loses some of them, and the page then hangs.
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exception(), ConnectionError):  # Somebody has left a page that was still loading.
+            super().handle_error(request, client_address)
 
 
 class Handler(BaseHTTPRequestHandler):
+    timeout = 30  # Seconds until a silent connection gets closed.
+    turn = Lock()  # Files go out at once. Whatever computes, measures or stores takes turns.
+
     def origin(self):
         host, port = self.server.server_address
         return f"http://{host}:{port}"
 
+    def redirect(self, address):
+        self.send_response(302)
+        self.send_header("Location", address)
+        self.end_headers()
+
     def do_GET(self):
+        with nullcontext() if urlsplit(self.path).path in ASSETS else self.turn:
+            self.answer()
+
+    def answer(self):
         url = urlsplit(self.path)
         if url.path in PUBLIC:
-            self.send_response(302)
-            self.send_header("Location", "https://arslanmit.github.io/data-engineering-studio" + url.path)
-            self.end_headers()
-            return
-        if url.path in SHORT:
-            self.send_response(302)
-            self.send_header("Location", url.path.removesuffix(".html"))
-            self.end_headers()
-            return
-        if url.path == "/interview.js" and not getattr(self.server, "interview", None):
+            self.redirect("https://arslanmit.github.io/data-engineering-studio" + url.path + (url.query and "?" + url.query))
+        elif url.path in SHORT:
+            self.redirect(url.path.removesuffix(".html"))
+        elif url.path == "/missions.html":
+            self.redirect(MISSIONS.get(parse_qs(url.query).get("mission", [""])[0], "/"))
+        elif url.path == "/interview.js" and not getattr(self.server, "interview", None):
             self.respond("text/javascript", b"")
         elif url.path == "/guest" and not getattr(self.server, "interview", None):
             self.send_error(404)
@@ -151,6 +184,8 @@ class Handler(BaseHTTPRequestHandler):
             self.respond("application/json", payload())
         elif url.path == "/pictures.json":
             self.respond("application/json", pictures())
+        elif url.path in NUMBERS:
+            self.respond("text/javascript; charset=utf-8", numbers()[url.path])
         elif url.path in ASSETS:
             filename, content_type = ASSETS[url.path]
             self.respond(content_type, (ROOT / filename).read_bytes())
@@ -302,6 +337,10 @@ class Handler(BaseHTTPRequestHandler):
         self.respond("application/json", json.dumps(result).encode())
 
     def do_POST(self):
+        with self.turn:
+            self.act()
+
+    def act(self):
         operations = {
             **{"/api/interview/" + action: ({"scenario"} if action == "propose" else set())
                for action in ("invite", "review", "approve", "reject", "propose", "status")},
@@ -441,6 +480,12 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
+def warm_up():
+    """Compute the pictures before the first page asks for them."""
+    with Handler.turn:
+        numbers()
+
+
 class GuestHandler(Handler):
     """Expose only the guest page, its assets, and the two guest actions."""
 
@@ -512,7 +557,7 @@ def main():
         with closing(open_intake(args.visitor_db)):
             pass
     with ExitStack() as resources:
-        server = resources.enter_context(HTTPServer(("127.0.0.1", args.port), Handler))
+        server = resources.enter_context(Studio(("127.0.0.1", args.port), Handler))
         server.visitor_db = args.visitor_db
         server.bronze_root = args.bronze_root
         server.sql_lab = args.sql_lab or args.presenter or interview is not None
@@ -523,7 +568,7 @@ def main():
         server.interview = interview
         if args.guest_lan_host:
             port = server.server_port if args.guest_lan_port is None else args.guest_lan_port
-            guest = resources.enter_context(HTTPServer((args.guest_lan_host, port), GuestHandler))
+            guest = resources.enter_context(Studio((args.guest_lan_host, port), GuestHandler))
             guest.interview = interview
             server.guest_origin = f"http://{args.guest_lan_host}:{guest.server_port}"
             thread = Thread(target=guest.serve_forever, daemon=True)
@@ -531,6 +576,7 @@ def main():
             resources.callback(thread.join, 5)
             resources.callback(guest.shutdown)
             print(f"Guest-only listener: {server.guest_origin}/guest", flush=True)
+        Thread(target=warm_up, daemon=True).start()
         print(f"Data Odyssey available at http://127.0.0.1:{server.server_port}", flush=True)
         try:
             server.serve_forever()

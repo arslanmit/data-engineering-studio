@@ -50,6 +50,9 @@ export function lamp(x, y, on, r = 13) {
     node('path', {d: on ? MARKS.ok : MARKS.stop, class: 'l-white'}));
 }
 
+/** "$4.99", in Turkish "4,99 $". */
+export const money = cents => language() === 'tr' ? `${(cents / 100).toFixed(2).replace('.', ',')} $` : `$${(cents / 100).toFixed(2)}`;
+
 /** Keeps the middle of a word inside the drawing: half is half of its width. */
 export const within = (x, half, width) => Math.min(Math.max(x, half), width - half);
 
@@ -166,7 +169,8 @@ export function show(mount, scene, {data, state: given = {}, level = 2, onOpen, 
   function labels() {
     const mood = !opened || answer === null || timer !== null ? 'curious' : answer === rightOne() ? 'happy' : 'surprised';
     frame.lang = language();
-    face.innerHTML = evt(mood, 58);
+    if (face.dataset.mood !== mood) face.innerHTML = evt(mood, 58); // The same face again would shake again.
+    face.dataset.mood = mood;
     hint.textContent = say(TEXTS.guess);
     ask.textContent = say(value(scene.ask));
     mount.dataset.open = String(opened);
@@ -191,7 +195,7 @@ export function show(mount, scene, {data, state: given = {}, level = 2, onOpen, 
     other.dataset.choice = 'other';
     other.textContent = say(opened ? TEXTS.again : TEXTS.skip);
     other.onclick = () => opened ? close() : open();
-    if (focused !== null) choices.querySelector(`[data-choice="${focused}"]`)?.focus();
+    if (focused !== null) choices.querySelector(`[data-choice="${focused}"]`)?.focus({preventScroll: true}); // The reader may have gone on already.
   }
 
   function controls() {
@@ -261,7 +265,7 @@ export function show(mount, scene, {data, state: given = {}, level = 2, onOpen, 
       }
     }
     tools.hidden = !tools.childElementCount;
-    if (held) tools.querySelector(`[data-control="${CSS.escape(held)}"]`)?.focus();
+    if (held) tools.querySelector(`[data-control="${CSS.escape(held)}"]`)?.focus({preventScroll: true});
   }
 
   function render() {
@@ -281,6 +285,12 @@ export function show(mount, scene, {data, state: given = {}, level = 2, onOpen, 
     stop();
     onState?.(state);
     render();
+  }
+
+  /** Nobody watches any more. Without a slider nobody could go on later, so such a picture goes to its end. */
+  function leave() {
+    if (!(value(scene.controls) ?? []).some(control => control.key === scene.play.key)) state = {...state, [scene.play.key]: value(scene.play.to)};
+    pause();
   }
 
   function play() {
@@ -309,6 +319,13 @@ export function show(mount, scene, {data, state: given = {}, level = 2, onOpen, 
       onState?.(state);
     }, pace);
     render();
+    onState?.(state); // The first moment counts as well.
+  }
+
+  /** Whoever answers or runs something wants to see the picture. It may stand outside the window. */
+  function reveal() {
+    const {top, bottom} = picture.getBoundingClientRect();
+    if (top < 0 || bottom > innerHeight) picture.scrollIntoView({block: 'nearest', behavior: calm() ? 'instant' : 'smooth'});
   }
 
   function open() {
@@ -318,6 +335,7 @@ export function show(mount, scene, {data, state: given = {}, level = 2, onOpen, 
     onOpen?.();
     onState?.(state);
     play();
+    reveal();
   }
 
   function close() {
@@ -336,6 +354,7 @@ export function show(mount, scene, {data, state: given = {}, level = 2, onOpen, 
   function choose(index) {
     answer = index;
     fresh = true;
+    face.dataset.mood = '';
     guess(scene.id, index === rightOne());
     open();
   }
@@ -368,17 +387,18 @@ export function show(mount, scene, {data, state: given = {}, level = 2, onOpen, 
   onChange(event => {
     if (event.type === 'studio-language') render();
   }, signal);
-  document.addEventListener('visibilitychange', () => { if (document.hidden && timer !== null) pause(); }, {signal});
+  document.addEventListener('visibilitychange', () => { if (document.hidden && timer !== null) leave(); }, {signal});
   signal.addEventListener('abort', () => {
     stop();
     watch.disconnect();
   });
-  if (opened && scene.after) state = {...state, ...value(scene.after)};
   if (opened) {
+    state = {...state, ...value(scene.after)};
+    if (scene.play) state = {...state, [scene.play.key]: value(scene.play.to)}; // It has played before, so it stands at its end.
     cover(scene.id, false);
     onOpen?.();
     onState?.(state);
-  }
+  } else cover(scene.id, true); // An answer in another tab must not show the idea here.
   render();
-  return {set, get state() { return state; }, get open() { return opened; }, get playing() { return timer !== null; }};
+  return {set, reveal, get state() { return state; }, get open() { return opened; }, get playing() { return timer !== null; }};
 }
