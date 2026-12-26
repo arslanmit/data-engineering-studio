@@ -72,7 +72,9 @@ npm --prefix browser_sql run build
 .venv/bin/python -m web.server
 ```
 
-Open [the local Studio](http://127.0.0.1:18765). Use `--port 18766` if the default port is occupied. Use the mission navigation to switch between the six scenarios. Switch between English and Turkish with the language button. The server listens on loopback and recalculates the fixed, synthetic fixture in a temporary Parquet file on each run.
+Open [the local Studio](http://127.0.0.1:18765). Use `--port 18766` if the default port is occupied. It opens with the first of six missions, and the tabs lead to the others. Each mission asks a question first. After your guess you choose, run the pipeline on your computer, and the picture shows what it did. [The map](http://127.0.0.1:18765/map) has all stops and your progress in this browser. Stops that exist only on the public site lead there.
+
+Switch between English and Turkish with the language button. The server listens on loopback and recalculates the fixed, synthetic fixture in a temporary Parquet file on each run.
 
 ## Architecture Studio
 
@@ -214,7 +216,7 @@ node --test tests/test_design_rules.mjs
 .venv/bin/python -m unittest discover -s tests -p design_smoke.py -v
 ```
 
-The [Portfolio CI workflow](https://github.com/arslanmit/data-engineering-studio/actions/workflows/ci.yml) runs the data and Chromium tests on Ubuntu 24.04 for pushes and pull requests to `main`. The browser tests start a loopback server on a free port and exercise all six missions. They check English and Turkish rendering at four widths and validate the main acceptance and refusal paths. The last two commands check the [design rules](docs/DESIGN.md) on all 39 stops.
+The [Portfolio CI workflow](https://github.com/arslanmit/data-engineering-studio/actions/workflows/ci.yml) runs the data and Chromium tests on Ubuntu 24.04 for pushes and pull requests to `main`. The browser tests start a loopback server on a free port and exercise all six missions. They check English and Turkish rendering at four widths before and after the guess, compare each picture with the choice and the run beside it, and validate the main acceptance and refusal paths. The last two commands check the [design rules](docs/DESIGN.md) on all 39 stops.
 
 Main releases depend on seven passing jobs for the same commit. The Pages workflow builds the static artifact and checks its public revision and Academy entry point. Pull requests only run checks. See [release verification and rollback](docs/evidence/ACADEMY.md#delivery).
 

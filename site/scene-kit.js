@@ -50,6 +50,9 @@ export function lamp(x, y, on, r = 13) {
     node('path', {d: on ? MARKS.ok : MARKS.stop, class: 'l-white'}));
 }
 
+/** "$4.99", in Turkish "4,99 $". */
+export const money = cents => language() === 'tr' ? `${(cents / 100).toFixed(2).replace('.', ',')} $` : `$${(cents / 100).toFixed(2)}`;
+
 /** Keeps the middle of a word inside the drawing: half is half of its width. */
 export const within = (x, half, width) => Math.min(Math.max(x, half), width - half);
 
@@ -309,6 +312,7 @@ export function show(mount, scene, {data, state: given = {}, level = 2, onOpen, 
       onState?.(state);
     }, pace);
     render();
+    onState?.(state); // The first moment counts as well.
   }
 
   function open() {
@@ -373,8 +377,9 @@ export function show(mount, scene, {data, state: given = {}, level = 2, onOpen, 
     stop();
     watch.disconnect();
   });
-  if (opened && scene.after) state = {...state, ...value(scene.after)};
   if (opened) {
+    state = {...state, ...value(scene.after)};
+    if (scene.play) state = {...state, [scene.play.key]: value(scene.play.to)}; // It has played before, so it stands at its end.
     cover(scene.id, false);
     onOpen?.();
     onState?.(state);

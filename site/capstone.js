@@ -109,7 +109,7 @@ export function renderCapstone(container, tr, state = {}) {
     selectedControls.set(container, choices);
     state.off = keys.filter(key => !choices[key]);
     const incident = fixtures.incident[choices.invalid
-      ? 'Balanced · quarantine · committed' : 'Balanced · discard · committed'];
+      ? '2 workers · balanced · quarantine · committed' : '2 workers · balanced · discard · committed'];
     const traffic = fixtures.traffic[choices.lag ? '2 workers · balanced' : '1 workers · skewed'];
     const bronze = fixtures.revenue[choices.missing ? 'available · restore' : 'unavailable · restore'];
     const eligible = incident.release && choices.duplicate && traffic.passed && bronze.verified && choices.kpi;

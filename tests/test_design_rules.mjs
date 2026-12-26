@@ -10,7 +10,7 @@ import * as reach from './scene-states.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), read = path => readFileSync(join(root, path), 'utf8');
 
-/* The scenes import data that the build writes. This makes just enough of the site to load them. */
+/* The scenes import data that the build writes. This makes just enough of the site to load them, with every choice of the local Studio. */
 const site = mkdtempSync(join(tmpdir(), 'studio-rules-'));
 after(() => rmSync(site, {recursive: true}));
 const venv = join(root, '.venv/bin/python');
@@ -22,7 +22,7 @@ from scripts.pictures import encode
 site = Path(sys.argv[1])
 for name in FILES:
     shutil.copyfile(Path("site") / name, site / name)
-for name, text in modules().items():
+for name, text in modules(every_choice=True).items():
     (site / name).write_text(text, encoding="utf-8")
 (site / "pictures.json").write_bytes(encode())
 (site / "package.json").write_text('{"type": "module"}')
@@ -37,6 +37,9 @@ const scenes = {...learn.scenes, ...home.scenes, ...labs.scenes};
 const HUBS = ['index', 'learn', 'missions'];
 const pages = Object.fromEntries([...readdirSync(join(root, 'site')).filter(name => name.endsWith('.html')).map(name => 'site/' + name), 'web/operations.html', 'web/reliability.html']
   .map(path => [path.split('/')[1].replace('.html', ''), read(path)]));
+/* The local Studio has a page for each mission. It opens with Purchase Replay. */
+const missions = Object.fromEntries(stops.filter(stop => stop.kind === 'mission').map(({mission}) => [mission, read(`web/${mission === 'purchase' ? 'index' : mission}.html`)]));
+const everyPage = [...Object.entries(pages), ...Object.entries(missions).map(([name, html]) => ['local ' + name, html])];
 const languages = ['en', 'tr'];
 const both = (words, where) => {
   for (const language of languages) assert.ok(typeof words?.[language] === 'string' && words[language].trim(), `${where} has no text in "${language}"`);
@@ -76,7 +79,7 @@ test('every page is a stop on the map', () => {
 const count = (text, pattern) => [...text.matchAll(pattern)].length;
 
 test('every page has the shared frame, and the shared look has the last word', () => {
-  for (const [name, html] of Object.entries(pages)) {
+  for (const [name, html] of everyPage) {
     assert.match(html, /<html[^>]*class="studio"/, `${name}: class="studio" is missing`);
     assert.equal(count(html, /id="studio-bar"/g), 1, `${name}: one bar`);
     assert.equal(count(html, /studio-shell\.js"/g), 1, `${name}: studio-shell.js`);
@@ -87,8 +90,20 @@ test('every page has the shared frame, and the shared look has the last word', (
     assert.equal(count(html, /id="studio-next"/g), 1, `${name}: the way to the next stop`);
     if (HUBS.includes(name)) continue;
     assert.equal(count(html, /class="st-scene"/g), 1, `${name}: one place for the picture`);
-    assert.equal(count(html, /lab-scene\.js"/g), 1, `${name}: lab-scene.js`);
+    assert.equal(count(html, /lab-scene\.js"/g), name.startsWith('local ') ? 0 : 1, `${name}: lab-scene.js`);
   }
+});
+
+test('a mission of the local Studio shows the picture of its stop, and nothing else opens before the guess', () => {
+  for (const stop of stops.filter(({kind}) => kind === 'mission')) {
+    const html = missions[stop.mission], [, name] = html.match(/<script type="module" src="\/(?!studio-shell)(\w+)\.js">/), script = read(`web/${name}.js`);
+    assert.match(script, new RegExp(`id: '${stop.mission}'`), `${name}.js belongs to another mission`);
+    assert.match(script, new RegExp(`scenes\\.${stop.scene}\\b`), `${name}.js shows another picture`);
+    for (const [tag] of html.slice(html.indexOf('class="side"')).matchAll(/<(?:form|section class="(?:report|lineage)"|details class="lineage")[^>]*>/g))
+      assert.match(tag, /data-(?:lab|report) hidden>/, `${stop.mission}: ${tag} shows the answer before the guess`);
+  }
+  const names = path => [...read(path).matchAll(/export const (\w+)/g)].map(([, name]) => name);
+  assert.deepEqual(names('web/home.js'), names('site/home.js'), 'the local Studio replaces this file with one of its own');
 });
 
 test('fixed headings of a lab have a Turkish twin', () => {
@@ -104,12 +119,12 @@ test('fixed headings of a lab have a Turkish twin', () => {
 });
 
 test('nothing on a page comes from another server', () => {
-  const files = readdirSync(join(root, 'site')).filter(name => /\.(css|js)$/.test(name)).map(name => [name, read('site/' + name)]);
-  for (const [name, html] of Object.entries(pages)) {
+  const files = ['site', 'web'].flatMap(folder => readdirSync(join(root, folder)).filter(name => /\.(css|js)$/.test(name)).map(name => [name, read(`${folder}/${name}`)]));
+  for (const [name, html] of everyPage) {
     assert.doesNotMatch(html, /<(?:script|img|iframe|source|video|audio|embed)\b[^>]*\bsrc="(?:https?:)?\/\//, name);
     assert.doesNotMatch(html, /<link\b[^>]*\bhref="(?:https?:)?\/\//, name);
   }
-  for (const [name, text] of [...files, ...Object.entries(pages)]) {
+  for (const [name, text] of [...files, ...everyPage]) {
     assert.doesNotMatch(text, /@import\s+(?:url\()?["']?(?:https?:)?\/\/|url\(["']?(?:https?:)?\/\//, name);
     assert.doesNotMatch(text, /\bimport\s*(?:\(|[^'"]*from)\s*["']https?:\/\//, name);
   }
@@ -145,7 +160,7 @@ const call = (part, ...input) => typeof part === 'function' ? part(...input) : p
 const dataOf = scene => scene.recorded ? pictures[scene.id] : undefined;
 const view = (scene, width, open, answer = null) => ({open, answer, right: answer === null ? undefined : true, data: dataOf(scene), width, small: width < 480, playing: false});
 
-const openedState = scene => reach.openedState(scene, dataOf(scene)), statesOf = scene => reach.statesOf(scene, dataOf(scene));
+const openedState = scene => reach.openedState(scene, dataOf(scene)), statesOf = scene => reach.statesOf(scene, dataOf(scene), true);
 const drawn = svg => [...svg.matchAll(/<text[^>]*>([^<]*)</g)].map(([, words]) => words).join(' | ');
 
 test('every picture starts with a question that has one right answer', () => {
@@ -282,7 +297,12 @@ test('pictures of code and rules follow the code', async () => {
   assert.deepEqual(JSON.parse(interview.match(/\{15:.*?\}/)[0].replace(/(\d+):/g, '"$1":')), JSON.parse(JSON.stringify(labs.ASKED)), 'the interview asks another number of topics');
   const packets = read('pipeline/packets.py'), order = learn.GATES.map(([reason]) => packets.indexOf(`return "${reason}"`)).filter(at => at >= 0);
   assert.ok(order.length >= 3 && order.every((at, index) => !index || at > order[index - 1]), 'the gates stand in another order than the rules of the validator');
-  const {default: {sql, recovery}} = await load('mission-fixtures.js');
+  const {default: {sql, recovery, incident}} = await load('mission-fixtures.js');
+  // A packet that never arrived has a clock. One that got lost or was thrown away leaves a hole.
+  for (const [name, run] of Object.entries(incident)) for (const width of [640, 330]) {
+    const {svg} = scenes.lamps.draw({case: name, lamp: 4}, view(scenes.lamps, width, true)), lost = run.missing_ids.filter(sale => !run.late.includes(sale)).length;
+    assert.deepEqual([count(svg, /class="l-wait"/g), count(svg, /class="b-hole"/g)], [run.late.length, lost + run.discarded], `lamps: ${name} draws other packets than the run`);
+  }
   for (const [name, run] of Object.entries(recovery)) for (let step = 0; step <= 5 - run.resume_offset; step++) {
     const at = learn.checkpointAt(name, step);
     assert.ok(at >= run.checkpoint_before && at <= run.checkpoint_after, `${name}: the checkpoint stands at ${at} after ${step} sales`);

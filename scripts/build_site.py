@@ -94,13 +94,13 @@ def release_page():
     }
 
 
-def modules():
+def modules(every_choice=False):
     """Return the modules that pages import and that no source file has: the missions and the purchase fixture."""
     from scripts.public_missions import build_missions
 
     rows = [json.loads(line) for line in FIXTURE.read_text(encoding="utf-8").splitlines()]
     return {name: "export default " + json.dumps(data, separators=(",", ":")) + ";\n"
-            for name, data in (("mission-fixtures.js", build_missions()), ("fixture.js", rows))}
+            for name, data in (("mission-fixtures.js", build_missions(every_choice)), ("fixture.js", rows))}
 
 
 def build(output):

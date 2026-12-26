@@ -1,10 +1,8 @@
 // The first picture of the studio: three deliveries set off, two sales arrive.
 import deliveries from './fixture.js';
-import {bead, box, line, text} from './scene-kit.js';
-import {language} from './studio-state.js';
+import {bead, box, line, money, text} from './scene-kit.js';
 
 const t = (en, tr) => ({en, tr});
-const money = cents => language() === 'tr' ? `${(cents / 100).toFixed(2).replace('.', ',')} $` : `$${(cents / 100).toFixed(2)}`;
 const TONES = {A: 'ok', B: 'twin'};
 
 /** Which deliveries share a slot when this rule recognises a repeat. */

@@ -1,4 +1,5 @@
 // The bar, the place on the map and the way to the next stop. The same on every page.
+import {home} from './home.js';
 import {language, learned, onChange, say, setLanguage, state, visit} from './studio-state.js';
 import {station, stopAt, stops} from './stops.js';
 import {art, evt} from './stop-art.js';
@@ -37,15 +38,15 @@ const page = () => location.pathname.split('/').pop().replace(/\.html$/, '');
 
 function drawBar() {
   const name = make('a', 'st-name'), words = make('span'), count = make('div', 'st-count'), meter = make('i');
-  name.href = './';
+  name.href = home;
   name.innerHTML = evt('curious', 42);
   words.append(make('strong', '', 'Ümit Arslan'), make('span', '', 'Data Engineering Studio'));
   name.append(words);
   const links = make('div', 'st-links');
   links.setAttribute('role', 'navigation');
   links.setAttribute('aria-label', say(TEXTS.main));
-  links.append(link(say(TEXTS.map), './', page() === '' || page() === 'index'), link(say(TEXTS.academy), './learn.html', page() === 'learn'),
-    link(say(TEXTS.missions), './missions.html', page() === 'missions'));
+  links.append(link(say(TEXTS.map), home, !here && ['', 'index', 'map'].includes(page())), link(say(TEXTS.academy), './learn.html', page() === 'learn'),
+    link(say(TEXTS.missions), './missions.html', page() === 'missions' || here?.kind === 'mission'));
   const finished = stops.filter(stop => state(stop) === 'done').length;
   meter.style.setProperty('--done', `${100 * finished / stops.length}%`);
   meter.setAttribute('aria-hidden', 'true');
@@ -73,7 +74,7 @@ function drawStrip() {
   strip.dataset.station = from.id;
   strip.lang = language();
   strip.setAttribute('aria-label', say(TEXTS.place));
-  path.append(link(say(TEXTS.map), './'), make('span', '', '›'), link(say(from), './#' + from.id), make('span', '', '› ' + kind(here)));
+  path.append(link(say(TEXTS.map), home), make('span', '', '›'), link(say(from), home + '#' + from.id), make('span', '', '› ' + kind(here)));
   if (here.kind === 'lab' && say(TEXTS.english)) path.append(make('span', '', '· ' + say(TEXTS.english)));
   where.append(path, make('p', 'st-title', say(here)));
   if (learned(here)) where.append(make('p', 'st-idea', `${say(TEXTS.idea)}: ${say(here.idea)}`));

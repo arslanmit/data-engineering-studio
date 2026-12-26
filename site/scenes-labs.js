@@ -1,12 +1,11 @@
 // The pictures of the labs. Recorded numbers come from pictures.json, which scripts/pictures.py builds from the evidence.
 import {createFlow, capacity} from './flow-model.js';
 import {batches} from './lakehouse-batches.js';
-import {amount, arrow, bead, box, flag, lamp, line, lines, place, text, within} from './scene-kit.js';
+import {amount, arrow, bead, box, flag, lamp, line, lines, money, place, text, within} from './scene-kit.js';
 import {calculate, presets} from './sizing.js';
 import {language} from './studio-state.js';
 
 const t = (en, tr) => ({en, tr});
-const money = cents => language() === 'tr' ? `${(cents / 100).toFixed(2).replace('.', ',')} $` : `$${(cents / 100).toFixed(2)}`;
 const count = value => value.toLocaleString(language() === 'tr' ? 'tr-TR' : 'en-US', {maximumFractionDigits: 0});
 const sum = values => values.reduce((total, value) => total + value, 0);
 

@@ -10,7 +10,7 @@ These rules keep every page visual, consistent, friendly and instructive. They a
 |---|---|---|
 | Bar | The same bar on every page: map, Academy, missions, progress, language. | [`studio-shell.js`](../site/studio-shell.js) |
 | Place on the map | Every page is a stop of one of the seven stations. The strip under the bar shows which one. | [`stops.js`](../site/stops.js) |
-| Picture | Every stop has one picture of its own, and the picture starts with a question. It stands above the lab. | [`scenes-learn.js`](../site/scenes-learn.js), [`scenes-home.js`](../site/scenes-home.js), [`scenes-labs.js`](../site/scenes-labs.js) |
+| Picture | Every stop has one picture of its own, and the picture starts with a question. It stands above the lab, and in a mission of the local Studio beside the choices. | [`scenes-learn.js`](../site/scenes-learn.js), [`scenes-home.js`](../site/scenes-home.js), [`scenes-labs.js`](../site/scenes-labs.js) |
 | Next stop | Every page ends with the way to the next open stop. | [`studio-shell.js`](../site/studio-shell.js) |
 | Look | One stylesheet has the colours, the type, the width and the shape of a picture. It loads last. | [`studio-look.css`](../site/studio-look.css) |
 
@@ -29,6 +29,18 @@ A page without a stop, a stop without a picture and a picture without a question
 9. **Tell it without the picture too.** The label of the drawing and the sentence below it carry the same content for people who do not see it. They follow every control. If the label would give the answer away before the guess, write another one as `covered`.
 10. **Draw twice.** A scene gets a width of 640 or 330. The small drawing is a layout of its own and not a shrunken one.
 11. **Keep picture and lab together.** If both offer the same choice, each follows the other: `fromLab` and `toLab` in a lesson, `lab` on the page of a lab. The lab of a lesson, the result of a mission and the own try on the homepage belong to the same question. They open with the guess, and "Ask me again" covers them too. The text of a lesson and the labs on their own pages stay open.
+12. **Let a real run speak first.** Where a choice runs on the computer of the learner, it takes the picture back to its beginning. The run plays the picture and brings the report. Until then the picture does not tell how the choice ends, and it never shows the end of another one.
+
+## The missions of the local Studio
+
+Each of the six missions has a page in [`web/`](../web), with the frame, the picture and the question of its stop on the public site. What it adds is the run: guess, choose, run the pipeline on your own computer, and see in the picture what it did.
+
+- [`mission.js`](../web/mission.js) holds what the six pages share: tabs, picture, covered parts, the way of a choice into the run and back, late and failed runs. A page gives it its words, its picture, the address of its run, and how form and picture name the same choice.
+- Parts with `data-lab` open with the guess, parts with `data-report` with a report. "Ask me again" closes both.
+- The pictures draw `/mission-fixtures.js`. The server computes it with the same pipeline, for every choice of every form. [`tests/test_missions.py`](../tests/test_missions.py) compares each case with the answer of its run.
+- The bar, the strip and the map work here too. The map stands at `/map`, because the Studio opens with Purchase Replay. Stops that exist only on the public site lead there.
+
+After a change to one of these pages run `python -m unittest discover -s tests -p browser_smoke.py` as well.
 
 ## Look
 

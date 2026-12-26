@@ -1,66 +1,78 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="studio">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Data Odyssey · Purchase replay</title>
+  <title>Purchase Replay · Data Engineering Studio</title>
   <link rel="stylesheet" href="/studio.css">
-  <script src="/studio.js" defer></script>
+  <link rel="stylesheet" href="/studio-look.css">
+  <script type="module" src="/studio-shell.js"></script>
+  <script type="module" src="/studio.js"></script>
 </head>
 <body>
-  <header>
-    <div><strong>Ümit Arslan</strong><span>Data Engineering Studio</span></div>
-    <button type="button" id="language" lang="tr" aria-label="Türkçe" disabled>TR</button>
-  </header>
+  <header class="st-bar" id="studio-bar"><a class="st-name" href="/map"><strong>Ümit Arslan</strong></a></header>
+  <nav class="st-strip" id="studio-strip"></nav>
   <main>
-    <nav class="mission-nav" aria-label="Data Odyssey">
-      <a href="/" aria-current="page" data-copy="purchaseLink">Purchase Replay</a>
-      <a href="/traffic" data-copy="trafficLink">Traffic Storm</a>
-      <a href="/packets" data-copy="packetsLink">Corrupted Packets</a>
-      <a href="/recovery" data-copy="recoveryLink">Frozen Pipeline</a>
-      <a href="/revenue" data-copy="revenueLink">Missing Revenue</a>
-      <a href="/incident" data-copy="incidentLink">Ultimate Incident</a>
-    </nav>
-    <p><a href="/whiteboard.html">Design whiteboard</a> · <a href="/simulator.html">Execution simulator</a> · <a href="/technical.html">Technical diagrams</a> · <a href="/atlas.html">Visual guide</a> · <a href="/analytics">SQL &amp; dbt</a> · <a href="/architecture">Architecture Studio</a> · <a href="/resilience">Resilience Lab</a> · <a href="/streaming">Streaming Lab</a> · <a href="/operations">Operations Lab</a> · <a href="/reliability">Reliability Lab</a></p>
-    <p class="breadcrumb">Data Odyssey / <span data-copy="mission">Game Economy</span></p>
-    <h1 data-copy="headline">Three deliveries.<br>How many sales?</h1>
-    <p class="intro" data-copy="intro">Two fictional customers each paid $4.99. The first confirmation arrived again. Select the deliveries that count as sales.</p>
-    <div class="workspace">
-      <section class="console" aria-labelledby="deliveries">
-        <h2 id="deliveries" data-copy="deliveries">Purchase deliveries</h2>
-        <form id="mission">
-          <fieldset>
-            <legend data-copy="select">Include in the report</legend>
-            <label><input type="checkbox" value="0"><strong>A</strong><span data-copy="first">First delivery</span><b class="amount">$4.99</b></label>
-            <label><input type="checkbox" value="1"><strong>B</strong><span data-copy="first">First delivery</span><b class="amount">$4.99</b></label>
-            <label><input type="checkbox" value="2"><strong>A</strong><span data-copy="replay">Replay</span><b class="amount">$4.99</b></label>
-          </fieldset>
-          <button class="run" data-copy="run" disabled>Check with SQL</button>
-        </form>
-      </section>
-      <section class="report" aria-labelledby="outcome">
-        <p class="source" data-copy="source">Synthetic data · Local DuckDB</p>
-        <h2 id="outcome" data-copy="report">Revenue report</h2>
-        <p id="feedback" role="status" data-copy="initial">Choose deliveries and check your result.</p>
-        <dl id="totals" hidden>
-          <div><dt data-copy="selected">Your selection</dt><dd id="selected-value"></dd></div>
-          <div><dt data-copy="raw">Raw revenue</dt><dd id="raw-value"></dd></div>
-          <div><dt data-copy="verified">Verified revenue</dt><dd id="verified-value"></dd></div>
-          <div><dt data-copy="sales">Unique sales</dt><dd id="sales-value"></dd></div>
-        </dl>
-      </section>
-    </div>
-    <section class="lineage" aria-labelledby="lineage">
-      <h2 id="lineage" data-copy="lineage">Follow the data</h2>
-      <div class="steps" aria-label="Pipeline">
-        <button class="step" type="button" data-step="input" aria-pressed="true" disabled>JSONL</button>
-        <button class="step" type="button" data-step="bronze" aria-pressed="false" disabled>Bronze / Parquet</button>
-        <button class="step" type="button" data-step="sql" aria-pressed="false" disabled>DuckDB SQL</button>
-        <button class="step" type="button" data-step="kpi" aria-pressed="false" disabled>KPI</button>
+    <nav class="mission-nav st-tabs" aria-label="Missions"></nav>
+    <h1 data-copy="headline">Three deliveries. How many sales?</h1>
+    <p class="intro" data-copy="intro">Two fictional customers each paid $4.99. The first confirmation arrived again. What does the report have to count?</p>
+    <div class="desk">
+      <div class="st-scene"></div>
+      <div class="side">
+        <section class="console" aria-labelledby="deliveries">
+          <h2 id="deliveries" data-copy="deliveries">Now choose yourself</h2>
+          <p id="covered"></p>
+          <form id="mission" autocomplete="off" data-lab hidden>
+            <fieldset>
+              <legend data-copy="select">Include in the report</legend>
+              <label><input type="checkbox" value="0"><strong>A</strong><span data-copy="first">First delivery</span><b class="amount">$4.99</b></label>
+              <label><input type="checkbox" value="1"><strong>B</strong><span data-copy="first">First delivery</span><b class="amount">$4.99</b></label>
+              <label><input type="checkbox" value="2"><strong>A</strong><span data-copy="replay">Replay</span><b class="amount">$4.99</b></label>
+            </fieldset>
+            <button class="run" data-copy="run">Check with SQL</button>
+          </form>
+        </section>
+        <section class="report" aria-labelledby="outcome" data-lab hidden>
+          <p class="source" data-copy="source">Synthetic data · Local DuckDB</p>
+          <h2 id="outcome" data-copy="report">Revenue report</h2>
+          <p id="feedback" role="status" data-copy="initial">Choose the deliveries and check your result.</p>
+          <dl id="totals" data-report hidden>
+            <div><dt data-copy="selected">Your selection</dt><dd id="selected-value"></dd></div>
+            <div><dt data-copy="raw">Raw revenue</dt><dd id="raw-value"></dd></div>
+            <div><dt data-copy="verified">Verified revenue</dt><dd id="verified-value"></dd></div>
+            <div><dt data-copy="sales">Unique sales</dt><dd id="sales-value"></dd></div>
+          </dl>
+        </section>
       </div>
-      <p id="stage-detail" aria-live="polite">The fixture contains two purchases and one repeated delivery.</p>
-      <pre id="stage-code" hidden><code></code></pre>
-    </section>
+      <div class="below">
+        <section class="lineage" aria-labelledby="lineage" data-lab hidden>
+          <h2 id="lineage" data-copy="lineage">Follow the data</h2>
+          <div class="steps" role="group" aria-labelledby="lineage">
+            <button class="step" type="button" data-step="input" aria-pressed="true">JSONL</button>
+            <button class="step" type="button" data-step="bronze" aria-pressed="false">Bronze / Parquet</button>
+            <button class="step" type="button" data-step="sql" aria-pressed="false">DuckDB SQL</button>
+            <button class="step" type="button" data-step="kpi" aria-pressed="false">KPI</button>
+          </div>
+          <p id="stage-detail" aria-live="polite"></p>
+          <pre id="stage-code" hidden><code></code></pre>
+        </section>
+      </div>
+    </div>
+    <nav class="more" aria-labelledby="more">
+      <h2 id="more" data-copy="more">More to run in this Studio</h2>
+      <a href="/architecture" data-stop="architecture">Architecture Studio</a>
+      <a href="/streaming" data-stop="streaming">Streaming Lab</a>
+      <a href="/operations" data-stop="operations">Operations Lab</a>
+      <a href="/resilience" data-stop="resilience">Resilience Lab</a>
+      <a href="/reliability" data-stop="reliability">Reliability Lab</a>
+      <a href="/analytics" data-stop="analytics">SQL &amp; dbt</a>
+      <a href="/modeling.html" data-stop="modeling">dbt model explorer</a>
+      <a href="/simulator.html" data-stop="simulator">Execution simulator</a>
+      <a href="/whiteboard.html" data-stop="whiteboard">Design whiteboard</a>
+      <a href="/technical.html" data-stop="technical">Technical diagrams</a>
+      <a href="/atlas.html" data-stop="atlas">Visual guide</a>
+    </nav>
   </main>
+  <div class="st-next" id="studio-next" role="navigation"></div>
 </body>
 </html>
