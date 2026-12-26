@@ -17,6 +17,7 @@ Run these checks after a change to a page. CI runs them too, and a failure block
 ```bash
 node --test tests/test_design_rules.mjs
 python -m unittest discover -s tests -p design_smoke.py
+python -m unittest discover -s tests -p turkish_smoke.py
 ```
 
 Then look at the page yourself. The checks know whether a picture is there, but not whether it is clear.

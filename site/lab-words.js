@@ -1,0 +1,38 @@
+// The words that a lab writes, in English and Turkish. An element keeps both, and a change of the language only swaps them.
+// The elements themselves stay, and with them what somebody has set up, the step of a run and the focus. See docs/DESIGN.md.
+import {language, say} from './studio-state.js';
+
+export const t = (en, tr) => ({en, tr});
+
+/** 1,391.25 in English is 1.391,25 in Turkish. */
+export const count = (value, digits = 2) => value.toLocaleString(language() === 'tr' ? 'tr-TR' : 'en-US', {maximumFractionDigits: digits});
+
+/** What the words say now. They are {en, tr}, one text for both languages, or a function that returns one of these. */
+export const said = words => say(typeof words === 'function' ? words() : words);
+
+const kept = new WeakMap(); // Of each element: a map from "text" or the name of an attribute to its words.
+
+function put(element, place, words) {
+  const now = said(words);
+  if (place !== 'text') element.setAttribute(place, now);
+  else if (element.textContent !== now) element.textContent = now; // The same words again would be news for a screen reader.
+}
+
+/**
+ * Gives an element its words, or an attribute like aria-label. Words with a number need a function, because the number changes its look too.
+ * Whoever has written into an element once does it this way every time. Otherwise the old words come back with the next change of the language.
+ */
+export function write(element, words, place = 'text') {
+  if (!kept.has(element)) kept.set(element, new Map());
+  kept.get(element).set(place, words);
+  element.dataset.words = '';
+  // From now on the lab speaks here and not the page, see translate() in studio-shell.js.
+  element.removeAttribute(place === 'text' ? 'data-tr' : 'data-tr-' + place);
+  if (place === 'text') element.removeAttribute('lang');
+  put(element, place, words);
+  return element;
+}
+
+document.addEventListener('studio-language', () => {
+  for (const element of document.querySelectorAll('[data-words]')) for (const [place, words] of kept.get(element) ?? []) put(element, place, words);
+});

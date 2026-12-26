@@ -65,3 +65,14 @@ pre { background: #123e41; color: #eee; overflow: auto; padding: .85rem; border-
   .section-header > label { width: 100%; }
   td, th { font-size: .73rem; padding-inline: .16rem; }
 }
+
+/* Names like unsupported_version have no place to break. */
+.metrics .long { grid-column: 1 / -1; }
+/* On a phone a trial is a card. Its numbers stay in one piece and have their names beside them. */
+@media (max-width: 480px) {
+  #benchmark-trials thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #trial-rows tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .9rem; padding-block: .5rem; border-block-end: 1px solid var(--line); }
+  #trial-rows :is(th, td) { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .3rem; width: auto; padding: .15rem 0; border: 0; font-size: .82rem; }
+  #trial-rows th { grid-column: 1 / -1; font-size: .92rem; }
+  #trial-rows td::before { content: attr(data-column); content: attr(data-column) / ""; color: var(--quiet); }
+}

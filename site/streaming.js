@@ -1,24 +1,27 @@
-'use strict';
+import {count, said, t, write} from './lab-words.js';
 
 const element = id => document.getElementById(id);
-const set = (id, value) => { element(id).textContent = value; };
-const formatter = new Intl.NumberFormat('en', { maximumFractionDigits: 3 });
+const set = (id, words) => write(element(id), words);
 const scenario = element('scenario');
 const slider = element('time-step');
 const timeline = element('timeline');
 const stageNames = {
-  produce_ack: 'Producer acknowledgement',
-  kafka_to_batch: 'Kafka to Spark batch',
-  batch_processing: 'Batch processing',
-  end_to_end: 'End to end',
+  produce_ack: t('Producer acknowledgement', 'Üretici onayı'),
+  kafka_to_batch: t('Kafka to Spark batch', 'Kafka’dan Spark partisine'),
+  batch_processing: t('Batch processing', 'Parti işleme'),
+  end_to_end: t('End to end', 'Uçtan uca'),
 };
+const EVENTS = t('events', 'olay'), RATE = t('events/s', 'olay/sn');
 const percentiles = ['p50', 'p95', 'p99'];
 let report;
 let checkpoints = [];
 
+/** The text of a number in the language of the page. Whoever writes it into the page wraps it in a function. */
 function number(value, unit = '') {
-  return Number.isFinite(value) ? `${formatter.format(value)}${unit ? ` ${unit}` : ''}` : '—';
+  return Number.isFinite(value) ? `${count(value, 3)}${unit ? ` ${said(unit)}` : ''}` : '—';
 }
+
+const percent = value => said(t(`${number(value)} %`, `%${number(value)}`));
 
 function isCount(value) {
   return Number.isSafeInteger(value) && value >= 0;
@@ -53,20 +56,20 @@ function validReport(candidate) {
 
 function showDistribution(run) {
   const busiest = Math.max(...run.partition_counts);
-  const share = number(100 * busiest / run.events, '%');
-  set('partition-skew', `The busiest partition received ${share} of ${number(run.events)} events.`);
-  element('partition-chart').replaceChildren(...run.partition_counts.map((count, index) => {
+  const share = () => percent(100 * busiest / run.events);
+  set('partition-skew', () => t(`The busiest partition received ${share()} of ${number(run.events)} events.`, `En yoğun bölümün payı ${share()}. Toplam ${number(run.events)} olay var.`));
+  element('partition-chart').replaceChildren(...run.partition_counts.map((events, index) => {
     const item = document.createElement('li');
     const label = document.createElement('span');
     const track = document.createElement('span');
     const bar = document.createElement('span');
     const total = document.createElement('span');
-    label.textContent = `Partition ${index}`;
+    write(label, t(`Partition ${index}`, `Bölüm ${index}`));
     track.className = 'track';
     track.setAttribute('aria-hidden', 'true');
     bar.className = 'bar';
-    bar.style.setProperty('--size', `${100 * count / run.events}%`);
-    total.textContent = number(count, 'events');
+    bar.style.setProperty('--size', `${100 * events / run.events}%`);
+    write(total, () => number(events, EVENTS));
     track.append(bar);
     item.append(label, track, total);
     return item;
@@ -78,11 +81,11 @@ function showLatencies(run) {
     const row = document.createElement('tr');
     const heading = document.createElement('th');
     heading.scope = 'row';
-    heading.textContent = label;
+    write(heading, label);
     row.append(heading);
     for (const percentile of percentiles) {
       const cell = document.createElement('td');
-      cell.textContent = number(run.stages_ms[key][percentile]);
+      write(cell, () => number(run.stages_ms[key][percentile]));
       row.append(cell);
     }
     return row;
@@ -94,7 +97,7 @@ function showCheckpoint(index) {
   const checkpoint = checkpoints[index];
   if (!checkpoint) return;
   slider.value = index;
-  slider.setAttribute('aria-valuetext', checkpoint.label);
+  write(slider, checkpoint.label, 'aria-valuetext');
   set('checkpoint', checkpoint.detail);
   for (const button of timeline.querySelectorAll('button')) {
     if (Number(button.dataset.index) === index) button.setAttribute('aria-current', 'step');
@@ -113,19 +116,22 @@ function showTimeline(run) {
   for (const batch of run.batches) {
     cumulative += batch.rows;
     checkpoints.push({
-      label: `Batch ${batch.id}`,
-      detail: `Batch ${batch.id} committed ${number(batch.rows)} rows. ${number(batch.remaining)} events remained from that query's available input.`,
+      label: t(`Batch ${batch.id}`, `Parti ${batch.id}`),
+      detail: () => t(`Batch ${batch.id} committed ${number(batch.rows)} rows. ${number(batch.remaining)} events remained from that query's available input.`,
+        `Parti ${batch.id}, ${number(batch.rows)} satır commit etti. O sorgunun önündeki girdiden geriye ${number(batch.remaining)} olay kaldı.`),
     });
     if (cumulative === first_committed) {
       checkpoints.push({
-        label: 'Restart query',
-        detail: `Spark stopped after ${number(first_committed)} committed rows. The producer added the remaining ${number(run.events - first_committed)} events. Spark restarted using the same checkpoint.`,
+        label: t('Restart query', 'Yeniden başlatma'),
+        detail: () => t(`Spark stopped after ${number(first_committed)} committed rows. The producer added the remaining ${number(run.events - first_committed)} events. Spark restarted using the same checkpoint.`,
+          `Spark ${number(first_committed)} satır commit ettikten sonra durdu. Üretici geri kalan ${number(run.events - first_committed)} olayı ekledi. Spark aynı kontrol noktasından yeniden başladı.`),
       });
     }
   }
   checkpoints.push({
-    label: 'Sink verification',
-    detail: `After restart: ${number(after_restart_committed)} cumulative rows. Sink comparison found ${number(duplicates)} duplicates and ${number(missing)} missing events.`,
+    label: t('Sink verification', 'Hedefin kontrolü'),
+    detail: () => t(`After restart: ${number(after_restart_committed)} cumulative rows. Sink comparison found ${number(duplicates)} duplicates and ${number(missing)} missing events.`,
+      `Yeniden başladıktan sonra toplam ${number(after_restart_committed)} satır var. Hedefteki karşılaştırma ${number(duplicates)} tekrar ve ${number(missing)} eksik olay buldu.`),
   });
   slider.max = checkpoints.length - 1;
   timeline.replaceChildren(...checkpoints.map(({ label }, index) => {
@@ -133,33 +139,36 @@ function showTimeline(run) {
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.index = index;
-    button.textContent = label;
+    write(button, label);
     button.addEventListener('click', () => showCheckpoint(index));
     item.append(button);
     return item;
   }));
-  set('group-offsets', `The independent Kafka audit group’s lag went from ${number(lagTotal(run.group_lag_before))} to ${number(lagTotal(run.group_lag_after))} events. Spark progress was recovered from its checkpoint.`);
+  const [before, after] = [run.group_lag_before, run.group_lag_after].map(lagTotal);
+  set('group-offsets', () => t(`The independent Kafka audit group’s lag went from ${number(before)} to ${number(after)} events. Spark progress was recovered from its checkpoint.`,
+    `Bağımsız Kafka denetim grubunun gecikmesi önce ${number(before)}, sonra ${number(after)} olaydı. Spark ise ilerlemesini kendi kontrol noktasından geri aldı.`));
   showCheckpoint(0);
 }
 
 function showScenario() {
   const run = report.cases[scenario.value];
-  set('throughput', number(run.throughput_eps, 'events/s'));
-  set('peak-lag', number(run.peak_stream_lag, 'events'));
-  set('final-lag', number(run.final_stream_lag, 'events'));
-  set('error-rate', number(run.error_rate * 100, '%'));
+  set('throughput', () => number(run.throughput_eps, RATE));
+  set('peak-lag', () => number(run.peak_stream_lag, EVENTS));
+  set('final-lag', () => number(run.final_stream_lag, EVENTS));
+  set('error-rate', () => percent(run.error_rate * 100));
   showDistribution(run);
   showLatencies(run);
   showTimeline(run);
   const { baseline, optimized } = report.cases;
   const delta = (a, b) => {
-    if (!a) return 'no relative comparison';
-    const pct = 100 * (b / a - 1);
-    return pct === 0 ? 'unchanged' : Math.abs(pct).toFixed(1) + '% ' + (pct > 0 ? 'higher' : 'lower');
+    if (!a) return t('no relative comparison', 'oran hesaplanamaz');
+    const pct = 100 * (b / a - 1), size = Math.abs(pct).toFixed(1);
+    return pct === 0 ? t('unchanged', 'aynı') : t(`${size}% ${pct > 0 ? 'higher' : 'lower'}`, `%${size.replace('.', ',')} daha ${pct > 0 ? 'yüksek' : 'düşük'}`);
   };
   const speed = delta(baseline.throughput_eps, optimized.throughput_eps);
   const tail = delta(baseline.stages_ms.end_to_end.p95, optimized.stages_ms.end_to_end.p95);
-  set('comparison', `Skewed → balanced · Restart throughput: ${number(baseline.throughput_eps)} → ${number(optimized.throughput_eps)} events/s (${speed}). End-to-end P95: ${tail}. Which trade-off matters for your SLA?`);
+  set('comparison', () => t(`Skewed → balanced · Restart throughput: ${number(baseline.throughput_eps)} → ${number(optimized.throughput_eps)} events/s (${speed.en}). End-to-end P95: ${tail.en}. Which trade-off matters for your SLA?`,
+    `Dengesiz → dengeli · Yeniden başladıktan sonraki verim: ${number(baseline.throughput_eps)} → ${number(optimized.throughput_eps)} olay/sn (${speed.tr}). Uçtan uca P95: ${tail.tr}. Senin SLA’n için hangisi daha önemli?`));
 }
 
 async function loadReport() {
@@ -170,7 +179,7 @@ async function loadReport() {
     if (!validReport(candidate)) throw new Error('Invalid measured evidence');
     report = candidate;
     const timestamp = new Date(report.captured_at).toISOString();
-    set('report-status', `Measured on an isolated runner · ${timestamp} · Synthetic input · Recorded results`);
+    set('report-status', t(`Measured on an isolated runner · ${timestamp} · Synthetic input · Recorded results`, `Ayrı bir ortamda ölçüldü · ${timestamp} · Uydurma girdi · Kaydedilmiş sonuçlar`));
     element('results').hidden = false;
     element('recovery').hidden = false;
     element('raw-report').hidden = false;
@@ -178,7 +187,8 @@ async function loadReport() {
     showScenario();
   } catch {
     element('report-status').setAttribute('data-error', '');
-    set('report-status', 'Measured benchmark evidence is unavailable for this build. The pipeline and implementation are available below.');
+    set('report-status', t('Measured benchmark evidence is unavailable for this build. The pipeline and implementation are available below.',
+      'Bu derlemede ölçümün kanıtı yok. Veri hattını ve kodunu aşağıda bulabilirsin.'));
   }
 }
 

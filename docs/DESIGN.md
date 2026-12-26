@@ -2,7 +2,7 @@
 
 The studio teaches with pictures. Whoever opens a page guesses first, then sees what really happens, and leaves with one idea.
 These rules keep every page visual, consistent, friendly and instructive. They are binding for each change to `site/` and `web/`.
-[`tests/test_design_rules.mjs`](../tests/test_design_rules.mjs) and [`tests/design_smoke.py`](../tests/design_smoke.py) check them and block the release.
+[`tests/test_design_rules.mjs`](../tests/test_design_rules.mjs), [`tests/design_smoke.py`](../tests/design_smoke.py) and [`tests/turkish_smoke.py`](../tests/turkish_smoke.py) check them and block the release.
 
 ## What every page has
 
@@ -65,7 +65,10 @@ After a change to one of these pages run `python -m unittest discover -s tests -
 ## Friendly and fun
 
 - Speak to the learner. Short sentences, everyday words, one new term at a time.
-- Everything of the frame and the pictures is in English and Turkish. Fixed headings and paragraphs of a lab carry their Turkish twin in `data-tr`. Names of tools and code stay as they are.
+- Everything is in English and Turkish: the frame, the pictures, and also the buttons, lists, results and labels of a lab. Names of tools, code, identifiers and the values behind a choice stay as they are.
+- Fixed words of a lab carry their Turkish twin in `data-tr`, and an attribute has it beside it, as in `data-tr-aria-label`. A lab writes all other words with `write()` from [`lab-words.js`](../site/lab-words.js), which keeps both texts. A change of the language then swaps the words and nothing else: what somebody has set up, the step of a run and the focus stay.
+- An English term may stand in brackets behind its Turkish name, as in "gecikme (lag)", because the learner will meet it in an interview.
+- The list `ENGLISH` in [`stops.js`](../site/stops.js) names the labs that still speak English only. It may only get shorter.
 - `evt-042`, the yellow bead, is curious before the guess, happy about a right one and surprised by a wrong one. It is the only mascot.
 - A wrong guess costs nothing. The page explains the answer, and the question comes back on another day.
 - Progress, the row of days and the question of the day invite the learner back. They stay in this browser. No account, no tracking, no pressure.
@@ -76,20 +79,22 @@ After a change to one of these pages run `python -m unittest discover -s tests -
 2. Write the scene. It needs `id`, `source`, `ask`, `choices`, `right`, `start`, `draw` and `tell`. Take the shapes from [`scene-kit.js`](../site/scene-kit.js).
 3. If the picture shows recorded numbers, collect them in [`scripts/pictures.py`](../scripts/pictures.py) under the name of the scene and set `recorded: true`.
 4. Copy the frame from a page like [`streaming.html`](../site/streaming.html): `class="studio"`, the bar, the strip, `<div class="st-scene"></div>`, the next stop, `studio-shell.js`, `lab-scene.js`, and `studio-look.css` as the last stylesheet.
-5. Add the files to [`scripts/build_site.py`](../scripts/build_site.py), and to `ASSETS` in [`web/server.py`](../web/server.py) if the local Studio shows the page.
-6. Run the checks:
+5. Write a walk through the lab in [`tests/turkish_smoke.py`](../tests/turkish_smoke.py). It uses each control once, and the test looks for English words on the Turkish page after every step.
+6. Add the files to [`scripts/build_site.py`](../scripts/build_site.py), and to `ASSETS` in [`web/server.py`](../web/server.py) if the local Studio shows the page.
+7. Run the checks:
 
    ```bash
    node --test tests/test_design_rules.mjs
    python -m unittest discover -s tests -p design_smoke.py
+   python -m unittest discover -s tests -p turkish_smoke.py
    ```
 
-7. Then look at the page yourself: at 1280, 390 and 320 pixels, in both languages, before and after the guess. Ask four questions. Does the closed picture keep the answer to itself? Do I see the answer without reading, once it is open? Would I guess wrong for a good reason? Do I want to open the next stop?
+8. Then look at the page yourself: at 1280, 390 and 320 pixels, in both languages, before and after the guess. Ask four questions. Does the closed picture keep the answer to itself? Do I see the answer without reading, once it is open? Would I guess wrong for a good reason? Do I want to open the next stop?
 
 ## What the checks cannot see
 
-They know whether a picture is there, fits the screen, speaks both languages, gives its words room and draws the recorded numbers.
-They do not know whether it is clear, whether a colour or a shape already hints at the answer, or whether the question is worth asking. That stays the job of whoever changes the page.
+They know whether a picture is there, fits the screen, speaks both languages, gives its words room and draws the recorded numbers. They find an English word on a Turkish page, but not a clumsy or wrong translation.
+They do not know whether a picture is clear, whether a colour or a shape already hints at the answer, or whether the question is worth asking. That stays the job of whoever changes the page.
 
 ## Why it works this way
 

@@ -107,3 +107,12 @@ footer { margin-top: 16px; padding: 4px 0; }
   .hero, .incident-grid, .target-grid { grid-template-columns: minmax(0, 1fr); }
   h1 { font-size: 1.75rem; }
 }
+
+/* On a phone the name of a stage gets a line of its own, so that it and the numbers below it stay in one piece. */
+@media (max-width: 480px) {
+  #stage-measurements tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+  #stage-measurements :is(th, td) { border: 0; }
+  #stage-measurements tr > :first-child { grid-column: 1 / -1; }
+}
+/* An alarm is a whole sentence in a small card. */
+#measured-alerts { font-size: .85rem; line-height: 1.35; }

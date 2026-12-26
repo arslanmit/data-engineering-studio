@@ -1,0 +1,353 @@
+"""Walk through every lab that speaks Turkish and look for words that stayed English. The rules are in docs/DESIGN.md."""
+
+import json
+import re
+import tempfile
+import threading
+import unittest
+from functools import partial
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+from pipeline.operations import THRESHOLDS, alerts_for
+from pipeline.operations import run as measure
+from pipeline.reliability import run as recover
+from scripts.build_site import build
+from tests.browser_smoke import QuietHandler as LocalHandler
+from tests.design_smoke import STRETCH, stops
+from tests.site_smoke import SLUG, QuietHandler, Server
+from web.server import Studio
+
+ROOT = Path(__file__).resolve().parents[1]
+# Names of people and tools, commands, units and words that Turkish engineers use as they are.
+NAMES = """
+    addbatch airflow amazon apply arslan aws broker bronze cd ci cloud commit cpu databricks dataproc dau dlq duckdb emr eur executor gb gcp gib hashicorp hcl json jvm kafka
+    kappa kpi lambda manifest mb merge ms offset parquet pub python rpo rto scala sh shuffle sigkill sla slo snowflake spark sql sqlite state storage sub t
+    terraform topic ümit usd utc
+"""
+# These words look the same in both languages. Some mean something else in Turkish: "an" is a moment and "on" is ten.
+TWINS = "an disk on test"
+SAME = {word.casefold() for word in (NAMES + TWINS).split()}
+# An English term may stand in brackets behind its Turkish name. The learner will meet it again in an interview.
+TERMS = {"checksum", "driver", "failover", "idempotence", "lag", "rebalance", "spill", "state", "watermark"}
+
+# Everything that the lab says, also what is hidden now: the words of an element and what a screen reader says instead.
+# The frame and the picture have tests of their own. Code, and what the page itself marks as English, stays as it is.
+READ = """() => [document.querySelector('title'), ...document.querySelectorAll('body *')].flatMap(element => {
+  if (element.closest('script, style, noscript, code, pre, .st-bar, .st-strip, .st-scene, .st-next')) return [];
+  if (document.documentElement.lang === 'tr' && element.closest('[lang]').lang === 'en') return [];
+  return [...[...element.childNodes].filter(child => child.nodeType === Node.TEXT_NODE).map(child => child.data),
+    ...['aria-label', 'aria-valuetext', 'title', 'placeholder', 'data-column'].map(name => element.getAttribute(name) ?? '')].map(text => text.trim()).filter(Boolean);
+})"""
+# What somebody has set up and where a run stands.
+STATE = """() => [...document.querySelectorAll('main :is(a, button, details, input, select, textarea, [id], [class])')].filter(part => !part.closest('.st-scene'))
+  .map(part => [part.tagName, part.id, part.className, part.hidden, part.open, part.disabled, part.tagName === 'OUTPUT' || part.value, part.checked, part.href,
+    part.getAttribute('aria-current'), part.getAttribute('aria-pressed'), part.style.cssText, [...part.options ?? []].map(option => option.value)].join())"""
+# The way that another tab changes the language: no click, and the focus stays where it is.
+SPEAK = "async language => (await import(new URL('studio-state.js', document.baseURI))).setLanguage(language)"
+# Gives the focus to each part of the lab that has not had it yet, and changes the language twice.
+FOCUS = """async () => {
+  const {language, setLanguage} = await import(new URL('studio-state.js', document.baseURI)), here = language(), other = here === 'tr' ? 'en' : 'tr';
+  const parts = () => [...document.querySelectorAll('main :is(a, button, input, select, summary)')], tried = window.tried ??= new Set(), lost = [];
+  const place = part => part.parentElement ? place(part.parentElement) + '/' + [...part.parentElement.children].indexOf(part) : '';
+  for (const part of document.querySelectorAll('main details')) part.open = true;
+  for (let index = 0; index < parts().length; index++) {
+    const part = parts()[index];
+    part.focus();
+    if (tried.has(place(part)) || document.activeElement !== part) continue;
+    tried.add(place(part));
+    for (const next of [other, here]) {
+      setLanguage(next);
+      if (document.activeElement !== parts()[index]) lost.push(parts()[index].outerHTML.slice(0, 90));
+    }
+  }
+  return {tried: tried.size, lost};
+}"""
+# Words that a narrow place has cut in the middle, that stick out of their box or that a list hides.
+ROOM = """() => {
+  const found = new Set(), box = element => element.getBoundingClientRect();
+  // What is one pixel wide is there for screen readers only.
+  const hidden = element => element !== document.body && (box(element).width < 2 || hidden(element.parentElement));
+  if (document.documentElement.scrollWidth > innerWidth) found.add('the page is wider than the window');
+  for (const element of document.querySelectorAll('main *, footer *, .st-tools *, .st-strip *, .st-next *')) {
+    if (hidden(element) || element.closest('.st-scene, pre, option')) continue;
+    for (const child of element.childNodes) if (child.nodeType === Node.TEXT_NODE) for (const word of child.data.matchAll(/[\\p{L}\\d]+(?:[.,:]\\d+)*/gu)) {
+      if (word[0].length < 4) continue;
+      const range = document.createRange();
+      range.setStart(child, word.index);
+      range.setEnd(child, word.index + word[0].length);
+      const lines = [...range.getClientRects()];
+      if (new Set(lines.map(line => Math.round(line.top))).size > 1) found.add(`"${word[0]}" is cut`);
+      if (lines.some(line => line.right > box(element).right + 1)) found.add(`"${word[0]}" sticks out`);
+    }
+  }
+  for (const list of document.querySelectorAll('main select')) if (box(list).width && list.selectedOptions.length && !list.closest('.st-scene')) {
+    const style = getComputedStyle(list), words = document.createElement('span');
+    words.style.cssText = `position: absolute; white-space: nowrap; font: ${style.font}; letter-spacing: ${style.letterSpacing} !important`;
+    words.textContent = list.selectedOptions[0].text;
+    document.body.append(words);
+    if (box(words).width > list.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 16) found.add(`"${words.textContent}" does not fit into its list`);
+    words.remove();
+  }
+  return [...found];
+}"""
+
+
+def words_of(text):
+    """The words of a text without numbers, terms in brackets, identifiers such as event_id or local[2] and endings such as in "Kafka’dan"."""
+    text = re.sub(r"\((\w+)\)", lambda found: "" if found[1] in TERMS else found[0], text.replace("Data Engineering Studio", ""))
+    return {word.casefold() for word in re.findall(r"\w+", re.sub(r"[’']\w+|\w+\[\d+\]", "", text)) if word.isalpha()}
+
+
+# ---------- The walks. Each step says its name, and the test looks at the page. ----------
+# They work in both languages, so they find every control by its ID, its value or its place.
+
+
+def each(page, selector):
+    """Press every button of a group. The lab may draw the group again after a press."""
+    for index in range(page.locator(selector).count()):
+        page.locator(selector).nth(index).click()
+        yield f"{selector} {index}"
+
+
+def answer(page, pattern, press, *answers):
+    """Look at a lab while its data is on the way, and after each answer that it can get."""
+    for name, reply in answers:
+        held = []
+        page.route(pattern, lambda route: held.append(route))
+        press()
+        for _ in range(500):
+            if held:
+                break
+            page.wait_for_timeout(20)
+        else:
+            raise AssertionError(f"The lab never asked for {pattern}")
+        yield name + ", on the way"
+        waiting = page.evaluate(READ)
+        held[0].fulfill(**reply)
+        page.unroute(pattern)
+        page.wait_for_function(f"waiting => JSON.stringify(({READ})()) !== JSON.stringify(waiting)", arg=waiting)
+        yield name
+
+
+WITHOUT = ("without data", {"status": 503})
+
+
+def architecture(page):
+    expect(page.locator("#evidence")).to_contain_text("SIGKILL")
+    for summary in page.locator("#inputs summary").all():
+        summary.click()
+    yield "start"
+    for preset in ("launch", "liveops", "global"):
+        page.select_option("#preset", preset)
+        yield preset
+    page.click("#pin")
+    yield "saved"
+    for pattern in ("kappa", "lambda", "batch"):
+        page.select_option("#pattern", pattern)
+        for cloud, compute, sink in (("AWS", "native", "Snowflake"), ("GCP", "native", "DuckDB"), ("AWS", "Databricks", "DuckDB")):
+            for name, value in (("cloud", cloud), ("compute", compute), ("sink", sink)):
+                page.select_option("#" + name, value)
+            for step in each(page, "#flow button"):
+                yield f"{pattern} {cloud} {compute} {step}"
+    page.click("#clear")
+    yield "comparison closed"
+    for name, value in (("dau", "0"), ("dau", "1.5"), ("headroom", "0.5"), ("hotDays", "400")):
+        page.fill("#" + name, value)
+        expect(page.locator("#error")).not_to_be_empty()
+        yield f"{name} = {value}"
+        page.click("#reset")
+    page.click("#present")
+    yield "presenter view"
+    page.click("#present")
+    page.click('[data-view="learn"]')
+    yield "notes"
+    page.click('[data-view="quiz"]')
+    page.clock.install(time="2026-12-25T10:00:00Z")
+    page.clock.pause_at("2026-12-25T11:00:00Z")
+    page.click("#start")
+    yield "first question"
+    for number, right in enumerate((1, 2, 0, 1, 2, 0, 1, 2)):
+        if number == 2:
+            page.clock.fast_forward(91_000)
+        else:
+            page.locator("#question button").nth((right + number % 2) % 3).click()
+        yield f"answer {number}"
+        page.click("#next")
+        yield f"after answer {number}"
+    page.clock.resume()
+    yield from answer(page, "**/resilience.json", lambda: page.reload(wait_until="commit"), WITHOUT)
+
+
+MEASURED = measure()
+ALERTS = {"health": "degraded", "error_rate": .25, "alerts": [*alerts_for(9, 9, 900, THRESHOLDS), "One or more consumer commits failed"]}
+
+
+def operations(page, data="**/operations.json"):
+    if data.endswith(".json"):
+        expect(page.locator("#simulation")).to_be_visible()
+    yield "start"
+    alarm = {**MEASURED, "measured": {**MEASURED["measured"], **ALERTS}}
+    yield from answer(page, data, lambda: page.click("#run-measurement"), ("alarm", {"json": alarm}), WITHOUT, ("measured", {"json": MEASURED}))
+    for scenario in ("slow_consumer", "stale_source"):
+        page.select_option("#scenario", scenario)
+        for step in each(page, "#timeline button"):
+            yield f"{scenario} {step}"
+
+
+STREAMS = json.loads((ROOT / "docs/evidence/streaming.json").read_text(encoding="utf-8"))
+SKEWED, EVEN = STREAMS["cases"]["baseline"], STREAMS["cases"]["optimized"]
+
+
+def streaming(page):
+    expect(page.locator("#results")).to_be_visible()
+    yield "start"
+    for route in ("baseline", "optimized"):
+        page.select_option("#scenario", route)
+        for step in each(page, "#timeline button"):
+            yield f"{route} {step}"
+    turned = {**STREAMS, "cases": {"baseline": EVEN, "optimized": SKEWED}}
+    alike = {**STREAMS, "cases": {"baseline": {**EVEN, "throughput_eps": 0}, "optimized": EVEN}}
+    yield from answer(page, "**/streaming.json", lambda: page.reload(wait_until="commit"), ("higher", {"json": turned}), ("equal", {"json": alike}), WITHOUT)
+
+
+def resilience(page):
+    expect(page.locator("#case-result")).to_be_visible()
+    yield "start"
+    for case in ("spark", "event-time", "schema", "failover", "kafka", "benchmark"):
+        page.select_option("#lab-case", case)
+        for step in each(page, "#case-timeline button"):
+            yield f"{case} {step}"
+    for stage in ("produce_ack", "kafka_to_batch", "batch_processing", "end_to_end"):
+        page.select_option("#trial-stage", stage)
+        yield stage
+    yield from answer(page, "**/resilience.json", lambda: page.reload(wait_until="commit"), WITHOUT)
+
+
+def reliability(page, data="**/reliability.json"):
+    yield "start"
+    for case in ("missing", "corrupt", "late"):
+        page.check(f"[name=scenario][value={case}]")
+        yield "chosen: " + case
+        page.click("#reliability button[type=submit]")
+        expect(page.locator("#reliability-trace")).to_be_visible()
+        yield "result: " + case
+    failed = {**recover("late"), "blocked": False, "recovered": False, "idempotent": False}
+    yield from answer(page, data, lambda: page.click("#reliability button[type=submit]"),
+                      ("failed", {"json": {"late": failed} if data.endswith(".json") else failed}), WITHOUT)
+
+
+# Every lab that is not on the list ENGLISH in site/stops.js.
+WALKS = {"architecture": architecture, "operations": operations, "streaming": streaming, "resilience": resilience, "reliability": reliability}
+# The local Studio runs these labs itself and has other words for that. The test gives the measured answers, so that both walks see the same numbers.
+LOCAL = {"operations": partial(operations, data="**/api/operations"), "reliability": partial(reliability, data="**/api/reliability")}
+
+
+class TurkishSmoke(unittest.TestCase):
+    maxDiff = None
+
+    @classmethod
+    def serve(cls, server):
+        cls.addClassCleanup(server.server_close)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        cls.addClassCleanup(thread.join, 5)
+        cls.addClassCleanup(server.shutdown)
+        return f"http://127.0.0.1:{server.server_port}/"
+
+    @classmethod
+    def setUpClass(cls):
+        root = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
+        build(root / SLUG)
+        cls.url = cls.serve(Server(("127.0.0.1", 0), partial(QuietHandler, directory=root))) + SLUG + "/"
+        cls.local = cls.serve(Studio(("127.0.0.1", 0), LocalHandler))
+        playwright = cls.enterClassContext(sync_playwright())
+        cls.browser = playwright.chromium.launch()
+        cls.addClassCleanup(cls.browser.close)
+        cls.labs = {stop["page"]: stop for stop in stops() if stop["kind"] == "lab"}
+
+    def learner(self, language, address, width=1280, wide=False, answered=None):
+        """Open a lab in a new browser that remembers a language. wide: with the wide font of CI, see design_smoke.py.
+        answered: the picture that this browser has answered before, so that the strip has more to say."""
+        context = self.browser.new_context(viewport={"width": width, "height": 900}, reduced_motion="reduce")
+        self.addCleanup(context.close)
+        context.add_init_script(f"localStorage.getItem('studio-language') ?? localStorage.setItem('studio-language', '{language}')")
+        if answered:
+            saved = {"guesses": {answered: {"first": True, "right": True, "tries": 1, "day": "2026-01-01"}}}
+            context.add_init_script(f"localStorage.setItem('studio-progress-v1', '{json.dumps(saved)}')")
+        if wide:
+            context.add_init_script(f"addEventListener('DOMContentLoaded', {STRETCH})")
+        page = context.new_page()
+        page.errors = []
+        page.on("pageerror", lambda error: page.errors.append(str(error)))
+        page.goto(address)
+        return page
+
+    def walks(self):
+        for name, walk in WALKS.items():
+            yield name, f"{self.url}{name}.html", walk
+        for name, walk in LOCAL.items():
+            yield name + " in the local Studio", self.local + name, walk
+
+    def test_no_english_is_left(self):
+        """The words of the English page may not stand on the Turkish one. Each step also changes the language and back."""
+        for name, address, walk in self.walks():
+            with self.subTest(lab=name):
+                page, english, changed = self.learner("en", address), set(), {}
+                for step in walk(page):
+                    texts, state = page.evaluate(READ), page.evaluate(STATE)
+                    english.update(*map(words_of, texts))
+                    page.evaluate(SPEAK, "tr")
+                    changed[step] = page.evaluate(READ)
+                    self.assertEqual(page.evaluate(STATE), state, f"{step}: the lab is another one after a change of the language")
+                    page.evaluate(SPEAK, "en")
+                    self.assertEqual(page.evaluate(READ), texts, f"{step}: the English words did not come back")
+                self.assertGreater(len(english), 100)
+                self.assertEqual(page.errors, [])
+                page, left = self.learner("tr", address), {}
+                self.assertEqual(page.locator("html").get_attribute("lang"), "tr")
+                expect(page.locator(".st-path")).not_to_contain_text("İngilizce")
+                for step in walk(page):
+                    texts = page.evaluate(READ)
+                    self.assertEqual(texts, changed[step], f"{step}: a change of the language gives other words than a new visit")
+                    for text in texts:
+                        for word in words_of(text) & english - SAME:
+                            left.setdefault(word, f"{step}: {text[:120]}")
+                self.assertEqual(left, {})
+                self.assertEqual(page.errors, [])
+
+    def test_turkish_words_have_room(self):
+        for name, walk in WALKS.items():
+            for width in (1280, 390, 320):
+                with self.subTest(lab=name, width=width):
+                    page, found = self.learner("tr", f"{self.url}{name}.html", width=width, wide=True, answered=self.labs[name]["scene"]), {}
+                    expect(page.locator(".st-done")).to_be_visible()
+                    for step in walk(page):
+                        for fault in page.evaluate(ROOM):
+                            found.setdefault(fault, step)
+                    self.assertEqual(found, {})
+                    self.assertEqual(page.errors, [])
+
+    def test_another_tab_changes_the_language_and_the_focus_stays(self):
+        for name, address, walk in self.walks():
+            with self.subTest(lab=name):
+                page, tried = self.learner("tr", address), 0
+                for step in walk(page):
+                    result = page.evaluate(FOCUS)
+                    self.assertEqual(result["lost"], [], step)
+                    tried = max(tried, result["tried"])
+                self.assertGreater(tried, 8)
+
+    def test_the_strip_says_which_labs_are_still_english(self):
+        self.assertEqual({name for name, stop in self.labs.items() if not stop["english"]}, set(WALKS), "a lab that speaks Turkish needs a walk")
+        for name, stop in self.labs.items():
+            if stop["english"]:
+                page = self.learner("tr", f"{self.url}{name}.html")
+                expect(page.locator(".st-path")).to_contain_text("Düğmeler ve çıktılar İngilizce")
+                self.assertEqual(page.locator("html").get_attribute("lang"), "en")
+                break
+
+
+if __name__ == "__main__":
+    unittest.main()

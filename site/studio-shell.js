@@ -76,7 +76,7 @@ function drawStrip() {
   strip.lang = language();
   strip.setAttribute('aria-label', say(TEXTS.place));
   path.append(link(say(TEXTS.map), home), make('span', '', '›'), link(say(from), home + '#' + from.id), make('span', '', '› ' + kind(here)));
-  if (here.kind === 'lab' && say(TEXTS.english)) path.append(make('span', '', '· ' + say(TEXTS.english)));
+  if (here.english && say(TEXTS.english)) path.append(make('span', '', '· ' + say(TEXTS.english)));
   where.append(path, make('p', 'st-title', say(here)));
   if (learned(here)) where.append(make('p', 'st-idea', `${say(TEXTS.idea)}: ${say(here.idea)}`));
   const picture = make('div');
@@ -108,7 +108,10 @@ function drawFoot() {
 
 const originals = new Map();
 
-/** Fixed words of a lab carry their Turkish twin in data-tr. {0} stands for the first element inside, {0:words} gives it new words. */
+/**
+ * Fixed words of a lab carry their Turkish twin in data-tr. {0} stands for the first element inside, {0:words} gives it new words.
+ * An attribute has its twin beside it: data-tr-aria-label. The words that a lab writes by itself are in lab-words.js.
+ */
 function translate() {
   for (const element of document.querySelectorAll('[data-tr]')) {
     if (!originals.has(element)) originals.set(element, [...element.childNodes]);
@@ -127,13 +130,24 @@ function translate() {
       element.replaceChildren(...nodes);
     }
   }
+  for (const name of ['aria-label', 'placeholder', 'title']) for (const element of document.querySelectorAll(`[data-tr-${name}]`)) {
+    if (!element.hasAttribute('data-en-' + name)) element.setAttribute('data-en-' + name, element.getAttribute(name));
+    element.setAttribute(name, element.getAttribute(`data-${language()}-${name}`));
+  }
 }
 
+/** The way from the page to one of its elements, and back. New words may bring a new element to the same place. */
+const way = element => element.parentElement ? [...way(element.parentElement), [...element.parentElement.children].indexOf(element)] : [];
+const at = steps => steps.reduce((element, step) => element?.children[step], document.documentElement);
+
 function draw() {
+  const held = document.activeElement, place = held ? way(held) : [];
   drawBar();
   drawStrip();
   drawFoot();
   translate();
+  if (here?.kind === 'lab' && !here.english) document.documentElement.lang = language();
+  if (held && !held.isConnected) at(place)?.focus({preventScroll: true}); // Another tab has changed the language.
 }
 
 /** Pages with several stops call this whenever the learner moves on. */
