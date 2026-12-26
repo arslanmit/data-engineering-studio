@@ -54,8 +54,11 @@ function drawStage(words, report) {
   byId('stage-code').firstElementChild.textContent = report ? report.quality_sql + ';\n\n' + report.sql + ';' : '';
 }
 
+/** Here the boxes of the form decide what counts. A rule in the picture would show another report without a run. */
+const byTheBoxes = receipts => ({...receipts, controls: receipts.controls.filter(({key}) => key !== 'rule')});
+
 mission({
-  id: 'purchase', copy, scene: import('./scenes-home.js').then(({scenes}) => scenes.receipts), api: '/api/report',
+  id: 'purchase', copy, scene: import('./scenes-home.js').then(({scenes}) => byTheBoxes(scenes.receipts)), api: '/api/report',
   ask: () => ({selected: chosen().join(',')}),
   toPicture: () => ({rule: 'own', own: chosen()}), begin: {step: 0},
   judge: (report, words) => [report.correct, report.correct ? words.correct : words.retry],

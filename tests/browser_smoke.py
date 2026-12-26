@@ -84,6 +84,10 @@ class BrowserSmoke(unittest.TestCase):
     def chosen(self):
         return self.page.locator("main form").evaluate("form => Object.fromEntries(new FormData(form))")
 
+    def assert_only_this_run(self):
+        """Besides the moments of its run the picture offers nothing. Another choice needs another run."""
+        expect(self.page.locator(".sc-tools button:not(.sc-play)")).to_have_count(0)
+
     def assert_drawn(self, scene, state, *, closed=False):
         now, meant = self.page.evaluate(SAYS, [scene, state, closed])
         self.assertEqual(now, meant)
@@ -256,6 +260,7 @@ class BrowserSmoke(unittest.TestCase):
                 expect(page.locator(".sc-tools")).to_be_hidden()
                 page.locator("main form button").first.click()
                 expect(page.locator("[data-report]:visible").first).to_be_visible()
+                self.assert_only_this_run()
                 self.assert_drawn(scene, {"case": case, **ends})
                 expect(page.locator(".sc-say")).not_to_contain_text(waits)
                 expect(page.locator(".sc-pic")).to_be_in_viewport(ratio=.95)  # On this phone the button stands far below it.
@@ -279,6 +284,7 @@ class BrowserSmoke(unittest.TestCase):
         """The picture counts what the learner has ticked, also if that is wrong."""
         page, waits = self.page, "Your choice is set. Run it, and the picture shows what happens."
         self.begin("/")
+        self.assert_only_this_run()
         boxes, picture, said = page.get_by_role("checkbox"), page.locator(".sc-pic"), page.locator(".sc-say")
         for ticked, words in (((0, 1, 2), "A counts twice"), ((0, 2), "A counts twice and B is missing"), ((1,), "A is missing"),
                               ((), "No delivery counts"), ((0,), "B is missing"), ((2,), "B is missing"), ((1, 2), "One delivery for each ID"), ((0, 1), "One delivery for each ID")):
@@ -290,6 +296,7 @@ class BrowserSmoke(unittest.TestCase):
                 expect(page.locator("#totals")).to_be_hidden()
                 self.click("Check with SQL")
                 expect(page.locator("#totals")).to_be_visible()
+                self.assert_only_this_run()
                 expect(said).to_contain_text(words)
                 names, total = ", ".join("ABA"[index] for index in ticked) or "nothing", page.locator("#selected-value").inner_text()
                 expect(picture).to_have_attribute("aria-label", re.compile(re.escape(f"Your choice: {names}. 3 of 3 deliveries have arrived. The report shows {total}.")))
@@ -305,6 +312,7 @@ class BrowserSmoke(unittest.TestCase):
             expect(said).to_have_text(waits)
             self.assert_drawn("packets", {"gate": 2})
             self.click("Run validation")
+            self.assert_only_this_run()
             expect(gate).to_have_value("6")
             expect(page.locator("#decisions li").filter(has_text="Your choice differs")).to_have_count(1 if line == "Line 1" else 0)
 
