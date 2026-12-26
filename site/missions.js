@@ -77,7 +77,7 @@ const turkish = {
   },
 };
 const caseWords = {
-  balanced: 'dengeli', skewed: 'dengesiz', Balanced: 'Dengeli', quarantine: 'karantina', discard: 'sil',
+  balanced: 'dengeli', skewed: 'dengesiz', quarantine: 'karantina', discard: 'sil',
   committed: 'kalıcı kontrol noktası', beginning: 'başlangıç', optimistic: 'iyimser kontrol noktası',
   available: 'arşiv mevcut', unavailable: 'arşiv yok', mismatch: 'arşiv eşleşmiyor',
   audit: 'denetle', restore: 'geri yükle', 'Accepted packets': 'Kabul edilen paketler',

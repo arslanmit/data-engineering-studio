@@ -45,7 +45,7 @@ Goal: whoever opens the studio wants to stay, and understands more by seeing tha
 - [x] Turkish twins for the fixed headings and paragraphs of the labs.
 - [x] Buttons, results and generated texts in Turkish in five labs: Architecture, Operations, Streaming, Resilience and Reliability. A test walks through each of them and looks for English words that are left.
 - [ ] The same for the other 15 labs: Ingestion, Execution simulator, Spark Explorer, Spark Notebook, Lakehouse, Workspace, SQL & dbt, dbt model explorer, Warehouse, Delivery, Release Gate, Technical diagrams, Whiteboard, Interview Center and Portfolio Atlas. Their strip says that they are in English, and the list `ENGLISH` in `site/stops.js` names them. Two of them need a decision first: the Interview Center trains answers in English, and the atlas is an English document for print.
-- [ ] Pictures inside the missions of the local Studio. They share the colours and the type, but not the pictures of the public Mission Lab.
+- [x] Pictures inside the six missions of the local Studio. A guess opens the choices, a new choice takes the picture back to its beginning, and the real run on the computer plays it. The local Studio has the bar and the map as well, and a progress of its own.
 
 A new page or lab, for example for the stages S5 to S8 below, starts with its stop, its question and its picture.
 

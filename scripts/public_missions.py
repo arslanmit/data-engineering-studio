@@ -1,9 +1,10 @@
 """Build labeled public cases from the portfolio's synthetic pipeline."""
 
 import json
-from itertools import accumulate
+import re
+from itertools import accumulate, product
 
-from pipeline.incident import run_incident
+from pipeline.incident import PAYLOADS, POLICIES, run_incident
 from pipeline.packets import run_fixture
 from pipeline.recovery import CHOICES, run_demo as recover
 from pipeline.revenue import SOURCE_FILES, run_demo as reconcile
@@ -53,8 +54,20 @@ def archive_rows(archive):
             for row in map(json.loads, path.read_text(encoding="utf-8").splitlines())]
 
 
-def build_missions():
+# The site shows the three cases that differ in one decision. The form of the local Studio has 48.
+INCIDENTS = ((2, "balanced", "quarantine", "committed"), (2, "balanced", "discard", "committed"), (2, "balanced", "quarantine", "optimistic"))
+
+
+def incident(*choice):
+    """Add which packets still wait in the queue at the end, for the picture of the four checks."""
+    report = run_incident(*choice)
+    arrived = {tick["offset"] for tick in report["traffic"]["traced_deliveries"]}
+    return {**report, "late": [re.search(r'"event_id":"([^"]+)"', raw)[1] for offset, raw in PAYLOADS.items() if offset not in arrived]}
+
+
+def build_missions(every_choice=False):
     packets = run_fixture()
+    incidents = product(range(1, 5), ROUTING_WEIGHTS, POLICIES, CHOICES) if every_choice else INCIDENTS
     return {
         "sql": build_sql_cases(),
         "traffic": {
@@ -73,8 +86,7 @@ def build_missions():
             for action in ("audit", "restore")
         },
         "incident": {
-            "Balanced · quarantine · committed": run_incident(2, "balanced", "quarantine", "committed"),
-            "Balanced · discard · committed": run_incident(2, "balanced", "discard", "committed"),
-            "Balanced · quarantine · optimistic": run_incident(2, "balanced", "quarantine", "optimistic"),
+            f"{workers} workers · {routing} · {policy} · {restore}": incident(workers, routing, policy, restore)
+            for workers, routing, policy, restore in incidents
         },
     }

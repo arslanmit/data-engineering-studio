@@ -1,20 +1,25 @@
 """Browser checks for the six local Data Odyssey missions."""
 
+import re
 import threading
 import unittest
 from http.client import HTTPConnection
-from http.server import HTTPServer
+from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-from web.server import PUBLIC, GuestHandler, Handler
+from tests.design_smoke import EVERY_STATE, LOOK_AT, STRETCH
+from web.server import MISSIONS, PUBLIC, GuestHandler, Handler, Studio
 
-ROUTES = ("/", "/traffic", "/packets", "/recovery", "/revenue", "/incident")
+ROUTES = tuple(MISSIONS.values())
 VIEWPORTS = (320, 390, 768, 1366)
-
-
-class Server(HTTPServer):
-    request_queue_size = 64  # A page opens many connections at once. A short queue loses some, and the page then hangs.
+# The words of the picture now, and those that it has to say about a choice.
+SAYS = """async ([scene, state, closed]) => {
+  const {scenes} = await import('/scenes-learn.js'), {say} = await import('/studio-state.js'), picture = document.querySelector('.sc-pic');
+  const small = picture.viewBox.baseVal.width < 480, view = {open: !closed, answer: null, width: small ? 330 : 640, small, playing: false};
+  const {label} = scenes[scene].draw({...scenes[scene].start, ...state}, view);
+  return [picture.getAttribute('aria-label'), say(closed && scenes[scene].covered || label)];
+}"""
 
 
 class QuietHandler(Handler):
@@ -25,7 +30,7 @@ class QuietHandler(Handler):
 class BrowserSmoke(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        server = Server(("127.0.0.1", 0), QuietHandler)
+        server = Studio(("127.0.0.1", 0), QuietHandler)
         cls.server = server
         cls.addClassCleanup(server.server_close)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -60,6 +65,32 @@ class BrowserSmoke(unittest.TestCase):
         self.assertEqual(response.status, 200)
         expect(self.page.locator(".mission-nav a")).to_have_count(6)
         expect(self.page.locator(".mission-nav a[aria-current=page]")).to_have_attribute("href", route)
+
+    def begin(self, route):
+        """Open a mission and its picture. The choices open together with it."""
+        self.page.emulate_media(reduced_motion="reduce")
+        self.open(route)
+        self.page.locator(".sc-skip").click()
+        expect(self.page.locator("main form")).to_be_visible()
+
+    def choose(self, **choice):
+        for name, value in choice.items():
+            field = self.page.locator(f"main form [name={name}]")
+            if field.count() == 1:
+                field.select_option(value)
+            else:
+                self.page.locator(f"main form [name={name}][value={value}]").check()
+
+    def chosen(self):
+        return self.page.locator("main form").evaluate("form => Object.fromEntries(new FormData(form))")
+
+    def assert_only_this_run(self):
+        """Besides the moments of its run the picture offers nothing. Another choice needs another run."""
+        expect(self.page.locator(".sc-tools button:not(.sc-play)")).to_have_count(0)
+
+    def assert_drawn(self, scene, state, *, closed=False):
+        now, meant = self.page.evaluate(SAYS, [scene, state, closed])
+        self.assertEqual(now, meant)
 
     def click(self, name):
         self.page.get_by_role("button", name=name, exact=True).click()
@@ -180,22 +211,284 @@ class BrowserSmoke(unittest.TestCase):
         expect(self.page.locator("#reliability-totals")).to_be_hidden()
         expect(self.page.locator("#reliability-trace")).to_be_hidden()
 
-    def test_six_routes_render_in_both_languages_at_four_widths(self):
-        for width in VIEWPORTS:
-            self.page.set_viewport_size({"width": width, "height": 900})
-            for route in ROUTES:
-                with self.subTest(width=width, route=route):
-                    self.open(route)
-                    expect(self.page.locator("html")).to_have_attribute("lang", "en")
-                    expect(self.page.get_by_role("heading", level=1)).to_be_visible()
-                    self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth"), width)
-                    self.click("Türkçe")
-                    expect(self.page.locator("html")).to_have_attribute("lang", "tr")
-                    expect(self.page.get_by_role("heading", level=1)).to_be_visible()
-                    self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth"), width)
+    def test_six_missions_ask_first_in_both_languages_at_four_widths(self):
+        """The same rules as for the stops of the public site. The choices and the report wait for the guess as well."""
+        page = self.page
+        page.emulate_media(reduced_motion="reduce")
+        for route in ROUTES:
+            self.open(route)
+            expect(page.locator(".sc-pic")).to_be_visible()
+            page.evaluate(STRETCH)
+            for state in ("asks", "answered", "asks again"):
+                opened = state == "answered"
+                if state != "asks":
+                    page.locator(".sc-choice" if opened else ".sc-skip").last.click()
+                for language, other in (("en", "Türkçe"), ("tr", "English")):
+                    with self.subTest(route=route, state=state, language=language):
+                        expect(page.locator("html")).to_have_attribute("lang", language)
+                        self.assertEqual(page.locator("[data-copy]").evaluate_all("nodes => nodes.filter(node => !node.textContent.trim()).length"), 0)
+                        for part in ("main form", "main .report", ".st-idea"):
+                            self.assertEqual(page.locator(part).is_visible(), opened, part)
+                        self.assertEqual(page.locator("#covered").is_visible(), not opened)
+                        self.assertEqual(page.locator("[data-report]:visible").count(), 0)
+                    for width in VIEWPORTS:
+                        page.set_viewport_size({"width": width, "height": 900})
+                        page.wait_for_function("""width => innerWidth === width
+                          && (document.querySelector('.sc-pic').viewBox.baseVal.width < 480) === (width < 480)""", arg=width)
+                        with self.subTest(route=route, state=state, language=language, width=width):
+                            self.assertEqual(page.evaluate(LOOK_AT, opened), [])
+                    self.click(other)
+
+    def test_a_run_moves_the_picture(self):
+        """A new choice takes the picture back to its beginning. Only the run shows what happens, and an answer returns to its question."""
+        page, waits = self.page, "Your choice is set. Run it, and the picture shows what happens."
+        response = {"workers": "3", "routing": "skewed", "policy": "quarantine", "restore": "optimistic"}
+        for route, scene, choice, case, begins, ends, asked in (
+            ("/traffic", "traffic", {"workers": "2", "routing": "balanced"}, "2 workers · balanced", {"second": 0}, {"second": 12},
+             {"workers": "4", "routing": "skewed"}),
+            ("/recovery", "tape", {"restore": "beginning"}, "beginning", {"step": 0}, {"step": 5}, {"restore": "optimistic"}),
+            ("/revenue", "drawers", {"archive": "mismatch"}, "mismatch · audit", None, {}, {"archive": "available"}),
+            ("/incident", "lamps", response, " · ".join(["3 workers", *list(response.values())[1:]]), {"waits": True}, {"lamp": 4},
+             {"workers": "2", "routing": "balanced", "policy": "discard", "restore": "committed"}),
+        ):
+            with self.subTest(route=route):
+                self.begin(route)
+                self.assertEqual(self.chosen(), asked)
+                self.choose(**choice)
+                expect(page.locator(".sc-say")).to_have_text(waits)
+                self.assert_drawn(scene, {"case": case, **(begins or {})}, closed=begins is None)
+                expect(page.locator(".sc-tools")).to_be_hidden()
+                page.locator("main form button").first.click()
+                expect(page.locator("[data-report]:visible").first).to_be_visible()
+                self.assert_only_this_run()
+                self.assert_drawn(scene, {"case": case, **ends})
+                expect(page.locator(".sc-say")).not_to_contain_text(waits)
+                expect(page.locator(".sc-pic")).to_be_in_viewport(ratio=.95)  # On this phone the button stands far below it.
+                page.locator(".sc-choice").first.click()
+                self.assertEqual(self.chosen(), asked)
+                expect(page.locator("[data-report]:visible")).to_have_count(0)
+                page.locator("main form button").first.click()
+                expect(page.locator("[data-report]:visible").first).to_be_visible()
+                self.choose(**choice)
+                expect(page.locator("[data-report]:visible")).to_have_count(0)  # It told about the choice before.
+                page.locator(".sc-choice").last.click()
+                expect(page.locator(".sc-say")).not_to_contain_text(waits)
+                self.assertEqual(self.chosen(), asked)
+                # An answer is about the question again. The report of the last run goes away, also if no field changes.
+                page.locator("main form button").last.click()
+                expect(page.locator("[data-report]:visible").first).to_be_visible()
+                page.locator(".sc-choice").last.click()
+                expect(page.locator("[data-report]:visible")).to_have_count(0)
+
+    def test_the_picture_shows_what_a_decision_does(self):
+        """The picture counts what the learner has ticked, also if that is wrong."""
+        page, waits = self.page, "Your choice is set. Run it, and the picture shows what happens."
+        self.begin("/")
+        self.assert_only_this_run()
+        boxes, picture, said = page.get_by_role("checkbox"), page.locator(".sc-pic"), page.locator(".sc-say")
+        for ticked, words in (((0, 1, 2), "A counts twice"), ((0, 2), "A counts twice and B is missing"), ((1,), "A is missing"),
+                              ((), "No delivery counts"), ((0,), "B is missing"), ((2,), "B is missing"), ((1, 2), "One delivery for each ID"), ((0, 1), "One delivery for each ID")):
+            with self.subTest(ticked=ticked):
+                for index, box in enumerate(boxes.all()):
+                    box.set_checked(index in ticked)
+                expect(said).to_have_text(waits)
+                expect(picture).to_have_attribute("aria-label", re.compile("0 of 3 deliveries have arrived"))
+                expect(page.locator("#totals")).to_be_hidden()
+                self.click("Check with SQL")
+                expect(page.locator("#totals")).to_be_visible()
+                self.assert_only_this_run()
+                expect(said).to_contain_text(words)
+                names, total = ", ".join("ABA"[index] for index in ticked) or "nothing", page.locator("#selected-value").inner_text()
+                expect(picture).to_have_attribute("aria-label", re.compile(re.escape(f"Your choice: {names}. 3 of 3 deliveries have arrived. The report shows {total}.")))
+                expect(page.locator("#feedback")).to_have_attribute("data-outcome", "correct" if words.startswith("One") else "retry")
+        # The answer to the question stops at its gate. The other gates are the task, and only the run opens them.
+        self.begin("/packets")
+        gate = page.locator(".sc-tools input")
+        expect(gate).to_have_value("2")
+        expect(gate).to_have_attribute("max", "2")
+        expect(said).to_contain_text("Now you choose")
+        for line in ("Line 1", "Line 4"):
+            page.get_by_role("checkbox", name=line, exact=True).check()
+            expect(said).to_have_text(waits)
+            self.assert_drawn("packets", {"gate": 2})
+            self.click("Run validation")
+            self.assert_only_this_run()
+            expect(gate).to_have_value("6")
+            expect(page.locator("#decisions li").filter(has_text="Your choice differs")).to_have_count(1 if line == "Line 1" else 0)
+
+    def test_an_answer_brings_the_picture_into_view(self):
+        page = self.page
+        page.set_viewport_size({"width": 390, "height": 700})
+        page.emulate_media(reduced_motion="reduce")
+        for route in ROUTES:
+            with self.subTest(route=route):
+                self.open(route)
+                expect(page.locator(".sc-pic")).to_be_visible()
+                page.evaluate("document.querySelector('.sc-skip').scrollIntoView({block: 'end', behavior: 'instant'})")
+                expect(page.locator(".sc-pic")).not_to_be_in_viewport(ratio=.5)
+                page.locator(".sc-choice").last.click()
+                expect(page.locator(".sc-pic")).to_be_in_viewport(ratio=.98)
+
+    def test_an_answer_in_another_tab_keeps_the_question_here(self):
+        context = self.browser.new_context()
+        self.addCleanup(context.close)
+        page, other = context.new_page(), context.new_page()
+        for tab in (page, other):
+            tab.goto(self.url + "/recovery")
+            expect(tab.locator(".sc-pic")).to_be_visible()
+        other.locator(".sc-choice").last.click()
+        expect(other.locator(".st-idea")).to_be_visible()
+        expect(page.locator(".st-count span")).to_have_text("1 / 17")  # The news has arrived.
+        expect(page.locator(".st-idea")).to_have_count(0)
+        expect(page.locator("main form")).to_be_hidden()
+
+    def test_the_page_stays_where_the_learner_is(self):
+        page = self.page
+        page.set_viewport_size({"width": 1280, "height": 800})
+        self.begin("/traffic")
+        top = "document.querySelector('#workers').getBoundingClientRect().top"
+        self.click("Run simulation")
+        expect(page.locator("#trace")).to_be_visible()
+        page.evaluate(f"scrollBy(0, {top} - 60)")
+        for workers in ("1", "3"):
+            self.choose(workers=workers)
+            self.assertAlmostEqual(page.evaluate(top), 60, delta=2)
+        self.click("Run simulation")
+        expect(page.locator("#trace")).to_be_visible()
+        # A picture that ends must not pull the page back to the answer that somebody has clicked.
+        page.set_viewport_size({"width": 390, "height": 800})
+        page.emulate_media(reduced_motion="no-preference")
+        page.clock.install()
+        self.open("/recovery")
+        page.locator(".sc-skip").click()
+        expect(page.locator(".sc-say")).to_have_text("Watch what happens …")
+        page.evaluate("document.querySelector('main form').scrollIntoView({behavior: 'instant'})")
+        page.clock.run_for(5000)
+        expect(page.locator(".sc-say")).to_contain_text("sale 4 is skipped")
+        # The sentence above has got longer. Not every browser takes that into account.
+        self.assertAlmostEqual(page.evaluate("document.querySelector('main form').getBoundingClientRect().top"), 0, delta=120)
+
+    def test_a_picture_without_a_slider_never_stays_half_done(self):
+        page = self.page
+        page.clock.install()
+        self.open("/incident")
+        page.locator(".sc-choice").nth(1).click()
+        page.clock.run_for(500)
+        expect(page.locator(".sc-pic")).to_have_attribute("aria-label", re.compile("Packet count: not checked yet"))
+        page.evaluate("Object.defineProperty(document, 'hidden', {value: true}); document.dispatchEvent(new Event('visibilitychange'))")
+        expect(page.locator(".sc-pic")).to_have_attribute("aria-label", re.compile("Packet count: fails, Replay: passes, Revenue match: passes"))
+
+    def test_a_high_contrast_theme_shows_the_chart(self):
+        self.page.emulate_media(forced_colors="active")
+        self.begin("/traffic")
+        self.click("Run simulation")
+        expect(self.page.locator("#trace")).to_be_visible()
+        seen = self.page.evaluate("""() => { const look = (part, name) => getComputedStyle(document.querySelector(part))[name];
+          return [look('.trace-tick i', 'backgroundColor') !== look('body', 'backgroundColor'), look('.trace [aria-pressed=true]', 'outlineStyle'), look('.trace [aria-pressed=false]', 'outlineStyle')]; }""")
+        self.assertEqual(seen, [True, "solid", "none"])
+
+    def test_the_chart_and_the_picture_stand_at_the_same_second(self):
+        page = self.page
+        page.clock.install()  # The picture plays for four seconds. The test moves the clock itself.
+        self.open("/traffic")
+        page.locator(".sc-skip").click()
+        self.choose(workers="2", routing="balanced")
+        self.click("Run simulation")
+        expect(page.locator("#trace")).to_be_visible()
+        moments = """() => [Number(document.querySelector('.sc-tools input').value), Number(document.querySelector('#trace [aria-pressed=true]').dataset.second),
+          document.querySelector('#tick-summary').getAttribute('aria-live')]"""
+        for second in range(1, 13):
+            self.assertEqual(page.evaluate(moments), [second, second, "polite" if second == 12 else "off"])
+            page.clock.run_for(380)
+        page.get_by_role("button", name="Second 6: 240 arrived, 180 processed, 360 waiting.").click()
+        self.assertEqual(page.evaluate(moments), [6, 6, "polite"])
+        page.locator(".sc-tools input").fill("8")
+        self.assertEqual(page.evaluate(moments), [8, 8, "polite"])
+        expect(page.locator("#tick-summary")).to_have_text("Second 8: 40 arrived, 180 processed, 80 waiting.")
+
+    def test_a_late_or_failed_run_leaves_no_report(self):
+        page, held = self.page, []
+        self.begin("/traffic")
+        page.route("**/api/traffic?*", lambda route: held.append(route))
+        for leave in (".sc-skip", ".sc-choice"):  # Somebody asks again, or answers, while the run is on its way.
+            self.choose(workers="1")
+            self.click("Run simulation")
+            expect(page.locator("#feedback")).to_have_text("Running simulation…")
+            page.locator(leave).first.click()
+            with page.expect_response("**/api/traffic?*"):
+                held.pop().continue_()
+            page.wait_for_timeout(80)
+            if leave == ".sc-skip":
+                expect(page.locator("main form")).to_be_hidden()
+                page.locator(leave).click()
+            self.assertEqual(self.chosen(), {"workers": "4", "routing": "skewed"})
+            expect(page.locator("#feedback")).to_have_text("Run the simulation to compare lag and cost.")
+            expect(page.locator("#measures")).to_be_hidden()
+        page.unroute("**/api/traffic?*")
+        page.route("**/api/traffic?*", lambda route: route.fulfill(status=503))
+        self.choose(workers="2")
+        run = page.get_by_role("button", name="Run simulation")
+        run.press("Enter")
+        expect(page.locator("#feedback")).to_contain_text("Could not run the simulation")
+        expect(page.locator("#feedback")).to_have_attribute("data-outcome", "error")
+        expect(run).to_be_focused()
+        self.assert_drawn("traffic", {"case": "2 workers · skewed", "second": 0})
+
+    def test_a_mission_works_without_its_picture(self):
+        page = self.page
+        page.route("**/mission-fixtures.js", lambda route: route.abort())
+        self.open("/traffic")
+        expect(page.locator(".st-scene")).to_have_text("The picture did not load. The mission works without it.")
+        self.choose(workers="2", routing="balanced")
+        self.click("Run simulation")
+        expect(page.locator("#drain")).to_have_text("9 s")
+        page.locator("#trace button").nth(5).click()
+        expect(page.locator("#tick-summary")).to_contain_text("360 waiting")
+        self.click("Türkçe")
+        expect(page.locator(".st-scene")).to_have_text("Resim yüklenemedi. Görev onsuz da çalışır.")
+        page.route("**/fixtures/packets", lambda route: route.fulfill(status=503))
+        self.open("/packets")
+        expect(page.locator("#feedback")).to_contain_text("Paket dosyası yüklenemedi")
+        expect(page.locator("main form button")).to_be_disabled()
+
+    def test_every_choice_has_room_in_the_picture(self):
+        self.page.set_viewport_size({"width": 1280, "height": 1300})
+        self.page.emulate_media(reduced_motion="reduce")
+        self.open("/incident")
+        self.page.evaluate(STRETCH)
+        source = Path(__file__).with_name("scene-states.mjs").read_text(encoding="utf-8")
+        result = self.page.evaluate(EVERY_STATE, {"source": source, "only": ["traffic", "tape", "drawers", "lamps", "packets", "receipts"], "local": True})
+        self.assertGreater(result["drawn"], 700)
+        self.assertEqual(result["found"], [])
+
+    def test_the_local_studio_has_a_map_of_its_own(self):
+        page = self.page
+        page.emulate_media(reduced_motion="reduce")
+        for route in ("/", "/streaming", "/operations", "/traffic"):
+            with self.subTest(route=route):
+                page.goto(self.url + route)
+                page.locator(".st-links").get_by_role("link", name="Map", exact=True).click()
+                expect(page).to_have_url(self.url + "/map")
+                expect(page.locator("#units a.stop")).to_have_count(39)
+                expect(page.locator(".st-links [aria-current=page]")).to_have_text("Map")
+                # Only the stops of this Studio count here. The browser keeps another progress for the public site.
+                expect(page.locator(".st-count span")).to_have_text("0 / 17")
+                expect(page.locator("#units a.stop small").filter(has_text="↗")).to_have_count(22)
+                expect(page.locator("#start")).to_have_text("Go on: Corrupted Packets →")
+        for mission, route in MISSIONS.items():
+            page.goto(self.url + "/map")
+            page.locator(f'[data-stop="mission-{mission}"]').click()
+            expect(page.locator(".mission-nav a[aria-current=page]")).to_have_attribute("href", route)
+            expect(page.locator(".st-links [aria-current=page]")).to_have_text("Missions")
+        page.goto(self.url + "/traffic")
+        page.locator(".sc-choice").first.click()
+        page.locator(".st-path").get_by_role("link", name="Move").click()
+        expect(page).to_have_url(self.url + "/map#move")
+        expect(page.locator('[data-stop="mission-traffic"]')).to_have_attribute("data-state", "done")
+        expect(page.locator(".st-count span")).to_have_text("1 / 17")
 
     def test_purchase_counts_distinct_ids_with_equal_amount(self):
-        self.open("/")
+        self.begin("/")
         checks = self.page.get_by_role("checkbox")
         checks.nth(0).check()
         checks.nth(1).check()
@@ -204,7 +497,7 @@ class BrowserSmoke(unittest.TestCase):
         expect(self.page.locator("#sales-value")).to_have_text("2")
 
     def test_traffic_gate_rejects_over_budget(self):
-        self.open("/traffic")
+        self.begin("/traffic")
         self.page.locator("#routing").select_option("balanced")
         self.page.locator("#workers").select_option("4")
         self.click("Run simulation")
@@ -215,7 +508,7 @@ class BrowserSmoke(unittest.TestCase):
         expect(self.page.get_by_role("status")).to_contain_text("Recovery and cost targets met")
 
     def test_malformed_packets_reach_quarantine(self):
-        self.open("/packets")
+        self.begin("/packets")
         for line in ("Line 1", "Line 4"):
             self.page.get_by_role("checkbox", name=line, exact=True).check()
         self.click("Run validation")
@@ -224,7 +517,7 @@ class BrowserSmoke(unittest.TestCase):
         expect(self.page.locator("#decisions")).to_contain_text("Duplicate field name.")
 
     def test_checkpoint_gap_blocks_revenue_before_safe_replay(self):
-        self.open("/recovery")
+        self.begin("/recovery")
         self.page.locator("input[value=optimistic]").check()
         self.click("Restart and verify")
         expect(self.page.locator("#revenue")).to_have_text("Blocked")
@@ -235,7 +528,7 @@ class BrowserSmoke(unittest.TestCase):
         expect(self.page.locator("#revenue")).to_have_text("$20.95")
 
     def test_source_digest_blocks_an_equal_total_from_altered_rows(self):
-        self.open("/revenue")
+        self.begin("/revenue")
         self.page.locator("#archive").select_option("mismatch")
         self.click("Backfill verified rows")
         expect(self.page.locator("#amount")).to_have_text("Blocked")
@@ -246,7 +539,7 @@ class BrowserSmoke(unittest.TestCase):
         expect(self.page.locator("#restored-count")).to_have_text("2")
 
     def test_incident_withholds_then_releases_after_all_four_gates(self):
-        self.open("/incident")
+        self.begin("/incident")
         self.page.locator("#workers").select_option("2")
         self.page.locator("#routing").select_option("balanced")
         self.page.locator("#policy").select_option("discard")
@@ -433,7 +726,7 @@ class BrowserSmoke(unittest.TestCase):
 
         self.server.presenter = True
         self.server.interview = Interview("local-browser-test")
-        guest_server = self.enterContext(Server(("127.0.0.1", 0), GuestHandler))
+        guest_server = self.enterContext(Studio(("127.0.0.1", 0), GuestHandler))
         guest_server.interview = self.server.interview
         worker = threading.Thread(target=guest_server.serve_forever, daemon=True)
         worker.start()

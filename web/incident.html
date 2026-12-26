@@ -1,81 +1,81 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="studio">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Data Odyssey · Ultimate Incident</title>
+  <title>Ultimate Incident · Data Engineering Studio</title>
   <link rel="stylesheet" href="/studio.css">
-  <script src="/incident.js" defer></script>
+  <link rel="stylesheet" href="/studio-look.css">
+  <script type="module" src="/studio-shell.js"></script>
+  <script type="module" src="/incident.js"></script>
 </head>
 <body>
-  <header>
-    <div><strong>Ümit Arslan</strong><span>Data Engineering Studio</span></div>
-    <button type="button" id="language" lang="tr" aria-label="Türkçe">TR</button>
-  </header>
+  <header class="st-bar" id="studio-bar"><a class="st-name" href="/map"><strong>Ümit Arslan</strong></a></header>
+  <nav class="st-strip" id="studio-strip"></nav>
   <main>
-    <nav class="mission-nav" aria-label="Data Odyssey">
-      <a href="/" data-copy="purchaseLink">Purchase Replay</a>
-      <a href="/traffic" data-copy="trafficLink">Traffic Storm</a>
-      <a href="/packets" data-copy="packetsLink">Corrupted Packets</a>
-      <a href="/recovery" data-copy="recoveryLink">Frozen Pipeline</a>
-      <a href="/revenue" data-copy="revenueLink">Missing Revenue</a>
-      <a href="/incident" aria-current="page" data-copy="incidentLink">Ultimate Incident</a>
-    </nav>
-    <p class="breadcrumb" data-copy="context">Data Odyssey / Incident response</p>
+    <nav class="mission-nav st-tabs" aria-label="Missions"></nav>
     <h1 data-copy="title">Can the revenue report go out?</h1>
     <p class="intro" data-copy="brief">A traffic surge coincides with a pause, malformed packets, and a lost acknowledgement. Contain the incident and restore verified revenue.</p>
-    <div class="workspace">
-      <section class="console" aria-labelledby="controls">
-        <p class="source source-light" data-copy="source">Simulated workload · Seven traced synthetic payloads</p>
-        <h2 id="controls" data-copy="controls">Choose a response</h2>
-        <form id="incident">
-          <fieldset>
-            <legend data-copy="target">Clear the queue by second 10 within 36 simulation units</legend>
-            <label class="control" for="workers"><span data-copy="workers">Consumers</span>
-              <select id="workers" name="workers"><option>1</option><option>2</option><option>3</option><option>4</option></select>
-            </label>
-            <label class="control" for="routing"><span data-copy="routing">Partition routing</span>
-              <select id="routing" name="routing">
-                <option value="skewed" data-copy="skewed">Skewed keys</option>
-                <option value="balanced" data-copy="balanced">Balanced keys</option>
-              </select>
-            </label>
-            <label class="control" for="policy"><span data-copy="policy">Invalid packets</span>
-              <select id="policy" name="policy">
-                <option value="quarantine" data-copy="quarantine">Quarantine with reason</option>
-                <option value="discard" data-copy="discard">Discard silently</option>
-              </select>
-            </label>
-            <label class="control" for="restore"><span data-copy="restore">Restart point</span>
-              <select id="restore" name="restore">
-                <option value="committed" data-copy="committed">Durable checkpoint</option>
-                <option value="beginning" data-copy="beginning">Full rewind</option>
-                <option value="optimistic" data-copy="optimistic">Unverified offset 4</option>
-              </select>
-            </label>
-          </fieldset>
-          <button type="submit" class="run" data-copy="run">Run incident response</button>
-        </form>
-      </section>
-      <section class="report" aria-labelledby="report">
-        <h2 id="report" data-copy="report">Release decision</h2>
-        <p id="feedback" role="status"></p>
-        <dl id="totals" hidden>
-          <div><dt data-copy="payloads">Traced payloads delivered</dt><dd id="payloads"></dd></div>
-          <div><dt data-copy="sales">Verified sales</dt><dd id="sales"></dd></div>
-          <div><dt data-copy="amount">Verified revenue</dt><dd id="amount"></dd></div>
-        </dl>
-        <ol id="gates" class="incident-gates" hidden></ol>
-      </section>
+    <div class="desk">
+      <div class="st-scene"></div>
+      <div class="side">
+        <section class="console" aria-labelledby="controls">
+          <p class="source source-light" data-copy="source">Simulated workload · Seven traced synthetic payloads</p>
+          <h2 id="controls" data-copy="controls">Choose a response</h2>
+          <p id="covered"></p>
+          <form id="incident" autocomplete="off" data-lab hidden>
+            <fieldset>
+              <legend data-copy="target">Clear the queue by second 10 within 36 simulation units</legend>
+              <label class="control" for="workers"><span data-copy="workers">Workers</span>
+                <select id="workers" name="workers"><option>1</option><option>2</option><option>3</option><option>4</option></select>
+              </label>
+              <label class="control" for="routing"><span data-copy="routing">Partition routing</span>
+                <select id="routing" name="routing">
+                  <option value="skewed" data-copy="skewed">Skewed keys</option>
+                  <option value="balanced" data-copy="balanced">Balanced keys</option>
+                </select>
+              </label>
+              <label class="control" for="policy"><span data-copy="policy">Broken packets</span>
+                <select id="policy" name="policy">
+                  <option value="quarantine" data-copy="quarantine">Quarantine with reason</option>
+                  <option value="discard" data-copy="discard">Discard silently</option>
+                </select>
+              </label>
+              <label class="control" for="restore"><span data-copy="restore">Restart point</span>
+                <select id="restore" name="restore">
+                  <option value="committed" data-copy="committed">Durable checkpoint</option>
+                  <option value="beginning" data-copy="beginning">Full rewind</option>
+                  <option value="optimistic" data-copy="optimistic">Unverified offset 4</option>
+                </select>
+              </label>
+            </fieldset>
+            <button type="submit" class="run" data-copy="run">Run incident response</button>
+          </form>
+        </section>
+        <section class="report" aria-labelledby="report" data-lab hidden>
+          <h2 id="report" data-copy="report">Release decision</h2>
+          <p id="feedback" role="status"></p>
+          <dl id="totals" data-report hidden>
+            <div><dt data-copy="payloads">Traced payloads delivered</dt><dd id="payloads"></dd></div>
+            <div><dt data-copy="sales">Verified sales</dt><dd id="sales"></dd></div>
+            <div><dt data-copy="amount">Verified revenue</dt><dd id="amount"></dd></div>
+          </dl>
+        </section>
+      </div>
+      <div class="below">
+        <section class="lineage" id="trace" aria-labelledby="trace-title" data-report hidden>
+          <h2 id="trace-title" data-copy="checks">What the four checks saw</h2>
+          <ol id="gates" class="incident-gates"></ol>
+          <h2 data-copy="trace">Trace the seven payloads</h2>
+          <div id="trace-list" class="recovery-trace incident-trace"></div>
+          <details>
+            <summary data-copy="details">Show quarantined packets</summary>
+            <pre id="quarantine-log"></pre>
+          </details>
+        </section>
+      </div>
     </div>
-    <section class="lineage" id="trace" hidden aria-labelledby="trace-title">
-      <h2 id="trace-title" data-copy="trace">Trace the seven payloads</h2>
-      <div id="trace-list" class="recovery-trace incident-trace"></div>
-      <details>
-        <summary data-copy="details">Show quarantined packets</summary>
-        <pre id="quarantine-log"></pre>
-      </details>
-    </section>
   </main>
+  <div class="st-next" id="studio-next" role="navigation"></div>
 </body>
 </html>
