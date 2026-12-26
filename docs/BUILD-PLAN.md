@@ -36,14 +36,15 @@ Each topic has Understand, Implement and Engineer views, guided feedback and an 
 
 ## Visual learning track · 2026-12-25
 
-Goal: whoever opens the studio wants to stay, and understands more by seeing than by reading. The [design rules](DESIGN.md) are binding for every page. `tests/test_design_rules.mjs` and `tests/design_smoke.py` check them in the job `test`, so a broken rule blocks the release.
+Goal: whoever opens the studio wants to stay, and understands more by seeing than by reading. The [design rules](DESIGN.md) are binding for every page. `tests/test_design_rules.mjs`, `tests/design_smoke.py` and `tests/turkish_smoke.py` check them in the job `test`, so a broken rule blocks the release.
 
 - [x] One map with seven stations and 39 stops, one bar, one place on the map and one way to the next stop on every page.
 - [x] A picture with a question for each lesson, mission and lab. Recorded numbers come from `scripts/pictures.py`, and a test compares the numbers in the questions with the data.
 - [x] Progress, question of the day and repeated wrong guesses, stored in the browser only.
 - [x] Charts that hid their point: routing in the Traffic Storm lesson, bars without a size in the Streaming Lab, and queues that were scaled to their own peak in the Operations Lab and on the whiteboard.
 - [x] Turkish twins for the fixed headings and paragraphs of the labs.
-- [ ] Buttons, results and generated texts of the labs in Turkish.
+- [x] Buttons, results and generated texts in Turkish in five labs: Architecture, Operations, Streaming, Resilience and Reliability. A test walks through each of them and looks for English words that are left.
+- [ ] The same for the other 15 labs: Ingestion, Execution simulator, Spark Explorer, Spark Notebook, Lakehouse, Workspace, SQL & dbt, dbt model explorer, Warehouse, Delivery, Release Gate, Technical diagrams, Whiteboard, Interview Center and Portfolio Atlas. Their strip says that they are in English, and the list `ENGLISH` in `site/stops.js` names them. Two of them need a decision first: the Interview Center trains answers in English, and the atlas is an English document for print.
 - [ ] Pictures inside the missions of the local Studio. They share the colours and the type, but not the pictures of the public Mission Lab.
 
 A new page or lab, for example for the stages S5 to S8 below, starts with its stop, its question and its picture.

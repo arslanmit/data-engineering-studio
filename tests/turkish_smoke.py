@@ -310,10 +310,10 @@ class TurkishSmoke(unittest.TestCase):
                 self.assertEqual(page.errors, [])
 
     def test_turkish_words_have_room(self):
-        for name, address, walk in self.walks():
+        for name, walk in WALKS.items():
             for width in (1280, 390, 320):
                 with self.subTest(lab=name, width=width):
-                    page, found = self.learner("tr", address, width=width, wide=True), {}
+                    page, found = self.learner("tr", f"{self.url}{name}.html", width=width, wide=True), {}
                     for step in walk(page):
                         for fault in page.evaluate(ROOM):
                             found.setdefault(fault, step)

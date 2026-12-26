@@ -212,9 +212,10 @@ The static site presents all six local missions and their verification records. 
 .venv/bin/python -m unittest discover -s tests -p academy_smoke.py -v
 node --test tests/test_design_rules.mjs
 .venv/bin/python -m unittest discover -s tests -p design_smoke.py -v
+.venv/bin/python -m unittest discover -s tests -p turkish_smoke.py -v
 ```
 
-The [Portfolio CI workflow](https://github.com/arslanmit/data-engineering-studio/actions/workflows/ci.yml) runs the data and Chromium tests on Ubuntu 24.04 for pushes and pull requests to `main`. The browser tests start a loopback server on a free port and exercise all six missions. They check English and Turkish rendering at four widths and validate the main acceptance and refusal paths. The last two commands check the [design rules](docs/DESIGN.md) on all 39 stops.
+The [Portfolio CI workflow](https://github.com/arslanmit/data-engineering-studio/actions/workflows/ci.yml) runs the data and Chromium tests on Ubuntu 24.04 for pushes and pull requests to `main`. The browser tests start a loopback server on a free port and exercise all six missions. They check English and Turkish rendering at four widths and validate the main acceptance and refusal paths. The last three commands check the [design rules](docs/DESIGN.md) on all 39 stops and look for English words in the labs that speak Turkish.
 
 Main releases depend on seven passing jobs for the same commit. The Pages workflow builds the static artifact and checks its public revision and Academy entry point. Pull requests only run checks. See [release verification and rollback](docs/evidence/ACADEMY.md#delivery).
 
