@@ -146,7 +146,7 @@ async function loadReport() {
   element('measured-metrics').hidden = true;
   element('stage-measurements').hidden = true;
   element('simulation').hidden = true;
-  write(feedback, recorded ? t('Loading the published build capture…', 'Yayımlanan derleme kaydı yükleniyor…') : t('Measuring the isolated pipeline…', 'Ayrı veri hattı ölçülüyor…'));
+  write(feedback, recorded ? t('Loading the published build capture…', 'Yayımlanan derleme kaydı yükleniyor…') : t('Measuring the isolated pipeline…', 'Ayrı ortamdaki veri hattı ölçülüyor…'));
 
   try {
     const response = recorded

@@ -131,7 +131,7 @@ function showTimeline(run) {
   checkpoints.push({
     label: t('Sink verification', 'Hedefin kontrolü'),
     detail: () => t(`After restart: ${number(after_restart_committed)} cumulative rows. Sink comparison found ${number(duplicates)} duplicates and ${number(missing)} missing events.`,
-      `Yeniden başladıktan sonra toplam ${number(after_restart_committed)} satır var. Hedefle karşılaştırma ${number(duplicates)} tekrar ve ${number(missing)} eksik olay buldu.`),
+      `Yeniden başladıktan sonra toplam ${number(after_restart_committed)} satır var. Hedefteki karşılaştırma ${number(duplicates)} tekrar ve ${number(missing)} eksik olay buldu.`),
   });
   slider.max = checkpoints.length - 1;
   timeline.replaceChildren(...checkpoints.map(({ label }, index) => {

@@ -12,7 +12,7 @@ const set = (id, words) => write(document.getElementById(id), words);
 const lessons = {
   late: {
     concept: t('The event timestamp determines the partition. An arrival after closing still belongs to its original UTC hour. The scheduler detects a source snapshot mismatch and the lab rebuilds that hour.',
-      'Bölümü olayın zaman damgası belirler. Saat kapandıktan sonra gelen olay yine kendi UTC saatine aittir. Zamanlayıcı arşivin kaynakla tutmadığını fark eder ve laboratuvar o saati yeniden kurar.'),
+      'Bölümü olayın zaman damgası belirler. Saat kapandıktan sonra gelen olay yine kendi UTC saatine aittir. Zamanlayıcı, arşiv ile kaynağın birbirini tutmadığını fark eder ve laboratuvar o saati yeniden kurar.'),
     code: [
       'append_late_event_to_source()',
       'check = cycle(source, archive_root, now=boundary, lookback=2)',
@@ -65,7 +65,7 @@ const TURKISH = [
   [/^Backfill the affected hour$/, 'Etkilenen saati yeniden doldur'],
   [/^The bounded scheduler pass rebuilt 11:00 UTC from SQLite and kept 12:00 UTC unchanged\.$/, 'Zamanlayıcının sınırlı turu 11:00 UTC saatini SQLite’tan yeniden kurdu, 12:00 UTC saatine dokunmadı.'],
   [/^Verify recovery$/, 'Kurtarmayı doğrula'],
-  [/^DuckDB matched (\d+) source events and all four KPIs across the repaired range\.$/, 'Onarılan aralıkta kaynaktaki $1 olay ve dört KPI’ın hepsi DuckDB’de tuttu.'],
+  [/^DuckDB matched (\d+) source events and all four KPIs across the repaired range\.$/, 'DuckDB onarılan aralıkta kaynaktaki $1 olayı ve dört KPI’ın hepsini eşleştirdi.'],
   [/^Prove idempotency$/, 'Eşsonuçluluğu kanıtla'],
   [/^Repeating the same pass changed neither partition files nor verified totals\.$/, 'Aynı turun tekrarı ne bölüm dosyalarını ne de doğrulanan toplamları değiştirdi.'],
 ];
@@ -126,7 +126,7 @@ lab.addEventListener('submit', async event => {
   button.disabled = true;
   choices.disabled = true;
   clearResult();
-  write(feedback, recorded ? t('Loading recorded results…', 'Kaydedilen sonuçlar yükleniyor…') : t('Verifying the isolated pipeline…', 'Ayrı veri hattı doğrulanıyor…'));
+  write(feedback, recorded ? t('Loading recorded results…', 'Kaydedilen sonuçlar yükleniyor…') : t('Verifying the isolated pipeline…', 'Ayrı ortamdaki veri hattı doğrulanıyor…'));
 
   try {
     const response = recorded
