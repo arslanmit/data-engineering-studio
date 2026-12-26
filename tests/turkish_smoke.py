@@ -15,9 +15,9 @@ from pipeline.operations import run as measure
 from pipeline.reliability import run as recover
 from scripts.build_site import build
 from tests.browser_smoke import QuietHandler as LocalHandler
-from tests.browser_smoke import Server as LocalServer
 from tests.design_smoke import STRETCH, stops
 from tests.site_smoke import SLUG, QuietHandler, Server
+from web.server import Studio
 
 ROOT = Path(__file__).resolve().parents[1]
 # Names of people and tools, commands, units and words that Turkish engineers use as they are.
@@ -257,7 +257,7 @@ class TurkishSmoke(unittest.TestCase):
         root = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
         build(root / SLUG)
         cls.url = cls.serve(Server(("127.0.0.1", 0), partial(QuietHandler, directory=root))) + SLUG + "/"
-        cls.local = cls.serve(LocalServer(("127.0.0.1", 0), LocalHandler))
+        cls.local = cls.serve(Studio(("127.0.0.1", 0), LocalHandler))
         playwright = cls.enterClassContext(sync_playwright())
         cls.browser = playwright.chromium.launch()
         cls.addClassCleanup(cls.browser.close)
