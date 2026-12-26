@@ -1,5 +1,5 @@
 // The bar, the place on the map and the way to the next stop. The same on every page.
-import {home} from './home.js';
+import {home, offered} from './home.js';
 import {language, learned, onChange, say, setLanguage, state, visit} from './studio-state.js';
 import {station, stopAt, stops} from './stops.js';
 import {art, evt} from './stop-art.js';
@@ -18,6 +18,7 @@ export const kind = stop => say(KINDS[stop.kind]);
 const bar = document.getElementById('studio-bar');
 const strip = document.getElementById('studio-strip');
 const foot = document.getElementById('studio-next');
+const mine = stops.filter(offered);
 let here = null;
 
 function make(tag, look, words) {
@@ -47,11 +48,11 @@ function drawBar() {
   links.setAttribute('aria-label', say(TEXTS.main));
   links.append(link(say(TEXTS.map), home, !here && ['', 'index', 'map'].includes(page())), link(say(TEXTS.academy), './learn.html', page() === 'learn'),
     link(say(TEXTS.missions), './missions.html', page() === 'missions' || here?.kind === 'mission'));
-  const finished = stops.filter(stop => state(stop) === 'done').length;
-  meter.style.setProperty('--done', `${100 * finished / stops.length}%`);
+  const finished = mine.filter(stop => state(stop) === 'done').length;
+  meter.style.setProperty('--done', `${100 * finished / mine.length}%`);
   meter.setAttribute('aria-hidden', 'true');
-  count.append(make('span', '', `${finished} / ${stops.length}`), meter);
-  count.title = `${finished} / ${stops.length} ${say(TEXTS.all)}`;
+  count.append(make('span', '', `${finished} / ${mine.length}`), meter);
+  count.title = `${finished} / ${mine.length} ${say(TEXTS.all)}`;
   const other = make('button', 'st-language', language() === 'tr' ? 'EN' : 'TR');
   other.type = 'button';
   other.lang = language() === 'tr' ? 'en' : 'tr';
@@ -86,7 +87,7 @@ function drawStrip() {
 
 /** The next stop on the way that is still open. After the last one the way starts again. */
 function nextAfter(stop) {
-  const at = stops.indexOf(stop), way = [...stops.slice(at + 1), ...stops.slice(0, at)];
+  const at = mine.indexOf(stop), way = [...mine.slice(at + 1), ...mine.slice(0, at)];
   return way.find(other => state(other) !== 'done') ?? way[0];
 }
 

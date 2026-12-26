@@ -14,7 +14,6 @@ const WORDS = {
   broken: {en: 'The picture did not load. The mission works without it.', tr: 'Resim yüklenemedi. Görev onsuz da çalışır.'},
 };
 const way = stops.filter(stop => stop.kind === 'mission');
-const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** A screen reader reads some of these places aloud, so they change only when there is something new. */
 export const put = (element, words) => { if (element.textContent !== words) element.textContent = words; };
@@ -54,7 +53,7 @@ const patient = (scene, begin) => ({
 /**
  * id: the mission. copy: the words of its page in both languages. scene: a promise of its picture. api: the address of its run.
  * ask(values, button): what the run gets. As a rule these are the values of the form.
- * toPicture(values) and toForm(state): the same choice in the picture and in the form. Leave them out if the picture asks something else.
+ * toPicture(values) and toForm(state): the same choice in the picture and in the form. Without toForm an answer leaves the form alone.
  * begin: where the picture stands while a choice waits for its run. Without it the picture looks as it did before the guess.
  * after(report, values, button): what else the picture shows after a run.
  * judge(report, words): whether the run has met its goal, and the sentence for it. draw(words, report): the rest of the page.
@@ -65,6 +64,8 @@ export function mission({id, copy, scene, api, ask = values => values, toPicture
   const feedback = document.querySelector('#feedback'), covered = document.querySelector('#covered'), mount = document.querySelector('.st-scene');
   let picture, report, missing; // missing: the form cannot run yet, and the text of this name says why.
   let status = 'initial', runs = 0, broken = false;
+  let filled = false; // There was a report before. Its place stays empty, so that the form does not move away under the pointer.
+  let moment; // Without a picture the page keeps its own moment of the run.
 
   const values = () => Object.fromEntries(new FormData(form));
 
@@ -78,7 +79,11 @@ export function mission({id, copy, scene, api, ask = values => values, toPicture
     if (report) feedback.dataset.outcome = passed ? 'correct' : 'retry';
     else if ([missing, status].some(word => ['missing', 'error'].includes(word))) feedback.dataset.outcome = 'error';
     else delete feedback.dataset.outcome;
-    for (const part of document.querySelectorAll('[data-report]')) part.hidden = !report;
+    filled ||= Boolean(report);
+    for (const part of document.querySelectorAll('[data-report]')) {
+      part.hidden = !filled;
+      part.toggleAttribute('data-away', !report);
+    }
     draw?.(words, report);
     follow();
     drawTabs(stop);
@@ -86,7 +91,8 @@ export function mission({id, copy, scene, api, ask = values => values, toPicture
 
   /** The report stands at the same moment as the picture. */
   function follow() {
-    if (report && picture && !picture.state.waits) moved?.(picture.state, picture.playing);
+    const now = picture ? picture.state : moment;
+    if (report && now && !now.waits) moved?.(now, Boolean(picture?.playing));
   }
 
   function busy(now) {
@@ -107,6 +113,7 @@ export function mission({id, copy, scene, api, ask = values => values, toPicture
     covered.hidden = open;
     for (const part of document.querySelectorAll('[data-lab]')) part.hidden = !open;
     if (open) return;
+    filled = false;
     form.reset();
     forget();
   }
@@ -120,16 +127,12 @@ export function mission({id, copy, scene, api, ask = values => values, toPicture
     write();
   }
 
-  /** On a phone the form stands below the picture. Whoever runs something wants to see it. */
-  function reveal() {
-    const drawing = mount.querySelector('.sc-pic'), {top, bottom} = drawing.getBoundingClientRect();
-    if (top < 0 || bottom > innerHeight) drawing.scrollIntoView({block: 'start', behavior: calm() ? 'auto' : 'smooth'});
-  }
-
   form.addEventListener('change', () => {
+    const before = form.getBoundingClientRect().top;
     forget();
-    if (toPicture) picture?.set({...toPicture(values()), ...begin, waits: true});
+    picture?.set({...toPicture(values()), ...begin, waits: true});
     write();
+    scrollBy({top: form.getBoundingClientRect().top - before, behavior: 'instant'}); // On a phone the picture above has got shorter.
   });
 
   form.addEventListener('submit', async event => {
@@ -156,8 +159,8 @@ export function mission({id, copy, scene, api, ask = values => values, toPicture
     status = answer ? 'initial' : 'error';
     write();
     if (!answer || !picture) return;
-    picture.set({waits: false, ...toPicture?.(chosen), ...after?.(answer, chosen, button)}, {replay: true});
-    reveal();
+    picture.set({waits: false, ...toPicture(chosen), ...after?.(answer, chosen, button)}, {replay: true});
+    picture.reveal(); // On a phone the form stands below it.
   });
 
   arrive(stop);
@@ -166,7 +169,11 @@ export function mission({id, copy, scene, api, ask = values => values, toPicture
   write();
   scene.then(found => {
     picture = show(mount, patient(found, begin), {
-      onOpen: () => uncover(true),
+      onOpen() {
+        forget(); // The picture returns to its question. The last run is about something else.
+        uncover(true);
+        write();
+      },
       onState(state) {
         if (!picture) return;
         if (picture.open) {
@@ -190,8 +197,9 @@ export function mission({id, copy, scene, api, ask = values => values, toPicture
   return {
     /** Shows another moment of the same run. */
     at(state) {
+      moment = state;
       if (picture) picture.set(state);
-      else moved?.(state, false);
+      else follow();
     },
     /** The form still needs something: "loading" or "missing". Without a word it is complete. */
     needs(what) {

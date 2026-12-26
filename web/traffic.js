@@ -17,10 +17,10 @@ const copy = {
     assumptions: 'Each worker owns a distinct set of partitions. An idle worker cannot process the partitions of another one. Traffic drops to 40 events per second after second 6. One worker running for one simulated second costs one unit, idle or not.',
     initial: 'Run the simulation to compare lag and cost.', pending: 'Running simulation…', error: 'Could not run the simulation. Check the local server and retry.',
     passed: 'Recovery and cost targets met. All arrivals are accounted for.',
-    deadlineMiss: 'Recovery target missed. The picture shows which partition holds the backlog.',
+    deadlineMiss: lag => `Recovery target missed. ${lag} events still wait after 12 seconds.`,
     costMiss: 'Cost target missed. Try fewer workers.',
     unaccountedMiss: 'Record conservation failed.',
-    unresolved: 'Beyond 12 s', seconds: second => `${second} s`,
+    unresolved: 'Beyond 12 s', none: 'No queue', seconds: second => `${second} s`,
     tick: tick => `Second ${tick.second}: ${tick.arrivals} arrived, ${tick.processed} processed, ${tick.lag} waiting.`,
   },
   tr: {
@@ -38,10 +38,10 @@ const copy = {
     assumptions: 'Her işleyici ayrı bir bölüm kümesini işler. Boşta kalan işleyici, başka bir işleyicinin bölümlerini işleyemez. Trafik altıncı saniyeden sonra saniyede 40 olaya iner. Bir işleyicinin bir simülasyon saniyesi çalışması, boş dursa da bir birime mal olur.',
     initial: 'Gecikme ve maliyeti karşılaştırmak için simülasyonu çalıştır.', pending: 'Simülasyon çalışıyor…', error: 'Simülasyon çalıştırılamadı. Yerel sunucuyu kontrol edip yeniden dene.',
     passed: 'Kurtarma ve maliyet hedefi sağlandı. Gelen kayıtların tamamı hesapta.',
-    deadlineMiss: 'Kurtarma hedefi kaçırıldı. Hangi bölümde kayıt biriktiğini resim gösteriyor.',
+    deadlineMiss: lag => `Kurtarma hedefi kaçırıldı. 12 saniye sonra ${lag} olay hâlâ bekliyor.`,
     costMiss: 'Maliyet hedefi aşıldı. Daha az işleyici dene.',
     unaccountedMiss: 'Kayıt mutabakatı sağlanamadı.',
-    unresolved: '12 sn içinde boşalmadı', seconds: second => `${second} sn`,
+    unresolved: '12 sn içinde boşalmadı', none: 'Kuyruk oluşmadı', seconds: second => `${second} sn`,
     tick: tick => `${tick.second}. saniye: ${tick.arrivals} geldi, ${tick.processed} işlendi, ${tick.lag} bekliyor.`,
   },
 };
@@ -56,7 +56,7 @@ const {at} = mission({
   after: () => ({second: 1}),
   judge(report, words) {
     const messages = [
-      !report.met_deadline && words.deadlineMiss,
+      !report.met_deadline && words.deadlineMiss(report.final_lag),
       !report.within_budget && words.costMiss,
       report.unaccounted_records !== 0 && words.unaccountedMiss,
     ].filter(Boolean);
@@ -68,7 +68,7 @@ const {at} = mission({
     timeline = report.timeline;
     byId('peak').textContent = numbers.format(report.peak_lag);
     byId('remaining').textContent = numbers.format(report.final_lag);
-    byId('drain').textContent = report.drain_second === null ? words.unresolved : words.seconds(report.drain_second);
+    byId('drain').textContent = !report.peak_lag ? words.none : report.drain_second === null ? words.unresolved : words.seconds(report.drain_second);
     byId('cost').textContent = `${report.cost_units} / 36`;
     byId('balance').textContent = `${numbers.format(report.records_arrived)} / ${numbers.format(report.records_processed)}`;
     byId('unaccounted').textContent = report.unaccounted_records;

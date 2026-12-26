@@ -14,7 +14,7 @@ const copy = {
     sales: 'Verified sales', amount: 'Verified revenue', checks: 'What the four checks saw', trace: 'Trace the seven payloads', details: 'Show quarantined packets',
     initial: 'Choose a response and run the incident.', pending: 'Running the response…',
     success: 'All four checks passed. Revenue can be released.',
-    blocked: 'Revenue withheld. The picture shows which checks failed, and the list below has the details.',
+    blocked: failed => `Revenue withheld. ${failed} of 4 checks failed, and the list has the details.`,
     error: 'The local incident run failed. Check the server and retry.',
     pass: 'Pass', fail: 'Fail', withheld: 'Withheld', none: 'None',
     capacity: 'Capacity and budget', packet_accounting: 'Packet accounting',
@@ -39,7 +39,7 @@ const copy = {
     sales: 'Doğrulanan satış', amount: 'Doğrulanan gelir', checks: 'Dört kontrol ne gördü?', trace: 'Yedi paketin izini sür', details: 'Karantina kayıtlarını göster',
     initial: 'Müdahaleyi seçip senaryoyu çalıştır.', pending: 'Müdahale çalışıyor…',
     success: 'Dört kontrol de geçti. Gelir yayımlanabilir.',
-    blocked: 'Gelir bekletildi. Hangi kontrolün kaldığını resim gösteriyor, ayrıntılar aşağıdaki listede.',
+    blocked: failed => `Gelir bekletildi. 4 kontrolden ${failed} tanesi kaldı, ayrıntılar listede.`,
     error: 'Senaryo çalıştırılamadı. Yerel sunucuyu kontrol edip yeniden dene.',
     pass: 'Geçti', fail: 'Kaldı', withheld: 'Bekletildi', none: 'Yok',
     capacity: 'Kapasite ve bütçe', packet_accounting: 'Paket mutabakatı',
@@ -63,7 +63,7 @@ mission({
     const [workers, routing, policy, restore] = name.split(' · ');
     return {workers: workers[0], routing, policy, restore};
   },
-  judge: (report, words) => [report.release, report.release ? words.success : words.blocked],
+  judge: (report, words) => [report.release, report.release ? words.success : words.blocked(Object.values(report.gates).filter(pass => !pass).length)],
   draw(words, report) {
     if (!report) return;
     byId('payloads').textContent = `${report.delivered_payloads} / ${report.expected_payloads}`;

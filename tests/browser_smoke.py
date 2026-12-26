@@ -1,5 +1,6 @@
 """Browser checks for the six local Data Odyssey missions."""
 
+import re
 import threading
 import unittest
 from http.client import HTTPConnection
@@ -212,6 +213,7 @@ class BrowserSmoke(unittest.TestCase):
         page.emulate_media(reduced_motion="reduce")
         for route in ROUTES:
             self.open(route)
+            expect(page.locator(".sc-pic")).to_be_visible()
             page.evaluate(STRETCH)
             for state in ("asks", "answered", "asks again"):
                 opened = state == "answered"
@@ -267,29 +269,115 @@ class BrowserSmoke(unittest.TestCase):
                 page.locator(".sc-choice").last.click()
                 expect(page.locator(".sc-say")).not_to_contain_text(waits)
                 self.assertEqual(self.chosen(), asked)
+                # An answer is about the question again. The report of the last run goes away, also if no field changes.
+                page.locator("main form button").last.click()
+                expect(page.locator("[data-report]:visible").first).to_be_visible()
+                page.locator(".sc-choice").last.click()
+                expect(page.locator("[data-report]:visible")).to_have_count(0)
 
     def test_the_picture_shows_what_a_decision_does(self):
+        """The picture counts what the learner has ticked, also if that is wrong."""
+        page, waits = self.page, "Your choice is set. Run it, and the picture shows what happens."
         self.begin("/")
-        boxes, rule = self.page.get_by_role("checkbox"), self.page.locator(".sc-tools button[aria-pressed=true]")
-        expect(rule).to_have_text("every ID")
-        for box in boxes.all():
-            box.check()
-        self.click("Check with SQL")
-        expect(self.page.locator("#selected-value")).to_have_text("$14.97")
-        expect(rule).to_have_text("every delivery")
-        boxes.nth(2).uncheck()
-        expect(self.page.locator("#totals")).to_be_hidden()
-        self.click("Check with SQL")
-        expect(rule).to_have_text("every ID")
-        # The answer to the question stops at its gate. The other gates are the task, and the run opens them.
+        boxes, picture, said = page.get_by_role("checkbox"), page.locator(".sc-pic"), page.locator(".sc-say")
+        for ticked, words in (((0, 1, 2), "A counts twice"), ((0, 2), "A counts twice and B is missing"), ((1,), "A is missing"),
+                              ((), "No delivery counts"), ((0,), "B is missing"), ((2,), "B is missing"), ((1, 2), "One delivery for each ID"), ((0, 1), "One delivery for each ID")):
+            with self.subTest(ticked=ticked):
+                for index, box in enumerate(boxes.all()):
+                    box.set_checked(index in ticked)
+                expect(said).to_have_text(waits)
+                expect(picture).to_have_attribute("aria-label", re.compile("0 of 3 deliveries have arrived"))
+                expect(page.locator("#totals")).to_be_hidden()
+                self.click("Check with SQL")
+                expect(page.locator("#totals")).to_be_visible()
+                expect(said).to_contain_text(words)
+                names, total = ", ".join("ABA"[index] for index in ticked) or "nothing", page.locator("#selected-value").inner_text()
+                expect(picture).to_have_attribute("aria-label", re.compile(re.escape(f"Your choice: {names}. 3 of 3 deliveries have arrived. The report shows {total}.")))
+                expect(page.locator("#feedback")).to_have_attribute("data-outcome", "correct" if words.startswith("One") else "retry")
+        # The answer to the question stops at its gate. The other gates are the task, and only the run opens them.
         self.begin("/packets")
-        gate = self.page.locator(".sc-tools input")
+        gate = page.locator(".sc-tools input")
         expect(gate).to_have_value("2")
-        expect(self.page.locator(".sc-say")).to_contain_text("Now you choose")
-        self.page.get_by_role("checkbox", name="Line 1", exact=True).check()
-        self.click("Run validation")
-        expect(gate).to_have_value("6")
-        expect(self.page.locator("#decisions li").nth(3)).to_contain_text("Your choice differs")
+        expect(gate).to_have_attribute("max", "2")
+        expect(said).to_contain_text("Now you choose")
+        for line in ("Line 1", "Line 4"):
+            page.get_by_role("checkbox", name=line, exact=True).check()
+            expect(said).to_have_text(waits)
+            self.assert_drawn("packets", {"gate": 2})
+            self.click("Run validation")
+            expect(gate).to_have_value("6")
+            expect(page.locator("#decisions li").filter(has_text="Your choice differs")).to_have_count(1 if line == "Line 1" else 0)
+
+    def test_an_answer_brings_the_picture_into_view(self):
+        page = self.page
+        page.set_viewport_size({"width": 390, "height": 700})
+        page.emulate_media(reduced_motion="reduce")
+        for route in ROUTES:
+            with self.subTest(route=route):
+                self.open(route)
+                expect(page.locator(".sc-pic")).to_be_visible()
+                page.evaluate("document.querySelector('.sc-skip').scrollIntoView({block: 'end', behavior: 'instant'})")
+                expect(page.locator(".sc-pic")).not_to_be_in_viewport(ratio=.5)
+                page.locator(".sc-choice").last.click()
+                expect(page.locator(".sc-pic")).to_be_in_viewport(ratio=.98)
+
+    def test_an_answer_in_another_tab_keeps_the_question_here(self):
+        context = self.browser.new_context()
+        self.addCleanup(context.close)
+        page, other = context.new_page(), context.new_page()
+        for tab in (page, other):
+            tab.goto(self.url + "/recovery")
+            expect(tab.locator(".sc-pic")).to_be_visible()
+        other.locator(".sc-choice").last.click()
+        expect(other.locator(".st-idea")).to_be_visible()
+        expect(page.locator(".st-count span")).to_have_text("1 / 17")  # The news has arrived.
+        expect(page.locator(".st-idea")).to_have_count(0)
+        expect(page.locator("main form")).to_be_hidden()
+
+    def test_the_page_stays_where_the_learner_is(self):
+        page = self.page
+        page.set_viewport_size({"width": 1280, "height": 800})
+        self.begin("/traffic")
+        top = "document.querySelector('#workers').getBoundingClientRect().top"
+        self.click("Run simulation")
+        expect(page.locator("#trace")).to_be_visible()
+        page.evaluate(f"scrollBy(0, {top} - 60)")
+        for workers in ("1", "3"):
+            self.choose(workers=workers)
+            self.assertAlmostEqual(page.evaluate(top), 60, delta=2)
+        self.click("Run simulation")
+        expect(page.locator("#trace")).to_be_visible()
+        # A picture that ends must not pull the page back to the answer that somebody has clicked.
+        page.set_viewport_size({"width": 390, "height": 800})
+        page.emulate_media(reduced_motion="no-preference")
+        page.clock.install()
+        self.open("/recovery")
+        page.locator(".sc-skip").click()
+        expect(page.locator(".sc-say")).to_have_text("Watch what happens …")
+        page.evaluate("document.querySelector('main form').scrollIntoView({behavior: 'instant'})")
+        page.clock.run_for(5000)
+        expect(page.locator(".sc-say")).to_contain_text("sale 4 is skipped")
+        # The sentence above has got longer. Not every browser takes that into account.
+        self.assertAlmostEqual(page.evaluate("document.querySelector('main form').getBoundingClientRect().top"), 0, delta=120)
+
+    def test_a_picture_without_a_slider_never_stays_half_done(self):
+        page = self.page
+        page.clock.install()
+        self.open("/incident")
+        page.locator(".sc-choice").nth(1).click()
+        page.clock.run_for(500)
+        expect(page.locator(".sc-pic")).to_have_attribute("aria-label", re.compile("Packet count: not checked yet"))
+        page.evaluate("Object.defineProperty(document, 'hidden', {value: true}); document.dispatchEvent(new Event('visibilitychange'))")
+        expect(page.locator(".sc-pic")).to_have_attribute("aria-label", re.compile("Packet count: fails, Replay: passes, Revenue match: passes"))
+
+    def test_a_high_contrast_theme_shows_the_chart(self):
+        self.page.emulate_media(forced_colors="active")
+        self.begin("/traffic")
+        self.click("Run simulation")
+        expect(self.page.locator("#trace")).to_be_visible()
+        seen = self.page.evaluate("""() => { const look = (part, name) => getComputedStyle(document.querySelector(part))[name];
+          return [look('.trace-tick i', 'backgroundColor') !== look('body', 'backgroundColor'), look('.trace [aria-pressed=true]', 'outlineStyle'), look('.trace [aria-pressed=false]', 'outlineStyle')]; }""")
+        self.assertEqual(seen, [True, "solid", "none"])
 
     def test_the_chart_and_the_picture_stand_at_the_same_second(self):
         page = self.page
@@ -375,6 +463,10 @@ class BrowserSmoke(unittest.TestCase):
                 expect(page).to_have_url(self.url + "/map")
                 expect(page.locator("#units a.stop")).to_have_count(39)
                 expect(page.locator(".st-links [aria-current=page]")).to_have_text("Map")
+                # Only the stops of this Studio count here. The browser keeps another progress for the public site.
+                expect(page.locator(".st-count span")).to_have_text("0 / 17")
+                expect(page.locator("#units a.stop small").filter(has_text="↗")).to_have_count(22)
+                expect(page.locator("#start")).to_have_text("Go on: Corrupted Packets →")
         for mission, route in MISSIONS.items():
             page.goto(self.url + "/map")
             page.locator(f'[data-stop="mission-{mission}"]').click()
@@ -385,6 +477,7 @@ class BrowserSmoke(unittest.TestCase):
         page.locator(".st-path").get_by_role("link", name="Move").click()
         expect(page).to_have_url(self.url + "/map#move")
         expect(page.locator('[data-stop="mission-traffic"]')).to_have_attribute("data-state", "done")
+        expect(page.locator(".st-count span")).to_have_text("1 / 17")
 
     def test_purchase_counts_distinct_ids_with_equal_amount(self):
         self.begin("/")

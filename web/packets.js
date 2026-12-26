@@ -47,9 +47,10 @@ const copy = {
 
 const byId = id => document.getElementById(id);
 const checked = () => [...document.querySelectorAll('#packet-list input:checked')].map(input => input.value);
-const TWINS = 2; // The gate that answers the question. The gates behind it are the task of the learner.
+const TWINS = 2; // The gate that answers the question. The gates behind it are the task of the learner, and only the run opens them.
 const upToTheTwins = packets => ({
   ...packets, after: {gate: TWINS, all: false}, play: {...packets.play, to: ({all}) => all ? packets.play.to : TWINS},
+  controls: ({all}) => packets.controls.map(control => ({...control, max: all ? control.max : TWINS})),
   tell(state, view) {
     const told = packets.tell(state, view);
     return state.all || state.gate !== TWINS ? told
@@ -60,7 +61,7 @@ const upToTheTwins = packets => ({
 const {needs} = mission({
   id: 'packets', copy, api: '/api/packets', scene: import('./scenes-learn.js').then(({scenes}) => upToTheTwins(scenes.packets)),
   ask: () => ({accepted: checked().join(',')}),
-  after: () => ({all: true}),
+  toPicture: () => ({}), begin: {gate: TWINS, all: false}, after: () => ({all: true}),
   judge: (report, words) => [report.correct, report.correct ? words.correct : words.retry],
   draw(words, report) {
     document.querySelectorAll('[data-line]').forEach(node => { node.textContent = `${words.line} ${node.dataset.line}`; });

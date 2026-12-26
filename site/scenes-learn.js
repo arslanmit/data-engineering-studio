@@ -48,20 +48,30 @@ function queues(report, second, {small}) {
 const seconds = {kind: 'slide', key: 'second', label: t('Second', 'Saniye'), min: 1, max: 12};
 const clock = {key: 'second', from: 1, to: 12, pace: 380};
 
-function tellQueues({workers, routing}) {
-  const report = trafficCase({workers, routing}), others = report.busy[5].slice(1), rest = Math.max(0, ...others);
+/** The sentence tells how it ends. While the slider stands somewhere else, it says so. */
+function during(report, second, told) {
+  const lag = report.timeline[second - 1]?.lag ?? 0;
+  return second === report.timeline.at(-1).second ? told : t(`Second ${second}: ${amount(lag, 'event')} waiting. ${told.en}`, `${second}. saniye: ${lag} olay bekliyor. ${told.tr}`);
+}
+
+const tellQueues = ({workers, routing, second = 12}) => during(trafficCase({workers, routing}), second, tellEnd(trafficCase({workers, routing}), workers, routing));
+
+function tellEnd(report, workers, routing) {
+  const others = report.busy[5].slice(1), rest = Math.max(0, ...others);
   if (!report.peak_lag) return t(`No queue at all. But four workers cost ${report.cost_units} units, and the budget is 36.`,
     `Kuyruk hiç oluşmuyor. Ama dört işleyici ${report.cost_units} birim tutuyor, bütçe 36.`);
   if (report.drain_second) return t(`The queue is empty at second ${report.drain_second}. Every worker gets its share.`,
     `Kuyruk ${report.drain_second}. saniyede boş. Her işleyici payını alıyor.`);
   if (workers === 1) return routing === 'skewed'
-    ? t(`${report.final_lag} events still wait, all in one partition. Switch to balanced: the total stays the same, the picture does not.`,
-      `${report.final_lag} olay hâlâ bekliyor, hepsi tek bölümde. Dengeliye geç: toplam aynı kalır, resim değişir.`)
-    : t(`${report.final_lag} events still wait, spread over four partitions. Switch to skewed: the total stays the same, the picture does not.`,
-      `${report.final_lag} olay hâlâ bekliyor, dört bölüme dağılmış. Dengesize geç: toplam aynı kalır, resim değişir.`);
+    ? t(`At the end ${report.final_lag} events still wait, all in one partition. Switch to balanced: the total stays the same, the picture does not.`,
+      `Sonunda ${report.final_lag} olay hâlâ bekliyor, hepsi tek bölümde. Dengeliye geç: toplam aynı kalır, resim değişir.`)
+    : t(`At the end ${report.final_lag} events still wait, spread over four partitions. Switch to skewed: the total stays the same, the picture does not.`,
+      `Sonunda ${report.final_lag} olay hâlâ bekliyor, dört bölüme dağılmış. Dengesize geç: toplam aynı kalır, resim değişir.`);
   const shared = workers === 3 ? t(' Worker 1 also keeps partition 3.', ' 1. işleyici ayrıca bölüm 3’ü de okuyor.') : t('', '');
-  return t(`${report.final_lag} events still wait. Three of four events go to partition 0, and only one worker may read it.${shared.en} The others are ${share(rest)} busy at most, even in the rush.`,
-    `${report.final_lag} olay hâlâ bekliyor. Dört olaydan üçü bölüm 0’a gidiyor ve onu yalnızca bir işleyici okuyabiliyor.${shared.tr} Diğerleri yoğun anda bile en çok ${share(rest)} dolu.`);
+  const idle = workers === 2 ? t(`The other one is ${share(rest)} busy, even in the rush.`, `Diğeri yoğun anda bile ${share(rest)} dolu.`)
+    : t(`The others are ${share(rest)} busy at most, even in the rush.`, `Diğerleri yoğun anda bile en çok ${share(rest)} dolu.`);
+  return t(`At the end ${report.final_lag} events still wait. Three of four events go to partition 0, and only one worker may read it.${shared.en} ${idle.en}`,
+    `Sonunda ${report.final_lag} olay hâlâ bekliyor. Dört olaydan üçü bölüm 0’a gidiyor ve onu yalnızca bir işleyici okuyabiliyor.${shared.tr} ${idle.tr}`);
 }
 
 const lanes = {
@@ -95,8 +105,8 @@ const budget = {
     if (report.passed) {
       const more = trafficCase({workers: 3, routing: 'balanced'}), why = state.workers === 2 && more.drain_second >= report.drain_second
         ? t(` Three workers are no faster and cost ${more.cost_units}.`, ` Üç işleyici daha hızlı değil ve ${more.cost_units} birim tutuyor.`) : t('', '');
-      return t(`Empty at second ${report.drain_second} for ${report.cost_units} units. Deadline and budget are met.${why.en}`,
-        `${report.drain_second}. saniyede boş ve ${report.cost_units} birim. Süre de bütçe de tutuyor.${why.tr}`);
+      return during(report, state.second, t(`Empty at second ${report.drain_second} for ${report.cost_units} units. Deadline and budget are met.${why.en}`,
+        `${report.drain_second}. saniyede boş ve ${report.cost_units} birim. Süre de bütçe de tutuyor.${why.tr}`));
     }
     return tellQueues(state);
   },
@@ -110,7 +120,7 @@ const traffic = {
   choices: [t('Only one', 'Yalnızca biri'), t('Two', 'İkisi'), t('All four', 'Dördü de')], right: 0,
   start: {case: '1 workers · skewed', second: 12}, after: {case: '4 workers · skewed'}, play: clock, controls: [seconds],
   draw: (state, view) => queues(fixtures.traffic[state.case], state.second, view),
-  tell: state => tellQueues(parseTraffic(state.case)),
+  tell: state => tellQueues({...parseTraffic(state.case), second: state.second}),
 };
 
 /* ---------- Gates: lesson scala, mission packets ---------- */
@@ -181,12 +191,12 @@ const packets = {
   covered: t('Seven packets in front of five gates. The decisions are covered.', 'Yedi paket beş kapının önünde. Kararlar henüz kapalı.'),
   start: {gate: 0}, after: {gate: 6}, play: {key: 'gate', from: 0, to: 6, pace: 560},
   controls: [{kind: 'slide', key: 'gate', label: t('Gate', 'Kapı'), min: 0, max: 6}],
-  draw({gate: at}, {small, width}) {
+  draw({gate: at}, {small, width, open}) {
     const left = small ? 18 : 40, right = small ? 246 : 500, step = (right - left) / 5, top = 44, gap = small ? 27 : 30;
     const x = index => left + (index + .5) * step;
     let svg = '';
     GATES.forEach(([, name, short], index) => {
-      svg += line(`M${x(index) + step / 2} ${top - 8}V${top + 6.6 * gap}`, 'gate') + text(x(index) + step / 2, 22, small ? short : name, 's', 'middle');
+      svg += line(`M${x(index) + step / 2} ${top - 8}V${top + 6.6 * gap}`, 'gate') + text(x(index) + step / 2, 22, !open ? String(index + 1) : small ? short : name, 's', 'middle');
     });
     svg += box(right + (small ? 36 : 56), top - 6, width - right - (small ? 36 : 56), 7 * gap - 4, 'field', 10) + text(width - 2, top + 7 * gap + 12, t('Game funnel', 'Oyun hunisi'), 's', 'end');
     let through = 0;
@@ -468,8 +478,9 @@ const tape = {
       `Yan yana beş satış. Çökmeden önce üçü yazıldı. Yeniden başlama ${from ? `${from}. satışın ardından` : '1. satıştan önce'}. Defterde ${have.length} satış var, kontrol noktası ${mark}. satışın ardında.`)
       : t('Five sales in a row. Three were written before the crash, the checkpoint stands after two.', 'Yan yana beş satış. Çökmeden önce üçü yazıldı, kontrol noktası ikinin ardında.')};
   },
-  tell({case: name}) {
-    const run = fixtures.recovery[name], again = run.replayed_ids.length;
+  tell({case: name, step}) {
+    const run = fixtures.recovery[name], again = run.replayed_ids.length, all = 5 - run.resume_offset;
+    if (step < all) return t(`${step} of ${all} read after the restart. The checkpoint stands after sale ${checkpointAt(name, step)}.`, `Yeniden başlayınca ${all} satıştan ${step} tanesi okundu. Kontrol noktası ${checkpointAt(name, step)}. satışın ardında.`);
     if (run.missing_ids.length) return t(`Nothing is read twice, which looks cheap. But sale 4 is skipped, and ${money(199)} is missing. The checkpoint moves on to sale ${run.checkpoint_after} and stops in front of the gap. A restart from there still finds sale 4.`,
       `Hiçbir şey iki kez okunmuyor, ucuz görünüyor. Ama 4. satış atlanıyor ve ${money(199)} eksik kalıyor. Kontrol noktası ${run.checkpoint_after}. satışa ilerleyip boşluğun önünde duruyor. Oradan başlatınca 4. satış yine bulunur.`);
     return t(`${again === 1 ? 'One sale is' : `${again} sales are`} read again. The ledger knows the IDs and writes each of them only once, so nothing is lost and nothing counts twice.`,
@@ -704,15 +715,16 @@ const lamps = {
   tell({case: name}) {
     const run = fixtures.incident[name], {traffic: queue} = run, late = run.late.length, held = LAMPS.filter(([gate]) => !run.gates[gate]).length;
     const skipped = run.missing_ids.filter(sale => !run.late.includes(sale)).map(sale => SALES.indexOf(sale) + 1);
-    // Several faults at once: one short sentence for each.
+    // Several faults at once: a few words for each.
     const reasons = [
-      late && t(`The queue is too slow, and ${late} of ${run.expected_payloads} packets still ${late === 1 ? 'waits' : 'wait'}.`, `Kuyruk yetişemiyor, ${run.expected_payloads} paketten ${late} tanesi hâlâ bekliyor.`),
-      !late && !run.gates.capacity && t(`${queue.workers} workers cost ${queue.cost_units} units, and the budget is 36.`, `${queue.workers} işleyici ${queue.cost_units} birim tutuyor, bütçe 36.`),
-      run.discarded && t(`${amount(run.discarded, 'broken packet')} went into the bin without a trace.`, `${run.discarded} bozuk paket iz bırakmadan çöpe gitti.`),
-      skipped.length && t(`The restart skipped sale ${skipped.join(' and ')}.`, `Yeniden başlama ${skipped.join('. ve ')}. satışı atladı.`),
-    ].filter(Boolean);
-    if (reasons.length > 1 || held && !run.gates.capacity) return t(`${held === 1 ? 'One check holds' : `${held} checks hold`} the number back. ${reasons.map(reason => reason.en).join(' ')}`,
-      `Sayıyı ${held} kontrol bekletiyor. ${reasons.map(reason => reason.tr).join(' ')}`);
+      late && t(`${late} of ${run.expected_payloads} packets still ${late === 1 ? 'waits' : 'wait'} in the slow queue`, `${run.expected_payloads} paketten ${late} tanesi hâlâ yavaş kuyrukta`),
+      !queue.within_budget && t(`${queue.workers} workers cost ${queue.cost_units} units instead of 36`, `${queue.workers} işleyici 36 yerine ${queue.cost_units} birim tutuyor`),
+      run.discarded && t(`${amount(run.discarded, 'broken packet')} went into the bin without a trace`, `${run.discarded} bozuk paket iz bırakmadan çöpe gitti`),
+      !run.gates.durable_replay && (skipped.length ? t(`the restart skipped sale ${skipped.join(' and ')}`, `yeniden başlama ${skipped.join('. ve ')}. satışı atladı`)
+        : t('the restart begins beyond the last sale that arrived', 'yeniden başlama, ulaşan son satışın da ilerisinden başlıyor')),
+    ].filter(Boolean), list = (words, and) => words.length > 1 ? words.slice(0, -1).join(', ') + and + words.at(-1) : words[0];
+    if (reasons.length > 1 || held && !run.gates.capacity) return t(`${held === 1 ? 'One check holds' : `${held} checks hold`} the number back: ${list(reasons.map(reason => reason.en), ', and ')}.`,
+      `Sayıyı ${held} kontrol bekletiyor: ${list(reasons.map(reason => reason.tr), ' ve ')}.`);
     if (run.release) return t('Five sales, two broken packets with a reason: seven arrived, seven are accounted for. The number may go out.', 'Beş satış ve nedeniyle saklanan iki bozuk paket: yedi geldi, yedisi de hesapta. Sayı yayımlanabilir.');
     if (run.discarded) return t('Seven packets arrived, only five can be explained. The sales match, but nobody can say any more what the other two were. The number is held.', 'Yedi paket geldi, yalnızca beşi açıklanabiliyor. Satışlar tutuyor, ama diğer ikisinin ne olduğunu artık kimse söyleyemez. Sayı bekletilir.');
     return t('The restart skipped sale 4. Two checks notice it: the replay misses an ID, and the revenue does not match the source.', 'Yeniden başlama 4. satışı atladı. Bunu iki kontrol fark ediyor: tekrar okumada bir kimlik eksik ve gelir kaynakla uyuşmuyor.');

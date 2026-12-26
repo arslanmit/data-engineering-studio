@@ -119,7 +119,7 @@ h1 { overflow-wrap: anywhere; }
 .desk .lineage:first-child { margin-top: 0; }
 .desk .lineage > * + details { margin-top: 14px; }
 .desk .incident-gates { margin-bottom: 24px; }
-.sc-pic { scroll-margin-top: 12px; }
+[data-away] { visibility: hidden; }
 @media (min-width: 1100px) {
   .desk:not(.wide) { grid-template-columns: minmax(0, 1fr) 366px; grid-template-rows: auto 1fr; }
   .desk:not(.wide) > .side { grid-area: 1 / 2 / 3 / 3; }
@@ -130,6 +130,13 @@ h1 { overflow-wrap: anywhere; }
   .desk.wide > .side > .console:has(+ .report[hidden]) { grid-column: 1 / -1; }
 }
 .more { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 30px; }
+main > .more:first-child { margin: 0 0 20px; }
 .more h2 { flex-basis: 100%; margin: 0 0 2px; font-size: 20px; }
 .more a { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 14px; border: 2px solid var(--line); border-radius: 14px; background: #fffdf7; color: var(--ink); font-size: 15px; font-weight: 650; text-decoration: none; }
 .more a:hover { border-color: var(--ink); }
+
+/* A high-contrast theme takes the backgrounds away. The bars and the chosen button stay visible. */
+@media (forced-colors: active) {
+  .trace-tick i { forced-color-adjust: none; background: CanvasText; }
+  :is(.trace button, .step)[aria-pressed="true"] { outline: 3px solid Highlight; outline-offset: -5px; }
+}

@@ -176,6 +176,7 @@ html.studio main { box-sizing: border-box; width: min(1180px, calc(100% - 32px))
 .studio .sc-choices button[data-verdict="right"]::before { content: "✓"; margin-right: 8px; }
 .studio .sc-choices button[data-verdict="wrong"] { border-color: var(--st-wait); background: #fff; color: var(--st-ink); text-decoration: line-through; }
 .studio .sc-choices .sc-skip { border-color: transparent; background: none; color: var(--st-soft); text-decoration: underline; text-underline-offset: 3px; font-weight: 600; }
+.sc-pic { scroll-margin: 12px 0 104px; }
 .studio .sc-pic { display: block; width: 100%; max-width: 860px; height: auto; margin: 14px auto 4px; overflow: visible; }
 .studio .sc .sc-say { max-width: none; margin: 10px 0 0; padding: 11px 15px; border-left: 5px solid var(--st-line); background: var(--st-paper); color: var(--st-ink); font-size: 16px; }
 .studio .sc .sc-say:empty { margin: 0; padding: 0; border: 0; }

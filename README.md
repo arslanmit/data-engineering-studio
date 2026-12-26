@@ -72,7 +72,7 @@ npm --prefix browser_sql run build
 .venv/bin/python -m web.server
 ```
 
-Open [the local Studio](http://127.0.0.1:18765). Use `--port 18766` if the default port is occupied. It opens with the first of six missions, and the tabs lead to the others. Each mission asks a question first. After your guess you choose, run the pipeline on your computer, and the picture shows what it did. [The map](http://127.0.0.1:18765/map) has all stops and your progress in this browser. Stops that exist only on the public site lead there.
+Open [the local Studio](http://127.0.0.1:18765). Use `--port 18766` if the default port is occupied. It opens with Purchase Replay, one of six missions, and the tabs lead to the others. Each mission asks a question first. After your guess you choose, run the pipeline on your computer, and the picture shows what it did. [The map](http://127.0.0.1:18765/map) shows your way through the stops that run here. Stops with an arrow are on the public site, where the browser keeps another progress.
 
 Switch between English and Turkish with the language button. The server listens on loopback and recalculates the fixed, synthetic fixture in a temporary Parquet file on each run.
 

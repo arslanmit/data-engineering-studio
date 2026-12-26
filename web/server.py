@@ -10,12 +10,13 @@ import os
 import secrets
 import sqlite3
 import subprocess
+import sys
 import time
-from contextlib import ExitStack, closing
+from contextlib import ExitStack, closing, nullcontext
 from functools import lru_cache
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from threading import Thread
+from threading import Lock, Thread
 from urllib.parse import parse_qs, urlsplit
 
 import duckdb
@@ -131,11 +132,19 @@ def numbers():
     return {"/" + name: text.encode() for name, text in modules(every_choice=True).items()}
 
 
-class Studio(HTTPServer):
+class Studio(ThreadingHTTPServer):
+    """A browser opens connections before it knows what to ask for. A silent one must not keep the others waiting."""
     request_queue_size = 64  # A page asks for many files at once. A short queue loses some of them, and the page then hangs.
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exception(), ConnectionError):  # Somebody has left a page that was still loading.
+            super().handle_error(request, client_address)
 
 
 class Handler(BaseHTTPRequestHandler):
+    timeout = 30  # Seconds until a silent connection gets closed.
+    turn = Lock()  # Files go out at once. Whatever computes, measures or stores takes turns.
+
     def origin(self):
         host, port = self.server.server_address
         return f"http://{host}:{port}"
@@ -146,6 +155,10 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
+        with nullcontext() if urlsplit(self.path).path in ASSETS else self.turn:
+            self.answer()
+
+    def answer(self):
         url = urlsplit(self.path)
         if url.path in PUBLIC:
             self.redirect("https://arslanmit.github.io/data-engineering-studio" + url.path + (url.query and "?" + url.query))
@@ -324,6 +337,10 @@ class Handler(BaseHTTPRequestHandler):
         self.respond("application/json", json.dumps(result).encode())
 
     def do_POST(self):
+        with self.turn:
+            self.act()
+
+    def act(self):
         operations = {
             **{"/api/interview/" + action: ({"scenario"} if action == "propose" else set())
                for action in ("invite", "review", "approve", "reject", "propose", "status")},
@@ -463,6 +480,12 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
+def warm_up():
+    """Compute the pictures before the first page asks for them."""
+    with Handler.turn:
+        numbers()
+
+
 class GuestHandler(Handler):
     """Expose only the guest page, its assets, and the two guest actions."""
 
@@ -545,7 +568,7 @@ def main():
         server.interview = interview
         if args.guest_lan_host:
             port = server.server_port if args.guest_lan_port is None else args.guest_lan_port
-            guest = resources.enter_context(HTTPServer((args.guest_lan_host, port), GuestHandler))
+            guest = resources.enter_context(Studio((args.guest_lan_host, port), GuestHandler))
             guest.interview = interview
             server.guest_origin = f"http://{args.guest_lan_host}:{guest.server_port}"
             thread = Thread(target=guest.serve_forever, daemon=True)
@@ -553,6 +576,7 @@ def main():
             resources.callback(thread.join, 5)
             resources.callback(guest.shutdown)
             print(f"Guest-only listener: {server.guest_origin}/guest", flush=True)
+        Thread(target=warm_up, daemon=True).start()
         print(f"Data Odyssey available at http://127.0.0.1:{server.server_port}", flush=True)
         try:
             server.serve_forever()

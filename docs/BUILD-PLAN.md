@@ -44,7 +44,7 @@ Goal: whoever opens the studio wants to stay, and understands more by seeing tha
 - [x] Charts that hid their point: routing in the Traffic Storm lesson, bars without a size in the Streaming Lab, and queues that were scaled to their own peak in the Operations Lab and on the whiteboard.
 - [x] Turkish twins for the fixed headings and paragraphs of the labs.
 - [ ] Buttons, results and generated texts of the labs in Turkish.
-- [x] Pictures inside the six missions of the local Studio. A guess opens the choices, a new choice takes the picture back to its beginning, and the real run on the computer plays it. The local Studio has the bar, the map and the progress of the public site.
+- [x] Pictures inside the six missions of the local Studio. A guess opens the choices, a new choice takes the picture back to its beginning, and the real run on the computer plays it. The local Studio has the bar and the map as well, and a progress of its own.
 
 A new page or lab, for example for the stages S5 to S8 below, starts with its stop, its question and its picture.
 

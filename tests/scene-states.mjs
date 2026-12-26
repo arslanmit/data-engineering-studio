@@ -34,6 +34,7 @@ const LOCAL = {
   traffic: BELOW.traffic.map(choice => ({...choice, second: 0, waits: true})),
   tape: BELOW.tape.map(choice => ({...choice, waits: true})),
   lamps: incidents.flatMap(choice => [choice, {...choice, waits: true}]),
+  receipts: [[], [0], [1], [2], [0, 1], [0, 2], [1, 2], [0, 1, 2]].flatMap(own => [0, 3].map(step => ({rule: 'own', own, step}))),
 };
 
 /** The start, the end of the guess, each value of each control, also after another choice, and what the lab can do. */

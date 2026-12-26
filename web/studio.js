@@ -42,6 +42,7 @@ const copy = {
 
 const byId = id => document.getElementById(id);
 const deliveries = [...document.querySelectorAll('#mission input')];
+const chosen = () => deliveries.filter(input => input.checked).map(input => Number(input.value));
 const steps = [...document.querySelectorAll('[data-step]')];
 let activeStage = 'input', last = [];
 
@@ -55,9 +56,8 @@ function drawStage(words, report) {
 
 mission({
   id: 'purchase', copy, scene: import('./scenes-home.js').then(({scenes}) => scenes.receipts), api: '/api/report',
-  ask: () => ({selected: deliveries.filter(input => input.checked).map(input => input.value).join(',')}),
-  // The picture shows what the decision does to the report. Two of the rules mean exactly one selection.
-  after: report => report.correct ? {rule: 'id'} : report.selected_cents === report.raw_cents ? {rule: 'all'} : {},
+  ask: () => ({selected: chosen().join(',')}),
+  toPicture: () => ({rule: 'own', own: chosen()}), begin: {step: 0},
   judge: (report, words) => [report.correct, report.correct ? words.correct : words.retry],
   draw(words, report) {
     document.querySelectorAll('.amount').forEach(node => { node.textContent = money(499); });

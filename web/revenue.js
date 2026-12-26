@@ -3,7 +3,7 @@ import {money} from './scene-kit.js';
 
 const copy = {
   en: {
-    title: 'Two hours without a single sale.',
+    title: 'Two hours without a single row.',
     brief: 'The revenue report has no rows for 11:00 and 13:00 UTC. Find out what is missing, and publish only what you can prove.',
     source: 'Synthetic archive · Local DuckDB', controls: 'Inspect the archive', choose: 'Simulated archive state',
     archive: 'Archive', available: 'Original file available', unavailable: 'File unavailable',
@@ -25,7 +25,7 @@ const copy = {
     digestExpected: 'Manifest', digestActual: 'Archive',
   },
   tr: {
-    title: 'İki saatte tek bir satış yok.',
+    title: 'İki saatte tek bir satır yok.',
     brief: 'Gelir raporunda 11:00 ve 13:00 UTC için satır yok. Neyin eksik olduğunu bul ve yalnızca kanıtlayabildiğini yayımla.',
     source: 'Sentetik arşiv · Yerel DuckDB', controls: 'Arşivi incele', choose: 'Simülasyondaki arşiv durumu',
     archive: 'Arşiv', available: 'Orijinal dosya mevcut', unavailable: 'Dosya bulunamadı',

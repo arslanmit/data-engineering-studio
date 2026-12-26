@@ -1,6 +1,8 @@
-"""The pictures of the local Studio draw what its pipeline answers, for every choice of every form."""
+"""The pictures of the local Studio draw the numbers that its pipeline answers, and its links lead to the right place."""
 
 import json
+import socket
+import subprocess
 import threading
 import unittest
 from http.client import HTTPConnection
@@ -107,6 +109,26 @@ class MissionTest(unittest.TestCase):
         for address in MISSIONS.values():
             self.assertIn(address, ASSETS)
         self.assertEqual(PUBLIC & (ASSETS.keys() | {"/index.html", "/missions.html"}), set())
+
+    def test_the_map_knows_which_stops_are_here(self):
+        """Progress and next stop keep to the stops of this Studio. web/home.js names them, the server decides."""
+        script = """Promise.all([import('./site/stops.js'), import('./web/home.js')]).then(([{stops}, {offered}]) =>
+          console.log(JSON.stringify(stops.map(stop => [stop.href, offered(stop)]))))"""
+        listed = json.loads(subprocess.run(["node", "-e", script], cwd=ROOT.parent, check=True, capture_output=True, text=True).stdout)
+        self.assertEqual((len(listed), sum(here for _, here in listed)), (39, 17))
+        for href, here in listed:
+            with self.subTest(href=href):
+                response, _ = self.ask(href.removeprefix(".").split("#")[0])
+                self.assertEqual(not response.headers.get("Location", "").startswith(PUBLIC_SITE), here)
+
+    def test_a_silent_connection_keeps_nobody_waiting(self):
+        """Browsers open connections in advance. The Studio used to wait for the first word of each of them."""
+        with socket.create_connection(("127.0.0.1", self.port)), socket.create_connection(("127.0.0.1", self.port)):
+            for address in ("/studio.css", "/api/recovery?restore=committed"):
+                connection = HTTPConnection("127.0.0.1", self.port, timeout=5)
+                self.addCleanup(connection.close)
+                connection.request("GET", address)
+                self.assertEqual(connection.getresponse().status, 200)
 
     def test_every_file_of_the_studio_is_there(self):
         for address, (name, _) in ASSETS.items():

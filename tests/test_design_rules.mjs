@@ -212,6 +212,16 @@ test('a control says what it has changed', () => {
   }
 });
 
+test('the sentence follows the slider of a play', () => {
+  // At the first moment nobody has seen the end yet, so the sentence must not tell it as if it had happened.
+  for (const [name, scene] of Object.entries(scenes)) if (scene.play) for (const now of statesOf(scene).filter(state => !state.waits)) {
+    const {key} = scene.play, first = {...now, [key]: call(scene.play.from, now)}, last = {...now, [key]: call(scene.play.to, now, {data: dataOf(scene)})};
+    if (first[key] === last[key] || !call(scene.controls, last, {data: dataOf(scene)})?.some(control => control.key === key)) continue;
+    const [early, late] = [first, last].map(state => scene.tell(state, view(scene, 640, true)).en), drawing = [first, last].map(state => scene.draw(state, view(scene, 640, true)).svg);
+    if (drawing[0] !== drawing[1]) assert.notEqual(early, late, `${name}: ${JSON.stringify(first)} says the same as ${JSON.stringify(last)}`);
+  }
+});
+
 test('a phone gets a drawing of its own, and only the guess opens the answer', () => {
   for (const [name, scene] of Object.entries(scenes)) {
     const opened = openedState(scene);
@@ -244,6 +254,13 @@ test('the closed picture does not say the answer', () => {
   // A card that only drops into the shelf below it was never a question.
   const places = open => [...scenes.kinds.draw(scenes.kinds.start, view(scenes.kinds, 640, open)).svg.matchAll(/data-key="card(\d)" data-x="([\d.]+)"/g)].map(([, card, x]) => card + ':' + x);
   assert.equal(new Set([...places(false), ...places(true)]).size, 6, 'kinds: a card stands above its shelf before the guess');
+  // The number of places would be the number of sales, and a gate for twins would tell what happens to a twin.
+  for (const width of [640, 330]) {
+    const {svg} = scenes.receipts.draw(scenes.receipts.start, view(scenes.receipts, width, false));
+    assert.equal(count(svg, /class="b-(?:free|good)"/g), 1, 'receipts: the closed picture shows how many sales there are');
+    assert.doesNotMatch(drawn(svg), /ID|true|9\.98|0\.00/, 'receipts: the closed picture says what counts');
+    assert.doesNotMatch(drawn(scenes.packets.draw(scenes.packets.start, view(scenes.packets, width, false)).svg), /twin/i, 'packets: the closed picture names the gate of the answer');
+  }
 });
 
 test('a picture and its lab hold the same choices', async () => {
