@@ -217,6 +217,16 @@
   }
 }
 
+/* A name such as Left(InvalidLevel) needs the whole width of a small phone. */
+@media (max-width: 360px) {
+  #stage .sim-stage-lane {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #stage .sim-stage-indicator {
+    grid-column: 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   #stage .sim-stage-particle {
     display: none;

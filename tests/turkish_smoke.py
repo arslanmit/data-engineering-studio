@@ -23,17 +23,19 @@ from web.server import Studio
 ROOT = Path(__file__).resolve().parents[1]
 # Names of people, tools, events and consumers, commands, units and words that Turkish engineers use as they are.
 NAMES = """
-    a b c addbatch airflow amazon apply arslan aws broker bronze cd ci cloud commit cpu databricks dataproc dau dlq docker duckdb emr eur executor gb gcp gib hashicorp hcl http json jvm kafka
-    kappa kpi lambda manifest mb merge ms offset parquet pub python rpo rto scala sh shuffle sigkill sla slo snowflake spark sql sqlite state storage sub t
+    a b c addbatch airflow amazon apply arslan aws broker bronze cd chromium ci cloud commit cpu databricks dataproc dau dbt delta dlq docker duckdb emr eur executor gb gcp gib hashicorp hcl http json jsonl jvm kafka
+    kappa kpi lambda main manifest mb merge ms offset parquet pub push python rpo rto scala sh sha shuffle sigkill sla slo snowflake spark sql sqlite state storage sub t
     terraform topic ümit usd utc
 """
 # These words look the same in both languages. Some mean something else in Turkish: "an" is a moment and "on" is ten.
-TWINS = "an disk on program test"
+TWINS = "an disk normal on plan program test"
 SAME = {word.casefold() for word in (NAMES + TWINS).split()}
 # An English term may stand in brackets behind its Turkish name. The learner will meet it again in an interview.
 TERMS = {"checksum", "cursor", "driver", "failover", "idempotence", "lag", "rebalance", "spill", "state", "transaction", "watermark"}
-# Names inside a sentence that are code: event_id, local[2], evt-042 and the path of a file. An ending such as in "Kafka’dan" is no word either.
-CODE = re.compile(r"[’']\w+|\w+\[\d+\]|\b[a-z]+-\d+\b|[\w./-]+\.(?:py|sql|json|ipynb)\b")
+# Names that are ordinary words as well. They count only the way they stand here.
+PHRASES = ("Data Engineering Studio", "Traffic Storm", "Pages", "Right(Event)", "Left(InvalidLevel)")
+# Names inside a sentence that are code: event_id, local[2], evt-042, InvalidLevel and the path of a file. An ending such as in "Kafka’dan" is no word either.
+CODE = re.compile(r"[’']\w+|\w+\[\d+\]|\b[a-z]+-\d+\b|\b(?:[A-Z][a-z]+){2,}\b|[\w./-]+\.(?:py|sql|json|ipynb|txt|scala|tf|sh|yml)\b")
 
 # Everything that the lab says, also what is hidden now: the words of an element and what a screen reader says instead.
 # The frame and the picture have tests of their own. Code, and what the page itself marks as English, stays as it is.
@@ -101,7 +103,9 @@ ROOM = """() => {
 
 def words_of(text):
     """The words of a text without numbers, terms in brackets and code."""
-    text = re.sub(r"\((\w+)\)", lambda found: "" if found[1] in TERMS else found[0], text.replace("Data Engineering Studio", ""))
+    for phrase in PHRASES:
+        text = text.replace(phrase, "")
+    text = re.sub(r"\((\w+)\)", lambda found: "" if found[1] in TERMS else found[0], text)
     return {word.casefold() for word in re.findall(r"\w+", CODE.sub("", text)) if word.isalpha()}
 
 
@@ -330,8 +334,36 @@ def ingestion_runner(page):
     yield from answer(page, here + "/progress", reload, ("a run from an earlier visit", {"json": {"active": None}}))
 
 
+def simulator(page):
+    def onward(name):
+        """From here to the end, or to the question that the learner has to answer first."""
+        yield name
+        while page.locator("#next").is_enabled():
+            page.click("#next")
+            yield f"{name} {page.locator('#position').text_content()}"
+
+    yield from onward("the way of one event")
+    for topic in ("scala", "kafka", "terraform", "ci", "spark"):
+        link = page.locator(f'#topics a[href="#{topic}"]')
+        link.click()
+        expect(link).to_have_attribute("aria-current", "page")
+        for mode in ("normal", "incident"):
+            page.select_option("#mode", mode)
+            yield from onward(f"{topic} {mode}")
+    page.select_option("#mode", "interview")
+    yield from onward("question")
+    page.clock.install(time="2026-12-25T10:00:00Z")
+    page.clock.pause_at("2026-12-25T11:00:00Z")
+    page.click("#reveal")
+    yield "playing"
+    page.click("#play")
+    page.click("#present")
+    yield "a break in the presenter view"
+
+
 # Every lab that is not on the list ENGLISH in site/stops.js.
-WALKS = {"architecture": architecture, "ingestion": ingestion, "operations": operations, "streaming": streaming, "resilience": resilience, "reliability": reliability}
+WALKS = {"architecture": architecture, "ingestion": ingestion, "simulator": simulator, "operations": operations, "streaming": streaming, "resilience": resilience,
+         "reliability": reliability}
 # The local Studio runs these labs itself and has other words for that. The test gives the measured answers, so that both walks see the same numbers.
 LOCAL = {"operations": partial(operations, data="**/api/operations"), "reliability": partial(reliability, data="**/api/reliability")}
 # lakehouse/runner/server.py serves the public site from the root of this computer, and these labs then ask it to run something.

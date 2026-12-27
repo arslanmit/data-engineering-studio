@@ -111,7 +111,7 @@ function show() {
       edge.className = 'edge';
       item.append(edge);
     }
-    const button = make('button',step.name);
+    const button = make('button',step.name.en);
     button.prepend(make('b','0'+(i+1)));
     button.setAttribute('aria-controls','inspect');
     button.onkeydown = event => {
@@ -124,8 +124,8 @@ function show() {
     button.onclick = () => {
       el('diagram').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
       el('count').textContent = 'Step '+(i+1)+' / '+topic.steps.length;
-      el('step').textContent = step.name;
-      for (const key of ['detail','file','code','evidence','failure','action']) el(key).textContent = step[key];
+      el('step').textContent = step.name.en;
+      for (const key of ['detail','file','code','evidence','failure','action']) el(key).textContent = step[key].en ?? step[key];
       el('file').href = repo+step.file;
       el('answer').open = false;
     };

@@ -1,9 +1,11 @@
+import {t, write} from './lab-words.js';
 import {scenarios} from './sim-data.js';
 import {renderStage} from './sim-stage.js';
 import {delivery} from './delivery-nodes.js';
 import {streaming} from './stream-nodes.js';
 
 const el = id => document.getElementById(id);
+const tell = (id, words) => write(el(id), words);
 const repo = 'https://github.com/arslanmit/data-engineering-studio/blob/main/';
 const topics = [...streaming,...delivery];
 let topic, frames, cursor, timer, unlocked, breakpoint;
@@ -13,14 +15,14 @@ const animations = () => el('stage').getAnimations({subtree:true});
 function controls() {
   const end = cursor === frames.length-1;
   const block = locked() && cursor === breakpoint;
-  el('play').textContent = timer ? 'Pause' : end ? 'Replay' : frames[cursor].stop ? 'Recover' : 'Play';
+  tell('play', timer ? t('Pause', 'Duraklat') : end ? t('Replay', 'Yeniden oynat') : frames[cursor].stop ? t('Recover', 'Onar') : t('Play', 'Oynat'));
   el('play').disabled = block;
   el('next').disabled = end || block;
   el('prev').disabled = cursor === 0;
   el('seek').max = locked() ? breakpoint : frames.length-1;
   el('seek').value = cursor;
   el('position').textContent = (cursor+1)+' / '+frames.length;
-  el('status').textContent = frames[cursor].stop ? 'Paused · incident' : end ? 'Complete' : timer ? 'Playing' : 'Ready to step';
+  tell('status', frames[cursor].stop ? t('Paused · incident', 'Durdu · arıza') : end ? t('Complete', 'Tamamlandı') : timer ? t('Playing', 'Oynatılıyor') : t('Ready to step', 'Adım atmaya hazır'));
   el('challenge').hidden = !block;
   el('source').hidden = block;
   el('evidence').parentElement.hidden = block;
@@ -47,16 +49,15 @@ function move(index, playing=false, animate=true) {
   const source = lab.steps[frame.step];
   const prior = previous && (previous.topic || topic) === key ? previous : null;
   renderStage(el('stage'),key,frame,prior,animate ? duration()*.7 : 0);
-  el('frame').textContent = frame.title;
-  el('detail').textContent = frame.detail;
+  tell('frame', frame.title);
+  tell('detail', frame.detail);
   el('story').classList.toggle('fault',Boolean(frame.stop));
-  el('history').replaceChildren(...frames.slice(0,cursor+1).map(f=>{
-    const item = document.createElement('li');
-    item.textContent = f.title;
-    return item;
-  }));
-  el('step').textContent = lab.title+' / '+source.name;
-  el('file').textContent = source.file;
+  el('history').replaceChildren(...frames.slice(0,cursor+1).map(f=>write(document.createElement('li'),f.title)));
+  tell('step', t(lab.title+' / '+source.name.en, lab.title+' / '+source.name.tr));
+  // On a small screen a long path breaks after a slash and not in the middle of a name.
+  const path = document.createElement('code');
+  path.append(...source.file.split(/(?<=\/)/).flatMap(part=>[part,document.createElement('wbr')]));
+  el('file').replaceChildren(path);
   el('file').href = repo+source.file;
   el('snippet').replaceChildren(...source.code.split('\n').map((line,i)=>{
     const row = document.createElement(i+1===frame.line ? 'mark' : 'span');
@@ -64,7 +65,7 @@ function move(index, playing=false, animate=true) {
     return row;
   }));
   el('diagram').href = './technical.html#'+key;
-  el('evidence').textContent = source.evidence;
+  tell('evidence', source.evidence);
   el('proof').href = repo+lab.proof;
   if (playing && !frame.stop && cursor < frames.length-1) schedule();
   else controls();
@@ -75,12 +76,13 @@ function reset() {
   if (lineage) el('mode').value='normal';
   const normal = el('mode').value==='normal';
   const scenario = scenarios[topic];
-  frames = lineage ? ['scala','kafka','spark'].flatMap(key=>scenarios[key].normal.map(f=>({...f,topic:key,title: key.toUpperCase()+' · '+f.title})))
+  frames = lineage ? ['scala','kafka','spark'].flatMap(key=>scenarios[key].normal.map(f=>({...f,topic:key,title: t(key.toUpperCase()+' · '+f.title.en, key.toUpperCase()+' · '+f.title.tr)})))
     : normal ? scenario.normal : scenario.incident;
-  el('title').textContent = lineage ? 'Trace evt-042' : scenario.title;
-  el('scenario').textContent = lineage ? 'A fictional event connects three independent examples. Follow its validation, partition and output. Choose a technology to inject a fault.'
-    : normal ? 'Explore the normal path or choose a failure scenario.' : scenario.fault;
-  el('question').textContent = scenario?.question || '';
+  tell('title', lineage ? t('Trace evt-042', 'evt-042’yi izle') : scenario.title);
+  tell('scenario', lineage ? t('A fictional event connects three independent examples. Follow its validation, partition and output. Choose a technology to inject a fault.',
+    'Uydurma bir olay üç bağımsız örneği birbirine bağlıyor. Nasıl doğrulandığını, hangi bölüme gittiğini ve çıktısını izle. Hata eklemek için bir teknoloji seç.')
+    : normal ? t('Explore the normal path or choose a failure scenario.', 'Normal yolu keşfet ya da bir hata senaryosu seç.') : scenario.fault);
+  tell('question', scenario?.question ?? '');
   unlocked = false;
   breakpoint = frames.findIndex(f=>f.stop);
   cursor = -1;
@@ -88,14 +90,13 @@ function reset() {
 }
 function selectTopic() {
   const hash = location.hash.slice(1);
-  topic = topics.some(t=>t.id===hash) ? hash : 'lineage';
+  topic = topics.some(({id})=>id===hash) ? hash : 'lineage';
   for (const a of el('topics').children) a.setAttribute('aria-current',a.hash==='#'+topic?'page':'false');
   reset();
 }
-for (const t of [{id:'lineage',title:'Event lineage'},...topics]) {
-  const a = document.createElement('a');
-  a.href = '#'+t.id;
-  a.textContent = t.title;
+for (const {id,title} of [{id:'lineage',title:t('Event lineage','Olayın yolu')},...topics]) {
+  const a = write(document.createElement('a'),title);
+  a.href = '#'+id;
   el('topics').append(a);
 }
 el('mode').onchange = el('reset').onclick = reset;
@@ -118,7 +119,7 @@ el('seek').oninput = e => move(Number(e.target.value),false,false);
 el('present').onclick = () => {
   const on = document.body.classList.toggle('present');
   el('present').setAttribute('aria-pressed',String(on));
-  el('present').textContent = on ? 'Exit presentation' : 'Presenter view';
+  tell('present', on ? t('Exit presentation', 'Sunumdan çık') : t('Presenter view', 'Sunum görünümü'));
 };
 window.addEventListener("resize", () => {
   // Motion coordinates belong to the old layout. Keep the current frame.
