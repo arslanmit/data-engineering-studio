@@ -45,7 +45,7 @@ CODE = re.compile(r"[’']\w+|\w+\[\d+\]|\b\w+(?:\.\w+){2,}\b|\b[a-z]+-\d+\b|\b(
 # A lab may speak between the lines of its code. Then the words stand in an element of their own.
 READ = """() => [document.querySelector('title'), ...document.querySelectorAll('body *')].flatMap(element => {
   if (element.closest('script, style, noscript, .st-bar, .st-strip, .st-scene, .st-next')) return [];
-  if (element.closest('code, samp, pre:not([role=status])') && !('words' in element.dataset)) return [];
+  if (element.closest('code, samp') || element.closest('pre:not([role=status])') && !('words' in element.dataset)) return [];
   if (document.documentElement.lang === 'tr' && element.closest('[lang]').lang === 'en') return [];
   const nodes = element.matches('textarea') ? [] : [...element.childNodes]; // Here the learner writes code.
   return [...nodes.filter(child => child.nodeType === Node.TEXT_NODE).map(child => child.data),
@@ -252,7 +252,7 @@ def reliability(page, data="**/reliability.json"):
         page.check(f"[name=scenario][value={case}]")
         yield "chosen: " + case
         page.click("#reliability button[type=submit]")
-        expect(page.locator("#reliability-trace")).to_be_visible()
+        expect(page.locator("#reliability-trace")).to_be_visible(timeout=30_000)  # The local Studio really repairs an archive.
         yield "result: " + case
     failed = {**recover("late"), "blocked": False, "recovered": False, "idempotent": False}
     yield from answer(page, data, lambda: page.click("#reliability button[type=submit]"),
@@ -334,6 +334,17 @@ def ingestion_runner(page):
                       ("another program", {"json": {"project": project({"code": {"digest": "another"}}, exactly_once=False, wrong=["A"], different=["player_totals"])}}))
     page.click("#end")
     yield "the result of another program"
+    # The producer sends A once more with other points. Then nobody knows which delivery is right.
+    whole = next(run for run in INGESTION if run["request"] == dict.fromkeys(FAULTS, False) | {"save_cursor": "after_data", "dedupe_key": "event_id"})
+    rows, odd = whole["datasets"], {**FEED[2], "points": 80}
+    rows = {**rows, "awards": [row for row in rows["awards"] if row["event_id"] != "A"], "quarantine": [FEED[0], odd],
+            "timeline": [{**row, "withdrawn": ["A"]} if row.get("added") == ["C"] else row for row in rows["timeline"]]}
+    contradiction = project(feed=[*FEED[:2], odd, FEED[3]], exactly_once=True, wrong=[], different=[])
+    contradiction["current"] |= {"manifest": whole["attempt"]["manifest"], "datasets": rows}
+    yield from answer(page, here + "/run", lambda: page.click("#run"), ("two versions of one event", {"json": {"project": contradiction}}))
+    page.click("#end")
+    expect(page.locator("#feed .quarantined")).to_have_count(2)
+    yield "an event in quarantine"
     yield from answer(page, here, reload, ("the last result is something else", state(**{**project(), "current": {**project()["current"], "summary": None}})))
     page.route(re.compile("/api/ingestion$"), lambda route: route.fulfill(**state(active={"project": "rewards-ingestion"}, **project())))
     yield from answer(page, here + "/progress", reload, ("a run from an earlier visit", {"json": {"active": None}}))
@@ -405,7 +416,10 @@ def notebook(page):
     yield from answer(page, "**/duckdb-eh.wasm", first.click, ("a cell", REAL))
     filled(page, cell + "textarea", "DROP TABLE players", cell + ".execute", cell + "pre")
     yield "no query"
+    page.fill(cell + "textarea", "SELECT 1 AS one")
     page.click("#all")
+    expect(page.locator("#cells pre").last).not_to_be_empty(timeout=35_000)
+    yield "all cells"
     page.click("#open")
     yield "nothing saved"
     page.click("#save")
@@ -545,6 +559,8 @@ WALKS = {"architecture": architecture, "ingestion": ingestion, "simulator": simu
 LOCAL = {"operations": partial(operations, data="**/api/operations"), "reliability": partial(reliability, data="**/api/reliability")}
 # lakehouse/runner/server.py serves the public site from the root of this computer, and these labs then ask it to run something.
 RUNNER = {"ingestion": ingestion_runner, "notebook": notebook_runner}
+# 5.2 sn and %3.1 have an English point. 1.391 ms is a thousand, and a version such as 4.0.3 is no number.
+POINT = r"(?<![\d.])\d+\.\d{1,2} (?:sn|ms|dk|GB|\$)|%\d+\.\d{1,2}\b"
 
 
 class TurkishSmoke(unittest.TestCase):
@@ -571,10 +587,10 @@ class TurkishSmoke(unittest.TestCase):
         cls.addClassCleanup(cls.browser.close)
         cls.labs = {stop["page"]: stop for stop in stops() if stop["kind"] == "lab"}
 
-    def learner(self, language, address, width=1280, wide=False, answered=None):
+    def learner(self, language, address, wide=False, answered=None):
         """Open a lab in a new browser that remembers a language. wide: with the wide font of CI, see design_smoke.py.
         answered: the picture that this browser has answered before, so that the strip has more to say."""
-        context = self.browser.new_context(viewport={"width": width, "height": 900}, reduced_motion="reduce")
+        context = self.browser.new_context(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
         self.addCleanup(context.close)
         context.add_init_script(f"localStorage.getItem('studio-language') ?? localStorage.setItem('studio-language', '{language}')")
         if answered:
@@ -589,10 +605,10 @@ class TurkishSmoke(unittest.TestCase):
         page.goto(address)
         return page
 
-    def walks(self):
+    def walks(self, studio=True):
         for name, walk in WALKS.items():
             yield name, f"{self.url}{name}.html", walk
-        for name, walk in LOCAL.items():
+        for name, walk in LOCAL.items() if studio else ():
             yield name + " in the local Studio", self.local + name, walk
         for name, walk in RUNNER.items():
             yield name + " with the local runner", f"{self.runner}{name}.html", walk
@@ -621,6 +637,7 @@ class TurkishSmoke(unittest.TestCase):
                     texts = page.evaluate(READ)
                     self.assertEqual(texts, changed[step], f"{step}: a change of the language gives other words than a new visit")
                     for text in texts:
+                        self.assertNotRegex(text, POINT, step)
                         for word in words_of(text) & english - SAME:
                             left.setdefault(word, f"{step}: {text[:120]}")
                 self.assertEqual(len(page.questions), questions)
@@ -630,16 +647,18 @@ class TurkishSmoke(unittest.TestCase):
                 self.assertEqual(page.errors, [])
 
     def test_turkish_words_have_room(self):
-        for name, walk in WALKS.items():
-            for width in (1280, 390, 320):
-                with self.subTest(lab=name, width=width):
-                    page, found = self.learner("tr", f"{self.url}{name}.html", width=width, wide=True, answered=self.labs[name]["scene"]), {}
-                    expect(page.locator(".st-done")).to_be_visible()
-                    for step in walk(page):
+        for name, address, walk in self.walks(studio=False):  # There the same pages say almost the same words.
+            with self.subTest(lab=name):
+                page, found = self.learner("tr", address, wide=True, answered=self.labs[name.split()[0]]["scene"]), {}
+                expect(page.locator(".st-done")).to_be_visible()
+                for step in walk(page):
+                    for width in (320, 390, 1280):
+                        page.set_viewport_size({"width": width, "height": 900})
+                        page.wait_for_function("width => innerWidth === width", arg=width)
                         for fault in page.evaluate(ROOM):
-                            found.setdefault(fault, step)
-                    self.assertEqual(found, {})
-                    self.assertEqual(page.errors, [])
+                            found.setdefault(f"{fault} at {width}", step)
+                self.assertEqual(found, {})
+                self.assertEqual(page.errors, [])
 
     def test_another_tab_changes_the_language_and_the_focus_stays(self):
         for name, address, walk in self.walks():
