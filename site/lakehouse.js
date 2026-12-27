@@ -1,23 +1,30 @@
 import {execute, cancel} from './duck-engine.js';
 import {batches} from './lakehouse-batches.js';
+import {reason, t, write} from './lab-words.js';
 
 const el = id => document.getElementById(id);
+const tell = (id,words) => write(el(id),words);
 const lessons = {
-  bronze:'Raw arrivals retain retries. Batch 2 adds channel. Earlier records read as NULL after this additive schema change.',
-  silver:'Reject non-positive purchases. MERGE inserts only unseen event IDs. This assumes immutable purchases and a stable ID across retries.',
-  gold:'Sum valid cents by player. Gold stays stale if the job stops after Silver. Replay must not inflate revenue.'
+  bronze:t('Raw arrivals retain retries. Batch 2 adds channel. Earlier records read as NULL after this additive schema change.',
+    'Ham kayıtlar tekrarları da saklar. 2. parti kanal sütununu (channel) ekler. Şema böyle genişleyince eski kayıtlarda bu sütun NULL okunur.'),
+  silver:t('Reject non-positive purchases. MERGE inserts only unseen event IDs. This assumes immutable purchases and a stable ID across retries.',
+    'Tutarı artı olmayan satın almalar reddedilir. MERGE yalnızca daha önce görülmemiş olay kimliklerini ekler. Bu, satın almaların hiç değişmediğini ve tekrarlarda kimliğin aynı kaldığını varsayar.'),
+  gold:t('Sum valid cents by player. Gold stays stale if the job stops after Silver. Replay must not inflate revenue.',
+    'Geçerli sentler oyuncu başına toplanır. İş Silver’dan sonra durursa Gold eski kalır. Yeniden işlemek geliri şişirmemeli.')
 };
+/** A table of data. Its columns and values are English names, whatever language the page has. */
 function table(id, columns, rows) {
-  const t = document.createElement('table');
+  const data = document.createElement('table');
+  data.lang = 'en';
   for (const [i,row] of [columns,...rows].entries()) {
-    const tr = t.insertRow();
+    const tr = data.insertRow();
     for (const v of row) {
       const cell = document.createElement(i ? 'td' : 'th');
       cell.textContent = v ?? 'NULL';
       tr.append(cell);
     }
   }
-  el(id).replaceChildren(t);
+  el(id).replaceChildren(data);
 }
 function aggregate(rows) {
   const totals = new Map();
@@ -36,7 +43,7 @@ function snapshot(cp, crash) {
   const gold = crash ? history.at(-1).gold : aggregate(silver);
   history.push({bronze,silver,gold,rejected,crash,cp:crash?cp:cp+1});
   const v = history.length-1;
-  el('version').add(new Option('v'+v+(crash?' · interrupted':' · committed'),v));
+  el('version').add(write(new Option('',v),crash?t('v'+v+' · interrupted','v'+v+' · yarıda kaldı'):t('v'+v+' · committed','v'+v+' · commit edildi')));
   el('version').value=v;
   render();
   [...el('layers').children].slice(0,crash?2:3).forEach((b,i)=>{
@@ -52,7 +59,7 @@ function fields(s,key) {
 }
 function preview() {
   const s=current(), names=fields(s,layer);
-  el('lesson').textContent=lessons[layer];
+  tell('lesson',lessons[layer]);
   table('preview',names,s[layer].map(r=>names.map((_,i)=>r[i])));
   for(const b of el('layers').children) b.setAttribute('aria-pressed',b.id===layer);
 }
@@ -61,7 +68,7 @@ function clearResult() {
   cancel();
   el('run').disabled=false;
   el('cancel').disabled=true;
-  el('feedback').textContent='';
+  tell('feedback','');
   el('result').replaceChildren();
 }
 function render() {
@@ -72,18 +79,20 @@ function render() {
     const b=document.createElement('button');
     b.id=key;
     b.textContent=key.toUpperCase();
-    const value=document.createElement('b');
-    value.textContent=key==='gold'?'$'+(s.gold.reduce((a,r)=>a+r[1],0)/100).toFixed(2):s[key].length+' rows';
+    const value=document.createElement('b'), dollars=(s.gold.reduce((a,r)=>a+r[1],0)/100).toFixed(2);
+    write(value,key==='gold'?t('$'+dollars,dollars.replace('.',',')+' $'):t(s[key].length+' rows',s[key].length+' satır'));
     b.append(value);
     b.onclick=()=>{ layer=key; preview(); };
     el('layers').append(b);
   }
   el('pipeline').classList.toggle('crash',s.crash);
-  el('checkpoint').textContent='Checkpoint '+s.cp+' / '+batches.length+' · '+s.rejected.length+' rejected · '+(s.bronze.length-s.silver.length-s.rejected.length)+' retries';
-  el('log').textContent=(past?'Historical snapshot. Select latest to continue. ':'')+
-    (s.crash?'Silver committed. Gold is stale. Replay batch '+(s.cp+1)+' from the previous checkpoint.':
-    s.cp===1?'Batch 1 committed. Inspect Silver, then interrupt the next batch.':
-    'Gold reconciled. Channel added without rewriting old events. '+(s.cp===batches.length?'All batches processed.':''));
+  const place=s.cp+' / '+batches.length, retries=s.bronze.length-s.silver.length-s.rejected.length;
+  tell('checkpoint',t('Checkpoint '+place+' · '+s.rejected.length+' rejected · '+retries+' retries','Kontrol noktası '+place+' · '+s.rejected.length+' ret · '+retries+' tekrar'));
+  const before=past?t('Historical snapshot. Select latest to continue. ','Bu eski bir anlık görüntü. Devam etmek için en yenisini seç. '):t('','');
+  const now=s.crash?t('Silver committed. Gold is stale. Replay batch '+(s.cp+1)+' from the previous checkpoint.','Silver commit edildi. Gold eski kaldı. '+(s.cp+1)+'. partiyi önceki kontrol noktasından yeniden işle.'):
+    s.cp===1?t('Batch 1 committed. Inspect Silver, then interrupt the next batch.','1. parti commit edildi. Silver’a bak, sonra sıradaki partiyi yarıda kes.'):
+    t('Gold reconciled. Channel added without rewriting old events. '+(s.cp===batches.length?'All batches processed.':''),'Gold yine tutuyor. Kanal sütunu, eski olaylar yeniden yazılmadan eklendi. '+(s.cp===batches.length?'Bütün partiler işlendi.':''));
+  tell('log',t(before.en+now.en,before.tr+now.tr));
   el('recover').disabled=past||!s.crash;
   el('next').disabled=el('fail').disabled=past||s.crash||s.cp===batches.length;
   preview();
@@ -111,13 +120,13 @@ function challenge(on) {
   clearResult();
   clearInterval(timer);
   el('task').hidden=!on;
-  el('challenge').textContent=on?'End challenge':'Interview challenge';
-  el('clock').textContent='';
+  tell('challenge',on?t('End challenge','Soruyu bitir'):t('Interview challenge','Mülakat sorusu'));
+  tell('clock','');
   deadline=on?Date.now()+120000:0;
   if(!on) return;
   function count() {
     const left=Math.ceil((deadline-Date.now())/1000);
-    el('clock').textContent=left>0?left+' s':'Time up · practice only';
+    tell('clock',left>0?t(left+' s',left+' sn'):t('Time up · practice only','Süre doldu · yalnızca alıştırma'));
     if(left<=0) clearInterval(timer);
   }
   count();
@@ -131,16 +140,17 @@ el('run').onclick=async()=>{
   const token=attempt, s=current();
   el('run').disabled=true;
   el('cancel').disabled=false;
-  el('feedback').textContent='Running DuckDB…';
+  tell('feedback',t('Running DuckDB…','DuckDB çalışıyor…'));
   try {
     const {columns,rows,elapsedMs}=await execute(setup(s),el('sql').value);
     if(token!==attempt) return;
     table('result',columns,rows);
     const pass=columns.join(',')==='player_id,revenue_cents' && JSON.stringify(rows)===JSON.stringify(aggregate(s.silver));
-    const grade=!deadline?'':Date.now()>deadline?'Time expired · ':pass?'Correct · ':'Review grouping, aliases and order · ';
-    el('feedback').textContent=grade+rows.length+' rows · '+elapsedMs.toFixed(1)+' ms in DuckDB';
+    const grade=!deadline?t('',''):Date.now()>deadline?t('Time expired · ','Süre doldu · '):pass?t('Correct · ','Doğru · '):t('Review grouping, aliases and order · ','Gruplamaya, sütun adlarına ve sıraya bak · ');
+    const took=elapsedMs.toFixed(1);
+    tell('feedback',t(grade.en+rows.length+' rows · '+took+' ms in DuckDB',grade.tr+rows.length+' satır · DuckDB’de '+took.replace('.',',')+' ms'));
   } catch(e) {
-    if(token===attempt) el('feedback').textContent=e.message;
+    if(token===attempt) tell('feedback',reason(e));
   } finally {
     if(token===attempt) { el('run').disabled=false; el('cancel').disabled=true; }
   }
@@ -149,10 +159,11 @@ el('sql').onkeydown=e=>{
   if((e.metaKey||e.ctrlKey)&&e.key==='Enter'){e.preventDefault();el('run').click();}
 };
 el('present').onclick=()=>el('present').setAttribute('aria-pressed',document.body.classList.toggle('show'));
+// The names of the files stand in scripts/build_site.py, in English only.
+const TABS={'SQL · Time travel':'SQL · Zaman yolculuğu','Scala · Join plans':'Scala · Birleştirme planları','PySpark · Skew':'PySpark · Dengesizlik'};
 fetch('./notebooks.json').then(r=>r.json()).then(files=>{
   for(const [name,code] of Object.entries(files)){
-    const b=document.createElement('button');
-    b.textContent=name;
+    const b=write(document.createElement('button'),t(name,TABS[name]??name));
     b.onclick=()=>{
       el('source').textContent=code;
       for(const tab of el('tabs').children) tab.setAttribute('aria-pressed',tab===b);
@@ -160,4 +171,6 @@ fetch('./notebooks.json').then(r=>r.json()).then(files=>{
     el('tabs').append(b);
   }
   el('tabs').firstChild.click();
-}).catch(()=>{el('source').textContent='Notebook examples unavailable. Reload to retry.';});
+}).catch(()=>{
+  el('source').replaceChildren(write(document.createElement('span'),t('Notebook examples unavailable. Reload to retry.','Defter örneklerine ulaşılamıyor. Yeniden denemek için sayfayı yenile.')));
+});

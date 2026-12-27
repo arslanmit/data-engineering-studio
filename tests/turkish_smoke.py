@@ -25,17 +25,17 @@ ROOT = Path(__file__).resolve().parents[1]
 NAMES = """
     a addbatch airflow amazon api apply aqe arslan aws b broker bronze c cd chromium ci cloud coalesce commit cpu dag darwin databricks dataproc dau dbt delta
     dlq docker duckdb emr eur executor gb gc gcp gib gold hash hashicorp hcl http ipynb json jsonl jvm kafka kappa kpi lakehouse lambda main manifest markdown
-    mb merge mib ms offset parquet pub push python repartition rpo rto scala sh sha shuffle sigkill silver sla slo snowflake spark sql sqlite state storage
-    sub t terraform topic ui ümit usd utc
+    mb merge mib ms null offset parquet pub push python repartition rpo rto scala sh sha shuffle sigkill silver sla slo snowflake spark sql sqlite state
+    storage sub t terraform topic ui ümit usd utc
 """
 # These words look the same in both languages. Some mean something else in Turkish: "an" is a moment and "on" is ten.
 TWINS = "an disk normal on plan program test"
 SAME = {word.casefold() for word in (NAMES + TWINS).split()}
 # An English term may stand in brackets behind its Turkish name. The learner will meet it again in an interview.
-TERMS = {"broadcast", "checksum", "cursor", "driver", "exchange", "failover", "idempotence", "lag", "rebalance", "spill", "state", "transaction", "watermark"}
+TERMS = {"broadcast", "channel", "checksum", "cursor", "driver", "exchange", "failover", "idempotence", "lag", "medallion", "rebalance", "spill", "state", "transaction", "watermark"}
 # Names that are ordinary words as well. They count only the way they stand here.
 PHRASES = ("Data Engineering Studio", "Traffic Storm", "Pages", "Right(Event)", "Left(InvalidLevel)", "“Exchange”", "events(player, points)",
-           "SELECT", "WITH", "OPTIMIZE", "WRITE")
+           "SELECT", "WITH", "OPTIMIZE", "WRITE", "LIMIT", "Auto Loader", "Unity Catalog", "Lakeflow", "Jobs", "Ctrl / ⌘ + Enter")
 # Names inside a sentence that are code: event_id, local[2], evt-042, InvalidLevel, java.lang.String and the path of a file.
 # An ending such as in "Kafka’dan" is no word either.
 CODE = re.compile(r"[’']\w+|\w+\[\d+\]|\b\w+(?:\.\w+){2,}\b|\b[a-z]+-\d+\b|\b(?:[A-Z][a-z]+){2,}\b|[\w./-]+\.(?:py|sql|json|ipynb|txt|scala|tf|sh|yml)\b")
@@ -492,9 +492,55 @@ def notebook_runner(page):
                       ("repaired", {"json": {"passed": True, "output": "All three private checks passed."}}))
 
 
+def lakehouse(page):
+    expect(page.locator("#tabs button")).to_have_count(7)
+    stopped_clock(page)
+    yield "start"
+    for step in each(page, "#layers button"):
+        yield step
+    for button in ("fail", "recover", "next"):
+        page.click("#" + button)
+        yield button
+    for version in ("1", "0"):
+        page.select_option("#version", version)
+        yield "version " + version
+    for step in each(page, "#tabs button"):
+        yield step
+    page.click("#reset")
+    engine, feedback, totals = "**/duckdb-eh.wasm", page.locator("#feedback"), "SELECT player_id, sum(cents) AS revenue_cents FROM silver GROUP BY player_id ORDER BY player_id"
+    yield from answer(page, engine, lambda: page.click("#run"), ("a query", REAL))
+    filled(page, "#sql", "DROP TABLE silver", "#run", "#feedback")
+    yield "no query"
+    filled(page, "#sql", "SELECT * FROM range(1001)", "#run", "#feedback")
+    yield "too many rows"
+    page.click("#challenge")
+    yield "challenge"
+    filled(page, "#sql", "SELECT player_id FROM silver", "#run", "#feedback")
+    yield "wrong answer"
+    filled(page, "#sql", totals, "#run", "#feedback")
+    yield "right answer"
+    page.clock.fast_forward(121_000)
+    yield "no time left"
+    filled(page, "#sql", totals, "#run", "#feedback")
+    yield "too late"
+    page.click("#challenge")
+    waiting = []
+    page.route(engine, lambda route: waiting.append(route))  # The engine is on its way and never arrives.
+    for name, end in (("cancelled", lambda: page.click("#cancel")), ("no engine", lambda: page.clock.fast_forward(31_000))):
+        with page.expect_request(engine):
+            page.click("#run")
+        end()
+        expect(feedback).not_to_have_text(re.compile("…$"))
+        yield name
+    for route in waiting:
+        route.abort()
+    page.unroute(engine)
+    yield from answer(page, "**/notebooks.json", lambda: page.reload(wait_until="commit"), WITHOUT)
+
+
 # Every lab that is not on the list ENGLISH in site/stops.js.
-WALKS = {"architecture": architecture, "ingestion": ingestion, "simulator": simulator, "execution": execution, "notebook": notebook, "operations": operations,
-         "streaming": streaming, "resilience": resilience, "reliability": reliability}
+WALKS = {"architecture": architecture, "ingestion": ingestion, "simulator": simulator, "execution": execution, "notebook": notebook, "lakehouse": lakehouse,
+         "operations": operations, "streaming": streaming, "resilience": resilience, "reliability": reliability}
 # The local Studio runs these labs itself and has other words for that. The test gives the measured answers, so that both walks see the same numbers.
 LOCAL = {"operations": partial(operations, data="**/api/operations"), "reliability": partial(reliability, data="**/api/reliability")}
 # lakehouse/runner/server.py serves the public site from the root of this computer, and these labs then ask it to run something.
