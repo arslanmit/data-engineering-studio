@@ -23,19 +23,21 @@ from web.server import Studio
 ROOT = Path(__file__).resolve().parents[1]
 # Names of people, tools, events and consumers, commands, units and words that Turkish engineers use as they are.
 NAMES = """
-    a b c addbatch airflow amazon apply arslan aws broker bronze cd chromium ci cloud commit cpu databricks dataproc dau dbt delta dlq docker duckdb emr eur executor gb gcp gib hashicorp hcl http json jsonl jvm kafka
-    kappa kpi lambda main manifest mb merge ms offset parquet pub push python rpo rto scala sh sha shuffle sigkill sla slo snowflake spark sql sqlite state storage sub t
-    terraform topic ümit usd utc
+    a addbatch airflow amazon api apply aqe arslan aws b broker bronze c cd chromium ci cloud coalesce commit cpu darwin databricks dataproc dau dbt delta dlq
+    docker duckdb emr eur executor gb gc gcp gib gold hashicorp hcl http json jsonl jvm kafka kappa kpi lakehouse lambda main manifest mb merge ms offset
+    parquet pub push python repartition rpo rto scala sh sha shuffle sigkill silver sla slo snowflake spark sql sqlite state storage sub t terraform topic ui
+    ümit usd utc
 """
 # These words look the same in both languages. Some mean something else in Turkish: "an" is a moment and "on" is ten.
 TWINS = "an disk normal on plan program test"
 SAME = {word.casefold() for word in (NAMES + TWINS).split()}
 # An English term may stand in brackets behind its Turkish name. The learner will meet it again in an interview.
-TERMS = {"checksum", "cursor", "driver", "failover", "idempotence", "lag", "rebalance", "spill", "state", "transaction", "watermark"}
+TERMS = {"broadcast", "checksum", "cursor", "driver", "failover", "idempotence", "lag", "rebalance", "spill", "state", "transaction", "watermark"}
 # Names that are ordinary words as well. They count only the way they stand here.
 PHRASES = ("Data Engineering Studio", "Traffic Storm", "Pages", "Right(Event)", "Left(InvalidLevel)")
-# Names inside a sentence that are code: event_id, local[2], evt-042, InvalidLevel and the path of a file. An ending such as in "Kafka’dan" is no word either.
-CODE = re.compile(r"[’']\w+|\w+\[\d+\]|\b[a-z]+-\d+\b|\b(?:[A-Z][a-z]+){2,}\b|[\w./-]+\.(?:py|sql|json|ipynb|txt|scala|tf|sh|yml)\b")
+# Names inside a sentence that are code: event_id, local[2], evt-042, InvalidLevel, java.lang.String and the path of a file.
+# An ending such as in "Kafka’dan" is no word either.
+CODE = re.compile(r"[’']\w+|\w+\[\d+\]|\b\w+(?:\.\w+){2,}\b|\b[a-z]+-\d+\b|\b(?:[A-Z][a-z]+){2,}\b|[\w./-]+\.(?:py|sql|json|ipynb|txt|scala|tf|sh|yml)\b")
 
 # Everything that the lab says, also what is hidden now: the words of an element and what a screen reader says instead.
 # The frame and the picture have tests of their own. Code, and what the page itself marks as English, stays as it is.
@@ -140,10 +142,11 @@ def answer(page, pattern, press, *answers):
         else:
             raise AssertionError(f"The lab never asked for {pattern}")
         yield name + ", on the way"
-        waiting = page.evaluate(READ)
-        reply_to(held[0], reply)
+        for route in held:  # A pattern may stand for more than one file. Then the lab says something about each.
+            waiting = page.evaluate(READ)
+            reply_to(route, reply)
+            page.wait_for_function(f"waiting => JSON.stringify(({READ})()) !== JSON.stringify(waiting)", arg=waiting)
         page.unroute(pattern)
-        page.wait_for_function(f"waiting => JSON.stringify(({READ})()) !== JSON.stringify(waiting)", arg=waiting)
         yield name
 
 
@@ -361,9 +364,27 @@ def simulator(page):
     yield "a break in the presenter view"
 
 
+def execution(page):
+    expect(page.locator("#experiments button")).to_have_count(6)
+    expect(page.locator("#cases button")).to_have_count(5)
+    yield "start"
+    page.select_option("#side", "optimized")
+    for step in each(page, "#experiments button"):
+        yield step
+    page.locator("#experiments button").nth(2).click()  # This one has several jobs.
+    page.select_option("#run", "1")
+    for step in each(page, "#joblist button"):
+        page.locator("#stages button").last.click()
+        page.locator("#tasks button").first.click()
+        yield step
+    for step in each(page, "#cases button"):
+        yield step
+    yield from answer(page, re.compile(r"/(execution|incidents)\.json$"), lambda: page.reload(wait_until="commit"), WITHOUT)
+
+
 # Every lab that is not on the list ENGLISH in site/stops.js.
-WALKS = {"architecture": architecture, "ingestion": ingestion, "simulator": simulator, "operations": operations, "streaming": streaming, "resilience": resilience,
-         "reliability": reliability}
+WALKS = {"architecture": architecture, "ingestion": ingestion, "simulator": simulator, "execution": execution, "operations": operations, "streaming": streaming,
+         "resilience": resilience, "reliability": reliability}
 # The local Studio runs these labs itself and has other words for that. The test gives the measured answers, so that both walks see the same numbers.
 LOCAL = {"operations": partial(operations, data="**/api/operations"), "reliability": partial(reliability, data="**/api/reliability")}
 # lakehouse/runner/server.py serves the public site from the root of this computer, and these labs then ask it to run something.
