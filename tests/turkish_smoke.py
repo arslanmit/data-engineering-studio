@@ -14,28 +14,33 @@ from pipeline.operations import THRESHOLDS, alerts_for
 from pipeline.operations import run as measure
 from pipeline.reliability import run as recover
 from scripts.build_site import build
+from tests.ingestion_support import FEED
 from tests.browser_smoke import QuietHandler as LocalHandler
 from tests.design_smoke import STRETCH, stops
 from tests.site_smoke import SLUG, QuietHandler, Server
 from web.server import Studio
 
 ROOT = Path(__file__).resolve().parents[1]
-# Names of people and tools, commands, units and words that Turkish engineers use as they are.
+# Names of people, tools, events and consumers, commands, units and words that Turkish engineers use as they are.
 NAMES = """
-    addbatch airflow amazon apply arslan aws broker bronze cd ci cloud commit cpu databricks dataproc dau dlq duckdb emr eur executor gb gcp gib hashicorp hcl json jvm kafka
+    a b c addbatch airflow amazon apply arslan aws broker bronze cd ci cloud commit cpu databricks dataproc dau dlq docker duckdb emr eur executor gb gcp gib hashicorp hcl http json jvm kafka
     kappa kpi lambda manifest mb merge ms offset parquet pub python rpo rto scala sh shuffle sigkill sla slo snowflake spark sql sqlite state storage sub t
     terraform topic ümit usd utc
 """
 # These words look the same in both languages. Some mean something else in Turkish: "an" is a moment and "on" is ten.
-TWINS = "an disk on test"
+TWINS = "an disk on program test"
 SAME = {word.casefold() for word in (NAMES + TWINS).split()}
 # An English term may stand in brackets behind its Turkish name. The learner will meet it again in an interview.
-TERMS = {"checksum", "driver", "failover", "idempotence", "lag", "rebalance", "spill", "state", "watermark"}
+TERMS = {"checksum", "cursor", "driver", "failover", "idempotence", "lag", "rebalance", "spill", "state", "transaction", "watermark"}
+# Names inside a sentence that are code: event_id, local[2], evt-042 and the path of a file. An ending such as in "Kafka’dan" is no word either.
+CODE = re.compile(r"[’']\w+|\w+\[\d+\]|\b[a-z]+-\d+\b|[\w./-]+\.(?:py|sql|json|ipynb)\b")
 
 # Everything that the lab says, also what is hidden now: the words of an element and what a screen reader says instead.
 # The frame and the picture have tests of their own. Code, and what the page itself marks as English, stays as it is.
+# A lab may speak between the lines of its code. Then the words stand in an element of their own.
 READ = """() => [document.querySelector('title'), ...document.querySelectorAll('body *')].flatMap(element => {
-  if (element.closest('script, style, noscript, code, pre, .st-bar, .st-strip, .st-scene, .st-next')) return [];
+  if (element.closest('script, style, noscript, .st-bar, .st-strip, .st-scene, .st-next')) return [];
+  if (element.closest('code, samp, pre:not([role=status])') && !('words' in element.dataset)) return [];
   if (document.documentElement.lang === 'tr' && element.closest('[lang]').lang === 'en') return [];
   return [...[...element.childNodes].filter(child => child.nodeType === Node.TEXT_NODE).map(child => child.data),
     ...['aria-label', 'aria-valuetext', 'title', 'placeholder', 'data-column'].map(name => element.getAttribute(name) ?? '')].map(text => text.trim()).filter(Boolean);
@@ -95,9 +100,9 @@ ROOM = """() => {
 
 
 def words_of(text):
-    """The words of a text without numbers, terms in brackets, identifiers such as event_id or local[2] and endings such as in "Kafka’dan"."""
+    """The words of a text without numbers, terms in brackets and code."""
     text = re.sub(r"\((\w+)\)", lambda found: "" if found[1] in TERMS else found[0], text.replace("Data Engineering Studio", ""))
-    return {word.casefold() for word in re.findall(r"\w+", re.sub(r"[’']\w+|\w+\[\d+\]", "", text)) if word.isalpha()}
+    return {word.casefold() for word in re.findall(r"\w+", CODE.sub("", text)) if word.isalpha()}
 
 
 # ---------- The walks. Each step says its name, and the test looks at the page. ----------
@@ -109,6 +114,13 @@ def each(page, selector):
     for index in range(page.locator(selector).count()):
         page.locator(selector).nth(index).click()
         yield f"{selector} {index}"
+
+
+REAL, NOTHING = "the real answer", "no answer"
+
+
+def reply_to(route, reply):
+    route.continue_() if reply == REAL else route.abort() if reply == NOTHING else route.fulfill(**reply)
 
 
 def answer(page, pattern, press, *answers):
@@ -125,7 +137,7 @@ def answer(page, pattern, press, *answers):
             raise AssertionError(f"The lab never asked for {pattern}")
         yield name + ", on the way"
         waiting = page.evaluate(READ)
-        held[0].fulfill(**reply)
+        reply_to(held[0], reply)
         page.unroute(pattern)
         page.wait_for_function(f"waiting => JSON.stringify(({READ})()) !== JSON.stringify(waiting)", arg=waiting)
         yield name
@@ -238,10 +250,92 @@ def reliability(page, data="**/reliability.json"):
                       ("failed", {"json": {"late": failed} if data.endswith(".json") else failed}), WITHOUT)
 
 
+INGESTION = json.loads((ROOT / "docs/evidence/ingestion.json").read_text(encoding="utf-8"))["matrix"]
+FAULTS = ("rate_limit", "repeated_page", "crash")
+
+
+def choose(page, faults, order, key, guess):
+    for name in FAULTS:
+        page.locator(f"[name={name}]").set_checked(name in faults)
+    for name, value in (("save_cursor", order), ("dedupe_key", key), ("prediction", guess)):
+        page.select_option(f"[name={name}]", value)
+
+
+def ingestion(page):
+    expect(page.locator("#run")).to_be_enabled()
+    yield "start"
+    page.select_option("#file", "manifest")
+    yield "nothing to see yet"
+    # Three runs step by step, and the ends of the others that have more to say.
+    for whole, *choices in (
+        (True, FAULTS, "with_data", "player_points", "duplicated"), (True, FAULTS, "before_data", "none", "exact"),
+        (False, ("crash",), "before_data", "none", ""), (False, ("crash",), "before_data", "event_id", "missing"),
+        (False, (), "before_data", "event_id", "both"), (False, (), "before_data", "player_points", ""),
+        (False, ("rate_limit",), "with_data", "none", ""), (True, FAULTS, "after_data", "event_id", "exact"),
+    ):
+        choose(page, *choices)
+        page.click("#run")
+        while whole and page.locator("#next").is_enabled():
+            yield f"{choices}: {page.locator('#position').text_content()}"
+            page.click("#next")
+        if not whole:
+            page.click("#end")
+        yield f"{choices}: result"
+    merged = page.locator("#merged")
+    yield from answer(page, "**/duck-engine.js", lambda: page.click("#merge"), ("merge", REAL))
+    page.fill("#sql", page.input_value("#sql").replace("THEN event_id", "THEN load || ':' || position"))
+    page.click("#merge")
+    expect(merged).to_contain_text("✗", timeout=30_000)
+    yield "wrong merge"
+    page.route("**/duckdb-browser-eh.worker.js", lambda route: route.abort())
+    page.click("#merge")
+    expect(merged).not_to_have_text(re.compile("…$"))
+    yield "no engine"
+    yield from answer(page, "**/ingestion.json", lambda: page.reload(wait_until="commit"), WITHOUT)
+
+
+def ingestion_runner(page):
+    """The same page on the computer of the learner, where each run starts a container. The answers of the local server are recorded runs."""
+    recorded = next(run for run in INGESTION if all(run["request"][name] for name in FAULTS))
+    manifest, calm = recorded["attempt"]["manifest"], {"current": None, "last": None, "errors": {}}
+
+    def project(changed=None, **summary):
+        """What the server says about a run that has published its rows."""
+        return {**calm, "parameters": manifest["parameters"], "current": {
+            "manifest": manifest | (changed or {}), "datasets": recorded["datasets"], "summary": {**recorded["verdict"], "feed": FEED, "files": {}, **summary}}}
+
+    def ended(status, reason=None):
+        return {"json": {"project": {**calm, "last": {"attempt": {"manifest": {"status": status}, "reason": reason, "log": ""}}}}}
+
+    def state(active=None, **changes):
+        return {"json": {"projects": [{**calm, "parameters": manifest["parameters"], **changes}], "active": active}}
+
+    expect(page.locator("#run")).to_be_enabled()  # The page has asked this server and got no answer.
+    here, reload = "**/api/ingestion", lambda: page.reload(wait_until="commit")
+    yield from answer(page, here, reload, ("not open", {"status": 503, "json": {"error": "The local workspace could not be opened. Check the runner's terminal output."}}),
+                      ("first visit", state(parameters=manifest["parameters"] | {"dedupe_key": "my_key"})))
+    page.select_option("#file", "log")
+    yield "no log"
+    page.select_option("[name=dedupe_key]", "event_id")
+    yield from answer(page, here + "/run", lambda: page.click("#run"),
+                      ("failed", ended("failed", "The program exited with status 1.")), ("too slow", ended("timed_out")), ("cancelled", ended("cancelled")),
+                      ("nothing", {"json": {"project": calm}}), ("something else", {"json": {"project": {**project(), "current": {**project()["current"], "summary": None}}}}),
+                      ("busy", {"status": 409, "json": {"error": "Wait for the active cell or workspace run to finish."}}),
+                      ("no words", {"status": 500, "json": {}}), ("no answer to read", {"body": "?"}), ("no answer", NOTHING),
+                      ("another program", {"json": {"project": project({"code": {"digest": "another"}}, exactly_once=False, wrong=["A"], different=["player_totals"])}}))
+    page.click("#end")
+    yield "the result of another program"
+    yield from answer(page, here, reload, ("the last result is something else", state(**{**project(), "current": {**project()["current"], "summary": None}})))
+    page.route(re.compile("/api/ingestion$"), lambda route: route.fulfill(**state(active={"project": "rewards-ingestion"}, **project())))
+    yield from answer(page, here + "/progress", reload, ("a run from an earlier visit", {"json": {"active": None}}))
+
+
 # Every lab that is not on the list ENGLISH in site/stops.js.
-WALKS = {"architecture": architecture, "operations": operations, "streaming": streaming, "resilience": resilience, "reliability": reliability}
+WALKS = {"architecture": architecture, "ingestion": ingestion, "operations": operations, "streaming": streaming, "resilience": resilience, "reliability": reliability}
 # The local Studio runs these labs itself and has other words for that. The test gives the measured answers, so that both walks see the same numbers.
 LOCAL = {"operations": partial(operations, data="**/api/operations"), "reliability": partial(reliability, data="**/api/reliability")}
+# lakehouse/runner/server.py serves the public site from the root of this computer, and these labs then ask it to run something.
+RUNNER = {"ingestion": ingestion_runner}
 
 
 class TurkishSmoke(unittest.TestCase):
@@ -262,6 +356,7 @@ class TurkishSmoke(unittest.TestCase):
         build(root / SLUG)
         cls.url = cls.serve(Server(("127.0.0.1", 0), partial(QuietHandler, directory=root))) + SLUG + "/"
         cls.local = cls.serve(Studio(("127.0.0.1", 0), LocalHandler))
+        cls.runner = cls.serve(Server(("127.0.0.1", 0), partial(QuietHandler, directory=root / SLUG)))
         playwright = cls.enterClassContext(sync_playwright())
         cls.browser = playwright.chromium.launch()
         cls.addClassCleanup(cls.browser.close)
@@ -289,6 +384,8 @@ class TurkishSmoke(unittest.TestCase):
             yield name, f"{self.url}{name}.html", walk
         for name, walk in LOCAL.items():
             yield name + " in the local Studio", self.local + name, walk
+        for name, walk in RUNNER.items():
+            yield name + " with the local runner", f"{self.runner}{name}.html", walk
 
     def test_no_english_is_left(self):
         """The words of the English page may not stand on the Turkish one. Each step also changes the language and back."""

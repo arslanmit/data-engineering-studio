@@ -20,7 +20,7 @@ FILES = (
     "ingestion.html", "ingestion.js", "ingestion-story.js", "ingestion.css",
     "warehouse.html", "warehouse.js", "warehouse-story.js", "warehouse.css",
     "release.html", "release.js", "release-story.js", "release-digest.js", "release.css",
-    "session.js", "execution.html", "execution.js", "execution.css",
+    "runner-words.js", "session.js", "execution.html", "execution.js", "execution.css",
     "notebook.html", "notebook.js", "notebook.css", "spark-dag.js", "spark-dag.css",
     "lakehouse.html", "lakehouse.css", "lakehouse.js",
     "flow-player.js",

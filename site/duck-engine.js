@@ -1,3 +1,4 @@
+import {fault, reason} from './lab-words.js';
 import {AsyncDuckDB, VoidLogger} from './vendor/duckdb.js';
 
 let stop;
@@ -8,25 +9,25 @@ export async function execute(setup, sql, explain=false, most=1000) {
   const query = sql.trim().replace(/;$/, '');
   // A semicolon inside a quoted text ends nothing.
   if (!/^(select|with)\b/i.test(query) || query.replace(/\b[eE]'(?:[^'\\]|''|\\[^])*'|'(?:[^']|'')*'|"(?:[^"]|"")*"|\$(|[A-Za-z_]\w*)\$[^]*?\$\1\$/g, '').includes(';'))
-    throw Error('Use one SELECT or WITH statement.');
+    throw fault('Use one SELECT or WITH statement.', 'Tek bir SELECT ya da WITH deyimi yaz.');
   cancel();
   const worker = new Worker(new URL('./vendor/duckdb-browser-eh.worker.js', import.meta.url));
   let timer, wait, ready = false;
-  const unavailable = reason => Object.assign(Error('DuckDB failed to load. '+reason), {unavailable: true});
+  const unavailable = (en, tr) => Object.assign(fault('DuckDB failed to load. '+en, 'DuckDB yüklenemedi. '+tr), {unavailable: true});
   const abort = new Promise((_, reject) => {
-    stop = () => reject(Error('Query cancelled.'));
-    worker.onerror = () => reject(ready ? Error('DuckDB stopped unexpectedly.') : unavailable('Its worker did not start.'));
+    stop = () => reject(fault('Query cancelled.', 'Sorgu iptal edildi.'));
+    worker.onerror = () => reject(ready ? fault('DuckDB stopped unexpectedly.', 'DuckDB beklenmedik biçimde durdu.') : unavailable('Its worker did not start.', 'Arka plandaki programı başlamadı.'));
     // The worker reports nothing if it cannot fetch its WebAssembly file. Each part of a slow download starts the wait again.
     wait = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => reject(ready ? Error('Query exceeded 30 seconds.') : unavailable('Nothing arrived for 30 seconds.')), 30000);
+      timer = setTimeout(() => reject(ready ? fault('Query exceeded 30 seconds.', 'Sorgu 30 saniyeyi aştı.') : unavailable('Nothing arrived for 30 seconds.', '30 saniye boyunca hiçbir şey gelmedi.')), 30000);
     };
   });
   wait();
   const current = stop;
   async function run() {
     const db = new AsyncDuckDB(new VoidLogger(), worker);
-    await db.instantiate(new URL('./vendor/duckdb-eh.wasm', import.meta.url).href, null, wait).catch(error => { throw unavailable(error.message); });
+    await db.instantiate(new URL('./vendor/duckdb-eh.wasm', import.meta.url).href, null, wait).catch(error => { throw unavailable(reason(error).en, reason(error).tr); });
     ready = true;
     wait();
     const con = await db.connect();
@@ -35,7 +36,7 @@ export async function execute(setup, sql, explain=false, most=1000) {
     const start = performance.now();
     const table = await con.query(explain ? 'EXPLAIN ANALYZE '+query : 'SELECT * FROM ('+query+'\n) AS answer LIMIT '+(most+1));
     const elapsedMs = performance.now()-start;
-    if (table.numRows > most) throw Error(`Over ${most} rows. Aggregate or add LIMIT.`);
+    if (table.numRows > most) throw fault(`Over ${most} rows. Aggregate or add LIMIT.`, `${most} satırdan fazla. Satırları topla ya da LIMIT ekle.`);
     const columns = table.schema.fields.map(f => f.name);
     const rows = table.toArray().map(row => columns.map((k,i) => {
       const v = row[k];

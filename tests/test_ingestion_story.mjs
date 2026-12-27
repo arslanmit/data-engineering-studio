@@ -2,13 +2,23 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import {story,decisions,crashMap,lesson,outcome,original,compare,payload,statements,cause,times} from '../site/ingestion-story.js';
+import * as page from '../site/ingestion-story.js';
+import {outcome,original,payload,statements,cause,times} from '../site/ingestion-story.js';
 
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const evidence=JSON.parse(read('docs/evidence/ingestion.json'));
 const feed=read('workspace_runner/fixtures/rewards/input/deliveries.jsonl').trim().split('\n').map(line=>JSON.parse(line));
 const find=request=>evidence.matrix.find(({request:r})=>Object.entries(request).every(([name,value])=>r[name]===value));
 const calm={rate_limit:false,repeated_page:false,crash:false,save_cursor:'after_data',dedupe_key:'event_id'};
+
+/* The page speaks two languages, and every sentence comes as {en, tr}. These tests read the English one. The Turkish ones wait here for the last test. */
+const twins=new Map();
+const english=value=>{
+  if(!value||typeof value!=='object')return value;
+  if('en' in value&&'tr' in value){twins.set(value.en,value.tr);return value.en;}
+  return Array.isArray(value)?value.map(english):Object.fromEntries(Object.entries(value).map(([name,part])=>[name,english(part)]));
+};
+const [story,decisions,crashMap,lesson,compare]=['story','decisions','crashMap','lesson','compare'].map(name=>(...input)=>english(page[name](...input)));
 
 test('every step can be told and the last one shows the published result',()=>{
   for(const run of evidence.matrix){
@@ -184,4 +194,19 @@ test('the crash map shows the gap of each order',()=>{
   assert.deepEqual(none.changed.map(Boolean),[true,false,true]);
   assert.equal(none.rows[2].cells[0].text,'49: A ×3, B ×2');
   assert.ok(none.rows.every(({cells})=>cells.every(cell=>!cell.now)));
+});
+
+test('every sentence of the tests above has a Turkish twin without an English word',()=>{
+  for(const run of evidence.matrix)lesson(crashMap(evidence,run.request,feed),run.request.dedupe_key);
+  english([page.ORDERS,page.OUTCOMES]);
+  assert.ok(twins.size>150,`only ${twins.size} sentences`);
+  // Names of events, tools and program parts are the same in both languages.
+  const names=new Set('a b c constructor proto http sigkill sql after'.split(' ')), words=text=>text.toLowerCase().match(/\p{L}+/gu)??[];
+  for(const [en,tr] of twins){
+    assert.equal(Boolean(tr.trim()),Boolean(en),`"${en}" has no Turkish twin`);
+    assert.doesNotMatch(tr,/undefined|NaN|null|\[object|  /,en);
+    const left=words(tr).filter(word=>words(en).includes(word)&&!names.has(word));
+    assert.deepEqual(left,[],`"${tr}" still has English words`);
+    if(/\d\.\d/.test(en))assert.match(tr,/\d,\d/,`"${tr}": a Turkish number has a comma`);
+  }
 });
