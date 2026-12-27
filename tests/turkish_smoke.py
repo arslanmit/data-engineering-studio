@@ -1,6 +1,10 @@
-"""Walk through every lab that speaks Turkish and look for words that stayed English. The rules are in docs/DESIGN.md."""
+"""Walk through every lab that speaks Turkish and look for words that stayed English. The rules are in docs/DESIGN.md.
+
+STUDIO_TEST_PART=2/3 walks through the second third of the labs, so that several processes can share the work.
+"""
 
 import json
+import os
 import re
 import tempfile
 import threading
@@ -606,12 +610,13 @@ class TurkishSmoke(unittest.TestCase):
         return page
 
     def walks(self, studio=True):
-        for name, walk in WALKS.items():
-            yield name, f"{self.url}{name}.html", walk
-        for name, walk in LOCAL.items() if studio else ():
-            yield name + " in the local Studio", self.local + name, walk
-        for name, walk in RUNNER.items():
-            yield name + " with the local runner", f"{self.runner}{name}.html", walk
+        """Name, address and walk of each lab that belongs to this process."""
+        labs = [(name, f"{self.url}{name}.html", walk) for name, walk in WALKS.items()]
+        labs += [(name + " with the local runner", f"{self.runner}{name}.html", walk) for name, walk in RUNNER.items()]
+        if studio:
+            labs += [(name + " in the local Studio", self.local + name, walk) for name, walk in LOCAL.items()]
+        part, parts = map(int, os.environ.get("STUDIO_TEST_PART", "1/1").split("/"))
+        return labs[part - 1::parts]
 
     def test_no_english_is_left(self):
         """The words of the English page may not stand on the Turkish one. Each step also changes the language and back."""
