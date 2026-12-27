@@ -23,18 +23,19 @@ from web.server import Studio
 ROOT = Path(__file__).resolve().parents[1]
 # Names of people, tools, events and consumers, commands, units and words that Turkish engineers use as they are.
 NAMES = """
-    a addbatch airflow amazon api apply aqe arslan aws b broker bronze c cd chromium ci cloud coalesce commit cpu darwin databricks dataproc dau dbt delta dlq
-    docker duckdb emr eur executor gb gc gcp gib gold hashicorp hcl http json jsonl jvm kafka kappa kpi lakehouse lambda main manifest mb merge ms offset
-    parquet pub push python repartition rpo rto scala sh sha shuffle sigkill silver sla slo snowflake spark sql sqlite state storage sub t terraform topic ui
-    ümit usd utc
+    a addbatch airflow amazon api apply aqe arslan aws b broker bronze c cd chromium ci cloud coalesce commit cpu dag darwin databricks dataproc dau dbt delta
+    dlq docker duckdb emr eur executor gb gc gcp gib gold hash hashicorp hcl http ipynb json jsonl jvm kafka kappa kpi lakehouse lambda main manifest markdown
+    mb merge mib ms offset parquet pub push python repartition rpo rto scala sh sha shuffle sigkill silver sla slo snowflake spark sql sqlite state storage
+    sub t terraform topic ui ümit usd utc
 """
 # These words look the same in both languages. Some mean something else in Turkish: "an" is a moment and "on" is ten.
 TWINS = "an disk normal on plan program test"
 SAME = {word.casefold() for word in (NAMES + TWINS).split()}
 # An English term may stand in brackets behind its Turkish name. The learner will meet it again in an interview.
-TERMS = {"broadcast", "checksum", "cursor", "driver", "failover", "idempotence", "lag", "rebalance", "spill", "state", "transaction", "watermark"}
+TERMS = {"broadcast", "checksum", "cursor", "driver", "exchange", "failover", "idempotence", "lag", "rebalance", "spill", "state", "transaction", "watermark"}
 # Names that are ordinary words as well. They count only the way they stand here.
-PHRASES = ("Data Engineering Studio", "Traffic Storm", "Pages", "Right(Event)", "Left(InvalidLevel)")
+PHRASES = ("Data Engineering Studio", "Traffic Storm", "Pages", "Right(Event)", "Left(InvalidLevel)", "“Exchange”", "events(player, points)",
+           "SELECT", "WITH", "OPTIMIZE", "WRITE")
 # Names inside a sentence that are code: event_id, local[2], evt-042, InvalidLevel, java.lang.String and the path of a file.
 # An ending such as in "Kafka’dan" is no word either.
 CODE = re.compile(r"[’']\w+|\w+\[\d+\]|\b\w+(?:\.\w+){2,}\b|\b[a-z]+-\d+\b|\b(?:[A-Z][a-z]+){2,}\b|[\w./-]+\.(?:py|sql|json|ipynb|txt|scala|tf|sh|yml)\b")
@@ -46,7 +47,8 @@ READ = """() => [document.querySelector('title'), ...document.querySelectorAll('
   if (element.closest('script, style, noscript, .st-bar, .st-strip, .st-scene, .st-next')) return [];
   if (element.closest('code, samp, pre:not([role=status])') && !('words' in element.dataset)) return [];
   if (document.documentElement.lang === 'tr' && element.closest('[lang]').lang === 'en') return [];
-  return [...[...element.childNodes].filter(child => child.nodeType === Node.TEXT_NODE).map(child => child.data),
+  const nodes = element.matches('textarea') ? [] : [...element.childNodes]; // Here the learner writes code.
+  return [...nodes.filter(child => child.nodeType === Node.TEXT_NODE).map(child => child.data),
     ...['aria-label', 'aria-valuetext', 'title', 'placeholder', 'data-column'].map(name => element.getAttribute(name) ?? '')].map(text => text.trim()).filter(Boolean);
 })"""
 # What somebody has set up and where a run stands.
@@ -382,13 +384,121 @@ def execution(page):
     yield from answer(page, re.compile(r"/(execution|incidents)\.json$"), lambda: page.reload(wait_until="commit"), WITHOUT)
 
 
+def stopped_clock(page):
+    """A query takes 0 ms now, and nobody runs out of time before the walk says so."""
+    page.clock.install(time="2026-12-25T10:00:00Z")
+    page.clock.pause_at("2026-12-25T11:00:00Z")
+
+
+def filled(page, box, text, button, answer):
+    """Give a lab a text and wait until it has said something else than that it works."""
+    page.locator(box).fill(text)
+    page.click(button)
+    expect(page.locator(answer)).not_to_have_text(re.compile("…$"), timeout=35_000)
+
+
+def notebook(page):
+    expect(page.locator("#versions button")).to_have_count(3)
+    stopped_clock(page)
+    yield "start"
+    first, cell = page.locator(".execute").first, "#cells article:first-child "
+    yield from answer(page, "**/duckdb-eh.wasm", first.click, ("a cell", REAL))
+    filled(page, cell + "textarea", "DROP TABLE players", cell + ".execute", cell + "pre")
+    yield "no query"
+    page.click("#all")
+    page.click("#open")
+    yield "nothing saved"
+    page.click("#save")
+    yield "saved"
+    page.click("#open")
+    yield "opened again"
+    one = {"cell_type": "code", "source": "SELECT 1"}
+    for name, content in (
+        ("no JSON", "?"), ("another version", '{"nbformat": 3}'), ("no cells", json.dumps({"nbformat": 4, "cells": []})),
+        ("no text", json.dumps({"nbformat": 4, "cells": [{**one, "source": 1}]})),
+        ("another language", json.dumps({"nbformat": 4, "cells": [{**one, "metadata": {"language": "cobol"}}]})), ("too large", " " * 1_048_577),
+    ):
+        told = page.locator("#notice").text_content()
+        page.set_input_files("#file", {"name": "book.ipynb", "mimeType": "application/json", "buffer": content.encode()})
+        expect(page.locator("#notice")).not_to_have_text(told)
+        yield "import: " + name
+    page.click("#demo")
+    yield "shared example"
+    page.click("#start")
+    yield "challenge"
+    filled(page, "#answer", "SELECT 1 AS player", "#submit", "#grade")
+    yield "wrong answer"
+    page.select_option("#question", "count")
+    yield "second question"
+    page.fill("#answer", "SELECT player, count(*) AS awards FROM events WHERE points > 0 GROUP BY player ORDER BY player")
+    yield from answer(page, "**/duckdb-eh.wasm", lambda: page.click("#submit"), ("right answer", REAL))
+    page.click("#start")
+    page.clock.fast_forward(181_000)
+    yield "no time left"
+    page.select_option("#language", "scala")
+    yield "another program"
+    page.click("#begin")
+    yield "five minutes"
+    page.fill("#fix", "def awards(events: DataFrame): DataFrame = events")
+    yield "changed"
+    page.clock.fast_forward(301_000)
+    yield "five minutes later"
+    for strategy in ("smj", "salt", "aqe", "broadcast", "cache"):
+        page.select_option("#spark-strategy", strategy)
+        yield strategy
+        page.click("#spark-step")
+        yield strategy + ", its tasks"
+    page.click("#spark-step")
+    yield "the result of the plan"
+    page.click("#spark-play")
+    yield "the plan plays"
+    page.click("#spark-play")
+    page.select_option("#trial", "1")
+    yield "second run"
+    for step in each(page, "#versions button"):
+        yield step
+    yield from answer(page, "**/performance.json", lambda: page.reload(wait_until="commit"), WITHOUT)
+
+
+FAILED = "Private checks failed. Review positive-point filtering, duplicates, aliases, and player order."
+
+
+def notebook_runner(page):
+    """The same page on the computer of the learner, where Spark runs in a container."""
+    expect(page.locator("#versions button")).to_have_count(3)
+    page.route("**/api/runtime", lambda route: route.fulfill(json={"spark": True}))
+    page.reload()
+    expect(page.locator("#versions button")).to_have_count(3)
+    stopped_clock(page)
+    yield "start"
+    printed = {"output": "+-----+\n|total|\n+-----+\n|   10|\n+-----+\n"}
+    yield from answer(page, "**/api/cell", page.locator(".execute").nth(1).click, ("a cell", {"json": printed}),
+                      ("a cell that fails", {"json": {**printed, "error": "Spark exited with status 1."}}), ("no words", {"status": 500, "json": {}}))
+    page.click("#shared")
+    yield "nothing chosen"
+    page.click("#demo")
+    yield from answer(page, "**/api/session", lambda: page.click("#shared"), ("together", {"json": printed}),
+                      ("too slow", {"json": {"output": "", "error": "Cell timed out."}}))
+    page.click("#start")
+    yield "challenge"
+    yield from answer(page, "**/api/grade", lambda: page.click("#submit"),
+                      ("wrong answer", {"json": {"passed": False, "output": "Check duplicates, non-positive values, aliases and ascending order."}}),
+                      ("no query", {"status": 400, "json": {"output": "", "error": "Use one valid SELECT on events(player, points)."}}),
+                      ("right answer", {"json": {"passed": True, "output": "All three private checks passed."}}))
+    page.click("#begin")
+    yield "five minutes"
+    yield from answer(page, "**/api/grade", lambda: page.click("#check"),
+                      ("both faults are left", {"json": {"passed": False, "output": FAILED}}), ("no program", {"json": {"passed": False, "output": FAILED, "error": "Spark exited with status 1."}}),
+                      ("repaired", {"json": {"passed": True, "output": "All three private checks passed."}}))
+
+
 # Every lab that is not on the list ENGLISH in site/stops.js.
-WALKS = {"architecture": architecture, "ingestion": ingestion, "simulator": simulator, "execution": execution, "operations": operations, "streaming": streaming,
-         "resilience": resilience, "reliability": reliability}
+WALKS = {"architecture": architecture, "ingestion": ingestion, "simulator": simulator, "execution": execution, "notebook": notebook, "operations": operations,
+         "streaming": streaming, "resilience": resilience, "reliability": reliability}
 # The local Studio runs these labs itself and has other words for that. The test gives the measured answers, so that both walks see the same numbers.
 LOCAL = {"operations": partial(operations, data="**/api/operations"), "reliability": partial(reliability, data="**/api/reliability")}
 # lakehouse/runner/server.py serves the public site from the root of this computer, and these labs then ask it to run something.
-RUNNER = {"ingestion": ingestion_runner}
+RUNNER = {"ingestion": ingestion_runner, "notebook": notebook_runner}
 
 
 class TurkishSmoke(unittest.TestCase):
@@ -427,8 +537,9 @@ class TurkishSmoke(unittest.TestCase):
         if wide:
             context.add_init_script(f"addEventListener('DOMContentLoaded', {STRETCH})")
         page = context.new_page()
-        page.errors = []
+        page.errors, page.questions = [], []
         page.on("pageerror", lambda error: page.errors.append(str(error)))
+        page.on("dialog", lambda dialog: (page.questions.append(dialog.message), dialog.accept()))
         page.goto(address)
         return page
 
@@ -453,8 +564,10 @@ class TurkishSmoke(unittest.TestCase):
                     self.assertEqual(page.evaluate(STATE), state, f"{step}: the lab is another one after a change of the language")
                     page.evaluate(SPEAK, "en")
                     self.assertEqual(page.evaluate(READ), texts, f"{step}: the English words did not come back")
+                english.update(*map(words_of, page.questions))
                 self.assertGreater(len(english), 100)
                 self.assertEqual(page.errors, [])
+                questions = len(page.questions)
                 page, left = self.learner("tr", address), {}
                 self.assertEqual(page.locator("html").get_attribute("lang"), "tr")
                 expect(page.locator(".st-path")).not_to_contain_text("İngilizce")
@@ -464,6 +577,9 @@ class TurkishSmoke(unittest.TestCase):
                     for text in texts:
                         for word in words_of(text) & english - SAME:
                             left.setdefault(word, f"{step}: {text[:120]}")
+                self.assertEqual(len(page.questions), questions)
+                for text in page.questions:  # The browser asks them in a window of its own.
+                    self.assertEqual(words_of(text) & english - SAME, set(), text)
                 self.assertEqual(left, {})
                 self.assertEqual(page.errors, [])
 

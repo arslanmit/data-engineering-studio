@@ -1,6 +1,6 @@
 // What the local server of the labs says. It knows English only, so the Turkish twins of its messages stand here.
 // They come from lakehouse/runner/, lakehouse/grading.py and workspace_runner/, and {} is a part that changes. A message without a twin stays as it is.
-import {t} from './lab-words.js';
+import {reason, t} from './lab-words.js';
 
 export const TWINS = {
   'The program exited with status {}.': 'Program {} koduyla bitti.',
@@ -38,4 +38,10 @@ export function reported(message) {
     if (parts) return t(message, turkish.replaceAll('{}', () => parts.shift()));
   }
   return t(message, message);
+}
+
+/** What a failed check says. The server may explain its error with a second message, and post() in notebook.js keeps that as printed. */
+export function explained(error) {
+  const said = [reason(error), reported(error.printed ?? '')];
+  return t(...['en', 'tr'].map(language => said.map(words => words[language]).filter(Boolean).join('\n')));
 }

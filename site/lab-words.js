@@ -39,6 +39,13 @@ export function write(element, words, place = 'text') {
   return element;
 }
 
+/** Fills a box for the output of a program: first what the lab says, then what the program has printed. Only the words of the lab have two languages. */
+export function report(box, words, printed = '') {
+  const output = document.createElement('samp');
+  output.textContent = printed && '\n' + printed;
+  box.replaceChildren(write(document.createElement('span'), words), output);
+}
+
 globalThis.document?.addEventListener('studio-language', () => {
   for (const element of document.querySelectorAll('[data-words]')) for (const [place, words] of kept.get(element) ?? []) put(element, place, words);
 });
