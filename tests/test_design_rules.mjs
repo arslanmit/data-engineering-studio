@@ -366,13 +366,13 @@ test('pictures of code and rules follow the code', async () => {
 /* ---------- What the browser remembers ---------- */
 
 test('a browser may remember a language that nobody offers any more', () => {
-  const waiting = Object.keys(LANGUAGES).find(code => !languages.includes(code));
-  assert.deepEqual(languages, ['en', 'de']);
+  assert.equal(languages[0], 'en', 'English is the language of the source, so it comes first');
   for (const code of languages) {
+    assert.ok(LANGUAGES[code], `languages.js does not say how "${code}" writes a number`);
     state.setLanguage(code);
     assert.equal(state.language(), code);
   }
-  state.setLanguage(waiting);
+  state.setLanguage('xx');
   assert.equal(state.language(), 'en');
   assert.equal(state.say(t('Map', 'Karte', 'Harita')), 'Map');
   state.setLanguage('de');
