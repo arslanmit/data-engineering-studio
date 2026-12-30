@@ -1,27 +1,46 @@
-// The words that a lab writes, in English and Turkish. An element keeps both, and a change of the language only swaps them.
+// The words that a lab writes, in each language. An element keeps them all, and a change of the language only swaps them.
 // The elements themselves stay, and with them what somebody has set up, the step of a run and the focus. See docs/DESIGN.md.
+import {every, LANGUAGES, t} from './languages.js';
 import {language, say} from './studio-state.js';
 
-export const t = (en, tr) => ({en, tr});
+export {every, glue, numbers, t} from './languages.js';
+export {count} from './studio-state.js';
 
-/** 1,391.25 in English is 1.391,25 in Turkish. */
-export const count = (value, digits = 2) => value.toLocaleString(language() === 'tr' ? 'tr-TR' : 'en-US', {maximumFractionDigits: digits});
+const ready = words => typeof words === 'function' ? words() : words;
 
-/** What the words say now. They are {en, tr}, one text for both languages, or a function that returns one of these. */
-export const said = words => say(typeof words === 'function' ? words() : words);
+/** What the words say now. They are a text as in languages.js, a string for all languages, or a function that returns one of these. */
+export const said = words => say(ready(words));
 
-/** An error that says in both languages what went wrong. */
-export const fault = (en, tr) => Object.assign(Error(en), {words: t(en, tr)});
+/** An error that says in each language what went wrong: fault('No file.', 'Keine Datei.'), or with a text. Its message is the English one. */
+export function fault(...words) {
+  const text = typeof words[0] === 'object' ? words[0] : t(...words);
+  return Object.assign(Error(text.en), {words: text});
+}
 
-/** What an error says, as {en, tr}. A program that knows one language says the same in both. */
-export const reason = error => error.words ?? t(error.message, error.message);
+/** What an error says. A program that knows one language says the same in all. */
+export const reason = error => error.words ?? {en: error.message};
+
+/** Finds the twins of what a program says in English only. {} stands for a part that changes. A message without a twin stays as it is. */
+export function reporter(twins) {
+  const known = twins.map(words => [RegExp(`^${words.en.replace(/[.()?]/g, '\\$&').replaceAll('{}', '(.+)')}$`), words]);
+  return message => {
+    for (const [pattern, words] of known) {
+      const parts = pattern.exec(message)?.slice(1);
+      if (parts) return every(code => { let place = 0; return words[code]?.replaceAll('{}', () => parts[place++]); });
+    }
+    return {en: message};
+  };
+}
 
 const kept = new WeakMap(); // Of each element: a map from "text" or the name of an attribute to its words.
 
 function put(element, place, words) {
-  const now = said(words);
-  if (place !== 'text') element.setAttribute(place, now);
-  else if (element.textContent !== now) element.textContent = now; // The same words again would be news for a screen reader.
+  const text = ready(words), now = say(text);
+  if (place !== 'text') { element.setAttribute(place, now); return; }
+  if (element.textContent !== now) element.textContent = now; // The same words again would be news for a screen reader.
+  // What a program says in English only keeps its English voice on the page of another language.
+  if (typeof text === 'object' && language() !== 'en' && !text[language()]) element.lang = 'en';
+  else element.removeAttribute('lang');
 }
 
 /**
@@ -33,13 +52,12 @@ export function write(element, words, place = 'text') {
   kept.get(element).set(place, words);
   element.dataset.words = '';
   // From now on the lab speaks here and not the page, see translate() in studio-shell.js.
-  element.removeAttribute(place === 'text' ? 'data-tr' : 'data-tr-' + place);
-  if (place === 'text') element.removeAttribute('lang');
+  for (const code of Object.keys(LANGUAGES)) element.removeAttribute(`data-${code}${place === 'text' ? '' : '-' + place}`);
   put(element, place, words);
   return element;
 }
 
-/** Fills a box for the output of a program: first what the lab says, then what the program has printed. Only the words of the lab have two languages. */
+/** Fills a box for the output of a program: first what the lab says, then what the program has printed. Only the words of the lab change with the language. */
 export function report(box, words, printed = '') {
   const output = document.createElement('samp');
   output.textContent = printed && '\n' + printed;

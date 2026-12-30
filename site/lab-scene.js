@@ -4,7 +4,7 @@ import {scenes} from './scenes-labs.js';
 import {stopAt} from './stops.js';
 import {onChange, say} from './studio-state.js';
 
-const MISSING = {en: 'The picture did not load. The lab below works without it.', tr: 'Resim yüklenemedi. Aşağıdaki laboratuvar onsuz da çalışır.'};
+const MISSING = {en: 'The picture did not load. The lab below works without it.', de: 'Das Bild wurde nicht geladen. Das Labor darunter funktioniert auch ohne.', tr: 'Resim yüklenemedi. Aşağıdaki laboratuvar onsuz da çalışır.'};
 
 async function recorded(name) {
   const response = await fetch('./pictures.json');
@@ -82,7 +82,8 @@ function together(mount, picture, {lab: links, keep, form}) {
   }
 
   for (const kind of ['input', 'change', 'click']) document.addEventListener(kind, event => {
-    if (telling || event.composedPath().includes(mount)) return;
+    // The list of languages in the bar reports a change as well, and it is no choice in the lab.
+    if (telling || event.composedPath().some(part => part === mount || part.matches?.('.st-bar'))) return;
     if (event.target.closest?.(linked) && (kind === 'change' || event.target.closest('button'))) given = setUp();
     // Whoever sets something in the lab goes on there, so the picture joins them. A click beside the controls is no step.
     // Before the guess nothing counts. A field reports its change late, when the guess takes the focus away.

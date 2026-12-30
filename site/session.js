@@ -22,20 +22,20 @@ def awards(events: DataFrame): DataFrame =
 
 function decode(raw){
   let doc;
-  try{doc=JSON.parse(raw);}catch(error){throw fault(error.message,'Bu dosya okunamıyor, çünkü içeriği geçerli bir JSON değil.');}
-  if(doc.nbformat!==4 || !Array.isArray(doc.cells)) throw fault('Expected a v4 notebook.','Bu, 4. sürümden bir defter değil.');
+  try{doc=JSON.parse(raw);}catch(error){throw fault(error.message,'Diese Datei lässt sich nicht lesen, weil sie kein gültiges JSON enthält.','Bu dosya okunamıyor, çünkü içeriği geçerli bir JSON değil.');}
+  if(doc.nbformat!==4 || !Array.isArray(doc.cells)) throw fault('Expected a v4 notebook.','Das ist kein Notebook der Version 4.','Bu, 4. sürümden bir defter değil.');
   const kernel=doc.metadata?.language_info?.name || doc.metadata?.kernelspec?.language || 'python';
   const cells=doc.cells.filter(c=>c.cell_type==='code');
-  if(!cells.length||cells.length>60) throw fault('Import 1–60 code cells.','Defterde 1 ile 60 arasında kod hücresi olmalı.');
+  if(!cells.length||cells.length>60) throw fault('Import 1–60 code cells.','Das Notebook muss 1 bis 60 Codezellen haben.','Defterde 1 ile 60 arasında kod hücresi olmalı.');
   return cells.map(c=>{
     const source=Array.isArray(c.source)?c.source.join(''):c.source;
-    if(typeof source!=='string') throw fault('Invalid cell source.','Bir hücrenin içeriği geçersiz.');
+    if(typeof source!=='string') throw fault('Invalid cell source.','Der Inhalt einer Zelle ist ungültig.','Bir hücrenin içeriği geçersiz.');
     let language=c.metadata?.studio_language || c.metadata?.language || kernel;
     const magic=source.match(/^%%?(sql|scala|python|pyspark)\s*\n/i);
     if(magic) language=magic[1];
     language=String(language).toLowerCase();
     if(language==='python'||language==='python3') language='pyspark';
-    if(!['duck','sql','pyspark','scala'].includes(language)) throw fault('Unsupported cell language.','Bir hücrenin dili desteklenmiyor.');
+    if(!['duck','sql','pyspark','scala'].includes(language)) throw fault('Unsupported cell language.','Die Sprache einer Zelle wird nicht unterstützt.','Bir hücrenin dili desteklenmiyor.');
     return {language,code:source.slice(magic?.[0].length||0)};
   });
 }
@@ -58,24 +58,24 @@ export function studio(local,add,post){
       return {cell_type:'code',id:'studio-'+i,execution_count:null,metadata:{studio_language:language},outputs:[],source:code};
     });
     const raw=JSON.stringify({nbformat:4,nbformat_minor:5,metadata:{},cells},null,2);
-    if(cells.length>60||new Blob([raw]).size>1048576) throw fault('Save up to 60 cells and 1 MiB.','En çok 60 hücre ve 1 MiB kaydedebilirsin.');
+    if(cells.length>60||new Blob([raw]).size>1048576) throw fault('Save up to 60 cells and 1 MiB.','Du kannst höchstens 60 Zellen und 1 MiB speichern.','En çok 60 hücre ve 1 MiB kaydedebilirsin.');
     return raw;
   }
   function restore(raw){
-    if(!raw) throw fault('No local save found.','Bu tarayıcıda kayıtlı bir defter yok.');
+    if(!raw) throw fault('No local save found.','In diesem Browser ist kein Notebook gespeichert.','Bu tarayıcıda kayıtlı bir defter yok.');
     const cells=decode(raw);
-    if(!confirm(said(t('Replace current cells? Unsaved edits will be lost.','Hücreler değiştirilsin mi? Kaydetmediğin değişiklikler kaybolur.')))) return;
+    if(!confirm(said(t('Replace current cells? Unsaved edits will be lost.','Die aktuellen Zellen ersetzen? Nicht gespeicherte Änderungen gehen verloren.','Hücreler değiştirilsin mi? Kaydetmediğin değişiklikler kaybolur.')))) return;
     el('cells').replaceChildren();
     cells.forEach(c=>append(c));
     el('batch').hidden=true;
-    notice(t('Opened '+cells.length+' code cells. Markdown and output were skipped. Nothing executed.',cells.length+' kod hücresi açıldı. Markdown ve çıktılar atlandı. Hiçbir şey çalıştırılmadı.'));
+    notice(t('Opened '+cells.length+' code cells. Markdown and output were skipped. Nothing executed.',cells.length+(cells.length===1?' Codezelle':' Codezellen')+' geöffnet. Markdown und Ausgaben wurden übersprungen. Es wurde nichts ausgeführt.',cells.length+' kod hücresi açıldı. Markdown ve çıktılar atlandı. Hiçbir şey çalıştırılmadı.'));
   }
   function handle(fn){
     return async()=>{try{await fn();}catch(e){notice(reason(e));}};
   }
   el('save').onclick=handle(()=>{
     localStorage.setItem(storage,serialize());
-    notice(t('Saved this notebook in this browser. The next save replaces this copy.','Defter bu tarayıcıya kaydedildi. Sonraki kayıt bu kopyanın yerine geçer.'));
+    notice(t('Saved this notebook in this browser. The next save replaces this copy.','Das Notebook ist in diesem Browser gespeichert. Das nächste Speichern ersetzt diese Kopie.','Defter bu tarayıcıya kaydedildi. Sonraki kayıt bu kopyanın yerine geçer.'));
   });
   el('open').onclick=handle(()=>restore(localStorage.getItem(storage)));
   el('export').onclick=handle(()=>{
@@ -90,7 +90,7 @@ export function studio(local,add,post){
     const file=el('file').files[0];
     el('file').value='';
     if(!file)return;
-    if(file.size>1048576)throw fault('Import up to 1 MiB.','Dosya en çok 1 MiB olabilir.');
+    if(file.size>1048576)throw fault('Import up to 1 MiB.','Die Datei darf höchstens 1 MiB groß sein.','Dosya en çok 1 MiB olabilir.');
     restore(await file.text());
   });
   el('demo').onclick=()=>{
@@ -106,14 +106,14 @@ export function studio(local,add,post){
     out.hidden=false;
     if(!cells.length||cells.length>6||cells.some(c=>c.language==='duck')||
       (cells.some(c=>c.language==='scala')&&!cells.every(c=>c.language==='scala'))){
-      report(out,t('Choose 1–6 PySpark / Spark SQL cells, or only Scala cells.','1 ile 6 arasında PySpark / Spark SQL hücresi ya da yalnızca Scala hücreleri seç.'));return;
+      report(out,t('Choose 1–6 PySpark / Spark SQL cells, or only Scala cells.','Wähle 1 bis 6 Zellen mit PySpark / Spark SQL oder nur Scala-Zellen.','1 ile 6 arasında PySpark / Spark SQL hücresi ya da yalnızca Scala hücreleri seç.'));return;
     }
     const controls=['cells','session','io-tools','all','add'];
     controls.forEach(id=>el(id).inert=true);
-    report(out,t('Starting a disposable SparkSession…','Geçici bir SparkSession başlatılıyor…'));
+    report(out,t('Starting a disposable SparkSession…','Eine SparkSession nur für diesen Lauf startet …','Geçici bir SparkSession başlatılıyor…'));
     try {
       const {output}=await post('session',{cells});
-      report(out,t('Shared batch completed','Seçilen hücreler birlikte çalıştı'),output);
+      report(out,t('Shared batch completed','Die ausgewählten Zellen sind zusammen gelaufen','Seçilen hücreler birlikte çalıştı'),output);
     } catch(e){report(out,reason(e),e.printed);}
     finally{controls.forEach(id=>el(id).inert=false);}
   };
@@ -127,9 +127,9 @@ export function studio(local,add,post){
     lang=el('language').value;
     el('correct').textContent=prompts[lang];
     el('fix').value=drafts[lang]??prompts[lang].replace('events.filter','events.distinct().filter').replace('> 0','>= 0');
-    tell('remaining',t('5 min','5 dk'));
+    tell('remaining',t('5 min','5 min','5 dk'));
     el('check').disabled=true;
-    tell('verdict',local?t('Start to enable hidden checks.','Gizli kontrolleri açmak için süreyi başlat.'):t('Practice here. Private tests need the local Spark runner.','Burada alıştırma yapabilirsin. Gizli testler yerel Spark ortamı ister.'));
+    tell('verdict',local?t('Start to enable hidden checks.','Starte die Zeit, dann sind die verdeckten Prüfungen verfügbar.','Gizli kontrolleri açmak için süreyi başlat.'):t('Practice here. Private tests need the local Spark runner.','Hier kannst du üben. Die verdeckten Tests brauchen den lokalen Runner mit Spark.','Burada alıştırma yapabilirsin. Gizli testler yerel Spark ortamı ister.'));
     el('reveal').open=false;
     until=0;
   }
@@ -141,10 +141,10 @@ export function studio(local,add,post){
     until=Date.now()+300000;
     el('check').disabled=!local;
     el('reveal').open=false;
-    tell('verdict',local?t('Fix both defects and submit.','İki hatayı da düzelt ve gönder.'):t('Practice only · use the local runner to grade.','Yalnızca alıştırma · değerlendirme için yerel ortamı kullan.'));
+    tell('verdict',local?t('Fix both defects and submit.','Behebe beide Fehler und starte die Tests.','İki hatayı da düzelt ve gönder.'):t('Practice only · use the local runner to grade.','Nur zum Üben · für die Bewertung brauchst du den lokalen Runner.','Yalnızca alıştırma · değerlendirme için yerel ortamı kullan.'));
     function tick(){
       const s=Math.ceil((until-Date.now())/1000);
-      tell('remaining',s>0?t(s+' s',s+' sn'):t('Time up','Süre doldu'));
+      tell('remaining',s>0?t(s+' s',s+' s',s+' sn'):t('Time up','Zeit ist um','Süre doldu'));
       if(s<=0){clearInterval(timer);el('check').disabled=true;}
     }
     tick();
@@ -153,19 +153,19 @@ export function studio(local,add,post){
   el('fix').oninput=()=>{
     token++;
     drafts[lang]=el('fix').value;
-    tell('verdict',t('Edited · ungraded','Değişti · henüz değerlendirilmedi'));
+    tell('verdict',t('Edited · ungraded','Geändert · noch nicht bewertet','Değişti · henüz değerlendirilmedi'));
     el('check').disabled=!local||Date.now()>=until;
   };
   el('check').onclick=async()=>{
     if(Date.now()>=until)return;
     const id=++token;
     el('check').disabled=true;
-    tell('verdict',t('Evaluating in Spark…','Spark’ta değerlendiriliyor…'));
+    tell('verdict',t('Evaluating in Spark…','Spark wertet aus …','Spark’ta değerlendiriliyor…'));
     try{
       const r=await post('grade',{language:lang,code:el('fix').value});
       if(id!==token)return;
       tell('verdict',reported(r.output));
-      if(r.passed){clearInterval(timer);until=0;tell('remaining',t('Passed','Geçti'));}
+      if(r.passed){clearInterval(timer);until=0;tell('remaining',t('Passed','Bestanden','Geçti'));}
     }catch(e){if(id===token)tell('verdict',explained(e));}
     finally{if(id===token)el('check').disabled=Date.now()>=until;}
   };

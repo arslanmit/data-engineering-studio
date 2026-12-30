@@ -17,6 +17,7 @@ from ingestion.acceptance import CHECKS as INGESTION_CHECKS
 from release.acceptance import CHECKS as RELEASE_CHECKS
 from scripts.build_site import build
 from scripts.site_look import LOOK
+from tests.language_support import speak, untranslated
 from tests.workspace_support import ROOT, WIDE_TEXT
 from warehouse.acceptance import CHECKS as WAREHOUSE_CHECKS
 from warehouse.lab import questions
@@ -990,7 +991,7 @@ class SiteSmoke(unittest.TestCase):
         expect(page.locator("#source")).to_contain_text("is_incremental()")
         self.assertFalse(page.evaluate("document.documentElement.scrollWidth > innerWidth"))
 
-    def test_project_subpath_responsive_bilingual_and_operable_offline(self):
+    def test_project_subpath_responsive_translated_and_operable_offline(self):
         for width in (320, 390, 768, 1366):
             with self.subTest(width=width):
                 context = self.browser.new_context(viewport={"width": width, "height": 900})
@@ -1167,14 +1168,14 @@ class SiteSmoke(unittest.TestCase):
         expect(status).to_contain_text("Verified sales")
         page.get_by_text("Inspect pipeline output").click()
         expect(page.locator("#result-json")).to_contain_text('"revenue_cents"')
-        page.get_by_role("button", name="Türkçe").click()
-        expect(page.locator("html")).to_have_attribute("lang", "tr")
+        speak(page, "de")
+        expect(page.locator("html")).to_have_attribute("lang", "de")
         expect(page.locator("#case")).to_have_value("available · restore")
-        expect(status).to_contain_text("Doğrulanan satış")
+        expect(status).to_contain_text("Geprüfte Verkäufe")
         self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 320)
         context.set_offline(False)
         page.get_by_role("link", name="Purchase Replay").click()
-        expect(page.locator("html")).to_have_attribute("lang", "tr")
+        expect(page.locator("html")).to_have_attribute("lang", "de")
 
     def check_page(self, context, width):
         page = context.new_page()
@@ -1206,10 +1207,13 @@ class SiteSmoke(unittest.TestCase):
         expect(page.locator("#verified")).to_have_text("$9.98")
         expect(page.locator("#sales")).to_have_text("2")
         self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
-        page.get_by_role("button", name="Türkçe").click()
-        expect(page.locator("html")).to_have_attribute("lang", "tr")
-        expect(page.get_by_role("status")).to_contain_text("Doğru")
+        english = set()
+        untranslated(page, english)
+        speak(page, "de")
+        expect(page.locator("html")).to_have_attribute("lang", "de")
+        expect(page.get_by_role("status")).to_contain_text("Richtig")
         expect(page.locator("#verified")).to_contain_text("9,98")
+        self.assertEqual(untranslated(page, english), [])
         self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
         self.assertEqual(errors, [])
         self.assertCountEqual(requests, [self.url, *(self.url + name for name in (

@@ -18,8 +18,8 @@
   <main id="main" class="shell">
     <section class="hero" aria-labelledby="page-title">
       <div>
-        <h1 id="page-title" data-tr="Oyun Analitiği Laboratuvarı">Gaming Analytics Lab</h1>
-        <p data-tr="Ürün ve oyun ekonomisi kararları için SQL yaz. Her sorguyu DuckDB’de çalıştır, planına bak ve sonucu hedefle karşılaştır.">Write SQL for product and economy decisions. Run each query in DuckDB, inspect its plan and compare the result with the exercise target.</p>
+        <h1 id="page-title" data-de="Gaming-Analytics-Labor" data-tr="Oyun Analitiği Laboratuvarı">Gaming Analytics Lab</h1>
+        <p data-de="Schreib SQL für Entscheidungen zu Produkt und Spielökonomie. Führe jede Abfrage in DuckDB aus, sieh dir ihren Plan an und vergleiche das Ergebnis mit dem Ziel der Aufgabe." data-tr="Ürün ve oyun ekonomisi kararları için SQL yaz. Her sorguyu DuckDB’de çalıştır, planına bak ve sonucu hedefle karşılaştır.">Write SQL for product and economy decisions. Run each query in DuckDB, inspect its plan and compare the result with the exercise target.</p>
       </div>
       <dl class="environment">
         <div><dt>Execution</dt><dd>DuckDB in this browser</dd></div>
@@ -44,7 +44,7 @@
           <button id="use-solution" type="button">Use reference query</button>
         </div>
         <details class="dataset">
-          <summary data-tr="Veri kümesinin şeması">Dataset schema</summary>
+          <summary data-de="Schema der Daten" data-tr="Veri kümesinin şeması">Dataset schema</summary>
           <pre><code id="schema"></code></pre>
         </details>
       </aside>
@@ -73,15 +73,15 @@
         </section>
         <p id="feedback" role="status" class="feedback">Run the starter query or replace it with your own.</p>
         <section id="results" class="panel" aria-labelledby="results-heading" hidden>
-          <h2 id="results-heading" data-tr="Sonuç">Result</h2>
+          <h2 id="results-heading" data-de="Ergebnis" data-tr="Sonuç">Result</h2>
           <p id="result-info" class="muted"></p>
           <div id="chart"></div>
           <div id="result-table" class="table-scroll"></div>
         </section>
         <section id="plan" class="panel" aria-labelledby="plan-heading" hidden>
-          <h2 id="plan-heading" data-tr="Çalışan sorgunun planı">Executed query plan</h2>
+          <h2 id="plan-heading" data-de="Ausgeführter Abfrageplan" data-tr="Çalışan sorgunun planı">Executed query plan</h2>
           <p id="plan-info" class="muted"></p>
-          <p class="muted" data-tr="Planı girdiden sonuca doğru oku. Sürelerden önce satır sayılarını ve filtreleri karşılaştır. Gösterilen süre bu tarayıcıya ve bu veriye aittir.">Read operators from the input scans toward the result. Compare rows and filters before comparing runtimes. The displayed runtime belongs to this browser and fixture.</p>
+          <p class="muted" data-de="Lies die Operatoren von den Scans der Eingabe bis zum Ergebnis. Vergleiche erst Zeilen und Filter, dann die Laufzeiten. Die angezeigte Laufzeit gilt für diesen Browser und diese Testdaten." data-tr="Planı girdiden sonuca doğru oku. Sürelerden önce satır sayılarını ve filtreleri karşılaştır. Gösterilen süre bu tarayıcıya ve bu veriye aittir.">Read operators from the input scans toward the result. Compare rows and filters before comparing runtimes. The displayed runtime belongs to this browser and fixture.</p>
           <pre><code id="plan-text"></code></pre>
         </section>
       </div>

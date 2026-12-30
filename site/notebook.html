@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en" class="studio"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title data-tr="Spark Performans Defteri · Ümit Arslan">Spark Performance Notebook · Ümit Arslan</title>
+<title data-de="Spark Performance Notebook · Ümit Arslan" data-tr="Spark Performans Defteri · Ümit Arslan">Spark Performance Notebook · Ümit Arslan</title>
 <link rel="stylesheet" href="./lakehouse.css"><link rel="stylesheet" href="./notebook.css">
 <link rel="stylesheet" href="./spark-dag.css">
 <link rel="stylesheet" href="./studio-look.css">
@@ -9,25 +9,25 @@
 <header class="st-bar" id="studio-bar"><a class="st-name" href="./"><strong>Ümit Arslan</strong></a></header>
 <nav class="st-strip" id="studio-strip"></nav>
 <main>
-<div class="st-tools"><a href="./lakehouse.html">Lakehouse</a><a href="./execution.html" data-tr="Spark Gezgini ↗">Spark Explorer ↗</a><a href="./workspace.html" data-tr="Çalışma alanı ↗">Workspace ↗</a><a href="#dag">DAG</a><a href="#metrics" data-tr="Ölçüm">Benchmark</a><a href="#delta" data-tr="Delta günlüğü">Delta log</a><button id="present" aria-pressed="false" data-tr="Sunum görünümü">Presenter view</button></div>
-<small data-tr="SPARK / PERFORMANS MÜHENDİSLİĞİ">SPARK / PERFORMANCE ENGINEERING</small>
-<h1 data-tr="Zaman nereye gidiyor?">Where does the time go?</h1>
-<p data-tr="Bir hücre çalıştır, bir shuffle’ı izle ve aynı sonucu veren iki fiziksel planı karşılaştır.">Run a cell, follow a shuffle and compare two physical plans for the same result.</p>
+<div class="st-tools"><a href="./lakehouse.html">Lakehouse</a><a href="./execution.html" data-de="Spark Explorer ↗" data-tr="Spark Gezgini ↗">Spark Explorer ↗</a><a href="./workspace.html" data-de="Workspace ↗" data-tr="Çalışma alanı ↗">Workspace ↗</a><a href="#dag">DAG</a><a href="#metrics" data-de="Benchmark" data-tr="Ölçüm">Benchmark</a><a href="#delta" data-de="Delta-Log" data-tr="Delta günlüğü">Delta log</a><button id="present" aria-pressed="false" data-de="Präsentation" data-tr="Sunum görünümü">Presenter view</button></div>
+<small data-de="SPARK / PERFORMANCE ENGINEERING" data-tr="SPARK / PERFORMANS MÜHENDİSLİĞİ">SPARK / PERFORMANCE ENGINEERING</small>
+<h1 data-de="Wo bleibt die Zeit?" data-tr="Zaman nereye gidiyor?">Where does the time go?</h1>
+<p data-de="Führe eine Zelle aus, verfolge einen Shuffle und vergleiche zwei physische Pläne für dasselbe Ergebnis." data-tr="Bir hücre çalıştır, bir shuffle’ı izle ve aynı sonucu veren iki fiziksel planı karşılaştır.">Run a cell, follow a shuffle and compare two physical plans for the same result.</p>
 <div class="st-scene"></div>
 <section>
-<header><strong data-tr="01 / Defter">01 / Notebook</strong><span id="runtime"></span></header>
+<header><strong data-de="01 / Notebook" data-tr="01 / Defter">01 / Notebook</strong><span id="runtime"></span></header>
 <p id="scope"></p>
 <div class="row" id="io-tools">
-<button id="save" data-tr="Bu tarayıcıya kaydet">Save locally</button><button id="open" data-tr="Yeniden aç">Reopen</button>
-<button id="export" data-tr=".ipynb olarak indir">Export .ipynb</button><button id="load" data-tr=".ipynb yükle">Import .ipynb</button>
+<button id="save" data-de="Lokal speichern" data-tr="Bu tarayıcıya kaydet">Save locally</button><button id="open" data-de="Wieder öffnen" data-tr="Yeniden aç">Reopen</button>
+<button id="export" data-de=".ipynb exportieren" data-tr=".ipynb olarak indir">Export .ipynb</button><button id="load" data-de=".ipynb importieren" data-tr=".ipynb yükle">Import .ipynb</button>
 <input hidden type="file" id="file" accept=".ipynb">
-</div><p id="notice" role="status" data-tr="Yalnızca kod · çıktı ya da parola gerekmez. Yüklediğin kodu çalıştırmadan önce gözden geçir.">Code only · no output or credentials required. Review imported code before running.</p>
-<div id="session"><strong data-tr="Ortak SparkSession">Shared SparkSession</strong>
-<p data-tr="Sırayla en çok altı hücre seç. PySpark ile Spark SQL’i karıştırabilir ya da Scala hücrelerini birlikte seçebilirsin. Her koşu sıfırdan başlar. Durumu (state) yalnızca seçtiğin hücreler paylaşır.">Select up to six cells in order. Mix PySpark and Spark SQL, or select Scala cells together. Each run starts fresh. Only the selected batch shares state.</p>
-<div class="row"><button id="demo" data-tr="Ortak örneği ekle">Append shared example</button><button id="shared" data-tr="Seçilenleri birlikte çalıştır">Run selected together</button></div>
+</div><p id="notice" role="status" data-de="Nur Code · weder Ausgaben noch Zugangsdaten nötig. Sieh dir importierten Code an, bevor du ihn ausführst." data-tr="Yalnızca kod · çıktı ya da parola gerekmez. Yüklediğin kodu çalıştırmadan önce gözden geçir.">Code only · no output or credentials required. Review imported code before running.</p>
+<div id="session"><strong data-de="Gemeinsame SparkSession" data-tr="Ortak SparkSession">Shared SparkSession</strong>
+<p data-de="Wähle bis zu sechs Zellen der Reihe nach aus. Du kannst PySpark und Spark SQL mischen oder mehrere Scala-Zellen zusammen wählen. Jeder Lauf beginnt von vorn. Nur die ausgewählten Zellen teilen ihren Zustand." data-tr="Sırayla en çok altı hücre seç. PySpark ile Spark SQL’i karıştırabilir ya da Scala hücrelerini birlikte seçebilirsin. Her koşu sıfırdan başlar. Durumu (state) yalnızca seçtiğin hücreler paylaşır.">Select up to six cells in order. Mix PySpark and Spark SQL, or select Scala cells together. Each run starts fresh. Only the selected batch shares state.</p>
+<div class="row"><button id="demo" data-de="Beispiel anhängen" data-tr="Ortak örneği ekle">Append shared example</button><button id="shared" data-de="Auswahl zusammen ausführen" data-tr="Seçilenleri birlikte çalıştır">Run selected together</button></div>
 <pre id="batch" role="status" hidden></pre></div>
 <div id="cells"></div>
-<div class="row"><button id="add" data-tr="+ Hücre">+ Cell</button><button id="all" data-tr="Hepsini çalıştır">Run all</button><a href="https://github.com/arslanmit/data-engineering-studio/tree/main/lakehouse/runner" data-tr="Yerel kurulum ↗">Local setup ↗</a></div>
+<div class="row"><button id="add" data-de="+ Zelle" data-tr="+ Hücre">+ Cell</button><button id="all" data-de="Alle ausführen" data-tr="Hepsini çalıştır">Run all</button><a href="https://github.com/arslanmit/data-engineering-studio/tree/main/lakehouse/runner" data-de="Lokale Einrichtung ↗" data-tr="Yerel kurulum ↗">Local setup ↗</a></div>
 </section>
 <template id="cell">
 <article><div class="row"><label><span class="language">Language</span> <select><option value="duck">DuckDB SQL</option><option value="sql">Spark SQL</option><option value="pyspark">PySpark</option><option value="scala">Scala</option></select></label>
@@ -35,61 +35,61 @@
 <textarea spellcheck="false" aria-label="Cell code"></textarea><pre role="status"></pre></article>
 </template>
 <section id="exam">
-<header><strong data-tr="02 / Mülakat sorusu">02 / Interview challenge</strong><output id="timer" data-tr="3 dakika">3 minutes</output></header>
-<label><span data-tr="Soru">Question</span> <select id="question"><option value="sum" data-tr="Kazanılan puan">Points earned</option><option value="count" data-tr="Ödül sayısı">Award count</option></select></label>
-<p id="prompt"><span data-question="sum" data-tr="DuckDB’de her oyuncunun yalnızca pozitif puanlarını topla. Tekrar eden ödülleri koru, pozitif puanı olmayan oyuncuları çıkar. {0} ve {1} sütunlarını oyuncuya göre artan sırayla döndür.">In DuckDB, sum only positive points per player. Keep repeated awards, exclude players without positive points and sort by player ascending. Return <code>player</code> and <code>total</code>.</span>
-<span data-question="count" hidden data-tr="En az bir pozitif ödülü olan her oyuncunun pozitif ödüllerini say. Tekrar eden ödülleri koru. {0} ve {1} sütunlarını oyuncuya göre artan sırayla döndür.">Count positive awards for each player with at least one positive award. Keep repeated awards. Return <code>player</code> and <code>awards</code> in ascending player order.</span></p>
+<header><strong data-de="02 / Interviewaufgabe" data-tr="02 / Mülakat sorusu">02 / Interview challenge</strong><output id="timer" data-de="3 Minuten" data-tr="3 dakika">3 minutes</output></header>
+<label><span data-de="Frage" data-tr="Soru">Question</span> <select id="question"><option value="sum" data-de="Verdiente Punkte" data-tr="Kazanılan puan">Points earned</option><option value="count" data-de="Zahl der Belohnungen" data-tr="Ödül sayısı">Award count</option></select></label>
+<p id="prompt"><span data-question="sum" data-de="Summiere in DuckDB für jeden Spieler nur die positiven Punkte. Behalte wiederholte Belohnungen, lass Spieler ohne positive Punkte weg und sortiere aufsteigend nach Spieler. Gib {0} und {1} zurück." data-tr="DuckDB’de her oyuncunun yalnızca pozitif puanlarını topla. Tekrar eden ödülleri koru, pozitif puanı olmayan oyuncuları çıkar. {0} ve {1} sütunlarını oyuncuya göre artan sırayla döndür.">In DuckDB, sum only positive points per player. Keep repeated awards, exclude players without positive points and sort by player ascending. Return <code>player</code> and <code>total</code>.</span>
+<span data-question="count" hidden data-de="Zähle die positiven Belohnungen für jeden Spieler, der mindestens eine hat. Behalte wiederholte Belohnungen. Gib {0} und {1} zurück, aufsteigend nach Spieler sortiert." data-tr="En az bir pozitif ödülü olan her oyuncunun pozitif ödüllerini say. Tekrar eden ödülleri koru. {0} ve {1} sütunlarını oyuncuya göre artan sırayla döndür.">Count positive awards for each player with at least one positive award. Keep repeated awards. Return <code>player</code> and <code>awards</code> in ascending player order.</span></p>
 <code>events(player, points) → (1,5), (1,5), (2,-3), (3,2)</code>
-<textarea id="answer" spellcheck="false" aria-label="SQL answer" data-tr-aria-label="SQL yanıtın">SELECT * FROM events</textarea>
-<div class="row"><button id="start" data-tr="Süreyi başlat">Start challenge</button><button id="submit" disabled data-tr="Yanıtı kontrol et">Check answer</button></div>
+<textarea id="answer" spellcheck="false" aria-label="SQL answer" data-de-aria-label="Deine SQL-Antwort" data-tr-aria-label="SQL yanıtın">SELECT * FROM events</textarea>
+<div class="row"><button id="start" data-de="Aufgabe starten" data-tr="Süreyi başlat">Start challenge</button><button id="submit" disabled data-de="Antwort prüfen" data-tr="Yanıtı kontrol et">Check answer</button></div>
 <p id="grade" role="status"></p>
-<details id="solution"><summary data-tr="Çözüm ve gerekçesi">Solution & reasoning</summary>
+<details id="solution"><summary data-de="Lösung und Begründung" data-tr="Çözüm ve gerekçesi">Solution & reasoning</summary>
 <pre id="example">SELECT player, SUM(points) AS total
 FROM events WHERE points &gt; 0
 GROUP BY player ORDER BY player</pre>
-<span data-question="sum" data-tr="Negatif ödülleri dışarıda bırakmak için gruplamadan önce filtrele. {0} aynı değerde tekrar eden ödülleri atardı.">Filter before grouping to exclude negative awards. <code>DISTINCT</code> would drop repeated awards of equal value.</span>
-<span data-question="count" hidden data-tr="Saymadan önce filtrele. {0} aynı değerdeki iki ödülü tek ödül sayardı.">Filter before counting. <code>COUNT(DISTINCT points)</code> would merge two awards of the same value.</span></details>
+<span data-question="sum" data-de="Filtere vor dem Gruppieren, damit negative Belohnungen wegfallen. {0} würde wiederholte Belohnungen mit demselben Wert verwerfen." data-tr="Negatif ödülleri dışarıda bırakmak için gruplamadan önce filtrele. {0} aynı değerde tekrar eden ödülleri atardı.">Filter before grouping to exclude negative awards. <code>DISTINCT</code> would drop repeated awards of equal value.</span>
+<span data-question="count" hidden data-de="Filtere vor dem Zählen. {0} würde aus zwei Belohnungen mit demselben Wert eine machen." data-tr="Saymadan önce filtrele. {0} aynı değerdeki iki ödülü tek ödül sayardı.">Filter before counting. <code>COUNT(DISTINCT points)</code> would merge two awards of the same value.</span></details>
 </section>
-<section id="debug"><header><strong data-tr="Hata ayıklama mülakatı · Spark">Debugging interview · Spark</strong><output id="remaining">5 min</output></header>
-<p data-tr="{0} işlevini düzelt. Her oyuncunun pozitif puanlarını topla, tekrar eden ödülleri koru, pozitif puanı olmayanları çıkar ve oyuncuya göre sırala. {1} ve {2} sütunlarını döndür. Girdinin iki sütunu da boş olabilen tam sayılardır.">Fix <code>awards(events)</code>. Sum positive points per player, retain repeated awards, exclude players without positive awards and sort by player. Return <code>player</code> and <code>total</code>. Both input columns are nullable integers.</p>
-<div class="row"><select id="language" aria-label="Challenge language" data-tr-aria-label="Programın dili"><option value="pyspark">PySpark</option><option value="scala">Scala</option></select>
-<button id="begin" data-tr="Süreyi başlat">Start timer</button><button id="check" disabled data-tr="Gizli testleri çalıştır">Run private tests</button></div>
-<textarea spellcheck="false" id="fix" aria-label="Spark debugging solution" data-tr-aria-label="Düzelttiğin Spark programı"></textarea>
+<section id="debug"><header><strong data-de="Debugging im Interview · Spark" data-tr="Hata ayıklama mülakatı · Spark">Debugging interview · Spark</strong><output id="remaining">5 min</output></header>
+<p data-de="Repariere {0}. Summiere die positiven Punkte je Spieler, behalte wiederholte Belohnungen, lass Spieler ohne positive Belohnung weg und sortiere nach Spieler. Gib {1} und {2} zurück. Beide Eingabespalten sind ganze Zahlen und können NULL sein." data-tr="{0} işlevini düzelt. Her oyuncunun pozitif puanlarını topla, tekrar eden ödülleri koru, pozitif puanı olmayanları çıkar ve oyuncuya göre sırala. {1} ve {2} sütunlarını döndür. Girdinin iki sütunu da boş olabilen tam sayılardır.">Fix <code>awards(events)</code>. Sum positive points per player, retain repeated awards, exclude players without positive awards and sort by player. Return <code>player</code> and <code>total</code>. Both input columns are nullable integers.</p>
+<div class="row"><select id="language" aria-label="Challenge language" data-de-aria-label="Sprache der Aufgabe" data-tr-aria-label="Programın dili"><option value="pyspark">PySpark</option><option value="scala">Scala</option></select>
+<button id="begin" data-de="Zeit starten" data-tr="Süreyi başlat">Start timer</button><button id="check" disabled data-de="Verdeckte Tests starten" data-tr="Gizli testleri çalıştır">Run private tests</button></div>
+<textarea spellcheck="false" id="fix" aria-label="Spark debugging solution" data-de-aria-label="Deine Lösung für den Spark-Fehler" data-tr-aria-label="Düzelttiğin Spark programı"></textarea>
 <p id="verdict" role="status"></p>
-<details id="reveal"><summary data-tr="Hatayı açıkla ve bir çözüm göster">Explain the bug and show a solution</summary><p data-tr="Aynı görünen ödüller gerçek olabilir. Eşit satırları teke indirmek puan kaybettirir. Yalnızca sıfırı olan oyuncular görünmesin diye gruplamadan önce filtrele.">Duplicate awards may be genuine. Deduplicating equal rows loses points. Filter before grouping so zero-only players do not appear.</p><pre id="correct"></pre></details>
+<details id="reveal"><summary data-de="Den Fehler erklären und eine Lösung zeigen" data-tr="Hatayı açıkla ve bir çözüm göster">Explain the bug and show a solution</summary><p data-de="Doppelte Belohnungen können echt sein. Wer gleiche Zeilen entfernt, verliert Punkte. Filtere vor dem Gruppieren, damit Spieler, die nur Nullen haben, nicht auftauchen." data-tr="Aynı görünen ödüller gerçek olabilir. Eşit satırları teke indirmek puan kaybettirir. Yalnızca sıfırı olan oyuncular görünmesin diye gruplamadan önce filtrele.">Duplicate awards may be genuine. Deduplicating equal rows loses points. Filter before grouping so zero-only players do not appear.</p><pre id="correct"></pre></details>
 </section>
 <section id="dag" class="spark-dag">
 <header class="spark-dag-head">
-<div><h2 data-tr="Spark’ın yürütme grafiği (DAG)">Spark execution DAG</h2><p data-tr="Bir birleştirmeyi iki girdiden zamanlanan görevlere kadar izle.">Follow a join from two inputs to scheduled tasks.</p></div>
-<span class="spark-simulation" data-tr="Simülasyon · 100 olgu satırı">Simulation · 100 fact rows</span>
+<div><h2 data-de="DAG der Spark-Ausführung" data-tr="Spark’ın yürütme grafiği (DAG)">Spark execution DAG</h2><p data-de="Verfolge einen Join von zwei Eingaben bis zu den Tasks auf den Executors." data-tr="Bir birleştirmeyi iki girdiden zamanlanan görevlere kadar izle.">Follow a join from two inputs to scheduled tasks.</p></div>
+<span class="spark-simulation" data-de="Simulation · 100 Faktenzeilen" data-tr="Simülasyon · 100 olgu satırı">Simulation · 100 fact rows</span>
 </header>
 <div class="spark-controls">
-<label for="spark-strategy"><span data-tr="Yürütme stratejisi">Execution strategy</span>
+<label for="spark-strategy"><span data-de="Strategie" data-tr="Yürütme stratejisi">Execution strategy</span>
 <select id="spark-strategy"></select>
 </label>
 <div class="spark-buttons">
-<button type="button" id="spark-step" data-tr="Sonraki adım">Next step</button>
+<button type="button" id="spark-step" data-de="Nächster Schritt" data-tr="Sonraki adım">Next step</button>
 <button type="button" id="spark-play" aria-pressed="false">Play</button>
-<button type="button" id="spark-reset" data-tr="Başa dön">Reset</button>
+<button type="button" id="spark-reset" data-de="Zurücksetzen" data-tr="Başa dön">Reset</button>
 </div>
 </div>
-<ol id="spark-phases" aria-label="Execution phases" data-tr-aria-label="Yürütmenin evreleri"></ol>
-<div id="spark-graph" aria-label="Execution plan" data-tr-aria-label="Yürütme planı"></div>
+<ol id="spark-phases" aria-label="Execution phases" data-de-aria-label="Phasen der Ausführung" data-tr-aria-label="Yürütmenin evreleri"></ol>
+<div id="spark-graph" aria-label="Execution plan" data-de-aria-label="Ausführungsplan" data-tr-aria-label="Yürütme planı"></div>
 <div id="spark-stage" role="status" aria-live="polite"></div>
 <p id="spark-explanation"></p>
 <p id="spark-check"></p>
-<p><a href="https://spark.apache.org/docs/latest/sql-performance-tuning.html" data-tr="Spark SQL için performans rehberi, resmi belge">Spark SQL performance tuning guide</a></p>
+<p><a href="https://spark.apache.org/docs/latest/sql-performance-tuning.html" data-de="Leitfaden zum Performance-Tuning in Spark SQL" data-tr="Spark SQL için performans rehberi, resmi belge">Spark SQL performance tuning guide</a></p>
 </section>
-<section id="metrics"><header><strong data-tr="04 / Kaydedilmiş Spark ölçümü">04 / Recorded Spark benchmark</strong><label><span data-tr="Koşu">Run</span> <select id="trial"></select></label></header>
-<p id="machine" data-tr="Ölçülen kanıt yükleniyor…">Loading measured evidence…</p>
+<section id="metrics"><header><strong data-de="04 / Aufgezeichneter Spark-Benchmark" data-tr="04 / Kaydedilmiş Spark ölçümü">04 / Recorded Spark benchmark</strong><label><span data-de="Lauf" data-tr="Koşu">Run</span> <select id="trial"></select></label></header>
+<p id="machine" data-de="Lädt gemessene Werte …" data-tr="Ölçülen kanıt yükleniyor…">Loading measured evidence…</p>
 <div class="scroll"><table id="comparison"></table></div>
-<p data-tr="Isınmadan sonra plan başına üç koşu. Küçük oyuncu tablosu belleğe sığar. Onu herkese dağıtmak büyük olay tablosunu taşımaktan kurtarır, ama her executor’da bir kopya ister. Görev sürelerinin yüzdelikleri en yakın sıra yöntemiyle hesaplanır. En yüksek yürütme belleği tek bir görevin en büyük değeridir, JVM’in kullandığı bellek (heap) değil. Az görevde P95 ve P99 aynı çıkabilir.">Three runs per plan after warm-up. The small player dimension fits in memory. Broadcasting it avoids shuffling the large event table but requires a copy on each executor. Task durations use nearest-rank percentiles. Peak execution memory is the largest task value, not JVM heap usage. Small task counts can yield equal P95 and P99.</p>
-<details><summary data-tr="Aşama ölçümleri ve fiziksel planlar">Stage metrics and physical plans</summary><pre id="plans"></pre></details>
+<p data-de="Drei Läufe je Plan nach dem Aufwärmen. Die kleine Dimension der Spieler passt in den Speicher. Ein Broadcast erspart der großen Event-Tabelle den Shuffle, braucht aber auf jedem Executor eine Kopie. Die Perzentile der Task-Zeiten folgen der Nearest-Rank-Methode. Der höchste Ausführungsspeicher ist der größte Wert eines einzelnen Tasks, nicht der belegte Heap der JVM. Bei wenigen Tasks können P95 und P99 gleich sein." data-tr="Isınmadan sonra plan başına üç koşu. Küçük oyuncu tablosu belleğe sığar. Onu herkese dağıtmak büyük olay tablosunu taşımaktan kurtarır, ama her executor’da bir kopya ister. Görev sürelerinin yüzdelikleri en yakın sıra yöntemiyle hesaplanır. En yüksek yürütme belleği tek bir görevin en büyük değeridir, JVM’in kullandığı bellek (heap) değil. Az görevde P95 ve P99 aynı çıkabilir.">Three runs per plan after warm-up. The small player dimension fits in memory. Broadcasting it avoids shuffling the large event table but requires a copy on each executor. Task durations use nearest-rank percentiles. Peak execution memory is the largest task value, not JVM heap usage. Small task counts can yield equal P95 and P99.</p>
+<details><summary data-de="Messwerte der Stages und physische Pläne" data-tr="Aşama ölçümleri ve fiziksel planlar">Stage metrics and physical plans</summary><pre id="plans"></pre></details>
 </section>
-<section id="delta"><header><strong data-tr="05 / Kaydedilmiş Delta işlemleri">05 / Recorded Delta transactions</strong><a href="./performance.json" data-tr="Ham kanıt ↗">Raw evidence ↗</a></header>
+<section id="delta"><header><strong data-de="05 / Aufgezeichnete Delta-Transaktionen" data-tr="05 / Kaydedilmiş Delta işlemleri">05 / Recorded Delta transactions</strong><a href="./performance.json" data-de="Rohdaten ↗" data-tr="Ham kanıt ↗">Raw evidence ↗</a></header>
 <p id="files"></p><div class="row" id="versions"></div><p id="op"></p><pre id="transaction"></pre>
 </section>
-<footer data-tr="Yerel ölçümler · Uydurma veri · Databricks çalışma alanı ya da fatura bağlantısı yok">Local measurements · Synthetic data · No Databricks workspace or billing connection</footer>
+<footer data-de="Lokale Messungen · synthetische Daten · keine Verbindung zu einem Databricks-Workspace oder einer Abrechnung" data-tr="Yerel ölçümler · Uydurma veri · Databricks çalışma alanı ya da fatura bağlantısı yok">Local measurements · Synthetic data · No Databricks workspace or billing connection</footer>
 </main>
 <div class="st-next" id="studio-next" role="navigation"></div>
 </html>

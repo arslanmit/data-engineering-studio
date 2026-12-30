@@ -9,6 +9,7 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 from tests.design_smoke import EVERY_STATE, LOOK_AT, STRETCH
+from tests.language_support import LANGUAGES, speak, untranslated
 from web.server import MISSIONS, PUBLIC, GuestHandler, Handler, Studio
 
 ROUTES = tuple(MISSIONS.values())
@@ -211,9 +212,9 @@ class BrowserSmoke(unittest.TestCase):
         expect(self.page.locator("#reliability-totals")).to_be_hidden()
         expect(self.page.locator("#reliability-trace")).to_be_hidden()
 
-    def test_six_missions_ask_first_in_both_languages_at_four_widths(self):
+    def test_six_missions_ask_first_in_each_language_at_four_widths(self):
         """The same rules as for the stops of the public site. The choices and the report wait for the guess as well."""
-        page = self.page
+        page, english = self.page, set()
         page.emulate_media(reduced_motion="reduce")
         for route in ROUTES:
             self.open(route)
@@ -223,10 +224,12 @@ class BrowserSmoke(unittest.TestCase):
                 opened = state == "answered"
                 if state != "asks":
                     page.locator(".sc-choice" if opened else ".sc-skip").last.click()
-                for language, other in (("en", "Türkçe"), ("tr", "English")):
+                for language in LANGUAGES:
+                    speak(page, language)
                     with self.subTest(route=route, state=state, language=language):
                         expect(page.locator("html")).to_have_attribute("lang", language)
                         self.assertEqual(page.locator("[data-copy]").evaluate_all("nodes => nodes.filter(node => !node.textContent.trim()).length"), 0)
+                        self.assertEqual(untranslated(page, english), [])
                         for part in ("main form", "main .report", ".st-idea"):
                             self.assertEqual(page.locator(part).is_visible(), opened, part)
                         self.assertEqual(page.locator("#covered").is_visible(), not opened)
@@ -237,7 +240,6 @@ class BrowserSmoke(unittest.TestCase):
                           && (document.querySelector('.sc-pic').viewBox.baseVal.width < 480) === (width < 480)""", arg=width)
                         with self.subTest(route=route, state=state, language=language, width=width):
                             self.assertEqual(page.evaluate(LOOK_AT, opened), [])
-                    self.click(other)
 
     def test_a_run_moves_the_picture(self):
         """A new choice takes the picture back to its beginning. Only the run shows what happens, and an answer returns to its question."""
@@ -444,11 +446,11 @@ class BrowserSmoke(unittest.TestCase):
         expect(page.locator("#drain")).to_have_text("9 s")
         page.locator("#trace button").nth(5).click()
         expect(page.locator("#tick-summary")).to_contain_text("360 waiting")
-        self.click("Türkçe")
-        expect(page.locator(".st-scene")).to_have_text("Resim yüklenemedi. Görev onsuz da çalışır.")
+        speak(page, "de")
+        expect(page.locator(".st-scene")).to_have_text("Das Bild wurde nicht geladen. Die Mission funktioniert auch ohne.")
         page.route("**/fixtures/packets", lambda route: route.fulfill(status=503))
         self.open("/packets")
-        expect(page.locator("#feedback")).to_contain_text("Paket dosyası yüklenemedi")
+        expect(page.locator("#feedback")).to_contain_text("Die Pakete konnten nicht geladen werden")
         expect(page.locator("main form button")).to_be_disabled()
 
     def test_every_choice_has_room_in_the_picture(self):

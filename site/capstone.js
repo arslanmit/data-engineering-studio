@@ -1,5 +1,6 @@
 import purchases from './fixture.js';
 import fixtures from './mission-fixtures.js';
+import {sayAll} from './studio-state.js';
 
 const selectedControls = new WeakMap();
 const copy = {
@@ -35,8 +36,40 @@ const copy = {
     review: 'AI: let the assistant draft an explanation. An analyst checks the evidence before sharing it.',
     manual: 'AI: keep the explanation as a private draft until a human reviews it.',
   },
+  de: {
+    title: 'Simulation einer Umsatzstörung',
+    description: 'Ändere immer nur eine Entscheidung und verfolge ihre Wirkung. Das Labor verbindet vorab berechnete synthetische Fälle mit Regeln, die in diesem Browser laufen.',
+    controls: 'Entscheidungen',
+    invalid: 'Ungültige Pakete in die Quarantäne schicken',
+    duplicate: 'Käufe über die Transaktions-ID deduplizieren',
+    lag: 'Kafka-Schlüssel gleichmäßig verteilen und zwei Consumer nutzen',
+    missing: 'Die fehlende Stunde aus dem geprüften Archiv wiederherstellen',
+    cost: 'Erst die Abfrage messen, dann das Warehouse vergrößern',
+    ci: 'Die CI-Prüfungen für Scala und Terraform sind bestanden',
+    kpi: 'Das Quality Gate für den KPI erzwingen',
+    ai: 'KI-Ausgaben nur mit menschlicher Freigabe zulassen',
+    reset: 'Entscheidungen zurücksetzen',
+    verified: 'KPI bereit zur Freigabe',
+    held: 'Freigabe des KPI gesperrt',
+    sales: (count, cents) => `${count} geprüfte Verkäufe und ${cents} US-Cent in den Daten der Störung.`,
+    quarantine: count => `Prüfung der Pakete: ${count} Datensätze liegen in der Quarantäne und sind mitgezählt.`,
+    discard: 'Prüfung der Pakete: Verworfene Pakete fehlen in der Zählung, sie geht nicht mehr auf.',
+    dedup: (unique, raw) => `Wiederholte Zustellung: ${unique} geprüfte Cent aus ${raw} zugestellten Cent.`,
+    doubled: (unique, raw) => `Wiederholte Zustellung: ${raw} zugestellte Cent würden den geprüften Umsatz von ${unique} Cent zu hoch ausweisen.`,
+    queue: (peak, final, cost, passed) => `Stream: größter Rückstand ${peak}, Rückstand am Ende ${final}, Kosten ${cost} Einheiten. ${passed ? 'Frist und Budget eingehalten.' : 'Kapazitätsziel verfehlt.'}`,
+    recovered: 'Bronze: Die Originalzeilen passen zum stündlichen Manifest. Es fehlt keine Stunde.',
+    gap: 'Bronze: Die echte Quelle ist nicht verfügbar. Die fehlende Stunde sperrt den Bericht.',
+    measured: 'Warehouse: Vergleiche Laufzeit und Credits für dieselbe Abfrage, bevor du die Größe änderst.',
+    unmeasured: 'Warehouse: Die Wirkung auf die Kosten ist unbekannt. Warte mit der Vergrößerung, bis eine gemessene Schätzung vorliegt.',
+    shipped: 'CI/CD: Die simulierte Änderung darf ausgerollt werden, sobald alle Pflichtprüfungen bestanden sind.',
+    stalled: 'CI/CD: Halte das Deployment an und behalte das letzte geprüfte Artefakt.',
+    enforced: 'Quality Gate: Veröffentliche erst, wenn die Daten vollständig, eindeutig und abgeglichen sind.',
+    bypass: 'Quality Gate: Umgehen ist gesperrt. Ein vorläufiger Umsatz wird nicht veröffentlicht.',
+    review: 'KI: Lass den Assistenten eine Erklärung entwerfen. Ein Mensch aus der Analyse prüft die Nachweise, bevor er die Erklärung teilt.',
+    manual: 'KI: Die Erklärung bleibt ein privater Entwurf, bis ein Mensch sie geprüft hat.',
+  },
   tr: {
-    title: 'Gelir olay simülasyonu',
+    title: 'Gelir arızası simülasyonu',
     description: 'Her seferinde bir kararı değiştir ve etkisini izle. Laboratuvar, önceden hesaplanan sentetik örnekleri tarayıcıda çalışan kurallarla birleştirir.',
     controls: 'Kararlar',
     invalid: 'Geçersiz paketleri karantinaya al',
@@ -50,7 +83,7 @@ const copy = {
     reset: 'Kararları sıfırla',
     verified: 'KPI yayıma hazır',
     held: 'KPI yayımı engellendi',
-    sales: (count, cents) => `Olay örneğinde ${count} doğrulanmış satış, ${cents} ABD senti gelir.`,
+    sales: (count, cents) => `Arıza örneğinde ${count} doğrulanmış satış, ${cents} ABD senti gelir.`,
     quarantine: count => `Doğrulama: karantinadaki ${count} kayıt hesaba katıldı.`,
     discard: 'Doğrulama: paketleri atmak kayıt mutabakatını bozdu.',
     dedup: (unique, raw) => `Yeniden işleme örneği: teslim edilen ${raw} sentten ${unique} sent doğrulandı.`,
@@ -80,8 +113,8 @@ function textNode(tag, value) {
   return element;
 }
 
-export function renderCapstone(container, tr, state = {}) {
-  const words = tr ? copy.tr : copy.en;
+export function renderCapstone(container, state = {}) {
+  const words = sayAll(copy);
   const previous = selectedControls.get(container) ?? {};
   const title = textNode('h3', words.title);
   const summary = textNode('p', words.description);

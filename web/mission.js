@@ -3,15 +3,16 @@
 import {show} from './scene-kit.js';
 import {sign} from './stop-art.js';
 import {arrive} from './studio-shell.js';
-import {language, onChange, say, state as progressOf} from './studio-state.js';
+import {language, onChange, say, sayAll, state as progressOf} from './studio-state.js';
 import {stops} from './stops.js';
 
 const WORDS = {
-  tabs: {en: 'Missions', tr: 'Görevler'},
+  tabs: {en: 'Missions', de: 'Missionen', tr: 'Görevler'},
   covered: {en: 'Guess first. Then it is your turn: you choose here, and the pipeline on this computer runs it.',
+    de: 'Tippe zuerst. Dann bist du dran: Du wählst hier, und die Pipeline auf diesem Rechner führt es aus.',
     tr: 'Önce tahmin et. Sonra sıra sende: burada seçersin, bu bilgisayardaki veri hattı çalıştırır.'},
-  waits: {en: 'Your choice is set. Run it, and the picture shows what happens.', tr: 'Seçimin hazır. Çalıştır, resim ne olduğunu göstersin.'},
-  broken: {en: 'The picture did not load. The mission works without it.', tr: 'Resim yüklenemedi. Görev onsuz da çalışır.'},
+  waits: {en: 'Your choice is set. Run it, and the picture shows what happens.', de: 'Deine Wahl steht. Starte den Lauf, und das Bild zeigt, was passiert.', tr: 'Seçimin hazır. Çalıştır, resim ne olduğunu göstersin.'},
+  broken: {en: 'The picture did not load. The mission works without it.', de: 'Das Bild wurde nicht geladen. Die Mission funktioniert auch ohne.', tr: 'Resim yüklenemedi. Görev onsuz da çalışır.'},
 };
 const way = stops.filter(stop => stop.kind === 'mission');
 
@@ -51,7 +52,7 @@ const patient = (scene, begin) => ({
 });
 
 /**
- * id: the mission. copy: the words of its page in both languages. scene: a promise of its picture. api: the address of its run.
+ * id: the mission. copy: the words of its page in each language. scene: a promise of its picture. api: the address of its run.
  * ask(values, button): what the run gets. As a rule these are the values of the form.
  * toPicture(values) and toForm(state): the same choice in the picture and in the form. Without toForm an answer leaves the form alone.
  * begin: where the picture stands while a choice waits for its run. Without it the picture looks as it did before the guess.
@@ -70,7 +71,7 @@ export function mission({id, copy, scene, api, ask = values => values, toPicture
   const values = () => Object.fromEntries(new FormData(form));
 
   function write() {
-    const words = copy[language()], [passed, sentence] = report ? judge(report, words) : [false, words[missing ?? status]];
+    const words = sayAll(copy), [passed, sentence] = report ? judge(report, words) : [false, words[missing ?? status]];
     document.documentElement.lang = language();
     for (const node of document.querySelectorAll('[data-copy]')) put(node, words[node.dataset.copy]);
     put(covered, say(WORDS.covered));

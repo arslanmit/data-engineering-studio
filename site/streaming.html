@@ -4,29 +4,29 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Compare Kafka partition skew and Spark Structured Streaming recovery using an isolated Scala benchmark.">
-  <title data-tr="Akış Performansı Laboratuvarı · Data Engineering Studio">Streaming Performance Lab · Data Engineering Studio</title>
+  <title data-de="Streaming-Labor · Data Engineering Studio" data-tr="Akış Performansı Laboratuvarı · Data Engineering Studio">Streaming Performance Lab · Data Engineering Studio</title>
   <link rel="stylesheet" href="./streaming.css">
 <link rel="stylesheet" href="./studio-look.css">
 <script type="module" src="./studio-shell.js"></script><script type="module" src="./lab-scene.js"></script>
   <script type="module" src="./streaming.js"></script>
 </head>
 <body>
-  <a class="skip" href="#content" data-tr="Laboratuvara geç">Skip to the lab</a>
+  <a class="skip" href="#content" data-de="Zum Labor springen" data-tr="Laboratuvara geç">Skip to the lab</a>
 <header class="st-bar" id="studio-bar"><a class="st-name" href="./"><strong>Ümit Arslan</strong></a></header>
 <nav class="st-strip" id="studio-strip"></nav>
-<div class="st-tools st-apart"><a href="./operations.html" id="operations-link" data-tr="Operasyon Laboratuvarı">Operations Lab</a></div>
+<div class="st-tools st-apart"><a href="./operations.html" id="operations-link" data-de="Operations-Labor" data-tr="Operasyon Laboratuvarı">Operations Lab</a></div>
   <main class="shell" id="content">
     <section class="hero" aria-labelledby="title">
       <div>
-        <p class="eyebrow" data-tr="Dağıtık akış">Distributed streaming</p>
-        <h1 id="title" data-tr="Akış Performansı Laboratuvarı">Streaming Performance Lab</h1>
-        <p class="lede" data-tr="Uydurma olayları Scala üreticisinden Kafka’ya ve Spark’a kadar izle. Bölümlere dağıtımı karşılaştır, kurtarma sırasındaki gecikmeye bak ve hedefe her olayın ulaşıp ulaşmadığını denetle.">Follow synthetic events from a Scala producer to Kafka and Spark. Compare partition routing, inspect lag during recovery, and check whether the sink received every event.</p>
+        <p class="eyebrow" data-de="Verteiltes Streaming" data-tr="Dağıtık akış">Distributed streaming</p>
+        <h1 id="title" data-de="Streaming-Labor" data-tr="Akış Performansı Laboratuvarı">Streaming Performance Lab</h1>
+        <p class="lede" data-de="Folge synthetischen Events vom Scala-Producer zu Kafka und Spark. Vergleiche, wie sie auf Partitionen verteilt werden, sieh dir den Rückstand (Lag) bei der Wiederherstellung an und prüfe, ob jedes Event im Ziel (Sink) angekommen ist." data-tr="Uydurma olayları Scala üreticisinden Kafka’ya ve Spark’a kadar izle. Bölümlere dağıtımı karşılaştır, kurtarma sırasındaki gecikmeye bak ve hedefe her olayın ulaşıp ulaşmadığını denetle.">Follow synthetic events from a Scala producer to Kafka and Spark. Compare partition routing, inspect lag during recovery, and check whether the sink received every event.</p>
       </div>
-      <ol class="pipeline" aria-label="Benchmark data flow" data-tr-aria-label="Ölçümün veri akışı">
-        <li><span data-tr="Scala üreticisi">Scala producer</span><small data-tr="Olayları dağıt ve onayları kaydet">Route events and record acknowledgements</small></li>
-        <li><span data-tr="Kafka bölümleri">Kafka partitions</span><small data-tr="Yükü ve commit edilen offset’leri karşılaştır">Compare load and committed offsets</small></li>
-        <li><span data-tr="Spark mikro partileri">Spark micro-batches</span><small data-tr="Tetik başına offset’i sınırla, ilerlemeyi kontrol noktasına yaz">Limit offsets per trigger and checkpoint progress</small></li>
-        <li><span data-tr="Ayrı hedef">Isolated sink</span><small data-tr="Yeniden başladıktan sonra olay kimliklerini doğrula">Verify event IDs after restart</small></li>
+      <ol class="pipeline" aria-label="Benchmark data flow" data-de-aria-label="Datenfluss des Benchmarks" data-tr-aria-label="Ölçümün veri akışı">
+        <li><span data-de="Scala-Producer" data-tr="Scala üreticisi">Scala producer</span><small data-de="Events verteilen und Bestätigungen festhalten" data-tr="Olayları dağıt ve onayları kaydet">Route events and record acknowledgements</small></li>
+        <li><span data-de="Kafka-Partitionen" data-tr="Kafka bölümleri">Kafka partitions</span><small data-de="Last und committete Offsets vergleichen" data-tr="Yükü ve commit edilen offset’leri karşılaştır">Compare load and committed offsets</small></li>
+        <li><span data-de="Spark-Micro-Batches" data-tr="Spark mikro partileri">Spark micro-batches</span><small data-de="Offsets pro Trigger begrenzen und Fortschritt im Checkpoint sichern" data-tr="Tetik başına offset’i sınırla, ilerlemeyi kontrol noktasına yaz">Limit offsets per trigger and checkpoint progress</small></li>
+        <li><span data-de="Isoliertes Ziel" data-tr="Ayrı hedef">Isolated sink</span><small data-de="Event-IDs nach dem Neustart prüfen" data-tr="Yeniden başladıktan sonra olay kimliklerini doğrula">Verify event IDs after restart</small></li>
       </ol>
     </section>
 
@@ -34,92 +34,92 @@
     <section class="panel" aria-labelledby="compare">
       <div class="section-title">
         <div>
-          <p class="eyebrow" data-tr="Kaydedilen ölçüm">Recorded benchmark</p>
-          <h2 id="compare" data-tr="Bölümlere dağıtımı karşılaştır">Compare partition routing</h2>
+          <p class="eyebrow" data-de="Aufgezeichneter Benchmark" data-tr="Kaydedilen ölçüm">Recorded benchmark</p>
+          <h2 id="compare" data-de="Vergleiche die Verteilung auf Partitionen" data-tr="Bölümlere dağıtımı karşılaştır">Compare partition routing</h2>
         </div>
-        <label class="field" for="scenario"><span data-tr="Dağıtım stratejisi">Routing strategy</span>
+        <label class="field" for="scenario"><span data-de="Verteilung" data-tr="Dağıtım stratejisi">Routing strategy</span>
           <select id="scenario" disabled>
-            <option value="baseline" data-tr="Dengesiz">Skewed</option>
-            <option value="optimized" data-tr="Dengeli">Balanced</option>
+            <option value="baseline" data-de="Ungleich" data-tr="Dengesiz">Skewed</option>
+            <option value="optimized" data-de="Gleichmäßig" data-tr="Dengeli">Balanced</option>
           </select>
         </label>
       </div>
-      <p id="report-status" class="report-status" role="status" data-tr="Ölçülen kanıt yükleniyor…">Loading measured evidence…</p>
+      <p id="report-status" class="report-status" role="status" data-de="Lädt den gemessenen Nachweis …" data-tr="Ölçülen kanıt yükleniyor…">Loading measured evidence…</p>
       <div id="results" hidden>
         <div class="metric-grid">
-          <div><span data-tr="Verim">Throughput</span><strong id="throughput"></strong></div>
-          <div><span data-tr="En yüksek gecikme">Peak lag</span><strong id="peak-lag"></strong></div>
-          <div><span data-tr="Son gecikme">Final lag</span><strong id="final-lag"></strong></div>
-          <div><span data-tr="Hata oranı">Error rate</span><strong id="error-rate"></strong></div>
+          <div><span data-de="Durchsatz" data-tr="Verim">Throughput</span><strong id="throughput"></strong></div>
+          <div><span data-de="Höchster Rückstand" data-tr="En yüksek gecikme">Peak lag</span><strong id="peak-lag"></strong></div>
+          <div><span data-de="Rückstand am Ende" data-tr="Son gecikme">Final lag</span><strong id="final-lag"></strong></div>
+          <div><span data-de="Fehlerquote" data-tr="Hata oranı">Error rate</span><strong id="error-rate"></strong></div>
         </div>
         <div class="evidence-grid">
           <section class="subpanel" aria-labelledby="partition-heading">
-            <h3 id="partition-heading" data-tr="Bölümlere dağılım">Partition distribution</h3>
+            <h3 id="partition-heading" data-de="Events je Partition" data-tr="Bölümlere dağılım">Partition distribution</h3>
             <p id="partition-skew"></p>
             <ol id="partition-chart" class="partition-chart"></ol>
           </section>
           <section class="subpanel" aria-labelledby="latency-heading">
-            <h3 id="latency-heading" data-tr="Aşamalara göre gecikme">Latency by stage</h3>
+            <h3 id="latency-heading" data-de="Latenz je Abschnitt" data-tr="Aşamalara göre gecikme">Latency by stage</h3>
             <table id="stage-latency">
-              <caption data-tr="Milisaniye · İşleme için 5 mikro parti, diğer aşamaların her biri için 600 olay ölçüldü. 5 örnekte P95 de P99 da en büyük değeri gösterir.">Milliseconds · 5 micro-batches for processing, 600 events for each other stage. With 5 samples, P95 and P99 both show the maximum.</caption>
-              <thead><tr><th scope="col" data-tr="Aşama">Stage</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th></tr></thead>
+              <caption data-de="Millisekunden · 5 Micro-Batches für die Verarbeitung, 600 Events für jeden anderen Abschnitt. Bei 5 Messwerten zeigen P95 und P99 beide das Maximum." data-tr="Milisaniye · İşleme için 5 mikro parti, diğer aşamaların her biri için 600 olay ölçüldü. 5 örnekte P95 de P99 da en büyük değeri gösterir.">Milliseconds · 5 micro-batches for processing, 600 events for each other stage. With 5 samples, P95 and P99 both show the maximum.</caption>
+              <thead><tr><th scope="col" data-de="Abschnitt" data-tr="Aşama">Stage</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th></tr></thead>
               <tbody></tbody>
             </table>
           </section>
         </div>
         <p id="comparison" class="muted"></p>
-        <p class="muted" data-tr="Verim, yeniden başlamadan sonraki boşaltmayı kapsar ve sorgunun açılış süresini içerir. Hata oranı, hedefte eksik ve tekrar eden kimliklerin beklenen olay sayısına bölümüdür. Ayrı ortamdaki koşu, mutabakattan geçmeden yayımlanmaz.">Throughput covers the post-restart drain and includes query startup time. Error rate divides missing and duplicate sink IDs by expected events. The isolated run must pass reconciliation to be published.</p>
+        <p class="muted" data-de="Der Durchsatz umfasst das Abarbeiten nach dem Neustart und auch die Startzeit der Query. Die Fehlerquote ist die Zahl der fehlenden und doppelten IDs im Ziel, geteilt durch die Zahl der erwarteten Events. Nur ein isolierter Lauf, der den Abgleich besteht, wird veröffentlicht." data-tr="Verim, yeniden başlamadan sonraki boşaltmayı kapsar ve sorgunun açılış süresini içerir. Hata oranı, hedefte eksik ve tekrar eden kimliklerin beklenen olay sayısına bölümüdür. Ayrı ortamdaki koşu, mutabakattan geçmeden yayımlanmaz.">Throughput covers the post-restart drain and includes query startup time. Error rate divides missing and duplicate sink IDs by expected events. The isolated run must pass reconciliation to be published.</p>
       </div>
     </section>
 
     <section class="panel" id="recovery" aria-labelledby="recovery-title" hidden>
       <div class="section-title">
         <div>
-          <p class="eyebrow" data-tr="Kurtarma kanıtı">Recovery evidence</p>
-          <h2 id="recovery-title" data-tr="Kontrol noktasından yeniden başla">Restart from checkpoint</h2>
+          <p class="eyebrow" data-de="Nachweis der Wiederherstellung" data-tr="Kurtarma kanıtı">Recovery evidence</p>
+          <h2 id="recovery-title" data-de="Neustart vom Checkpoint" data-tr="Kontrol noktasından yeniden başla">Restart from checkpoint</h2>
         </div>
-        <label class="field" for="time-step"><span data-tr="Kayıttaki an">Recorded checkpoint</span>
+        <label class="field" for="time-step"><span data-de="Schritt der Aufzeichnung" data-tr="Kayıttaki an">Recorded checkpoint</span>
           <input type="range" id="time-step" min="0" max="0" value="0">
         </label>
       </div>
-      <ol id="timeline" class="timeline" aria-label="Recovery timeline" data-tr-aria-label="Kurtarmanın zaman çizgisi"></ol>
+      <ol id="timeline" class="timeline" aria-label="Recovery timeline" data-de-aria-label="Zeitleiste der Wiederherstellung" data-tr-aria-label="Kurtarmanın zaman çizgisi"></ol>
       <p id="checkpoint" aria-live="polite"></p>
       <p id="group-offsets" class="muted"></p>
     </section>
 
     <section class="panel" aria-labelledby="teach">
-      <p class="eyebrow" data-tr="Mülakat provası">Interview walkthrough</p>
-      <h2 id="teach" data-tr="Neyin değiştiğini açıkla">Explain what changed</h2>
+      <p class="eyebrow" data-de="Übung fürs Interview" data-tr="Mülakat provası">Interview walkthrough</p>
+      <h2 id="teach" data-de="Erkläre, was sich geändert hat" data-tr="Neyin değiştiğini açıkla">Explain what changed</h2>
       <div class="lesson-grid">
         <details>
-          <summary data-tr="Dengesiz bölümler">Partition skew</summary>
-          <p data-tr="En yoğun bölümün payına bak. Tek bir yoğun bölüm, Spark’ın işi ne kadar paralel yapabileceğini sınırlar. Bunun bu koşuyu etkileyip etkilemediğini aşama yüzdeliklerinden ve verimden anla.">Compare the share of events in the busiest partition. A single hot partition can limit how much of the work Spark can parallelize. Check the stage percentiles and throughput to see whether that affected this run.</p>
+          <summary data-de="Ungleiche Partitionen (Skew)" data-tr="Dengesiz bölümler">Partition skew</summary>
+          <p data-de="Vergleiche den Anteil der Events in der vollsten Partition. Eine einzige heiße Partition kann begrenzen, wie viel Arbeit Spark parallel erledigt. Ob das diesen Lauf gebremst hat, siehst du an den Perzentilen der Abschnitte und am Durchsatz." data-tr="En yoğun bölümün payına bak. Tek bir yoğun bölüm, Spark’ın işi ne kadar paralel yapabileceğini sınırlar. Bunun bu koşuyu etkileyip etkilemediğini aşama yüzdeliklerinden ve verimden anla.">Compare the share of events in the busiest partition. A single hot partition can limit how much of the work Spark can parallelize. Check the stage percentiles and throughput to see whether that affected this run.</p>
         </details>
         <details>
-          <summary data-tr="Tüketici grupları ve kontrol noktaları">Consumer groups and checkpoints</summary>
-          <p data-tr="Kafka grup gecikmesi, günlüğün sonunu grubun commit ettiği yerle karşılaştırır. Spark ise kendi kontrol noktasından devam eder. Bir yeniden başlamayı yorumlamadan önce ikisine de bak.">Kafka group lag compares log end offsets with committed group offsets. Spark resumes with its own checkpoint. Compare both forms of progress before diagnosing a restart.</p>
+          <summary data-de="Consumer-Gruppen und Checkpoints" data-tr="Tüketici grupları ve kontrol noktaları">Consumer groups and checkpoints</summary>
+          <p data-de="Der Rückstand einer Kafka-Gruppe ist der Abstand zwischen dem Ende des Logs und den committeten Offsets der Gruppe. Spark macht mit seinem eigenen Checkpoint weiter. Vergleiche beide Arten von Fortschritt, bevor du einen Neustart beurteilst." data-tr="Kafka grup gecikmesi, günlüğün sonunu grubun commit ettiği yerle karşılaştırır. Spark ise kendi kontrol noktasından devam eder. Bir yeniden başlamayı yorumlamadan önce ikisine de bak.">Kafka group lag compares log end offsets with committed group offsets. Spark resumes with its own checkpoint. Compare both forms of progress before diagnosing a restart.</p>
         </details>
         <details>
-          <summary data-tr="Geri basınç ve kurtarma">Backpressure and recovery</summary>
-          <p data-tr="Tetik başına offset sınırı, her mikro partinin ne kadar iş alacağını belirler. Sorgu sağlıklıyken de kuyruk kalabilir. Yeniden başladıktan sonra son offset’leri ve hedefteki tekil kimlikleri doğrula.">The per-trigger offset cap bounds how much work each Spark micro-batch can start. A backlog can remain while the query is healthy. After the restart, verify the final offsets and unique sink event IDs.</p>
+          <summary data-de="Backpressure und Wiederherstellung" data-tr="Geri basınç ve kurtarma">Backpressure and recovery</summary>
+          <p data-de="Die Obergrenze für Offsets pro Trigger bestimmt, wie viel Arbeit jeder Micro-Batch höchstens annimmt. Auch bei einer gesunden Query kann ein Rückstau bleiben. Prüfe nach dem Neustart die letzten Offsets und die eindeutigen Event-IDs im Ziel." data-tr="Tetik başına offset sınırı, her mikro partinin ne kadar iş alacağını belirler. Sorgu sağlıklıyken de kuyruk kalabilir. Yeniden başladıktan sonra son offset’leri ve hedefteki tekil kimlikleri doğrula.">The per-trigger offset cap bounds how much work each Spark micro-batch can start. A backlog can remain while the query is healthy. After the restart, verify the final offsets and unique sink event IDs.</p>
         </details>
         <details>
-          <summary data-tr="Ölçümü okumak">Reading the benchmark</summary>
-          <p data-tr="İki durum da aynı makinede tek bir Kafka broker’ı ve Spark local[2] kullanır. Dengesiz durum önce çalışır, bu yüzden dengeli olan ısınmış bir JVM’den yararlanabilir. Sayıları yalnızca bu koşunun kanıtı say. Dağıtımın etkisini görmek için sırayı değiştirip tekrarla.">Both cases use one isolated Kafka broker and Spark local[2] on the same runner. Baseline runs first, so the balanced case may benefit from a warmed JVM and Spark session. Treat the figures as evidence from this run. Repeat with reordered cases to estimate the effect of routing.</p>
+          <summary data-de="Den Benchmark richtig lesen" data-tr="Ölçümü okumak">Reading the benchmark</summary>
+          <p data-de="Beide Fälle nutzen einen isolierten Kafka-Broker und Spark local[2] auf demselben Runner. Der ungleich verteilte Fall läuft zuerst. Der gleichmäßige kann also von einer warmen JVM und Spark-Session profitieren. Nimm die Zahlen als Nachweis für diesen einen Lauf. Wiederhole ihn mit anderer Reihenfolge, um die Wirkung der Verteilung abzuschätzen." data-tr="İki durum da aynı makinede tek bir Kafka broker’ı ve Spark local[2] kullanır. Dengesiz durum önce çalışır, bu yüzden dengeli olan ısınmış bir JVM’den yararlanabilir. Sayıları yalnızca bu koşunun kanıtı say. Dağıtımın etkisini görmek için sırayı değiştirip tekrarla.">Both cases use one isolated Kafka broker and Spark local[2] on the same runner. Baseline runs first, so the balanced case may benefit from a warmed JVM and Spark session. Treat the figures as evidence from this run. Repeat with reordered cases to estimate the effect of routing.</p>
         </details>
       </div>
       <details class="code" id="code-source">
-        <summary data-tr="Scala koduna bak">Inspect the Scala implementation</summary>
-        <h3 data-tr="Aynı iş yükünde dağıtımı karşılaştır">Compare routing across the same workload</h3>
+        <summary data-de="Scala-Code ansehen" data-tr="Scala koduna bak">Inspect the Scala implementation</summary>
+        <h3 data-de="Verteilungen bei gleicher Last vergleichen" data-tr="Aynı iş yükünde dağıtımı karşılaştır">Compare routing across the same workload</h3>
         <pre lang="en"><code>cases.set[JsonNode](&quot;baseline&quot;, runCase(admin, spark, workspace, events, cap, &quot;baseline&quot;, _ =&gt; 0))
 cases.set[JsonNode](&quot;optimized&quot;, runCase(admin, spark, workspace, events, cap, &quot;optimized&quot;, _ % Partitions))</code></pre>
-<h3 data-tr="Mikro partinin girdisini sınırla">Bound micro-batch input</h3>
+<h3 data-de="Eingabe eines Micro-Batches begrenzen" data-tr="Mikro partinin girdisini sınırla">Bound micro-batch input</h3>
         <pre lang="en"><code>val stream = spark.readStream.format(&quot;kafka&quot;)
       .option(&quot;kafka.bootstrap.servers&quot;, Broker)
       .option(&quot;subscribe&quot;, topic)
       .option(&quot;startingOffsets&quot;, &quot;earliest&quot;)
       .option(&quot;maxOffsetsPerTrigger&quot;, cap.toString)</code></pre>
-<h3 data-tr="Kalıcı kontrol noktasıyla Parquet yaz">Write Parquet using a durable checkpoint</h3>
+<h3 data-de="Parquet mit dauerhaftem Checkpoint schreiben" data-tr="Kalıcı kontrol noktasıyla Parquet yaz">Write Parquet using a durable checkpoint</h3>
         <pre lang="en"><code>val query = stream.writeStream
       .format(&quot;parquet&quot;)
       .outputMode(&quot;append&quot;)
@@ -127,15 +127,15 @@ cases.set[JsonNode](&quot;optimized&quot;, runCase(admin, spark, workspace, even
       .option(&quot;path&quot;, sink.toString)
       .trigger(Trigger.AvailableNow())
       .start()</code></pre>
-        <p><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/streaming/bench/src/main/scala/StreamingBench.scala" data-tr="Scala ölçüm kodunu oku">Read the Scala benchmark</a> · <a href="https://github.com/arslanmit/data-engineering-studio/blob/main/streaming/infra/main.tf" data-tr="İş yükünün Terraform kuralı">Terraform workload policy</a> · <a href="https://github.com/arslanmit/data-engineering-studio/actions/workflows/streaming.yml" data-tr="Ölçümün CI koşuları">Benchmark CI</a></p>
+        <p><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/streaming/bench/src/main/scala/StreamingBench.scala" data-de="Scala-Benchmark lesen" data-tr="Scala ölçüm kodunu oku">Read the Scala benchmark</a> · <a href="https://github.com/arslanmit/data-engineering-studio/blob/main/streaming/infra/main.tf" data-de="Lastvorgaben in Terraform" data-tr="İş yükünün Terraform kuralı">Terraform workload policy</a> · <a href="https://github.com/arslanmit/data-engineering-studio/actions/workflows/streaming.yml" data-de="CI des Benchmarks" data-tr="Ölçümün CI koşuları">Benchmark CI</a></p>
       </details>
     </section>
   </main>
 <div class="st-next" id="studio-next" role="navigation"></div>
   <footer class="shell footer">
-    <a href="https://github.com/arslanmit/data-engineering-studio" data-tr="Data Engineering Studio kaynak kodu">Data Engineering Studio source</a>
-    <a href="https://github.com/arslanmit/data-engineering-studio/actions/runs/50518525504" data-tr="Ölçümün yapıldığı koşu">Benchmark run</a>
-    <a href="./streaming.json" id="raw-report" hidden data-tr="Kaydedilen ölçümler (JSON)">Recorded metrics (JSON)</a>
+    <a href="https://github.com/arslanmit/data-engineering-studio" data-de="Quellcode des Data Engineering Studio" data-tr="Data Engineering Studio kaynak kodu">Data Engineering Studio source</a>
+    <a href="https://github.com/arslanmit/data-engineering-studio/actions/runs/50518525504" data-de="Lauf des Benchmarks" data-tr="Ölçümün yapıldığı koşu">Benchmark run</a>
+    <a href="./streaming.json" id="raw-report" hidden data-de="Aufgezeichnete Messwerte (JSON)" data-tr="Kaydedilen ölçümler (JSON)">Recorded metrics (JSON)</a>
   </footer>
 </body>
 </html>

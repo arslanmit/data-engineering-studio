@@ -10,8 +10,8 @@
 <main>
 <div class="st-tools"><a href="./interview.html">Interview Center</a><a href="#lab">Editor</a><a href="#release-flow">Pipeline designer</a><a href="#challenge">Interview</a><a href="#sources">Source</a><button id="present" aria-pressed="false">Presenter view</button></div>
 <small>ENGINEERING / RELEASE READINESS</small>
-<h1 data-tr="Bu ödülleri yayınlayabilir miyiz?">Can we ship these rewards?</h1>
-<p data-tr="Oyun istemcisi bir ödülü yeniden gönderiyor. İki ayrı ödülün değeri ise aynı. Hak edilen her puanı koru ve hatalı sürümü oyuncular görmeden durdur.">A game client retries an award. Two distinct awards have equal values. Keep every legitimate point and stop a bad release before players see it.</p>
+<h1 data-de="Können wir diese Belohnungen ausliefern?" data-tr="Bu ödülleri yayınlayabilir miyiz?">Can we ship these rewards?</h1>
+<p data-de="Ein Spiel-Client schickt eine Belohnung noch einmal. Zwei verschiedene Belohnungen haben denselben Wert. Behalte jeden verdienten Punkt und stoppe ein fehlerhaftes Release, bevor Spieler es sehen." data-tr="Oyun istemcisi bir ödülü yeniden gönderiyor. İki ayrı ödülün değeri ise aynı. Hak edilen her puanı koru ve hatalı sürümü oyuncular görmeden durdur.">A game client retries an award. Two distinct awards have equal values. Keep every legitimate point and stop a bad release before players see it.</p>
 <div class="journey" aria-label="Synthetic release contract">
 <a href="#lab" id="goScala"><small>01 / SCALA</small><b>4 deliveries</b>3 unique event IDs</a>
 <a href="#lab" id="goTf"><small>02 / TERRAFORM</small><b>25 points</b>2 players · 1 manifest</a>
@@ -36,7 +36,7 @@
 <pre id="result" role="status"></pre></div>
 </div>
 <div id="architecture" hidden>
-<h3 data-tr="Kaynak bağımlılıkları · tasarım modeli">Resource dependencies · design model</h3>
+<h3 data-de="Abhängigkeiten der Ressourcen · Entwurfsmodell" data-tr="Kaynak bağımlılıkları · tasarım modeli">Resource dependencies · design model</h3>
 <div class="path" id="path"></div><p id="explanation"></p>
 <div class="row" id="states"></div><p id="state" role="status"></p>
 </div>
@@ -49,12 +49,12 @@
 <textarea id="answer" aria-label="Interview solution" spellcheck="false"></textarea>
 <div class="row"><button id="start">Start timer</button><button id="submit" disabled>Run private checks</button></div>
 <p id="verdict" role="status"></p>
-<details id="help"><summary data-tr="İpucu">Hint</summary><p id="hint"></p></details>
-<details id="reveal"><summary data-tr="Çözüm ve gerekçesi">Solution and reasoning</summary><pre id="solution"></pre><p id="reason"></p></details>
+<details id="help"><summary data-de="Hinweis" data-tr="İpucu">Hint</summary><p id="hint"></p></details>
+<details id="reveal"><summary data-de="Lösung und Begründung" data-tr="Çözüm ve gerekçesi">Solution and reasoning</summary><pre id="solution"></pre><p id="reason"></p></details>
 </section>
 <section id="sources">
 <header><strong>04 / Source and verification</strong><a href="https://github.com/arslanmit/data-engineering-studio/actions/workflows/ci.yml">GitHub Actions ↗</a></header>
-<p data-tr="Bu dosyalar yayındaki sürümden gelir. CI geçici bir yerel kurulumu test eder. Onay anahtarı yalnızca test içindir. Gerçek altyapı hiç kurulmaz.">These files come from the published revision. CI tests a temporary local deployment. The approval token is a test fixture. Production infrastructure is never provisioned.</p>
+<p data-de="Diese Dateien stammen aus der veröffentlichten Revision. Die CI testet ein temporäres lokales Deployment. Das Freigabe-Token gehört nur zum Test. Infrastruktur für die Produktion wird nie angelegt." data-tr="Bu dosyalar yayındaki sürümden gelir. CI geçici bir yerel kurulumu test eder. Onay anahtarı yalnızca test içindir. Gerçek altyapı hiç kurulmaz.">These files come from the published revision. CI tests a temporary local deployment. The approval token is a test fixture. Production infrastructure is never provisioned.</p>
 <label>File <select id="source"></select></label><pre id="listing"></pre>
 </section>
 <footer>Independent project · Synthetic data · <a href="./notebook.html">Spark Notebook</a> · <a href="./execution.html">Spark Explorer</a></footer>

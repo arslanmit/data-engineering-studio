@@ -40,7 +40,7 @@ An independent portfolio for exploring how fictional game events become product 
 
 [Open Advanced SQL](https://arslanmit.github.io/data-engineering-studio/analytics.html) or use [local analytics](http://127.0.0.1:18765/analytics). Run 11 gaming exercises on synthetic data in DuckDB, inspect actual query plans, practice timed interviews and [explore the star schema](https://arslanmit.github.io/data-engineering-studio/modeling.html). With uv installed, run `bash analytics_dbt/check.sh` to reproduce [profile history, incremental repair and contracts](analytics_dbt/README.md). See [test evidence](docs/evidence/ANALYTICS-LAB.md).
 
-[Open the bilingual Academy](https://arslanmit.github.io/data-engineering-studio/learn.html) to investigate synthetic incidents, try a 90-second challenge or present a 3, 10 or 30 minute walkthrough. Start with [Scala](scala/README.md), [Terraform](infra/README.md) and the [release workflow](.github/workflows/ci.yml). The [lab guide](docs/evidence/ACADEMY.md) covers all thirteen lessons and local code checks.
+[Open the Academy](https://arslanmit.github.io/data-engineering-studio/learn.html) to investigate synthetic incidents, try a 90-second challenge or present a 3, 10 or 30 minute walkthrough. Start with [Scala](scala/README.md), [Terraform](infra/README.md) and the [release workflow](.github/workflows/ci.yml). The [lab guide](docs/evidence/ACADEMY.md) covers all thirteen lessons and local code checks.
 
 **Data Odyssey / Purchase Replay** asks which of three deliveries count as sales. Select the records, check the result, and inspect the SQL that turns $14.97 in raw deliveries into $9.98 in verified revenue.
 
@@ -56,7 +56,7 @@ An independent portfolio for exploring how fictional game events become product 
 
 ## Learn with pictures
 
-[Open the map](https://arslanmit.github.io/data-engineering-studio/). It has seven stations from the first event to the finished design, and 39 stops: 13 lessons, 6 missions and 20 labs. Every stop starts with a question. Guess first, then the picture opens and shows what really happens, with the recorded or computed numbers of this project. English and Turkish. The browser remembers your progress and brings wrong guesses back on another day. Nothing leaves your device.
+[Open the map](https://arslanmit.github.io/data-engineering-studio/). It has seven stations from the first event to the finished design, and 39 stops: 13 lessons, 6 missions and 20 labs. Every stop starts with a question. Guess first, then the picture opens and shows what really happens, with the recorded or computed numbers of this project. English, German and Turkish. The browser remembers your progress and brings wrong guesses back on another day. Nothing leaves your device.
 
 The [design rules](docs/DESIGN.md) keep every page visual, consistent, friendly and instructive. Tests check them on each stop, and a broken rule blocks the release. Read them before you change a page.
 
@@ -74,7 +74,7 @@ npm --prefix browser_sql run build
 
 Open [the local Studio](http://127.0.0.1:18765). Use `--port 18766` if the default port is occupied. It opens with Purchase Replay, one of six missions, and the tabs lead to the others. Each mission asks a question first. After your guess you choose, run the pipeline on your computer, and the picture shows what it did. [The map](http://127.0.0.1:18765/map) shows your way through the stops that run here. Stops with an arrow are on the public site, where the browser keeps another progress.
 
-Switch between English and Turkish with the language button. The server listens on loopback and recalculates the fixed, synthetic fixture in a temporary Parquet file on each run.
+Choose English, German or Turkish at the right end of the bar. The server listens on loopback and recalculates the fixed, synthetic fixture in a temporary Parquet file on each run.
 
 ## Architecture Studio
 
@@ -214,10 +214,10 @@ The static site presents all six local missions and their verification records. 
 .venv/bin/python -m unittest discover -s tests -p academy_smoke.py -v
 node --test tests/test_design_rules.mjs
 .venv/bin/python -m unittest discover -s tests -p design_smoke.py -v
-.venv/bin/python -m unittest discover -s tests -p turkish_smoke.py -v
+.venv/bin/python -m unittest discover -s tests -p languages_smoke.py -v
 ```
 
-The [Portfolio CI workflow](https://github.com/arslanmit/data-engineering-studio/actions/workflows/ci.yml) runs the data and Chromium tests on Ubuntu 24.04 for pushes and pull requests to `main`. The browser tests start a loopback server on a free port and exercise all six missions. They check English and Turkish rendering at four widths before and after the guess, compare each picture with the choice and the run beside it, and validate the main acceptance and refusal paths. The last three commands check the [design rules](docs/DESIGN.md) on all 39 stops and look for English words in the labs that speak Turkish.
+The [Portfolio CI workflow](https://github.com/arslanmit/data-engineering-studio/actions/workflows/ci.yml) runs the data and Chromium tests on Ubuntu 24.04 for pushes and pull requests to `main`. The browser tests start a loopback server on a free port and exercise all six missions. They check English, German and Turkish rendering at four widths before and after the guess, compare each picture with the choice and the run beside it, and validate the main acceptance and refusal paths. The last three commands check the [design rules](docs/DESIGN.md) on all 39 stops and look for English words in the labs that speak German and Turkish.
 
 Main releases depend on seven passing jobs for the same commit. The Pages workflow builds the static artifact and checks its public revision and Academy entry point. Pull requests only run checks. See [release verification and rollback](docs/evidence/ACADEMY.md#delivery).
 

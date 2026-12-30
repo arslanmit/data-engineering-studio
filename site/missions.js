@@ -3,7 +3,7 @@ import {show} from './scene-kit.js';
 import {scenes} from './scenes-learn.js';
 import {sign} from './stop-art.js';
 import {arrive} from './studio-shell.js';
-import {language, state} from './studio-state.js';
+import {language, say, sayAll, state} from './studio-state.js';
 import {stops} from './stops.js';
 
 const brokenHour = report => report.hours.find(hour => !['verified', 'verified_empty', 'recovered'].includes(hour.status));
@@ -14,6 +14,11 @@ const REASONS = {
     source_missing: 'The hour 11:00 is empty, and the archive has no rows for it.',
     source_mismatch: 'The hour 11:00 is empty, and the archive holds changed rows.',
   },
+  de: {
+    recoverable: 'Die Stunde 11:00 ist leer, ihre Originalzeilen liegen im Archiv.',
+    source_missing: 'Die Stunde 11:00 ist leer, und das Archiv hat keine Zeilen für sie.',
+    source_mismatch: 'Die Stunde 11:00 ist leer, und im Archiv liegen veränderte Zeilen.',
+  },
   tr: {
     recoverable: '11:00 saati boş, özgün satırları arşivde duruyor.',
     source_missing: '11:00 saati boş, arşivde bu saate ait satır yok.',
@@ -21,37 +26,58 @@ const REASONS = {
   },
 };
 
-const missions = {
+const NAMES = {traffic: 'Traffic Storm', packets: 'Corrupted Packets', recovery: 'Frozen Pipeline', revenue: 'Missing Revenue', incident: 'Ultimate Incident'};
+// text: the words of the page. The English ones stand in missions.html.
+const COPY = {en: {
   traffic: {
-    title: 'Traffic Storm',
     question: 'Which worker count and partition routing keep lag under control within budget?',
     summary: r => `Peak lag: ${r.peak_lag}. Final lag: ${r.final_lag}, by partition ${r.timeline.at(-1).partition_lag.join(', ')}. Cost units: ${r.cost_units}. ${r.passed ? 'Target met.' : 'Target missed.'}`,
   },
   packets: {
-    title: 'Corrupted Packets',
     question: 'Which events pass validation, and why are others quarantined?',
     summary: rows => `${rows.length} packets. Expand the output to inspect each validation decision.`,
   },
   recovery: {
-    title: 'Frozen Pipeline',
     question: 'Which checkpoint restores the interrupted ledger completely?',
     summary: r => `Restart after event ${r.resume_offset}. Replayed events: ${r.replayed_ids.length}. ${r.verified ? 'Ledger verified.' : `Report blocked, ${r.missing_ids.join(', ')} is missing.`}`,
   },
   revenue: {
-    title: 'Missing Revenue',
     question: 'When is the original archive sufficient to restore the missing hour?',
     summary: r => r.verified ? `Verified sales: ${r.sales}. Revenue: ${r.revenue_cents} USD cents.` : `Report blocked. ${REASONS.en[brokenHour(r).status]}`,
   },
   incident: {
-    title: 'Ultimate Incident',
     question: 'Which choices for broken packets and for the restart let you release the KPI?',
     summary: r => r.release ? `KPI released. Sales: ${r.sales}. Revenue: ${r.revenue_cents} USD cents.` : `KPI blocked by ${failedGates(r).join(' and ')}.`,
   },
-};
-
-const turkish = {
+}, de: {
   text: {
-    title: 'Görev Laboratuvarı', intro: 'Bir oyun stüdyosunda altı olay. Önce tahmin et, sonra Python veri hattının gerçekte ne yaptığını gör.',
+    title: 'Missionslabor', intro: 'Sechs Störungen in einem Spielestudio. Tippe zuerst, dann sieh, was die Python-Pipeline wirklich getan hat.',
+    choose: 'Alle Fälle vergleichen', mission: 'Mission', case: 'Fall', source: 'Python-Quellcode lesen',
+    covered: 'Tippe zuerst. Die Fälle und das Ergebnis öffnen sich zusammen mit dem Bild.', result: 'Ergebnis', inspect: 'Ausgabe der Pipeline ansehen (JSON)', noscript: 'Aktiviere JavaScript, um die Fälle zu vergleichen.',
+  },
+  traffic: {
+    question: 'Wie viele Worker und welche Verteilung auf die Partitionen halten den Rückstand klein und bleiben im Budget?',
+    summary: r => `Höchster Rückstand: ${r.peak_lag}. Rückstand am Ende: ${r.final_lag}, je Partition ${r.timeline.at(-1).partition_lag.join(', ')}. Kosteneinheiten: ${r.cost_units}. ${r.passed ? 'Ziel erreicht.' : 'Ziel verfehlt.'}`,
+  },
+  packets: {
+    question: 'Welche Events bestehen die Prüfung, und warum landen die anderen in der Quarantäne?',
+    summary: rows => `${rows.length} Pakete. Öffne die Ausgabe, um jede Entscheidung anzusehen.`,
+  },
+  recovery: {
+    question: 'Welcher Checkpoint stellt das unterbrochene Journal vollständig wieder her?',
+    summary: r => `Neustart nach Event ${r.resume_offset}. Wiederholte Events: ${r.replayed_ids.length}. ${r.verified ? 'Journal geprüft.' : `Bericht gesperrt, ${r.missing_ids.join(', ')} fehlt.`}`,
+  },
+  revenue: {
+    question: 'Wann reicht das Originalarchiv, um die fehlende Stunde wiederherzustellen?',
+    summary: r => r.verified ? `Geprüfte Verkäufe: ${r.sales}. Umsatz: ${r.revenue_cents} US-Cent.` : `Bericht gesperrt. ${REASONS.de[brokenHour(r).status]}`,
+  },
+  incident: {
+    question: 'Welche Wahl für kaputte Pakete und für den Neustart gibt den KPI frei?',
+    summary: r => r.release ? `KPI freigegeben. Verkäufe: ${r.sales}. Umsatz: ${r.revenue_cents} US-Cent.` : `KPI gesperrt. Nicht bestanden: ${failedGates(r).join(', ')}.`,
+  },
+}, tr: {
+  text: {
+    title: 'Görev Laboratuvarı', intro: 'Bir oyun stüdyosunda altı arıza. Önce tahmin et, sonra Python veri hattının gerçekte ne yaptığını gör.',
     choose: 'Bütün durumları karşılaştır', mission: 'Görev', case: 'Senaryo', source: 'Python kaynak kodunu incele',
     covered: 'Önce tahmin et. Senaryolar ve sonuç resimle birlikte açılır.', result: 'Sonuç', inspect: 'Veri hattı çıktısını incele (JSON)', noscript: 'Senaryoları karşılaştırmak için JavaScript’i etkinleştir.',
   },
@@ -75,23 +101,31 @@ const turkish = {
     question: 'Bozuk paketler ve yeniden başlama için hangi seçimler KPI yayımına izin veriyor?',
     summary: r => r.release ? `KPI yayımlandı. Satış: ${r.sales}. Gelir: ${r.revenue_cents} ABD senti.` : `KPI yayımı engellendi. Kalan kontroller: ${failedGates(r).join(', ')}.`,
   },
-};
-const caseWords = {
+}};
+const caseWords = {de: {
+  worker: 'Worker', workers: 'Worker',
+  balanced: 'gleichmäßig', skewed: 'ungleich', quarantine: 'Quarantäne', discard: 'verwerfen',
+  committed: 'gesicherter Checkpoint', beginning: 'Anfang', optimistic: 'optimistischer Checkpoint',
+  available: 'Archiv vorhanden', unavailable: 'Archiv fehlt', mismatch: 'Archiv weicht ab',
+  audit: 'prüfen', restore: 'wiederherstellen', 'Accepted packets': 'Angenommene Pakete',
+  'Quarantined packets': 'Pakete in Quarantäne',
+}, tr: {
+  worker: 'işleyici', workers: 'işleyici',
   balanced: 'dengeli', skewed: 'dengesiz', quarantine: 'karantina', discard: 'sil',
   committed: 'kalıcı kontrol noktası', beginning: 'başlangıç', optimistic: 'iyimser kontrol noktası',
   available: 'arşiv mevcut', unavailable: 'arşiv yok', mismatch: 'arşiv eşleşmiyor',
   audit: 'denetle', restore: 'geri yükle', 'Accepted packets': 'Kabul edilen paketler',
   'Quarantined packets': 'Karantinaya alınan paketler',
-};
+}};
 
 function caseLabel(key) {
-  if (locale === 'en') return key.replace(/^1 workers/, '1 worker');
-  return key.split(' · ').map(part => caseWords[part] || part.replace(/ workers$/, ' işleyici')).join(' · ');
+  const plain = key.replace(/^1 workers/, '1 worker'), words = caseWords[language()];
+  return words ? plain.split(' · ').map(part => words[part] ?? part.replace(/workers?$/, name => words[name] ?? name)).join(' · ') : plain;
 }
 
 const english = Object.fromEntries([...document.querySelectorAll('[data-text]')].map(node => [node.dataset.text, node.textContent]));
-let locale = language();
-const missionCopy = () => (locale === 'tr' ? turkish : missions)[mission.value];
+const copy = () => sayAll({...COPY, en: {text: english, ...COPY.en}});
+const missionCopy = () => copy()[mission.value];
 
 const mission = document.querySelector('#mission');
 const choice = document.querySelector('#case');
@@ -110,7 +144,7 @@ function renderCase() {
 }
 
 function drawTabs() {
-  tabs.setAttribute('aria-label', locale === 'tr' ? 'Görevler' : 'Missions');
+  tabs.setAttribute('aria-label', say({en: 'Missions', de: 'Missionen', tr: 'Görevler'}));
   tabs.replaceChildren(...way.map(stop => {
     const here = stop.mission === mission.value, tab = document.createElement(stop.mission === 'purchase' ? 'a' : 'button');
     tab.innerHTML = sign('mission');
@@ -175,11 +209,9 @@ function renderMission() {
   renderCase();
 }
 
-for (const [key, config] of Object.entries(missions)) {
-  mission.add(new Option(config.title, key));
-}
+for (const [key, name] of Object.entries(NAMES)) mission.add(new Option(name, key));
 const requested = new URLSearchParams(location.search).get('mission');
-if (Object.hasOwn(missions, requested)) mission.value = requested;
+if (Object.hasOwn(NAMES, requested)) mission.value = requested;
 mission.addEventListener('change', openMission);
 choice.addEventListener('change', () => {
   renderCase();
@@ -188,8 +220,8 @@ choice.addEventListener('change', () => {
 document.addEventListener('studio-progress', drawTabs);
 
 function renderLanguage() {
-  document.documentElement.lang = locale;
-  const strings = locale === 'tr' ? turkish.text : english;
+  document.documentElement.lang = language();
+  const strings = copy().text;
   document.title = strings.title + ' · Data Engineering Studio';
   document.querySelectorAll('[data-text]').forEach(node => {
     node.textContent = strings[node.dataset.text];
@@ -197,9 +229,6 @@ function renderLanguage() {
   renderMission();
   drawTabs();
 }
-document.addEventListener('studio-language', () => {
-  locale = language();
-  renderLanguage();
-});
+document.addEventListener('studio-language', renderLanguage);
 renderLanguage();
 openMission();

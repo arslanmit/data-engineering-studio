@@ -36,14 +36,15 @@ Each topic has Understand, Implement and Engineer views, guided feedback and an 
 
 ## Visual learning track · 2026-12-25
 
-Goal: whoever opens the studio wants to stay, and understands more by seeing than by reading. The [design rules](DESIGN.md) are binding for every page. `tests/test_design_rules.mjs`, `tests/design_smoke.py` and `tests/turkish_smoke.py` check them in the job `test`, so a broken rule blocks the release.
+Goal: whoever opens the studio wants to stay, and understands more by seeing than by reading. The [design rules](DESIGN.md) are binding for every page. `tests/test_design_rules.mjs`, `tests/design_smoke.py` and `tests/languages_smoke.py` check them in the job `test`, so a broken rule blocks the release.
 
 - [x] One map with seven stations and 39 stops, one bar, one place on the map and one way to the next stop on every page.
 - [x] A picture with a question for each lesson, mission and lab. Recorded numbers come from `scripts/pictures.py`, and a test compares the numbers in the questions with the data.
 - [x] Progress, question of the day and repeated wrong guesses, stored in the browser only.
 - [x] Charts that hid their point: routing in the Traffic Storm lesson, bars without a size in the Streaming Lab, and queues that were scaled to their own peak in the Operations Lab and on the whiteboard.
-- [x] Turkish twins for the fixed headings and paragraphs of the labs.
-- [x] Buttons, results and generated texts in Turkish in ten labs: Ingestion, Execution simulator, Spark Explorer, Spark Notebook, Lakehouse, Architecture, Operations, Streaming, Resilience and Reliability. A test walks through each of them and looks for English words that are left.
+- [x] Twins for the fixed headings and paragraphs of the labs in the other languages.
+- [x] Buttons, results and generated texts in the other languages in ten labs: Ingestion, Execution simulator, Spark Explorer, Spark Notebook, Lakehouse, Architecture, Operations, Streaming, Resilience and Reliability. A test walks through each of them and looks for English words that are left.
+- [x] German as a third language beside English and Turkish. A rule lists every text that lacks one of them, and the [design rules](DESIGN.md#add-a-language) say how to add a language.
 - [ ] The same for the other ten labs: Workspace, SQL & dbt, dbt model explorer, Warehouse, Delivery, Release Gate, Technical diagrams, Whiteboard, Interview Center and Portfolio Atlas. Their strip says that they are in English, and the list `ENGLISH` in `site/stops.js` names them. The names and the evidence of the Technical diagrams have their twins already, because the simulator shows them too, and `site/runner-words.js` has those of the local server. Two of the ten need a decision first: the Interview Center trains answers in English, and the atlas is an English document for print.
 - [x] Pictures inside the six missions of the local Studio. A guess opens the choices, a new choice takes the picture back to its beginning, and the real run on the computer plays it. The local Studio has the bar and the map as well, and a progress of its own.
 
@@ -55,7 +56,7 @@ A new page or lab, for example for the stages S5 to S8 below, starts with its st
 
 ## Scope and architecture
 
-Data Odyssey is an original fictional game with Quick Play, six missions, Career Mode, and Sandbox. The Studio connects player engagement, game economy, and marketing questions to business decisions through Visual, Actual Code, and Full Pipeline views. The Playground supports SQL and Python. The public interface supports English and Turkish. The private Presenter View offers short and extended interview routes and a switchable Challenge Mode. A guest proposes a scenario and the presenter controls execution.
+Data Odyssey is an original fictional game with Quick Play, six missions, Career Mode, and Sandbox. The Studio connects player engagement, game economy, and marketing questions to business decisions through Visual, Actual Code, and Full Pipeline views. The Playground supports SQL and Python. The public interface supports English, German and Turkish. The private Presenter View offers short and extended interview routes and a switchable Challenge Mode. A guest proposes a scenario and the presenter controls execution.
 
 Browser play and local analytics work independently. Opted-in events flow through a bounded gateway to an isolated Mac mini environment. A separate continuous synthetic generator writes source-labeled events. Kafka and Scala validate, Spark processes, Redis serves fast views, and Bronze Parquet feeds Airflow-orchestrated DuckDB and dbt. Snowflake, Terraform, and remote execution are optional profiles. Cloud costs are estimated before use. Public deployment and local execution are separate deliverables.
 
@@ -69,7 +70,7 @@ Keep visitor streaming off by default. Replay opted-in events within 24 hours wi
 | S1 | S0 | No credentials, private records, employer assets, or interview answers in the publication candidate. Record provenance, license terms, and reviewed scan results. |
 | S2 | S1 | Clean clone runs documented commands. Record commit, dependency versions, and isolation between web, pipeline, and tests. |
 | S3 | S2 | Synthetic input traverses the local pipeline. Compare IDs and totals across stages. Reject malformed events and fail closed when event coverage is incomplete. Save commands, hashes, and outputs. |
-| S4 | S2 | Verify English and Turkish routes, keyboard and touch navigation, four screen widths, and source and freshness labels. Save screenshots and interaction results. |
+| S4 | S2 | Verify English, German and Turkish routes, keyboard and touch navigation, four screen widths, and source and freshness labels. Save screenshots and interaction results. |
 | S5 | S3, S4 | Verify duplicate purchases, traffic surge, malformed events, stalled processing, missing revenue, and combined incident. Save expected and actual results for every mission and solution path. |
 | S6 | S3, S5 | Observe generator activity without visitors, verify opt-in delivery and event source labels, and record producer and processing counts. |
 | S7 | S4, S5 | Verify SQL and Python against known fixtures. Verify cancellation, limits, and role separation for hidden tests. Store environment, input version, and test report. |

@@ -55,23 +55,23 @@ figcaption { margin-top: 12px; font-size: .9rem; }
 <nav class="st-strip" id="studio-strip"></nav>
 <main>
 <div class="st-tools"><a href="./analytics.html">SQL workbench</a></div>
-<h1 data-tr="Gelir hangi ülkenin?">Which country earned the revenue?</h1>
-<p data-tr="Bir oyuncu 1 Şubat’ta ABD’den Almanya’ya taşındı. Bir birleştirme seç ve yanıtın nasıl değiştiğine bak.">A player moved from the US to Germany on 1 February. Choose a join to see how the answer changes.</p>
+<h1 data-de="Welchem Land gehört der Umsatz?" data-tr="Gelir hangi ülkenin?">Which country earned the revenue?</h1>
+<p data-de="Ein Spieler ist am 1. Februar aus den USA nach Deutschland gezogen. Wähle einen Join und sieh, wie sich die Antwort ändert." data-tr="Bir oyuncu 1 Şubat’ta ABD’den Almanya’ya taşındı. Bir birleştirme seç ve yanıtın nasıl değiştiğine bak.">A player moved from the US to Germany on 1 February. Choose a join to see how the answer changes.</p>
 <div class="st-scene"></div>
 <article class="panel">
-<p data-tr="Finans, satın alma günündeki ülkeyi bilmek ister. Canlı operasyon ise oyuncunun bugünkü pazarını.">Finance needs the country at purchase time. Live operations needs the player’s current market.</p>
+<p data-de="Die Finanzabteilung braucht das Land zum Zeitpunkt des Kaufs. Live Operations braucht den heutigen Markt des Spielers." data-tr="Finans, satın alma günündeki ülkeyi bilmek ister. Canlı operasyon ise oyuncunun bugünkü pazarını.">Finance needs the country at purchase time. Live operations needs the player’s current market.</p>
 <label>Attribute a January purchase
 <select id="join"><option value="1">Current profile · Type 1</option><option value="2">Event time · Type 2</option></select></label>
 <p id="answer" aria-live="polite"></p>
 <small>Illustrative scenario from the synthetic profile update in check.py. This page displays source files. Run the dbt checks locally to reproduce the change.</small>
 </article>
-<h2 id="schema-heading" data-tr="Oyuncu olaylarının yıldız şeması">Player event star schema</h2>
+<h2 id="schema-heading" data-de="Sternschema der Spieler-Events" data-tr="Oyuncu olaylarının yıldız şeması">Player event star schema</h2>
 <figure class="panel" aria-labelledby="schema-heading" aria-describedby="schema-key">
   <div class="graph">
     <section class="entity">
       <span class="entity-type">Dimension · SCD Type 1</span>
       <h3><code>dim_player_current</code></h3>
-      <p data-tr="Her oyuncunun en güncel profili.">One latest profile per player.</p>
+      <p data-de="Ein aktuelles Profil pro Spieler." data-tr="Her oyuncunun en güncel profili.">One latest profile per player.</p>
       <p><strong>PK</strong> <code>player_key</code></p>
       <button type="button" aria-pressed="false" aria-controls="source" data-file="models/dim_player_current.sql">View current player SQL</button>
     </section>
@@ -81,7 +81,7 @@ figcaption { margin-top: 12px; font-size: .9rem; }
     <section class="entity">
       <span class="entity-type">Dimension · SCD Type 2</span>
       <h3><code>dim_player_history</code></h3>
-      <p data-tr="Her oyuncu ve geçerlilik başlangıcı için bir profil.">One profile per player and effective start time.</p>
+      <p data-de="Ein Profil pro Spieler und Beginn der Gültigkeit." data-tr="Her oyuncu ve geçerlilik başlangıcı için bir profil.">One profile per player and effective start time.</p>
       <p><strong>PK</strong> <code>version_key</code></p>
       <button type="button" aria-pressed="false" aria-controls="source" data-file="models/dim_player_history.sql">View historical player SQL</button>
     </section>
@@ -91,7 +91,7 @@ figcaption { margin-top: 12px; font-size: .9rem; }
     <section class="entity">
       <span class="entity-type">Dimension · Calendar</span>
       <h3><code>dim_event_date</code></h3>
-      <p data-tr="Olay görülen her gün için bir satır.">One row per observed event date.</p>
+      <p data-de="Eine Zeile pro Tag, an dem Events vorkommen." data-tr="Olay görülen her gün için bir satır.">One row per observed event date.</p>
       <p><strong>PK</strong> <code>date_key</code></p>
       <button type="button" aria-pressed="false" aria-controls="source" data-file="models/dim_event_date.sql">View calendar SQL</button>
     </section>
@@ -101,7 +101,7 @@ figcaption { margin-top: 12px; font-size: .9rem; }
     <section class="entity fact">
       <span class="entity-type">Fact · Incremental merge</span>
       <h3><code>fct_player_event</code></h3>
-      <p data-tr="Her olay için bir satır.">One row per event.</p>
+      <p data-de="Eine Zeile pro Event." data-tr="Her olay için bir satır.">One row per event.</p>
       <dl>
         <dt><strong>PK</strong></dt><dd><code>event_id</code></dd>
         <dt><strong>FKs</strong></dt><dd><code>player_key</code>, <code>version_key</code>, <code>date_key</code></dd>
@@ -115,7 +115,7 @@ figcaption { margin-top: 12px; font-size: .9rem; }
     PK and FK indicate logical primary and foreign keys. dbt data tests check key uniqueness, required values and references.
   </figcaption>
 </figure>
-<h2 data-tr="Derleme zinciri">Build lineage</h2>
+<h2 data-de="Lineage der Modelle" data-tr="Derleme zinciri">Build lineage</h2>
 <section class="panel">
   <p class="lineage">
     <button type="button" aria-pressed="false" aria-controls="source" data-file="models/stg_events.sql">Staged events</button>
@@ -129,10 +129,10 @@ figcaption { margin-top: 12px; font-size: .9rem; }
     <span>supplies effective dates to → <code>dim_player_history</code></span>
   </p>
 </section>
-<p data-tr="Profil geç mi geldi? Olayı bilinmeyen anahtarla sakla. Artımlı MERGE yeni satırları kayıtlı değerlerle karşılaştırır, böylece sonraki çalıştırma eski anahtarları satın almayı iki kez saymadan onarır. Bunun için bütün geçmişi tarar. Veri büyüyünce değişen oyuncu kimliklerini izle ve yalnızca etkilenen aralıkları yeniden işle. {0:Veri ambarı doldurma} sayfası bunu, geç gelen taşınmalar için de yapar.">Late profile? Preserve the event with an unknown key. The incremental merge compares staged rows with stored values, so the next run can repair old keys without counting the purchase twice. This scans history. At scale, track changed player IDs and reprocess affected intervals. The <a href="./warehouse.html">warehouse backfill</a> does this, also for moves that arrive late.</p>
+<p data-de="Kommt ein Profil zu spät? Behalte das Event und gib ihm den Platzhalter „unknown“ als Schlüssel. Der inkrementelle Merge vergleicht Staging-Zeilen mit gespeicherten Werten. So kann der nächste Lauf alte Schlüssel reparieren, ohne den Kauf doppelt zu zählen. Dafür liest er die ganze Historie. Bei großen Datenmengen merkst du dir geänderte Spieler-IDs und verarbeitest nur die betroffenen Intervalle neu. Der {0:Warehouse-Backfill} macht genau das, auch für Umzüge, die verspätet ankommen." data-tr="Profil geç mi geldi? Olayı bilinmeyen anahtarla sakla. Artımlı MERGE yeni satırları kayıtlı değerlerle karşılaştırır, böylece sonraki çalıştırma eski anahtarları satın almayı iki kez saymadan onarır. Bunun için bütün geçmişi tarar. Veri büyüyünce değişen oyuncu kimliklerini izle ve yalnızca etkilenen aralıkları yeniden işle. {0:Veri ambarı doldurma} sayfası bunu, geç gelen taşınmalar için de yapar.">Late profile? Preserve the event with an unknown key. The incremental merge compares staged rows with stored values, so the next run can repair old keys without counting the purchase twice. This scans history. At scale, track changed player IDs and reprocess affected intervals. The <a href="./warehouse.html">warehouse backfill</a> does this, also for moves that arrive late.</p>
 <label>Explore models, contracts, tests and macros <select id="files"></select></label>
 <pre tabindex="0" id="source" aria-label="Selected source file">Loading project files…</pre>
-<p data-tr="Önce schema.yml içindeki olgu sözleşmesine, sonra gelir mutabakat testine bak. Yalnızca tip kontrolü çift sayımı yakalayamaz.">Review the fact contract in schema.yml, then inspect the revenue reconciliation test. A type check alone cannot detect double counting.</p>
+<p data-de="Sieh dir den Vertrag der Faktentabelle in schema.yml an, dann den Test, der den Umsatz abgleicht. Eine Prüfung der Typen allein erkennt keine Doppelzählung." data-tr="Önce schema.yml içindeki olgu sözleşmesine, sonra gelir mutabakat testine bak. Yalnızca tip kontrolü çift sayımı yakalayamaz.">Review the fact contract in schema.yml, then inspect the revenue reconciliation test. A type check alone cannot detect double counting.</p>
 <a href="https://github.com/arslanmit/data-engineering-studio/tree/main/analytics_dbt">Reproduce with <code>bash analytics_dbt/check.sh</code></a>
 <p><a href="https://learn.microsoft.com/en-us/power-bi/guidance/star-schema">Star schema reference</a></p>
 </main>

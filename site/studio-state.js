@@ -1,4 +1,6 @@
-// What this browser remembers for the whole studio. Nothing leaves the browser.
+// What this browser remembers for the whole studio, its language first. Nothing leaves the browser.
+import {LANGUAGES, OFFERED} from './languages.js';
+
 const LANGUAGE = 'studio-language';
 const PROGRESS = 'studio-progress-v1';
 const ACADEMY = 'studio-academy-v1';
@@ -36,15 +38,33 @@ function parsed(key) {
 
 const tell = name => globalThis.document?.dispatchEvent(new CustomEvent(name));
 
-export const language = () => read(LANGUAGE) === 'tr' ? 'tr' : 'en';
+/** Somebody may have chosen a language that is not offered any more. The browser keeps that choice, and the page speaks English. */
+export const language = () => OFFERED.includes(read(LANGUAGE)) ? read(LANGUAGE) : OFFERED[0];
 
 export function setLanguage(next) {
-  write(LANGUAGE, next === 'tr' ? 'tr' : 'en');
+  write(LANGUAGE, next);
   tell('studio-language');
 }
 
-/** Texts come as {en, tr}. Names and numbers are the same in both languages. */
-export const say = words => typeof words === 'object' ? words[language()] : String(words);
+/** What a text says now, see languages.js. A name or a number that looks the same in each language may be a string. */
+export const say = words => typeof words === 'object' ? words[language()] ?? words.en : String(words);
+
+const fill = (english, own = {}) => Object.fromEntries(Object.entries(english).map(([name, words]) => [name, words?.constructor === Object ? fill(words, own[name]) : own[name] ?? words]));
+
+/** The same for all words of a page at once: {en: {title: 'Map'}, de: {title: 'Karte'}} becomes {title: 'Karte'}. What a language lacks stays English. */
+export const sayAll = pages => fill(pages.en, pages[language()]);
+
+/** 1,391.25 in English is 1.391,25 in German. */
+export const count = (value, digits = 2) => value.toLocaleString(LANGUAGES[language()].locale, {maximumFractionDigits: digits});
+
+/** Always the same number of digits behind the point, for a text that is on the page already. */
+const fixed = (value, digits) => value.toFixed(digits).replace('.', LANGUAGES[language()].point);
+
+/** "$4.99", in German "4,99 $". */
+export const money = cents => LANGUAGES[language()].dollars(fixed(cents / 100, 2));
+
+/** "12.5%", in German "12,5 %". */
+export const share = (value, digits = 0) => LANGUAGES[language()].percent(fixed(value, digits));
 
 /** The day as the learner sees it on the wall, not in UTC. */
 export function today(now = new Date()) {

@@ -4,7 +4,6 @@ body{margin:0;overflow-wrap:anywhere}
 header,main{width:min(1210px,96%);margin:auto}
 header,.row,.tools,#inspector:not([hidden]){display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 header{padding:14px 0;border-bottom:1px solid #c6d5cc;gap:18px}
-header a:first-child{margin-right:auto;font-weight:800;text-decoration:none}
 a{color:#126252}
 button,input,textarea{font:inherit;border:1px solid #a5bdb4;color:var(--ink);background:white;border-radius:8px;padding:8px;max-width:100%}
 button,summary{cursor:pointer;font-weight:650}

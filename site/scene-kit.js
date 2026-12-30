@@ -50,14 +50,13 @@ export function lamp(x, y, on, r = 13) {
     node('path', {d: on ? MARKS.ok : MARKS.stop, class: 'l-white'}));
 }
 
-/** "$4.99", in Turkish "4,99 $". */
-export const money = cents => language() === 'tr' ? `${(cents / 100).toFixed(2).replace('.', ',')} $` : `$${(cents / 100).toFixed(2)}`;
+export {money} from './studio-state.js';
 
 /** Keeps the middle of a word inside the drawing: half is half of its width. */
 export const within = (x, half, width) => Math.min(Math.max(x, half), width - half);
 
-/** "1 row", but "2 rows". Turkish has one form for both. */
-export const amount = (value, word) => `${value} ${word}${String(value) === '1' ? '' : 's'}`;
+/** "1 row", but "2 rows". In German both forms are needed: amount(2, 'Zeile', 'Zeilen'). */
+export const amount = (value, word, words = word + 's') => `${value} ${String(value) === '1' ? word : words}`;
 
 /** Splits a sentence into lines that fit, also with a wide system font. SVG does not wrap text by itself. */
 export function lines(x, y, words, width, look = 's', anchor = 'start', step = 16) {
@@ -72,18 +71,18 @@ export function lines(x, y, words, width, look = 's', anchor = 'start', step = 1
 /* ---------- Frame ---------- */
 
 const TEXTS = {
-  guess: {en: 'What do you think?', tr: 'Tahminin ne?'},
-  skip: {en: 'Show without a guess', tr: 'Tahmin etmeden göster'},
-  right: {en: 'Good guess.', tr: 'Doğru tahmin.'},
-  wrong: {en: 'Not quite.', tr: 'Tam değil.'},
-  again: {en: 'Ask me again', tr: 'Yeniden sor'},
-  play: {en: 'Play', tr: 'Oynat'}, pause: {en: 'Pause', tr: 'Durdur'}, watch: {en: 'Watch what happens …', tr: 'Ne olduğunu izle …'},
+  guess: {en: 'What do you think?', de: 'Was tippst du?', tr: 'Tahminin ne?'},
+  skip: {en: 'Show without a guess', de: 'Ohne Tipp zeigen', tr: 'Tahmin etmeden göster'},
+  right: {en: 'Good guess.', de: 'Gut getippt.', tr: 'Doğru tahmin.'},
+  wrong: {en: 'Not quite.', de: 'Nicht ganz.', tr: 'Tam değil.'},
+  again: {en: 'Ask me again', de: 'Frag mich noch mal', tr: 'Yeniden sor'},
+  play: {en: 'Play', de: 'Abspielen', tr: 'Oynat'}, pause: {en: 'Pause', de: 'Pause', tr: 'Durdur'}, watch: {en: 'Watch what happens …', de: 'Schau, was passiert …', tr: 'Ne olduğunu izle …'},
   sources: {
-    simulation: {en: 'Computed by the project’s own simulation', tr: 'Projenin kendi simülasyonu hesapladı'},
-    recorded: {en: 'Recorded in a real run', tr: 'Gerçek bir koşuda kaydedildi'},
-    example: {en: 'Teaching example with made-up values', tr: 'Uydurma değerlerle öğretici örnek'},
-    rule: {en: 'Follows the rule of the code, not a measurement', tr: 'Ölçüm değil, koddaki kuralın sonucu'},
-    yours: {en: 'Read from this browser', tr: 'Bu tarayıcıdan okundu'},
+    simulation: {en: 'Computed by the project’s own simulation', de: 'Berechnet mit der Simulation des Projekts', tr: 'Projenin kendi simülasyonu hesapladı'},
+    recorded: {en: 'Recorded in a real run', de: 'In einem echten Lauf aufgezeichnet', tr: 'Gerçek bir koşuda kaydedildi'},
+    example: {en: 'Teaching example with made-up values', de: 'Lehrbeispiel mit erfundenen Werten', tr: 'Uydurma değerlerle öğretici örnek'},
+    rule: {en: 'Follows the rule of the code, not a measurement', de: 'Folgt der Regel im Code, keine Messung', tr: 'Ölçüm değil, koddaki kuralın sonucu'},
+    yours: {en: 'Read from this browser', de: 'Aus diesem Browser gelesen', tr: 'Bu tarayıcıdan okundu'},
   },
 };
 

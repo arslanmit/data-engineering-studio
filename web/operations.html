@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title data-tr="Gözlem ve Operasyon Laboratuvarı · Data Engineering Studio">Observability &amp; Operations Lab · Data Engineering Studio</title>
+  <title data-de="Observability- und Operations-Labor · Data Engineering Studio" data-tr="Gözlem ve Operasyon Laboratuvarı · Data Engineering Studio">Observability &amp; Operations Lab · Data Engineering Studio</title>
   <link rel="stylesheet" href="./operations.css">
 <link rel="stylesheet" href="./studio-look.css">
 <script type="module" src="./studio-shell.js"></script><script type="module" src="./lab-scene.js"></script>
@@ -15,13 +15,13 @@
   <main class="wrap">
     <section class="hero" aria-labelledby="title">
       <div>
-        <h1 id="title" data-tr="Gözlem ve{0} Operasyon Laboratuvarı">Observability &amp;<br> Operations Lab</h1>
-        <p data-tr="Bir olayı kaynaktan hedefe kadar izle, sonra sinyallere bakarak veri hattındaki sorunu bul.">Follow an event from source to sink, then use the signals to diagnose a pipeline incident.</p>
+        <h1 id="title" data-de="Observability- und{0} Operations-Labor" data-tr="Gözlem ve{0} Operasyon Laboratuvarı">Observability &amp;<br> Operations Lab</h1>
+        <p data-de="Folge einem Event von der Quelle bis zum Ziel. Dann findest du mit den Signalen heraus, was in der Pipeline schiefläuft." data-tr="Bir olayı kaynaktan hedefe kadar izle, sonra sinyallere bakarak veri hattındaki sorunu bul.">Follow an event from source to sink, then use the signals to diagnose a pipeline incident.</p>
       </div>
-      <ol class="flow" aria-label="Pipeline flow" data-tr-aria-label="Veri hattının akışı">
-        <li><strong data-tr="Kaynak">Source</strong><span data-tr="Olayın zaman damgası">Event timestamp</span></li>
-        <li><strong data-tr="Kuyruk">Queue</strong><span data-tr="Bekleyen olaylar">Pending events</span></li>
-        <li><strong data-tr="Tüketici">Consumer</strong><span data-tr="Commit ve kontrol noktası">Commit and checkpoint</span></li>
+      <ol class="flow" aria-label="Pipeline flow" data-de-aria-label="Weg durch die Pipeline" data-tr-aria-label="Veri hattının akışı">
+        <li><strong data-de="Quelle" data-tr="Kaynak">Source</strong><span data-de="Zeitstempel des Events" data-tr="Olayın zaman damgası">Event timestamp</span></li>
+        <li><strong data-de="Queue" data-tr="Kuyruk">Queue</strong><span data-de="Wartende Events" data-tr="Bekleyen olaylar">Pending events</span></li>
+        <li><strong data-de="Consumer" data-tr="Tüketici">Consumer</strong><span data-de="Commit und Checkpoint" data-tr="Commit ve kontrol noktası">Commit and checkpoint</span></li>
       </ol>
     </section>
 
@@ -29,81 +29,81 @@
     <section class="panel measured" aria-labelledby="measurement-heading">
       <div class="section-heading">
         <div>
-          <p class="origin" data-tr="Ölçüldü · Ayrı bir SQLite koşusu">Measured · Isolated SQLite run</p>
-          <h2 id="measurement-heading" data-tr="Veri hattı ölçümü">Pipeline measurement</h2>
+          <p class="origin" data-de="Gemessen · Isolierter Lauf mit SQLite" data-tr="Ölçüldü · Ayrı bir SQLite koşusu">Measured · Isolated SQLite run</p>
+          <h2 id="measurement-heading" data-de="Messung der Pipeline" data-tr="Veri hattı ölçümü">Pipeline measurement</h2>
         </div>
-        <button class="primary" id="run-measurement" type="button" disabled data-tr="Ayrı ortamda ölç">Run isolated measurement</button>
+        <button class="primary" id="run-measurement" type="button" disabled data-de="Isoliert messen" data-tr="Ayrı ortamda ölç">Run isolated measurement</button>
       </div>
-      <p id="measurement-status" role="status" data-tr="Geçici bir veri hattını ölçmek ve olay senaryolarını yüklemek için laboratuvarı çalıştır.">Run the lab to measure a disposable pipeline and load the incident scenarios.</p>
+      <p id="measurement-status" role="status" data-de="Starte das Labor. Es misst eine Wegwerf-Pipeline und lädt die Störungen." data-tr="Geçici bir veri hattını ölçmek ve arıza senaryolarını yüklemek için laboratuvarı çalıştır.">Run the lab to measure a disposable pipeline and load the incident scenarios.</p>
       <dl id="measured-metrics" class="metrics" hidden>
-        <div><dt data-tr="Veri hattının sağlığı">Pipeline health</dt><dd id="measured-health"></dd><dd id="measured-alerts" hidden></dd></div>
-        <div><dt data-tr="Verinin tazeliği">Data freshness</dt><dd id="measured-freshness"></dd></div>
-        <div><dt data-tr="Tüketici gecikmesi">Consumer lag</dt><dd id="measured-lag"></dd></div>
-        <div><dt data-tr="En yüksek gecikme">Peak lag</dt><dd id="measured-peak"></dd></div>
-        <div><dt data-tr="Verim">Throughput</dt><dd id="measured-throughput"></dd></div>
-        <div><dt data-tr="P50 gecikme süresi">P50 latency</dt><dd id="measured-p50"></dd></div>
-        <div><dt data-tr="P95 gecikme süresi">P95 latency</dt><dd id="measured-p95"></dd></div>
-        <div><dt data-tr="P99 gecikme süresi">P99 latency</dt><dd id="measured-p99"></dd></div>
+        <div><dt data-de="Zustand der Pipeline" data-tr="Veri hattının sağlığı">Pipeline health</dt><dd id="measured-health"></dd><dd id="measured-alerts" hidden></dd></div>
+        <div><dt data-de="Aktualität der Daten" data-tr="Verinin tazeliği">Data freshness</dt><dd id="measured-freshness"></dd></div>
+        <div><dt data-de="Rückstand (Lag)" data-tr="Tüketici gecikmesi">Consumer lag</dt><dd id="measured-lag"></dd></div>
+        <div><dt data-de="Höchster Rückstand" data-tr="En yüksek gecikme">Peak lag</dt><dd id="measured-peak"></dd></div>
+        <div><dt data-de="Durchsatz" data-tr="Verim">Throughput</dt><dd id="measured-throughput"></dd></div>
+        <div><dt data-de="P50-Latenz" data-tr="P50 gecikme süresi">P50 latency</dt><dd id="measured-p50"></dd></div>
+        <div><dt data-de="P95-Latenz" data-tr="P95 gecikme süresi">P95 latency</dt><dd id="measured-p95"></dd></div>
+        <div><dt data-de="P99-Latenz" data-tr="P99 gecikme süresi">P99 latency</dt><dd id="measured-p99"></dd></div>
       </dl>
       <details id="stage-measurements" hidden>
-        <summary data-tr="Aşamalara göre gecikme ve hata oranı">Per-stage latency and error rate</summary>
+        <summary data-de="Latenz je Abschnitt und Fehlerquote" data-tr="Aşamalara göre gecikme ve hata oranı">Per-stage latency and error rate</summary>
         <p id="measured-samples"></p>
-        <table aria-label="Latency by pipeline stage" data-tr-aria-label="Aşamalara göre gecikme süresi">
-          <thead><tr><th scope="col" data-tr="Aşama">Stage</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th></tr></thead>
+        <table aria-label="Latency by pipeline stage" data-de-aria-label="Latenz je Abschnitt der Pipeline" data-tr-aria-label="Aşamalara göre gecikme süresi">
+          <thead><tr><th scope="col" data-de="Abschnitt" data-tr="Aşama">Stage</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">P99</th></tr></thead>
           <tbody id="measured-stages"></tbody>
         </table>
       </details>
       <details>
-        <summary data-tr="Ölçümler nasıl alınıyor?">How the metrics are measured</summary>
-        <p data-tr="Tazelik, koşu bittiğinde commit edilmiş son olayın yaşıdır. Gecikme (lag), kaynağın son offset’i ile kontrol noktası arasındaki farktır. Verim, hedefe yazılanların boşaltma süresine bölümüdür. Kuyruk süresi, üreticinin işlemini ve okunmadan önceki beklemeyi içerir. İşleme, tüketici kontrol noktasını yazınca biter. Uçtan uca gecikme ikisini de kapsar. P95, örneklerin en az %95’inin altında ya da eşit kaldığı değerdir. 48 olayda P99 en büyük değerdir.">Freshness is the age of the latest committed event when the run ends. Lag is the difference between the latest source offset and the committed checkpoint. Throughput is the number of sink commits divided by drain time. Queue time includes the producer transaction and the wait before consumption. Processing ends when the consumer commits its checkpoint. End-to-end latency covers both stages. P95 is the value at or below which at least 95% of the samples fall. With 48 events, P99 is the maximum.</p>
-        <p data-tr="Bu süreler uydurma veriyi ve çalıştığı makineyi anlatır. Sinyallerin zamanla nasıl değiştiğini aşağıdaki olayda izle.">These timings describe the synthetic fixture and its host. Use the incident below to reason about changes in signals over time.</p>
+        <summary data-de="So werden die Metriken gemessen" data-tr="Ölçümler nasıl alınıyor?">How the metrics are measured</summary>
+        <p data-de="Die Aktualität ist das Alter des zuletzt committeten Events am Ende des Laufs. Der Rückstand ist der Abstand zwischen dem letzten Offset der Quelle und dem committeten Checkpoint. Der Durchsatz ist die Zahl der Commits im Ziel, geteilt durch die Zeit zum Abarbeiten. Die Zeit in der Queue enthält die Transaktion des Producers und das Warten bis zum Lesen. Die Verarbeitung endet, wenn der Consumer seinen Checkpoint committet. Die Latenz von Ende zu Ende umfasst beide Abschnitte. P95 ist der kleinste Wert, den mindestens 95&nbsp;% der Messwerte nicht überschreiten. Bei 48 Events ist P99 das Maximum." data-tr="Tazelik, koşu bittiğinde commit edilmiş son olayın yaşıdır. Gecikme (lag), kaynağın son offset’i ile kontrol noktası arasındaki farktır. Verim, hedefe yazılanların boşaltma süresine bölümüdür. Kuyruk süresi, üreticinin işlemini ve okunmadan önceki beklemeyi içerir. İşleme, tüketici kontrol noktasını yazınca biter. Uçtan uca gecikme ikisini de kapsar. P95, örneklerin en az %95’inin altında ya da eşit kaldığı değerdir. 48 olayda P99 en büyük değerdir.">Freshness is the age of the latest committed event when the run ends. Lag is the difference between the latest source offset and the committed checkpoint. Throughput is the number of sink commits divided by drain time. Queue time includes the producer transaction and the wait before consumption. Processing ends when the consumer commits its checkpoint. End-to-end latency covers both stages. P95 is the value at or below which at least 95% of the samples fall. With 48 events, P99 is the maximum.</p>
+        <p data-de="Diese Zeiten gelten für die synthetischen Testdaten und den Rechner, auf dem gemessen wurde. An der Störung weiter unten siehst du, wie sich die Signale mit der Zeit ändern." data-tr="Bu süreler uydurma veriyi ve çalıştığı makineyi anlatır. Sinyallerin zamanla nasıl değiştiğini aşağıdaki arızada izle.">These timings describe the synthetic fixture and its host. Use the incident below to reason about changes in signals over time.</p>
       </details>
     </section>
 
     <section id="simulation" class="panel simulation" aria-labelledby="simulation-heading" hidden>
       <div class="section-heading">
         <div>
-          <p class="origin" data-tr="Simülasyon · Her seferinde aynı olan öğretici kayıt">Simulation · Deterministic teaching trace</p>
-          <h2 id="simulation-heading" data-tr="Olayın zaman çizgisi">Incident timeline</h2>
+          <p class="origin" data-de="Simulation · Lehrbeispiel, läuft jedes Mal gleich ab" data-tr="Simülasyon · Her seferinde aynı olan öğretici kayıt">Simulation · Deterministic teaching trace</p>
+          <h2 id="simulation-heading" data-de="Zeitleiste der Störung" data-tr="Arızanın zaman çizgisi">Incident timeline</h2>
         </div>
-        <label class="scenario-label" for="scenario"><span data-tr="Olay senaryosu">Incident scenario</span>
+        <label class="scenario-label" for="scenario"><span data-de="Störung" data-tr="Arıza senaryosu">Incident scenario</span>
           <select id="scenario"></select>
         </label>
       </div>
       <div class="incident-grid">
         <div class="timeline-panel">
-          <label class="range-label" for="time-step"><span data-tr="Zaman çizgisindeki an">Timeline checkpoint</span> <output id="time-label" for="time-step"></output></label>
+          <label class="range-label" for="time-step"><span data-de="Zeitpunkt" data-tr="Zaman çizgisindeki an">Timeline checkpoint</span> <output id="time-label" for="time-step"></output></label>
           <input type="range" id="time-step" min="0" value="0">
-          <ol id="timeline" aria-label="Lag at each checkpoint" data-tr-aria-label="Her andaki gecikme"></ol>
-          <p class="chart-caption" data-tr="Çubuğun boyu bekleyen olayları gösterir, ölçek iki senaryoda da aynıdır. Kesikli çizgi sınırdır. Ölçümleri ve uyarıları görmek için bir an seç.">Bar height shows pending events, on the same scale for both incidents. The dashed line is the limit. Select a checkpoint to inspect its metrics and alerts.</p>
+          <ol id="timeline" aria-label="Lag at each checkpoint" data-de-aria-label="Rückstand zu jedem Zeitpunkt" data-tr-aria-label="Her andaki gecikme"></ol>
+          <p class="chart-caption" data-de="Die Höhe der Balken zeigt die wartenden Events, bei beiden Störungen mit derselben Skala. Die gestrichelte Linie ist die Grenze. Wähle einen Zeitpunkt und sieh dir seine Metriken und Alarme an." data-tr="Çubuğun boyu bekleyen olayları gösterir, ölçek iki senaryoda da aynıdır. Kesikli çizgi sınırdır. Ölçümleri ve uyarıları görmek için bir an seç.">Bar height shows pending events, on the same scale for both incidents. The dashed line is the limit. Select a checkpoint to inspect its metrics and alerts.</p>
         </div>
         <div class="checkpoint">
           <div class="checkpoint-header"><h3 id="stage"></h3><span id="pipeline-health"></span></div>
           <dl class="metrics compact">
-            <div><dt data-tr="Girdi hızı">Input rate</dt><dd id="sim-arrivals"></dd></div>
-            <div><dt data-tr="Kapasite">Capacity</dt><dd id="sim-capacity"></dd></div>
-            <div><dt data-tr="Tazelik">Freshness</dt><dd id="sim-freshness"></dd></div>
-            <div><dt data-tr="Tüketici gecikmesi">Consumer lag</dt><dd id="sim-lag"></dd></div>
-            <div><dt data-tr="Verim">Throughput</dt><dd id="sim-throughput"></dd></div>
-            <div><dt data-tr="P50 gecikme süresi">P50 latency</dt><dd id="sim-p50"></dd></div>
-            <div><dt data-tr="P95 gecikme süresi">P95 latency</dt><dd id="sim-p95"></dd></div>
-            <div><dt data-tr="P99 gecikme süresi">P99 latency</dt><dd id="sim-p99"></dd></div>
+            <div><dt data-de="Eingang" data-tr="Girdi hızı">Input rate</dt><dd id="sim-arrivals"></dd></div>
+            <div><dt data-de="Kapazität" data-tr="Kapasite">Capacity</dt><dd id="sim-capacity"></dd></div>
+            <div><dt data-de="Aktualität" data-tr="Tazelik">Freshness</dt><dd id="sim-freshness"></dd></div>
+            <div><dt data-de="Rückstand (Lag)" data-tr="Tüketici gecikmesi">Consumer lag</dt><dd id="sim-lag"></dd></div>
+            <div><dt data-de="Durchsatz" data-tr="Verim">Throughput</dt><dd id="sim-throughput"></dd></div>
+            <div><dt data-de="P50-Latenz" data-tr="P50 gecikme süresi">P50 latency</dt><dd id="sim-p50"></dd></div>
+            <div><dt data-de="P95-Latenz" data-tr="P95 gecikme süresi">P95 latency</dt><dd id="sim-p95"></dd></div>
+            <div><dt data-de="P99-Latenz" data-tr="P99 gecikme süresi">P99 latency</dt><dd id="sim-p99"></dd></div>
           </dl>
-          <h4 data-tr="Açık uyarılar">Active alerts</h4>
+          <h4 data-de="Aktive Alarme" data-tr="Açık uyarılar">Active alerts</h4>
           <ul id="alerts"></ul>
         </div>
       </div>
       <section class="objectives" aria-labelledby="objectives-heading">
-        <h3 id="objectives-heading" data-tr="Hizmet hedefleri">Service targets</h3>
+        <h3 id="objectives-heading" data-de="Serviceziele" data-tr="Hizmet hedefleri">Service targets</h3>
         <p id="thresholds"></p>
         <div class="target-grid">
-          <div><h4 data-tr="Ekibin kendi SLO’su">Internal SLO</h4><p id="slo"></p></div>
-          <div><h4 data-tr="Örnek SLA">Example SLA</h4><p id="sla"></p></div>
+          <div><h4 data-de="Internes SLO" data-tr="Ekibin kendi SLO’su">Internal SLO</h4><p id="slo"></p></div>
+          <div><h4 data-de="Beispiel-SLA" data-tr="Örnek SLA">Example SLA</h4><p id="sla"></p></div>
         </div>
-        <p class="muted" data-tr="SLO ve SLA sonuçları simüle edilen olayın tamamını özetler. Hedefler bu laboratuvar için örnektir.">SLO and SLA results summarize the complete simulated incident window. The targets are examples for this lab.</p>
+        <p class="muted" data-de="Die Ergebnisse für SLO und SLA fassen die ganze simulierte Störung zusammen. Die Ziele sind Beispiele für dieses Labor." data-tr="SLO ve SLA sonuçları simüle edilen arızanın tamamını özetler. Hedefler bu laboratuvar için örnektir.">SLO and SLA results summarize the complete simulated incident window. The targets are examples for this lab.</p>
       </section>
       <details id="diagnosis">
-        <summary data-tr="Kök nedeni göster">Reveal root-cause analysis</summary>
+        <summary data-de="Ursache aufdecken" data-tr="Kök nedeni göster">Reveal root-cause analysis</summary>
         <p id="root-cause"></p>
         <p id="next-step"></p>
       </details>
@@ -111,9 +111,9 @@
     <noscript><p>Enable JavaScript to load measurements and explore the timeline.</p></noscript>
     <footer>
       <details>
-        <summary data-tr="Yayın kararını tartış">Discuss the release decision</summary>
-        <p data-tr="Veri hattının sorumlusunu hangi noktada arardın? Teşhisi açmadan önce tüketici gecikmesini ve tazeliği karşılaştır. Onarımdan sonra hangi ölçümü doğrulardın?">At which checkpoint would you page the pipeline owner? Compare consumer lag and freshness before revealing the diagnosis. Which metric would you verify after the repair?</p>
-        <p><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/pipeline/operations.py" data-tr="Python kodunu oku">Read the Python implementation</a></p>
+        <summary data-de="Sprich über die Freigabe" data-tr="Yayın kararını tartış">Discuss the release decision</summary>
+        <p data-de="Zu welchem Zeitpunkt würdest du den Verantwortlichen der Pipeline alarmieren? Vergleiche den Rückstand der Consumer und die Aktualität, bevor du die Diagnose aufdeckst. Welche Metrik würdest du nach der Reparatur prüfen?" data-tr="Veri hattının sorumlusunu hangi noktada arardın? Teşhisi açmadan önce tüketici gecikmesini ve tazeliği karşılaştır. Onarımdan sonra hangi ölçümü doğrulardın?">At which checkpoint would you page the pipeline owner? Compare consumer lag and freshness before revealing the diagnosis. Which metric would you verify after the repair?</p>
+        <p><a href="https://github.com/arslanmit/data-engineering-studio/blob/main/pipeline/operations.py" data-de="Python-Code lesen" data-tr="Python kodunu oku">Read the Python implementation</a></p>
       </details>
     </footer>
   </main>

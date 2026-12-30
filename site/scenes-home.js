@@ -1,8 +1,8 @@
 // The first picture of the studio: three deliveries set off, two sales arrive.
 import deliveries from './fixture.js';
+import {t} from './languages.js';
 import {bead, box, line, money, text} from './scene-kit.js';
 
-const t = (en, tr) => ({en, tr});
 const TONES = {A: 'ok', B: 'twin'};
 
 /** Which deliveries share a slot when this rule recognises a repeat. "own": the learner has named the deliveries that count. */
@@ -28,20 +28,21 @@ function count({rule, step, own}) {
 const receipts = {
   id: 'receipts', source: 'simulation',
   ask: t(`Two players bought the same game for ${'$4.99'}. One confirmation arrived twice. How much did the studio really earn?`,
-    'İki oyuncu aynı oyunu 4,99 $’a aldı. Onaylardan biri iki kez ulaştı. Stüdyo gerçekte kaç dolar kazandı?'),
-  choices: [t('$14.97', '14,97 $'), t('$9.98', '9,98 $'), t('$4.99', '4,99 $')], right: 1,
-  covered: t('Three deliveries wait in front of the report.', 'Üç teslimat raporun önünde bekliyor.'),
+    'Zwei Spieler haben dasselbe Spiel für 4,99\u00a0$ gekauft. Eine Bestätigung kam zweimal an. Wie viel hat das Studio wirklich verdient?',
+    'İki oyuncu aynı oyunu 4,99\u00a0$’a aldı. Onaylardan biri iki kez ulaştı. Stüdyo gerçekte kaç dolar kazandı?'),
+  choices: [t('$14.97', '14,97\u00a0$', '14,97\u00a0$'), t('$9.98', '9,98\u00a0$', '9,98\u00a0$'), t('$4.99', '4,99\u00a0$', '4,99\u00a0$')], right: 1,
+  covered: t('Three deliveries wait in front of the report.', 'Drei Zustellungen warten vor dem Bericht.', 'Üç teslimat raporun önünde bekliyor.'),
   start: {rule: 'id', step: 0}, after: {rule: 'id'}, play: {key: 'step', from: 0, to: deliveries.length, pace: 850},
   controls: [
-    {kind: 'slide', key: 'step', label: t('Delivery', 'Teslimat'), min: 0, max: deliveries.length},
-    {kind: 'pick', key: 'rule', label: t('A sale is', 'Bir satış demek'), options: [['all', t('every delivery', 'her teslimat')], ['id', t('every ID', 'her kimlik')], ['amount', t('every amount', 'her tutar')]]},
+    {kind: 'slide', key: 'step', label: t('Delivery', 'Zustellung', 'Teslimat'), min: 0, max: deliveries.length},
+    {kind: 'pick', key: 'rule', label: t('A sale is', 'Ein Verkauf ist', 'Bir satış demek'), options: [['all', t('every delivery', 'jede Zustellung', 'her teslimat')], ['id', t('every ID', 'jede ID', 'her kimlik')], ['amount', t('every amount', 'jeder Betrag', 'her tutar')]]},
   ],
   draw({rule, step, own = []}, {small, width, open}) {
     // Before the guess the number of places would be the answer.
     const groups = open ? slots(rule, deliveries, own) : [], room = small ? 74 : 108, gap = small ? 8 : 14, left = small ? 0 : 128, top = small ? 92 : 34, high = 96;
     const waiting = index => small ? [22 + index * 56, 40] : [36, 48 + index * 46], slotX = index => left + index * (room + gap);
-    let svg = text(0, 14, t('Arriving', 'Gelenler'), 'b') + (small ? '' : text(left, 14, t('Counted as sales', 'Satış sayılanlar'), 'b'));
-    if (small) svg += text(0, 84, t('Counted as sales', 'Satış sayılanlar'), 'b');
+    let svg = text(0, 14, t('Arriving', 'Kommt an', 'Gelenler'), 'b') + (small ? '' : text(left, 14, t('Counted as sales', 'Als Verkauf gezählt', 'Satış sayılanlar'), 'b'));
+    if (small) svg += text(0, 84, t('Counted as sales', 'Als Verkauf gezählt', 'Satış sayılanlar'), 'b');
     const {earned, twice} = count({rule, step, own});
     if (!open) svg += box(left, top, 3 * room + 2 * gap, high, 'free', 12) + text(left + (3 * room + 2 * gap) / 2, top + high / 2 + 6, '?', 'l', 'middle');
     groups.forEach((group, index) => {
@@ -54,7 +55,7 @@ const receipts = {
         // The learner has left this delivery out, or nobody has decided yet.
         const out = open && index < step;
         svg += bead('delivery' + index, wx, wy, row.transaction_id, out ? 'ghost' : TONES[row.transaction_id], {r});
-        if (!small) svg += text(wx + 26, wy + 5, out ? t('left out', 'dışarıda') : money(row.cents), 's');
+        if (!small) svg += text(wx + 26, wy + 5, out ? t('left out', 'zählt nicht', 'dışarıda') : money(row.cents), 's');
         return;
       }
       const inside = groups[slot].members.indexOf(index), again = inside > 0;
@@ -69,23 +70,24 @@ const receipts = {
     const scale = (small ? 84 : 106) / 1497, base = small ? top + high : 142, mx = small ? 262 : 540, wide = small ? 40 : 52;
     svg += line(`M${mx - 8} ${base}H${mx + wide + 8}`, 'ink') + box(mx, base - earned * scale, wide, earned * scale, earned > TRUTH || twice.length ? 'stop' : step === deliveries.length && earned < TRUTH ? 'wait' : 'ok', 5) +
       text(mx + wide / 2, base + 19, open ? money(earned) : '?', 'b', 'middle');
-    if (open) svg += line(`M${mx - 10} ${base - TRUTH * scale}H${mx + wide + 10}`, 'ink dash') + (small ? '' : text(mx - 14, base - TRUTH * scale + 5, t('true', 'gerçek'), 's', 'end'));
-    const names = own.map(index => deliveries[index].transaction_id).join(', '), choice = rule === 'own' ? t(`Your choice: ${names || 'nothing'}. `, `Seçimin: ${names || 'yok'}. `) : t('', '');
+    if (open) svg += line(`M${mx - 10} ${base - TRUTH * scale}H${mx + wide + 10}`, 'ink dash') + (small ? '' : text(mx - 14, base - TRUTH * scale + 5, t('true', 'echt', 'gerçek'), 's', 'end'));
+    const names = own.map(index => deliveries[index].transaction_id).join(', '), choice = rule === 'own' ? t(`Your choice: ${names || 'nothing'}. `, `Deine Wahl: ${names || 'nichts'}. `, `Seçimin: ${names || 'yok'}. `) : t('', '', '');
     return {svg, height: Math.max(base + 28, small ? 0 : 160), label: t(`${choice.en}${step} of ${deliveries.length} deliveries have arrived. The report shows ${money(earned)}. The true revenue is ${money(TRUTH)}.`,
+      `${choice.de}Angekommen: ${step} von ${deliveries.length} Zustellungen. Der Bericht zeigt ${money(earned)}. Der wahre Umsatz ist ${money(TRUTH)}.`,
       `${choice.tr}${deliveries.length} teslimattan ${step} tanesi ulaştı. Rapor ${money(earned)} gösteriyor. Gerçek gelir ${money(TRUTH)}.`)};
   },
   tell({rule, step, own}) {
     const {earned, twice, missing} = count({rule, step, own}), price = money(deliveries[0].cents);
-    if (step < deliveries.length) return t(`${step} of ${deliveries.length} deliveries so far. The report shows ${money(earned)}.`, `Şimdilik ${deliveries.length} teslimattan ${step} tanesi geldi. Rapor ${money(earned)} gösteriyor.`);
+    if (step < deliveries.length) return t(`${step} of ${deliveries.length} deliveries so far. The report shows ${money(earned)}.`, `Bisher ${step} von ${deliveries.length} Zustellungen. Der Bericht zeigt ${money(earned)}.`, `Şimdilik ${deliveries.length} teslimattan ${step} tanesi geldi. Rapor ${money(earned)} gösteriyor.`);
     return {
-      id: t('A third delivery came, but its ID was already there. Same ID, same sale: the money counts once.', 'Üçüncü teslimat geldi, ama kimliği zaten vardı. Aynı kimlik aynı satıştır: para bir kez sayılır.'),
-      all: t(`Every delivery counts here, and the report shows ${price} that nobody paid.`, `Burada her teslimat sayılıyor ve rapor kimsenin ödemediği ${price} fazlasını gösteriyor.`),
-      amount: t('Here the amount decides. Player B paid the same price, so the second sale disappears.', 'Burada tutara bakılıyor. B aynı fiyatı ödediği için ikinci satış kayboluyor.'),
-      own: twice.length && missing.length ? t(`The total looks right, but ${twice[0]} counts twice and ${missing[0]} is missing.`, `Toplam doğru görünüyor, ama ${twice[0]} iki kez sayılıyor ve ${missing[0]} eksik.`)
-        : twice.length ? t(`${twice[0]} counts twice, and the report shows ${price} that nobody paid.`, `${twice[0]} iki kez sayılıyor ve rapor kimsenin ödemediği ${price} fazlasını gösteriyor.`)
-          : missing.length > 1 ? t('No delivery counts, so the report shows no revenue at all.', 'Hiçbir teslimat sayılmıyor, rapor hiç gelir göstermiyor.')
-            : missing.length ? t(`${missing[0]} is missing, and its ${price} with it.`, `${missing[0]} eksik, onunla birlikte ${price} da.`)
-              : t('One delivery for each ID. The report shows what the players really paid.', 'Her kimlik için bir teslimat. Rapor, oyuncuların gerçekten ödediğini gösteriyor.'),
+      id: t('A third delivery came, but its ID was already there. Same ID, same sale: the money counts once.', 'Eine dritte Zustellung kam an, aber ihre ID war schon da. Gleiche ID, gleicher Verkauf: Das Geld zählt einmal.', 'Üçüncü teslimat geldi, ama kimliği zaten vardı. Aynı kimlik aynı satıştır: para bir kez sayılır.'),
+      all: t(`Every delivery counts here, and the report shows ${price} that nobody paid.`, `Hier zählt jede Zustellung, und der Bericht zeigt ${price}, die niemand bezahlt hat.`, `Burada her teslimat sayılıyor ve rapor kimsenin ödemediği ${price} fazlasını gösteriyor.`),
+      amount: t('Here the amount decides. Player B paid the same price, so the second sale disappears.', 'Hier entscheidet der Betrag. Spieler B hat denselben Preis bezahlt, darum verschwindet der zweite Verkauf.', 'Burada tutara bakılıyor. B aynı fiyatı ödediği için ikinci satış kayboluyor.'),
+      own: twice.length && missing.length ? t(`The total looks right, but ${twice[0]} counts twice and ${missing[0]} is missing.`, `Die Summe sieht richtig aus, aber ${twice[0]} zählt doppelt und ${missing[0]} fehlt.`, `Toplam doğru görünüyor, ama ${twice[0]} iki kez sayılıyor ve ${missing[0]} eksik.`)
+        : twice.length ? t(`${twice[0]} counts twice, and the report shows ${price} that nobody paid.`, `${twice[0]} zählt doppelt, und der Bericht zeigt ${price}, die niemand bezahlt hat.`, `${twice[0]} iki kez sayılıyor ve rapor kimsenin ödemediği ${price} fazlasını gösteriyor.`)
+          : missing.length > 1 ? t('No delivery counts, so the report shows no revenue at all.', 'Keine Zustellung zählt, darum zeigt der Bericht überhaupt keinen Umsatz.', 'Hiçbir teslimat sayılmıyor, rapor hiç gelir göstermiyor.')
+            : missing.length ? t(`${missing[0]} is missing, and its ${price} with it.`, `${missing[0]} fehlt, und damit auch ${price}.`, `${missing[0]} eksik, onunla birlikte ${price} da.`)
+              : t('One delivery for each ID. The report shows what the players really paid.', 'Eine Zustellung für jede ID. Der Bericht zeigt, was die Spieler wirklich bezahlt haben.', 'Her kimlik için bir teslimat. Rapor, oyuncuların gerçekten ödediğini gösteriyor.'),
     }[rule];
   },
 };

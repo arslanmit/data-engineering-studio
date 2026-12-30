@@ -12,7 +12,7 @@
 <nav class="st-strip" id="studio-strip"></nav>
 <main>
 <div class="st-tools"><a href="./architecture.html">Capacity planner</a><a href="./simulator.html">Execution simulator</a><button id="present" aria-pressed="false">Presenter view</button></div>
-<div class="row"><h1 data-tr="Sistem tasarım tahtası">System design whiteboard</h1>
+<div class="row"><h1 data-de="Design-Whiteboard" data-tr="Sistem tasarım tahtası">System design whiteboard</h1>
 <div class="tools"><button id="save">Save JSON</button><button id="load">Open JSON</button><input type="file" id="upload" accept=".json" hidden><button id="print">Print / PDF</button></div></div>
 <div class="st-scene"></div>
 <section class="brief">
@@ -32,7 +32,7 @@
 </div>
 <section id="lab" aria-labelledby="sim-title">
 <div class="strip">
-<h2 id="sim-title" data-tr="Akış simülasyonu">Flow simulation</h2>
+<h2 id="sim-title" data-de="Datenfluss simulieren" data-tr="Akış simülasyonu">Flow simulation</h2>
 <button id="sample">Try a sample</button>
 <button id="deltaSample">Databricks example</button>
 <button id="run">Run simulation</button>
@@ -52,10 +52,10 @@
 <div class="strip"><span id="outcome" role="status"></span><div id="trace" aria-label="Total queued events over the last 30 simulated seconds"></div><small id="traceTop"></small></div>
 </section>
 <details>
-<summary data-tr="Databricks laboratuvarı · PySpark ile Kafka’dan Delta’ya">Databricks lab · Kafka to Delta with PySpark</summary>
+<summary data-de="Databricks-Labor · Mit PySpark von Kafka nach Delta" data-tr="Databricks laboratuvarı · PySpark ile Kafka’dan Delta’ya">Databricks lab · Kafka to Delta with PySpark</summary>
 <a href="./lakehouse.html">Open Databricks Lakehouse Lab</a>
-<p data-tr="Boş tahtada “Databricks example” seç, bir adım ilerle ve Databricks’i seç. Sınırını saniyede 10.000 olaya indirip bir adım daha at. Bileşeni boz, sonra onar. Kuyruk neden hâlâ büyüyor? Eritmek için sınırı gelen trafiğin üstüne çıkar.">On an empty board choose Databricks example, step once and select Databricks. Set its limit to 10,000 events/s and step again. Fail the component, then recover it. Why does the queue keep growing? Raise the limit above incoming traffic to drain it.</p>
-<p data-tr="Yalnızca simülasyon · saniyede 26.000 olay, değiştirebileceğin bir varsayımdır. Kuyruk bekleyen işi gösterir. Offset saklamaz, Spark çalıştırmaz.">Simulation only · 26,000 events/s is an editable assumption. The queue models pending work. It does not persist offsets or run Spark.</p>
+<p data-de="Wähle auf einem leeren Board „Databricks example“, geh einen Schritt weiter und wähle Databricks aus. Setze das Limit auf 10.000 Events/s und geh noch einen Schritt. Lass die Komponente ausfallen und stelle sie wieder her. Warum wächst die Queue weiter? Setze das Limit höher als den Eingang, um sie zu leeren." data-tr="Boş tahtada “Databricks example” seç, bir adım ilerle ve Databricks’i seç. Sınırını saniyede 10.000 olaya indirip bir adım daha at. Bileşeni boz, sonra onar. Kuyruk neden hâlâ büyüyor? Eritmek için sınırı gelen trafiğin üstüne çıkar.">On an empty board choose Databricks example, step once and select Databricks. Set its limit to 10,000 events/s and step again. Fail the component, then recover it. Why does the queue keep growing? Raise the limit above incoming traffic to drain it.</p>
+<p data-de="Nur eine Simulation · 26.000 Events/s sind eine Annahme, die du ändern kannst. Die Queue steht für wartende Arbeit. Sie speichert keine Offsets und führt kein Spark aus." data-tr="Yalnızca simülasyon · saniyede 26.000 olay, değiştirebileceğin bir varsayımdır. Kuyruk bekleyen işi gösterir. Offset saklamaz, Spark çalıştırmaz.">Simulation only · 26,000 events/s is an editable assumption. The queue models pending work. It does not persist offsets or run Spark.</p>
 <pre style="overflow:auto"><code># Notebook example · supply an accessible broker, table and unique durable checkpoint
 raw = (spark.readStream.format("kafka")
        .option("kafka.bootstrap.servers", brokers)
@@ -66,10 +66,10 @@ query = (raw.selectExpr("topic", "partition", "offset", "timestamp",
          .writeStream.format("delta")
          .option("checkpointLocation", checkpoint)
          .toTable(bronze_table))</code></pre>
-<p data-tr="Kaldığı yerden sürmesi için aynı sorguyu kontrol noktasıyla yeniden başlat. Tekrar denetiminde topic, bölüm ve offset’i karşılaştır. Farklı offset’ler aynı oyun olayını taşıyabilir. KPI hesabından önce olay kimliğine göre tekilleştir.">Restart the same query with its checkpoint to resume progress. Compare topic, partition and offset for replay checks. Distinct offsets can still carry the same game event. Deduplicate by event ID before computing KPIs.</p>
+<p data-de="Starte dieselbe Query mit ihrem Checkpoint neu, dann geht es an der alten Stelle weiter. Vergleiche Topic, Partition und Offset, um Wiederholungen zu finden. Auch verschiedene Offsets können dasselbe Spiel-Event tragen. Entferne Duplikate über die Event-ID, bevor du KPIs berechnest." data-tr="Kaldığı yerden sürmesi için aynı sorguyu kontrol noktasıyla yeniden başlat. Tekrar denetiminde topic, bölüm ve offset’i karşılaştır. Farklı offset’ler aynı oyun olayını taşıyabilir. KPI hesabından önce olay kimliğine göre tekilleştir.">Restart the same query with its checkpoint to resume progress. Compare topic, partition and offset for replay checks. Distinct offsets can still carry the same game event. Deduplicate by event ID before computing KPIs.</p>
 </details>
 <div class="workspace">
-<aside><h2 data-tr="Bileşenler">Components</h2><p data-tr="Eklemek için sürükle ya da tıkla">Drag or click to add</p><div id="palette"></div></aside>
+<aside><h2 data-de="Komponenten" data-tr="Bileşenler">Components</h2><p data-de="Ziehen oder anklicken" data-tr="Eklemek için sürükle ya da tıkla">Drag or click to add</p><div id="palette"></div></aside>
 <div class="drawing">
 <div id="canvas" aria-label="Architecture drawing area"></div>
 <div id="edit"><span id="instruction">Select a component or arrow to edit its label. Connect from source to destination.</span>
@@ -77,18 +77,18 @@ query = (raw.selectExpr("topic", "partition", "offset", "timestamp",
 </div></div>
 </div>
 <details id="telemetry">
-<summary data-tr="Simüle edilen hızlar, kuyruklar ve olay geçmişi">Simulated rates, queues and incident history</summary>
-<p data-tr="Her adım bir saniyedir. Girdi kaynaklara paylaştırılır, çıkan her veri kolu bir kopya alır. Bozulan bileşen gelen olayları biriktirir. Kuyruğu eritmek için onu fazladan kapasiteyle geri getir. Airflow ve Terraform denetim bağlantılarıdır. Geri besleme döngüleri desteklenmez.">Each step represents one second. Input is shared across sources. Each outgoing data branch gets a copy. A failed node buffers incoming events. Restore it with spare capacity to drain the queue. Airflow and Terraform are control links. Feedback loops are unsupported.</p>
-<p data-tr="Sınırlar örnektir ve kapasite planlayıcısından bağımsızdır. Parçacıklar tek tek kayıtları değil, hareketi gösterir. Rozetlerdeki sayılar bekleyen olaylardır. Fail ve Recover, simülasyon durmuşken bile bir saniye ilerletir. Reset run varsayılan sınırları ve yükü geri getirir. Kuyruk grafiği ölçeğini yanında yazar ve koşu sürerken küçültmez. Çizimi ya da iş yükünü değiştirmek yeni bir koşu başlatır. Save JSON yalnızca tasarımı saklar.">Limits are illustrative, independent of the capacity planner. Particles indicate activity, not individual records. Numbers in component badges count waiting events. Fail and Recover each advance one second, even while paused. Reset run restores default limits and load. The queue chart names its scale and never shrinks it during a run. Changing topology or workload starts a new run. Save JSON stores the design only.</p>
+<summary data-de="Simulierte Raten, Queues und bisherige Störungen" data-tr="Simüle edilen hızlar, kuyruklar ve arıza geçmişi">Simulated rates, queues and incident history</summary>
+<p data-de="Jeder Schritt ist eine Sekunde. Die Eingabe verteilt sich auf alle Quellen. Jeder ausgehende Datenzweig bekommt eine Kopie. Eine ausgefallene Komponente staut ankommende Events auf. Stelle sie mit freier Kapazität wieder her, um die Queue zu leeren. Airflow und Terraform sind Steuerverbindungen. Rückkopplungen werden nicht unterstützt." data-tr="Her adım bir saniyedir. Girdi kaynaklara paylaştırılır, çıkan her veri kolu bir kopya alır. Bozulan bileşen gelen olayları biriktirir. Kuyruğu eritmek için onu fazladan kapasiteyle geri getir. Airflow ve Terraform denetim bağlantılarıdır. Geri besleme döngüleri desteklenmez.">Each step represents one second. Input is shared across sources. Each outgoing data branch gets a copy. A failed node buffers incoming events. Restore it with spare capacity to drain the queue. Airflow and Terraform are control links. Feedback loops are unsupported.</p>
+<p data-de="Die Limits sind Beispiele und unabhängig vom Kapazitätsplaner. Die Partikel zeigen Bewegung, keine einzelnen Datensätze. Die Zahlen an den Komponenten zählen wartende Events. „Fail“ und „Recover“ rücken je eine Sekunde vor, auch in der Pause. „Reset run“ stellt Limits und Last auf den Standard zurück. Das Diagramm der Queue nennt seine Skala und verkleinert sie während eines Laufs nie. Änderst du Topologie oder Last, beginnt ein neuer Lauf. „Save JSON“ speichert nur den Entwurf." data-tr="Sınırlar örnektir ve kapasite planlayıcısından bağımsızdır. Parçacıklar tek tek kayıtları değil, hareketi gösterir. Rozetlerdeki sayılar bekleyen olaylardır. Fail ve Recover, simülasyon durmuşken bile bir saniye ilerletir. Reset run varsayılan sınırları ve yükü geri getirir. Kuyruk grafiği ölçeğini yanında yazar ve koşu sürerken küçültmez. Çizimi ya da iş yükünü değiştirmek yeni bir koşu başlatır. Save JSON yalnızca tasarımı saklar.">Limits are illustrative, independent of the capacity planner. Particles indicate activity, not individual records. Numbers in component badges count waiting events. Fail and Recover each advance one second, even while paused. Reset run restores default limits and load. The queue chart names its scale and never shrinks it during a run. Changing topology or workload starts a new run. Save JSON stores the design only.</p>
 <div class="table-scroll"><table><caption>Last simulated second · event counts</caption><thead><tr><th>Component</th><th>State</th><th>In</th><th>Processed</th><th>Queued</th><th>Limit/s</th></tr></thead><tbody id="stats"></tbody></table></div>
 <ol id="incidents"></ol>
 </details>
-<section id="report"><div class="row"><h2 data-tr="Kapasite tahminleri">Capacity estimates</h2><small>Planning assumptions · no live measurements</small></div>
+<section id="report"><div class="row"><h2 data-de="Geschätzte Kapazität" data-tr="Kapasite tahminleri">Capacity estimates</h2><small>Planning assumptions · no live measurements</small></div>
 <div id="metrics"></div>
-<details><summary data-tr="Formüller ve varsayımlar">Formulas and assumptions</summary><p id="assumptions"></p></details>
-<section class="review"><div><h2 data-tr="Tasarım incelemesi">Design review</h2><ul id="notes"></ul></div>
+<details><summary data-de="Formeln und Annahmen" data-tr="Formüller ve varsayımlar">Formulas and assumptions</summary><p id="assumptions"></p></details>
+<section class="review"><div><h2 data-de="Entwurf prüfen" data-tr="Tasarım incelemesi">Design review</h2><ul id="notes"></ul></div>
 <label>Decisions and trade-offs<textarea id="decisions" rows="5" maxlength="3000" placeholder="Which alternative did you reject? How would you handle skew, replay or a regional outage?"></textarea></label></section>
-<details id="connections"><summary data-tr="Bağlantılar ve etiketler">Connections and labels</summary><ol id="edgeList"></ol></details></section>
+<details id="connections"><summary data-de="Verbindungen und Beschriftungen" data-tr="Bağlantılar ve etiketler">Connections and labels</summary><ol id="edgeList"></ol></details></section>
 <footer>Browser only. Save a JSON copy before leaving. The review covers event analytics patterns. No services are provisioned.</footer>
 </main>
 <div class="st-next" id="studio-next" role="navigation"></div>

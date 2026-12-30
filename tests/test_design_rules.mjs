@@ -7,6 +7,7 @@ import {join} from 'node:path';
 import test, {after} from 'node:test';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import * as reach from './scene-states.mjs';
+import {entries, texts} from './source-texts.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), read = path => readFileSync(join(root, path), 'utf8');
 
@@ -28,6 +29,7 @@ for name, text in modules(every_choice=True).items():
 (site / "package.json").write_text('{"type": "module"}')
 `, site], {cwd: root});
 const load = name => import(pathToFileURL(join(site, name)));
+const {LANGUAGES, OFFERED: languages, glue, t} = await load('languages.js'), others = languages.filter(code => code !== 'en');
 const {stations, stops, stopAt} = await load('stops.js');
 const state = await load('studio-state.js');
 const learn = await load('scenes-learn.js'), home = await load('scenes-home.js'), labs = await load('scenes-labs.js');
@@ -40,14 +42,13 @@ const pages = Object.fromEntries([...readdirSync(join(root, 'site')).filter(name
 /* The local Studio has a page for each mission. It opens with Purchase Replay. */
 const missions = Object.fromEntries(stops.filter(stop => stop.kind === 'mission').map(({mission}) => [mission, read(`web/${mission === 'purchase' ? 'index' : mission}.html`)]));
 const everyPage = [...Object.entries(pages), ...Object.entries(missions).map(([name, html]) => ['local ' + name, html])];
-const languages = ['en', 'tr'];
 const both = (words, where) => {
   for (const language of languages) assert.ok(typeof words?.[language] === 'string' && words[language].trim(), `${where} has no text in "${language}"`);
 };
 
 /* ---------- The map ---------- */
 
-test('every stop has a station, a page, both languages and a picture of its own', () => {
+test('every stop has a station, a page, a name in each language and a picture of its own', () => {
   assert.equal(new Set(stops.map(stop => stop.id)).size, stops.length, 'two stops share an ID');
   assert.equal(new Set(stops.map(stop => stop.scene)).size, stops.length, 'two stops share a picture');
   for (const place of stations) {
@@ -106,29 +107,31 @@ test('a mission of the local Studio shows the picture of its stop, and nothing e
   assert.deepEqual(names('web/home.js'), names('site/home.js'), 'the local Studio replaces this file with one of its own');
 });
 
-test('fixed headings of a lab have a Turkish twin', () => {
+test('fixed headings of a lab have a twin in each language', () => {
   // The atlas is an English document for print.
   for (const [name, html] of Object.entries(pages)) if (![...HUBS, 'atlas'].includes(name)) {
     for (const [, level, attributes, words] of html.slice(html.indexOf('<main')).matchAll(/<(h1|h2)\b([^>]*)>(.*?)<\/\1>/gs)) {
       if (!words.replace(/<[^>]+>/g, '').trim() || /id="exercise-title"/.test(attributes)) continue;
-      assert.match(attributes, /data-tr="[^"]+"/, `${name}: <${level}> "${words}" has no data-tr`);
+      for (const code of others) assert.match(attributes, RegExp(`data-${code}="[^"]+"`), `${name}: <${level}> "${words}" has no data-${code}`);
     }
-    for (const [, twin, inside] of html.matchAll(/data-tr="([^"]+)"[^>]*>(.*?)<\/(?:h1|h2|h3|p|summary)>/gs))
+    for (const code of others) for (const [, twin, inside] of html.matchAll(RegExp(`data-${code}="([^"]+)"[^>]*>(.*?)</(?:h1|h2|h3|p|summary)>`, 'gs')))
       for (const [, number] of twin.matchAll(/\{(\d)/g)) assert.ok(count(inside, /<(?!\/)/g) > Number(number), `${name}: "${twin}" asks for an element that is not there`);
   }
 });
 
-test('the Turkish twins of the local server belong to messages that it can say', async () => {
+test('the twins of the local server belong to messages that it can say', async () => {
   const {TWINS, reported} = await load('runner-words.js');
   // A long text goes over several lines of the program, and a changing part has a name there.
   const said = ['lakehouse/runner/server.py', 'lakehouse/runner/programs.py', 'lakehouse/grading.py', 'workspace_runner/runs.py', 'workspace_runner/store.py', 'workspace_runner/lab.py', 'ingestion/lab.py']
     .map(read).join('\n').replace(/"\s*\n\s*f?"/g, '');
-  for (const [english, turkish] of Object.entries(TWINS)) {
-    for (const part of english.split('{}')) assert.ok(said.includes(part), `nobody says "${english}" any more`);
-    assert.equal(count(turkish, /\{\}/g), count(english, /\{\}/g), `"${turkish}" loses a part`);
-    assert.deepEqual(reported(english.replaceAll('{}', '7')), {en: english.replaceAll('{}', '7'), tr: turkish.replaceAll('{}', '7')});
+  for (const words of TWINS) {
+    for (const part of words.en.split('{}')) assert.ok(said.includes(part), `nobody says "${words.en}" any more`);
+    for (const code of languages) {
+      assert.equal(count(words[code], /\{\}/g), count(words.en, /\{\}/g), `"${words[code]}" loses a part`);
+      assert.equal(reported(words.en.replaceAll('{}', '7'))[code], words[code].replaceAll('{}', '7'));
+    }
   }
-  assert.deepEqual(reported('Something new.'), {en: 'Something new.', tr: 'Something new.'});
+  assert.deepEqual(reported('Something new.'), {en: 'Something new.'});
 });
 
 test('nothing on a page comes from another server', () => {
@@ -191,9 +194,11 @@ test('every picture starts with a question that has one right answer', () => {
   }
 });
 
-test('every picture draws each state, for screens and phones, in both languages', () => {
-  const broken = /undefined|NaN|null|Infinity|\[object/, plural = /(?<!Type |Worker |Version |Partition )\b(?<![\d.,:–-])1 (?!is |was |has )[a-z]+s\b/;
+test('every picture draws each state, for screens and phones, in each language', () => {
+  // A German sentence may speak of "null", because that is the number zero. The English one would show the same fault.
+  const faults = /undefined|NaN|null|Infinity|\[object/, plural = /(?<!Type |Worker |Version |Partition )\b(?<![\d.,:–-])1 (?!is |was |has )[a-z]+s\b/;
   for (const [name, scene] of Object.entries(scenes)) for (const language of languages) {
+    const broken = language === 'de' ? RegExp(faults.source.replace('null|', '')) : faults;
     state.setLanguage(language);
     for (const now of statesOf(scene)) for (const width of [640, 330]) for (const open of [false, true]) {
       const where = `${name} ${language} ${width} ${open ? 'open' : 'closed'} ${JSON.stringify(now)}`;
@@ -211,6 +216,13 @@ test('every picture draws each state, for screens and phones, in both languages'
     }
   }
   state.setLanguage('en');
+});
+
+test('a note ends without a point, because the frame adds it', () => {
+  for (const [name, scene] of Object.entries(scenes)) for (const note of [scene.note].flat().filter(Boolean)) {
+    const words = call(note, {data: dataOf(scene)});
+    for (const language of languages) assert.doesNotMatch(words[language], /[.:,]$/, `${name}: "${words[language]}"`);
+  }
 });
 
 test('a control says what it has changed', () => {
@@ -353,6 +365,68 @@ test('pictures of code and rules follow the code', async () => {
 });
 
 /* ---------- What the browser remembers ---------- */
+
+test('the scan for texts sees each way to write one, and what is missing', () => {
+  const script = `/** Like t('Map'), but in a comment. */
+    write(box, t('Map', 'Karte', 'Harita')); write(box, t('Lost'));
+    throw fault('No file, sorry.', '', undefined);
+    const own = {id: 'a', en: {title: 'Map', list: ['a, b', 'c'], more: {rows: n => \`\${n} rows, {x}\`}}, // Don't stop here.
+      de: {title: 'Karte', list: ['a, b'], more: {}}, tr: {title: 'Harita', list: ['a, b', ''], more: {rows: n => n}}};
+    const twins = {de: {title: 'Karte', text: 'Text'}, tr: {title: 'Harita', more: 'Dahası'}};
+    const error = {en: message}, sql = 'FROM (VALUES ' + rows + ') AS t(' + names + ')', number = format(3);
+    const typed = {en: 'Nothing is here yet.'}, entry = {id: 'b', ...t('The map')};
+    const box = { // The words of a box.
+      en: {title: 'Map'}, de: {}, tr: {title: 'Harita'}};`;
+  const faults = offered => texts(script, offered, ['en', 'de', 'tr']).map(({line, faults}) => `${line}: ${faults.join(' ')}`);
+  assert.deepEqual(faults(['en', 'de']), ['2: ', '2: de', '3: de', '4: de.list, which has another length de.more.rows', '6: ', '8: de', '8: de', '10: de.title']);
+  assert.deepEqual(faults(['en', 'tr']), ['2: ', '2: tr', '3: tr', '4: tr.list[1]', '6: ', '8: tr', '8: tr', '10: ']);
+  assert.equal(faults(['en', 'de', 'tr'])[4], '6: de.more tr.text', 'what one of them has, the other one needs as well');
+});
+
+test('every text in the source has a twin in each language', () => {
+  const found = [], scripts = new Map(['site', 'web'].flatMap(folder => readdirSync(join(root, folder)).filter(name => name.endsWith('.js')).map(name => [`${folder}/${name}`, read(`${folder}/${name}`)])));
+  scripts.delete('site/languages.js');
+  for (const [name, script] of scripts) for (const {line, words, faults} of texts(script, languages, Object.keys(LANGUAGES))) if (faults.length) found.push(`${name}:${line} ${words} lacks ${faults.join(', ')}`);
+  for (const [name, html] of everyPage) for (const {index, 0: tag} of html.matchAll(/<[a-z][^>]*\sdata-[a-z]{2}(?:-[a-z-]+)?="[^>]*>/g)) for (const kind of new Set([...tag.matchAll(/\sdata-[a-z]{2}(-aria-label|-title|-placeholder)?="/g)].map(([, kind = '']) => kind)))
+    for (const code of others) if (!RegExp(`\\sdata-${code}${kind}="[^"]`).test(tag)) found.push(`${name}.html:${html.slice(0, index).split('\n').length} ${tag.slice(0, 100)} lacks data-${code}${kind}`);
+  // Two pages hold their English words themselves, and the twins stand in the script.
+  for (const [page, script, start] of [['index', 'site/site.js', 'const TWINS = {'], ['missions', 'site/missions.js', 'const COPY = {']]) {
+    const twins = entries(scripts.get(script), scripts.get(script).indexOf(start) + start.length - 1);
+    for (const code of others) {
+      const own = entries(twins.get(code) ?? '{}'), words = own.has('text') ? entries(own.get('text')) : own;
+      for (const [, name] of pages[page].matchAll(/data-text="(\w+)"/g)) if (!words.has(name)) found.push(`${script}: "${name}" of the page lacks ${code}`);
+    }
+  }
+  assert.deepEqual(found, []);
+});
+
+test('an amount does not break before its sign', () => {
+  const found = [];
+  for (const folder of ['site', 'web']) for (const name of readdirSync(join(root, folder)).filter(name => /\.(js|html)$/.test(name))) read(`${folder}/${name}`).split('\n').forEach((line, index) => {
+    if (!/^\s*\/?[/*]/.test(line)) for (const [words] of line.matchAll(/.{0,20}\d [$%€](?!\{).{0,9}/g)) found.push(`${folder}/${name}:${index + 1} ${words}`);
+  });
+  assert.deepEqual(found, [], 'write 4,99\\u00a0$ in a script and 95&nbsp;% in a page');
+});
+
+test('a browser may remember a language that nobody offers any more', () => {
+  assert.equal(languages[0], 'en', 'English is the language of the source, so it comes first');
+  for (const code of languages) {
+    assert.ok(LANGUAGES[code], `languages.js does not say how "${code}" writes a number`);
+    state.setLanguage(code);
+    assert.equal(state.language(), code);
+  }
+  state.setLanguage('xx');
+  assert.equal(state.language(), 'en');
+  assert.equal(state.say(t('Map', 'Karte', 'Harita')), 'Map');
+  state.setLanguage('de');
+  assert.equal(state.say(t('Map', 'Karte', 'Harita')), 'Karte');
+  assert.equal(state.say({en: 'Map'}), 'Map', 'a text without a twin shows the English words');
+  assert.equal(state.say(glue(t('Map', 'Karte'), ' · ', {en: 'evt-042'})), 'Karte · evt-042');
+  for (const [code, look] of [['de', ['1.391,25', '4,99\u00a0$', '12,5\u00a0%']], ['tr', ['1.391,25', '4,99\u00a0$', '%12,5']], ['en', ['1,391.25', '$4.99', '12.5%']]]) {
+    state.setLanguage(code);
+    assert.deepEqual([state.count(1391.25), state.money(499), state.share(12.5, 1)], look, code);
+  }
+});
 
 test('progress, guesses and the question of the day', () => {
   const [first, second, third] = stops, day = '2026-12-25';
