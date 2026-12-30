@@ -1,4 +1,4 @@
-"""Walk through every lab that speaks Turkish and look for words that stayed English. The rules are in docs/DESIGN.md.
+"""Walk through every lab in each language of the switch and look for words that stayed English. The rules are in docs/DESIGN.md.
 
 STUDIO_TEST_PART=2/3 walks through the second third of the labs, so that several processes can share the work.
 """
@@ -6,10 +6,12 @@ STUDIO_TEST_PART=2/3 walks through the second third of the labs, so that several
 import json
 import os
 import re
+import subprocess
 import tempfile
 import threading
 import unittest
 from functools import partial
+from itertools import product
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -25,17 +27,32 @@ from tests.site_smoke import SLUG, QuietHandler, Server
 from web.server import Studio
 
 ROOT = Path(__file__).resolve().parents[1]
-# Names of people, tools, events and consumers, commands, units and words that Turkish engineers use as they are.
+
+
+def offered():
+    """The languages of the switch beside English. They stand in site/languages.js only."""
+    script = "import('./site/languages.js').then(({OFFERED}) => console.log(OFFERED.join(' ')))"
+    return subprocess.run(["node", "-e", script], cwd=ROOT, check=True, capture_output=True, text=True).stdout.split()[1:]
+
+
+OTHERS = offered()
+# Names of people, tools, events and consumers, commands, units and words that engineers of every language use as they are.
 NAMES = """
     a addbatch airflow amazon api apply aqe arslan aws b broker bronze c cd chromium ci cloud coalesce commit cpu dag darwin databricks dataproc dau dbt delta
     dlq docker duckdb emr eur executor gb gc gcp gib gold hash hashicorp hcl http ipynb json jsonl jvm kafka kappa kpi lakehouse lambda main manifest markdown
     mb merge mib ms null offset parquet pub push python repartition rpo rto scala sh sha shuffle sigkill silver sla slo snowflake spark sql sqlite state
     storage sub t terraform topic ui ümit usd utc
 """
-# These words look the same in both languages. Some mean something else in Turkish: "an" is a moment and "on" is ten.
-TWINS = "an disk normal on plan program test"
-SAME = {word.casefold() for word in (NAMES + TWINS).split()}
-# An English term may stand in brackets behind its Turkish name. The learner will meet it again in an interview.
+# Words that look the same in English and in another language, and English words that its engineers use. Some mean something else there:
+# German "die" and "war" are "the" and "was", Turkish "an" is a moment and "on" is ten. A new language needs a list of its own.
+TWINS = {
+    "de": "",
+    "tr": "an disk normal on plan program test",
+}
+SAME = {language: {word.casefold() for word in (NAMES + words).split()} for language, words in TWINS.items()}
+# How the strip says that the buttons of a lab are still in English.
+ENGLISH_ONLY = {"de": "auf Englisch", "tr": "İngilizce"}
+# An English term may stand in brackets behind its name, as in "gecikme (lag)". The learner will meet it again in an interview.
 TERMS = {"boolean", "broadcast", "channel", "checksum", "cursor", "driver", "exchange", "failover", "heap", "idempotence", "lag", "medallion", "rebalance", "spill",
          "state", "transaction", "volume", "watermark"}
 # Names that are ordinary words as well. They count only the way they stand here.
@@ -51,7 +68,7 @@ CODE = re.compile(r"[’']\w+|\w+\[\d+\]|\b\w+(?:\.\w+){2,}\b|\b[a-z]+-\d+\b|\b(
 READ = """() => [document.querySelector('title'), ...document.querySelectorAll('body *')].flatMap(element => {
   if (element.closest('script, style, noscript, .st-bar, .st-strip, .st-scene, .st-next')) return [];
   if (element.closest('code, samp') || element.closest('pre:not([role=status])') && !('words' in element.dataset)) return [];
-  if (document.documentElement.lang === 'tr' && element.closest('[lang]').lang === 'en') return [];
+  if (document.documentElement.lang !== 'en' && element.closest('[lang]').lang === 'en') return [];
   const nodes = element.matches('textarea') ? [] : [...element.childNodes]; // Here the learner writes code.
   return [...nodes.filter(child => child.nodeType === Node.TEXT_NODE).map(child => child.data),
     ...['aria-label', 'aria-valuetext', 'title', 'placeholder', 'data-column'].map(name => element.getAttribute(name) ?? '')].map(text => text.trim()).filter(Boolean);
@@ -75,9 +92,9 @@ GUESS = """() => {
 }"""
 # The way that another tab changes the language: no click, and the focus stays where it is.
 SPEAK = "async language => (await import(new URL('studio-state.js', document.baseURI))).setLanguage(language)"
-# Gives the focus to each part of the lab that has not had it yet, and changes the language twice.
+# Gives the focus to each part of the lab that has not had it yet, and changes the language to English and back.
 FOCUS = """async () => {
-  const {language, setLanguage} = await import(new URL('studio-state.js', document.baseURI)), here = language(), other = here === 'tr' ? 'en' : 'tr';
+  const {language, setLanguage} = await import(new URL('studio-state.js', document.baseURI)), here = language();
   const parts = () => [...document.querySelectorAll('main :is(a, button, input, select, summary)')], tried = window.tried ??= new Set(), lost = [];
   const place = part => part.parentElement ? place(part.parentElement) + '/' + [...part.parentElement.children].indexOf(part) : '';
   for (const part of document.querySelectorAll('main details')) part.open = true;
@@ -86,7 +103,7 @@ FOCUS = """async () => {
     part.focus();
     if (tried.has(place(part)) || document.activeElement !== part) continue;
     tried.add(place(part));
-    for (const next of [other, here]) {
+    for (const next of ['en', here]) {
       setLanguage(next);
       if (document.activeElement !== parts()[index]) lost.push(parts()[index].outerHTML.slice(0, 90));
     }
@@ -580,11 +597,11 @@ WALKS = {"architecture": architecture, "ingestion": ingestion, "simulator": simu
 LOCAL = {"operations": partial(operations, data="**/api/operations"), "reliability": partial(reliability, data="**/api/reliability")}
 # lakehouse/runner/server.py serves the public site from the root of this computer, and these labs then ask it to run something.
 RUNNER = {"ingestion": ingestion_runner, "notebook": notebook_runner}
-# 5.2 sn and %3.1 have an English point. 1.391 ms is a thousand, and a version such as 4.0.3 is no number.
-POINT = r"(?<![\d.])\d+\.\d{1,2} (?:sn|ms|dk|GB|\$)|%\d+\.\d{1,2}\b"
+# 5.2 s and 3.1 % have an English point. 1.391 ms is a thousand, and a version such as 4.0.3 is no number.
+POINT = {"de": r"(?<![\d.])\d+\.\d{1,2}\s?(?:s|ms|min|GB|MB|%|\$)(?!\w)", "tr": r"(?<![\d.])\d+\.\d{1,2} (?:sn|ms|dk|GB|\$)|%\d+\.\d{1,2}\b"}
 
 
-class TurkishSmoke(unittest.TestCase):
+class LanguagesSmoke(unittest.TestCase):
     maxDiff = None
 
     @classmethod
@@ -636,44 +653,50 @@ class TurkishSmoke(unittest.TestCase):
         return labs[part - 1::parts]
 
     def test_no_english_is_left(self):
-        """The words of the English page may not stand on the Turkish one. Each step also changes the language and back."""
+        """The words of the English page may not stand on that of another language. Each step also changes the language and back."""
         for name, address, walk in self.walks():
             with self.subTest(lab=name):
                 page, english, changed = self.learner("en", address), set(), {}
                 for step in walk(page):
                     texts, state, spoken = page.evaluate(READ), page.evaluate(STATE), page.evaluate(SPOKEN)
                     english.update(*map(words_of, texts))
-                    page.evaluate(SPEAK, "tr")
-                    changed[step] = page.evaluate(READ)
-                    self.assertEqual(page.evaluate(STATE), state, f"{step}: the lab is another one after a change of the language")
-                    self.assertEqual(page.evaluate(SPOKEN), spoken, f"{step}: a text has no Turkish twin")
+                    for language in OTHERS:
+                        page.evaluate(SPEAK, language)
+                        changed[language, step] = page.evaluate(READ)
+                        self.assertEqual(page.evaluate(STATE), state, f"{step}: the lab is another one after a change of the language")
+                        self.assertEqual(page.evaluate(SPOKEN), spoken, f"{step}: a text has no twin in {language}")
                     page.evaluate(SPEAK, "en")
                     self.assertEqual(page.evaluate(READ), texts, f"{step}: the English words did not come back")
                 english.update(*map(words_of, page.questions))
                 self.assertGreater(len(english), 100)
                 self.assertEqual(page.errors, [])
                 questions = len(page.questions)
-                page, left = self.learner("tr", address), {}
-                self.assertEqual(page.locator("html").get_attribute("lang"), "tr")
-                expect(page.locator(".st-path")).not_to_contain_text("İngilizce")
-                for step in walk(page):
-                    texts = page.evaluate(READ)
-                    self.assertEqual(texts, changed[step], f"{step}: a change of the language gives other words than a new visit")
-                    self.assertEqual(page.evaluate(GUESS), [], f"{step}: a guess at the picture changes the lab")
-                    for text in texts:
-                        self.assertNotRegex(text, POINT, step)
-                        for word in words_of(text) & english - SAME:
-                            left.setdefault(word, f"{step}: {text[:120]}")
-                self.assertEqual(len(page.questions), questions)
-                for text in page.questions:  # The browser asks them in a window of its own.
-                    self.assertEqual(words_of(text) & english - SAME, set(), text)
-                self.assertEqual(left, {})
-                self.assertEqual(page.errors, [])
+                for language in OTHERS:
+                    self.visit(language, address, walk, english - SAME[language], changed, questions)
 
-    def test_turkish_words_have_room(self):
-        for name, address, walk in self.walks(studio=False):  # There the same pages say almost the same words.
-            with self.subTest(lab=name):
-                page, found = self.learner("tr", address, wide=True, answered=self.labs[name.split()[0]]["scene"]), {}
+    def visit(self, language, address, walk, english, changed, questions):
+        """Take the same way in another language. It has to show the words that a change of the language gave, and none of the English ones."""
+        page, left = self.learner(language, address), {}
+        self.assertEqual(page.locator("html").get_attribute("lang"), language)
+        expect(page.locator(".st-path")).not_to_contain_text(ENGLISH_ONLY[language])
+        for step in walk(page):
+            texts = page.evaluate(READ)
+            self.assertEqual(texts, changed[language, step], f"{step}: a change of the language gives other words than a new visit")
+            self.assertEqual(page.evaluate(GUESS), [], f"{step}: a guess at the picture changes the lab")
+            for text in texts:
+                self.assertNotRegex(text, POINT[language], step)
+                for word in words_of(text) & english:
+                    left.setdefault(word, f"{step}: {text[:120]}")
+        self.assertEqual(len(page.questions), questions)
+        for text in page.questions:  # The browser asks them in a window of its own.
+            self.assertEqual(words_of(text) & english, set(), text)
+        self.assertEqual(left, {})
+        self.assertEqual(page.errors, [])
+
+    def test_words_have_room(self):
+        for (name, address, walk), language in product(self.walks(studio=False), OTHERS):  # The local Studio says almost the same words.
+            with self.subTest(lab=name, language=language):
+                page, found = self.learner(language, address, wide=True, answered=self.labs[name.split()[0]]["scene"]), {}
                 expect(page.locator(".st-done")).to_be_visible()
                 for step in walk(page):
                     for width in (320, 390, 1280):
@@ -685,9 +708,9 @@ class TurkishSmoke(unittest.TestCase):
                 self.assertEqual(page.errors, [])
 
     def test_another_tab_changes_the_language_and_the_focus_stays(self):
-        for name, address, walk in self.walks():
-            with self.subTest(lab=name):
-                page, tried = self.learner("tr", address), 0
+        for (name, address, walk), language in product(self.walks(), OTHERS):
+            with self.subTest(lab=name, language=language):
+                page, tried = self.learner(language, address), 0
                 for step in walk(page):
                     result = page.evaluate(FOCUS)
                     self.assertEqual(result["lost"], [], step)
@@ -695,13 +718,12 @@ class TurkishSmoke(unittest.TestCase):
                 self.assertGreater(tried, 8)
 
     def test_the_strip_says_which_labs_are_still_english(self):
-        self.assertEqual({name for name, stop in self.labs.items() if not stop["english"]}, set(WALKS), "a lab that speaks Turkish needs a walk")
-        for name, stop in self.labs.items():
-            if stop["english"]:
-                page = self.learner("tr", f"{self.url}{name}.html")
-                expect(page.locator(".st-path")).to_contain_text("Düğmeler ve çıktılar İngilizce")
-                self.assertEqual(page.locator("html").get_attribute("lang"), "en")
-                break
+        self.assertEqual({name for name, stop in self.labs.items() if not stop["english"]}, set(WALKS), "a lab that speaks more than English needs a walk")
+        name = next(name for name, stop in self.labs.items() if stop["english"])
+        for language in OTHERS:
+            page = self.learner(language, f"{self.url}{name}.html")
+            expect(page.locator(".st-path")).to_contain_text(ENGLISH_ONLY[language])
+            self.assertEqual(page.locator("html").get_attribute("lang"), "en")
 
 
 if __name__ == "__main__":
