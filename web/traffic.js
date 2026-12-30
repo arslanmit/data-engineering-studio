@@ -1,5 +1,5 @@
 import {mission, put} from './mission.js';
-import {language} from './studio-state.js';
+import {count, sayAll} from './studio-state.js';
 
 const copy = {
   en: {
@@ -85,13 +85,12 @@ const {at} = mission({
   },
   draw(words, report) {
     if (!report) return;
-    const numbers = new Intl.NumberFormat(language());
     timeline = report.timeline;
-    byId('peak').textContent = numbers.format(report.peak_lag);
-    byId('remaining').textContent = numbers.format(report.final_lag);
+    byId('peak').textContent = count(report.peak_lag);
+    byId('remaining').textContent = count(report.final_lag);
     byId('drain').textContent = !report.peak_lag ? words.none : report.drain_second === null ? words.unresolved : words.seconds(report.drain_second);
     byId('cost').textContent = `${report.cost_units} / 36`;
-    byId('balance').textContent = `${numbers.format(report.records_arrived)} / ${numbers.format(report.records_processed)}`;
+    byId('balance').textContent = `${count(report.records_arrived)} / ${count(report.records_processed)}`;
     byId('unaccounted').textContent = report.unaccounted_records;
     const [{arrivals: most}] = timeline;
     byId('trace').replaceChildren(...[true, false].map(rush => {
@@ -119,6 +118,6 @@ const {at} = mission({
     const summary = byId('tick-summary');
     for (const button of document.querySelectorAll('#trace button')) button.setAttribute('aria-pressed', String(Number(button.dataset.second) === second));
     summary.setAttribute('aria-live', playing ? 'off' : 'polite');
-    put(summary, copy[language()].tick(timeline[second - 1]));
+    put(summary, sayAll(copy).tick(timeline[second - 1]));
   },
 });

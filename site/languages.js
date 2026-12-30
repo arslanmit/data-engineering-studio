@@ -8,8 +8,8 @@ export const LANGUAGES = {
   tr: {name: 'Türkçe', locale: 'tr-TR', point: ',', dollars: value => `${value} $`, percent: value => `%${value}`},
 };
 
-/** The switch in the bar goes from one to the next. The Turkish texts wait in the source. */
-export const OFFERED = ['en', 'de'];
+/** The languages that a learner can choose in the bar, English first. A new one stays out of this list until its texts are ready. */
+export const OFFERED = ['en', 'de', 'tr'];
 
 /** A text in each language. One that is not offered may be missing. */
 export const t = (en, de, tr) => ({en, de, tr});

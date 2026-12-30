@@ -10,7 +10,7 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 from scripts.build_site import build
-from tests.design_smoke import LANGUAGES
+from tests.language_support import LANGUAGES, STILL_ENGLISH, speak
 
 SLUG = "data-engineering-studio"
 
@@ -68,7 +68,7 @@ class AcademySmoke(unittest.TestCase):
         expect(terraform).to_have_attribute("aria-current", "true")
         self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
 
-        page.locator("#language").click()
+        speak(page, "de")
         expect(page.locator("html")).to_have_attribute("lang", "de")
         expect(terraform).to_have_attribute("aria-current", "true")
 
@@ -215,10 +215,15 @@ class AcademySmoke(unittest.TestCase):
                     self.assertEqual(len(lesson[lang][task]), 6)
             page.locator(f'[data-id="{lesson["id"]}"]').click()
             page.locator("#levels button").nth(1).click()
-            for lang in LANGUAGES:  # The button in the bar goes from one to the next.
+            for lang in LANGUAGES:
+                speak(page, lang)
                 expect(page.locator("#reading")).to_have_text(lesson[lang]["implement"])
                 self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 320)
-                page.locator("#language").click()
+                for level in range(page.locator("#levels button").count()):
+                    page.locator("#levels button").nth(level).click()
+                    with self.subTest(lesson=lesson["id"], lang=lang, level=level):
+                        self.assertEqual(page.evaluate(STILL_ENGLISH), [])
+                page.locator("#levels button").nth(1).click()
 
     def test_sql_grain_comparison(self):
         context = self.browser.new_context(viewport={"width": 390, "height": 850})
@@ -237,7 +242,7 @@ class AcademySmoke(unittest.TestCase):
         expect(result).to_contain_text("998 cents")
         page.locator("#lab select").first.select_option("alternate")
         expect(result).to_contain_text("1197 cents")
-        page.locator("#language").click()
+        speak(page, "de")
         expect(result).to_contain_text("1197 Cent")
         expect(strategy).to_have_value("transaction")
 
@@ -253,7 +258,7 @@ class AcademySmoke(unittest.TestCase):
         page.locator("#lab select").last.select_option("balanced")
         expect(page.locator("#lab output")).to_contain_text("Remaining 0")
         expect(page.locator("#lab li").filter(has_text="Worker 2")).to_have_count(2)
-        page.locator("#language").click()
+        speak(page, "de")
         expect(page.locator("#lab li").filter(has_text="Worker 2 · Maximum")).to_have_count(2)
         expect(page.locator("#lab output")).to_contain_text("Rest 0")
 
@@ -271,7 +276,7 @@ class AcademySmoke(unittest.TestCase):
         for source in ("unavailable", "mismatch"):
             lab.locator("select").first.select_option(source)
             expect(lab.locator("output")).to_have_text("Revenue report blocked.")
-        page.locator("#language").click()
+        speak(page, "de")
         expect(lab.locator("select").first).to_have_value("mismatch")
         expect(lab.locator("output")).to_have_text("Umsatzbericht gesperrt.")
 
@@ -289,7 +294,7 @@ class AcademySmoke(unittest.TestCase):
         expect(lab.locator("output")).to_contain_text("Warehouse 499 cents")
         lab.locator("select").select_option("matched")
         expect(lab.locator("output")).to_contain_text("Transactions match")
-        page.locator("#language").click()
+        speak(page, "de")
         expect(lab.locator("select")).to_have_value("matched")
         expect(lab.locator("output")).to_contain_text("Transaktionen stimmen überein")
 
@@ -305,7 +310,7 @@ class AcademySmoke(unittest.TestCase):
         expect(lab.locator("output")).to_contain_text("ROAS 149.7%")
         lab.locator("select").first.select_option("0")
         expect(lab.locator("output")).to_contain_text("undefined (zero spend)")
-        page.locator("#language").click()
+        speak(page, "de")
         expect(lab.locator("output")).to_contain_text("nicht definiert")
         self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 320)
 
@@ -325,7 +330,7 @@ class AcademySmoke(unittest.TestCase):
         ):
             lab.locator("select").select_option(time)
             expect(result).to_contain_text(expected)
-        page.locator("#language").click()
+        speak(page, "de")
         expect(lab.locator("select")).to_have_value("10:50")
         expect(result).to_contain_text("Level 8")
 
@@ -347,7 +352,7 @@ class AcademySmoke(unittest.TestCase):
         lab.locator("select").first.select_option("raw")
         expect(lab.locator("output")).to_contain_text("Denied")
         expect(lab.locator("pre")).to_contain_text("restricted_table")
-        page.locator("#language").click()
+        speak(page, "de")
         expect(lab.locator("output")).to_contain_text("Abgelehnt")
         self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 320)
 
@@ -363,7 +368,7 @@ class AcademySmoke(unittest.TestCase):
         expect(lab.locator("output")).to_contain_text("cannot read schema v2")
         lab.locator("select").last.select_option("v1")
         expect(lab.locator("output")).to_contain_text("Eligible for rehearsal")
-        page.locator("#language").click()
+        speak(page, "de")
         expect(lab.locator("output")).to_contain_text("Bereit für die Probe")
         expect(lab.locator("select").first).to_have_value("digest")
         self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 320)
@@ -379,7 +384,7 @@ class AcademySmoke(unittest.TestCase):
         page.locator("#exercise details").get_by_role("button", name="Failure Lab", exact=True).click()
         page.get_by_role("button", name="Finish", exact=True).click()
         expect(page.locator("#exercise > p")).to_contain_text("Visited stops 2 / 4")
-        page.locator("#language").click()
+        speak(page, "de")
         page.get_by_text("Themen zum Nachholen", exact=True).click()
         review = page.locator("#exercise ul")
         expect(review.get_by_role("link")).to_have_count(2)

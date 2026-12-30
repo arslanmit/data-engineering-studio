@@ -3,7 +3,7 @@ import {show} from './scene-kit.js';
 import {scenes} from './scenes-learn.js';
 import {sign} from './stop-art.js';
 import {arrive} from './studio-shell.js';
-import {language, say, state} from './studio-state.js';
+import {language, say, sayAll, state} from './studio-state.js';
 import {stops} from './stops.js';
 
 const brokenHour = report => report.hours.find(hour => !['verified', 'verified_empty', 'recovered'].includes(hour.status));
@@ -26,36 +26,30 @@ const REASONS = {
   },
 };
 
-const missions = {
+const NAMES = {traffic: 'Traffic Storm', packets: 'Corrupted Packets', recovery: 'Frozen Pipeline', revenue: 'Missing Revenue', incident: 'Ultimate Incident'};
+// text: the words of the page. The English ones stand in missions.html.
+const COPY = {en: {
   traffic: {
-    title: 'Traffic Storm',
     question: 'Which worker count and partition routing keep lag under control within budget?',
     summary: r => `Peak lag: ${r.peak_lag}. Final lag: ${r.final_lag}, by partition ${r.timeline.at(-1).partition_lag.join(', ')}. Cost units: ${r.cost_units}. ${r.passed ? 'Target met.' : 'Target missed.'}`,
   },
   packets: {
-    title: 'Corrupted Packets',
     question: 'Which events pass validation, and why are others quarantined?',
     summary: rows => `${rows.length} packets. Expand the output to inspect each validation decision.`,
   },
   recovery: {
-    title: 'Frozen Pipeline',
     question: 'Which checkpoint restores the interrupted ledger completely?',
     summary: r => `Restart after event ${r.resume_offset}. Replayed events: ${r.replayed_ids.length}. ${r.verified ? 'Ledger verified.' : `Report blocked, ${r.missing_ids.join(', ')} is missing.`}`,
   },
   revenue: {
-    title: 'Missing Revenue',
     question: 'When is the original archive sufficient to restore the missing hour?',
     summary: r => r.verified ? `Verified sales: ${r.sales}. Revenue: ${r.revenue_cents} USD cents.` : `Report blocked. ${REASONS.en[brokenHour(r).status]}`,
   },
   incident: {
-    title: 'Ultimate Incident',
     question: 'Which choices for broken packets and for the restart let you release the KPI?',
     summary: r => r.release ? `KPI released. Sales: ${r.sales}. Revenue: ${r.revenue_cents} USD cents.` : `KPI blocked by ${failedGates(r).join(' and ')}.`,
   },
-};
-
-/* The questions and answers above in the other languages, and in text the words of the page. The English ones stand in missions.html. */
-const TWINS = {de: {
+}, de: {
   text: {
     title: 'Missionslabor', intro: 'Sechs Störungen in einem Spielestudio. Tippe zuerst, dann sieh, was die Python-Pipeline wirklich getan hat.',
     choose: 'Alle Fälle vergleichen', mission: 'Mission', case: 'Fall', source: 'Python-Quellcode lesen',
@@ -126,11 +120,12 @@ const caseWords = {de: {
 
 function caseLabel(key) {
   const plain = key.replace(/^1 workers/, '1 worker'), words = caseWords[language()];
-  return words ? plain.split(' · ').map(part => words[part] ?? part.replace(/workers?$/, name => words[name])).join(' · ') : plain;
+  return words ? plain.split(' · ').map(part => words[part] ?? part.replace(/workers?$/, name => words[name] ?? name)).join(' · ') : plain;
 }
 
 const english = Object.fromEntries([...document.querySelectorAll('[data-text]')].map(node => [node.dataset.text, node.textContent]));
-const missionCopy = () => (TWINS[language()] ?? missions)[mission.value];
+const copy = () => sayAll({...COPY, en: {text: english, ...COPY.en}});
+const missionCopy = () => copy()[mission.value];
 
 const mission = document.querySelector('#mission');
 const choice = document.querySelector('#case');
@@ -214,11 +209,9 @@ function renderMission() {
   renderCase();
 }
 
-for (const [key, config] of Object.entries(missions)) {
-  mission.add(new Option(config.title, key));
-}
+for (const [key, name] of Object.entries(NAMES)) mission.add(new Option(name, key));
 const requested = new URLSearchParams(location.search).get('mission');
-if (Object.hasOwn(missions, requested)) mission.value = requested;
+if (Object.hasOwn(NAMES, requested)) mission.value = requested;
 mission.addEventListener('change', openMission);
 choice.addEventListener('change', () => {
   renderCase();
@@ -228,7 +221,7 @@ document.addEventListener('studio-progress', drawTabs);
 
 function renderLanguage() {
   document.documentElement.lang = language();
-  const strings = TWINS[language()]?.text ?? english;
+  const strings = copy().text;
   document.title = strings.title + ' · Data Engineering Studio';
   document.querySelectorAll('[data-text]').forEach(node => {
     node.textContent = strings[node.dataset.text];

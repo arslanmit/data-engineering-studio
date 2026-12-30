@@ -5,7 +5,7 @@ import {money, show} from './scene-kit.js';
 import {scenes} from './scenes-home.js';
 import {art, evt, sign} from './stop-art.js';
 import {kind} from './studio-shell.js';
-import {askedAgain, daily, following, guessed, language, learned, onChange, progress, say, state, streak, today, visit} from './studio-state.js';
+import {askedAgain, daily, following, guessed, language, learned, onChange, progress, say, sayAll, state, streak, today, visit} from './studio-state.js';
 import {stations, stops, stopsOf} from './stops.js';
 
 const form = document.querySelector('#purchase');
@@ -209,7 +209,7 @@ const sum = values => Array.from(values).reduce((total, cents) => total + cents,
 
 function render() {
   document.documentElement.lang = language();
-  const strings = TWINS[language()] ?? english, labels = say(messages);
+  const strings = sayAll({en: english, ...TWINS}), labels = sayAll(messages);
   document.querySelectorAll('[data-text]').forEach(node => {
     node.textContent = strings[node.dataset.text];
   });

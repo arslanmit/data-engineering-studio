@@ -65,11 +65,11 @@ After a change to one of these pages run `python -m unittest discover -s tests -
 ## Friendly and fun
 
 - Speak to the learner. Short sentences, everyday words, one new term at a time.
-- Everything is in each language of the switch, now English and German: the frame, the pictures, and also the buttons, lists, results and labels of a lab. Names of tools, code, identifiers and the values behind a choice stay as they are.
-- [`languages.js`](../site/languages.js) lists the languages, how each writes a number, and which ones the switch offers. A text has all its languages in one place: `t('Next', 'Weiter')`, English first and then the others in the order of that list. Many texts have a Turkish one at the end as well. It waits and nobody sees it, so a new text needs none.
-- Fixed words of a lab carry their German twin in `data-de`, and an attribute has it beside it, as in `data-de-aria-label`. A lab writes all other words with `write()` from [`lab-words.js`](../site/lab-words.js), which keeps all languages. A change of the language then swaps the words and nothing else: what somebody has set up, the step of a run and the focus stay.
+- Everything is in each language that the bar offers, now English, German and Turkish: the frame, the pictures, and also the buttons, lists, results and labels of a lab. Names of tools, code, identifiers and the values behind a choice stay as they are.
+- [`languages.js`](../site/languages.js) lists the languages, how each writes a number, and which ones the bar offers. A text has all its languages in one place: `t('Next', 'Weiter', 'Sonraki')`, English first and then the others in the order of that list.
+- Fixed words of a lab carry their twins in `data-de` and `data-tr`, and an attribute has them beside it, as in `data-de-aria-label`. A lab writes all other words with `write()` from [`lab-words.js`](../site/lab-words.js), which keeps all languages. A change of the language then swaps the words and nothing else: what somebody has set up, the step of a run and the focus stay.
 - What a program prints is no word of the lab. `report()` keeps the two apart, an error gets its languages from `fault()`, and [`runner-words.js`](../site/runner-words.js) has the twins of what the local server says. A table of data with English names says so with `lang="en"`.
-- An English term may stand in brackets behind its German name, as in "Rückstand (Lag)", because the learner will meet it in an interview.
+- An English term may stand in brackets behind its translation, as in "Rückstand (Lag)" or "gecikme (lag)", because the learner will meet it in an interview.
 - The list `ENGLISH` in [`stops.js`](../site/stops.js) names the labs that still speak English only. It may only get shorter.
 - `evt-042`, the yellow bead, is curious before the guess, happy about a right one and surprised by a wrong one. It is the only mascot.
 - A wrong guess costs nothing. The page explains the answer, and the question comes back on another day.
@@ -95,12 +95,10 @@ After a change to one of these pages run `python -m unittest discover -s tests -
 
 ## Add a language
 
-The Turkish texts are there already. For Turkish, begin with step 3.
-
-1. Describe the language in `LANGUAGES` in [`languages.js`](../site/languages.js): its name and how it writes numbers, money and a share.
-2. Give `t()` one more place at the end and write the texts, those in the pages too (`data-fr` beside `data-de`). A text that has none yet shows the English one.
-3. Add its code to `OFFERED`. The button in the bar then goes from one language to the next.
-4. Run the checks. The rules name each picture and heading without a text. The walks name the English words that are left, and they need two entries for the language in [`tests/languages_smoke.py`](../tests/languages_smoke.py): the words that look the same in English, and how a number with an English point looks.
+1. Describe the language in `LANGUAGES` in [`languages.js`](../site/languages.js): its name and how it writes numbers, money and a share. Give `t()` one more place at the end.
+2. Add its code to `OFFERED`. The list in the bar then offers it, and a text without a twin shows the English one.
+3. Run `node --test tests/test_design_rules.mjs`. One rule lists every text that lacks a twin, with file and line. It knows `t()`, `fault()`, objects like `{en: …, de: …}` and the fixed words of a page with `data-de`. Write texts until the list is empty.
+4. Give the language three entries in [`tests/languages_smoke.py`](../tests/languages_smoke.py): in `TWINS` the words that look the same in English, in `POINT` how a number with an English point looks, and in `ENGLISH_ONLY` how a strip says that a lab is in English. Then run the walks. They name the English words that are left and the words without room.
 5. Look at the pages. A long word may not fit into a drawing or a button.
 
 ## What the checks cannot see

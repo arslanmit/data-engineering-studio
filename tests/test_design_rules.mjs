@@ -7,6 +7,7 @@ import {join} from 'node:path';
 import test, {after} from 'node:test';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import * as reach from './scene-states.mjs';
+import {entries, texts} from './source-texts.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), read = path => readFileSync(join(root, path), 'utf8');
 
@@ -364,6 +365,36 @@ test('pictures of code and rules follow the code', async () => {
 });
 
 /* ---------- What the browser remembers ---------- */
+
+test('the scan for texts sees each way to write one, and what is missing', () => {
+  const script = `/** Like t('Map'), but in a comment. */
+    write(box, t('Map', 'Karte', 'Harita')); write(box, t('Lost'));
+    throw fault('No file, sorry.', '', undefined);
+    const own = {id: 'a', en: {title: 'Map', list: ['a, b', 'c'], more: {rows: n => \`\${n} rows, {x}\`}}, // Don't stop here.
+      de: {title: 'Karte', list: ['a, b'], more: {}}, tr: {title: 'Harita', list: ['a, b', ''], more: {rows: n => n}}};
+    const twins = {de: {title: 'Karte', text: 'Text'}, tr: {title: 'Harita'}};
+    const error = {en: message}, sql = 'FROM (VALUES ' + rows + ') AS t(' + names + ')', number = format(3);`;
+  const faults = offered => texts(script, offered, ['en', 'de', 'tr']).map(({line, faults}) => `${line}: ${faults.join(' ')}`);
+  assert.deepEqual(faults(['en', 'de']), ['2: ', '2: de', '3: de', '4: de.list, which has another length de.more.rows', '6: ']);
+  assert.deepEqual(faults(['en', 'tr']), ['2: ', '2: tr', '3: tr', '4: tr.list[1]', '6: tr.text']);
+});
+
+test('every text in the source has a twin in each language', () => {
+  const found = [], scripts = new Map(['site', 'web'].flatMap(folder => readdirSync(join(root, folder)).filter(name => name.endsWith('.js')).map(name => [`${folder}/${name}`, read(`${folder}/${name}`)])));
+  scripts.delete('site/languages.js');
+  for (const [name, script] of scripts) for (const {line, words, faults} of texts(script, languages, Object.keys(LANGUAGES))) if (faults.length) found.push(`${name}:${line} ${words} lacks ${faults.join(', ')}`);
+  for (const [name, html] of everyPage) for (const [tag] of html.matchAll(/<[a-z][^>]*\sdata-[a-z]{2}(?:-[a-z-]+)?="[^>]*>/g)) for (const kind of new Set([...tag.matchAll(/\sdata-[a-z]{2}(-aria-label|-title|-placeholder)?="/g)].map(([, kind = '']) => kind)))
+    for (const code of others) if (!RegExp(`\\sdata-${code}${kind}="[^"]`).test(tag)) found.push(`${name}: ${tag.slice(0, 100)} lacks data-${code}${kind}`);
+  // Two pages hold their English words themselves, and the twins stand in the script.
+  for (const [page, script, start] of [['index', 'site/site.js', 'const TWINS = {'], ['missions', 'site/missions.js', 'const COPY = {']]) {
+    const twins = entries(scripts.get(script), scripts.get(script).indexOf(start) + start.length - 1);
+    for (const code of others) {
+      const own = entries(twins.get(code) ?? '{}'), words = own.has('text') ? entries(own.get('text')) : own;
+      for (const [, name] of pages[page].matchAll(/data-text="(\w+)"/g)) if (!words.has(name)) found.push(`${script}: "${name}" of the page lacks ${code}`);
+    }
+  }
+  assert.deepEqual(found, []);
+});
 
 test('a browser may remember a language that nobody offers any more', () => {
   assert.equal(languages[0], 'en', 'English is the language of the source, so it comes first');

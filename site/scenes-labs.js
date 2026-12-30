@@ -38,7 +38,7 @@ const kills = {
       groups.forEach(([from, to, kind]) => {
         const x = left + (from - 1) * cell, wide = (to - from + 1) * cell;
         svg += box(x, y + high + 3, wide - 2, 5, tone[kind], 2);
-        if (name === order && kind !== 'tables') svg += text(within(x + wide / 2, small ? 0 : 34, width), y + high + 21, {cursor: small ? '' : t('bookmark', 'Lesezeichen', 'yer imi'), data: t('data', 'Daten', 'veri'), both: small ? t('both', 'beides', 'ikisi') : t('data and bookmark', 'Daten und Lesezeichen', 'veri ve yer imi')}[kind], 's', 'middle');
+        if (name === order && kind !== 'tables') svg += text(within(x + wide / 2, small ? 0 : 42, width), y + high + 21, {cursor: small ? '' : t('bookmark', 'Lesezeichen', 'yer imi'), data: t('data', 'Daten', 'veri'), both: small ? t('both', 'beides', 'ikisi') : t('data and bookmark', 'Daten und Lesezeichen', 'veri ve yer imi')}[kind], 's', 'middle');
       });
       lost.forEach((names, index) => {
         const x = left + index * cell, wide = cell - 1.5, arm = Math.min(3, wide / 3);

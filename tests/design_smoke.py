@@ -1,8 +1,6 @@
 """Open every stop like a learner: guess, look at the picture, go on. The rules are in docs/DESIGN.md."""
 
-import json
 import re
-import subprocess
 import tempfile
 import threading
 import unittest
@@ -12,6 +10,7 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 from scripts.build_site import build
+from tests.language_support import LANGUAGES, STILL_ENGLISH, read, speak
 from tests.site_smoke import SLUG, QuietHandler, Server
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -105,17 +104,9 @@ CUT = """() => [...document.querySelectorAll('#units a.stop *')].flatMap(part =>
   }).map(([word]) => word))"""
 
 
-def read(name, part):
-    """Read the map and the languages from their only source."""
-    code = f"import('./site/{name}').then(({{{part}}}) => console.log(JSON.stringify({part})))"
-    return json.loads(subprocess.run(["node", "-e", code], cwd=ROOT, check=True, capture_output=True, text=True).stdout)
-
-
 def stops():
     return read("stops.js", "stops")
-
-
-LANGUAGES = read("languages.js", "OFFERED")  # The languages of the switch, English first.
+SPEAKS = "() => ['#studio-strip', '.sc', '#studio-next'].map(part => document.querySelector(part).closest('[lang]').lang)"
 
 
 class DesignSmoke(unittest.TestCase):
@@ -147,7 +138,7 @@ class DesignSmoke(unittest.TestCase):
         return page
 
     def every_stop(self, widths):
-        """Look at each stop before and after the guess, in both languages and at each width."""
+        """Look at each stop before and after the guess, in each language and at each width."""
         page = self.visitor(viewport={"width": widths[0], "height": 900}, reduced_motion="reduce")
         for stop in self.stops:
             if stop["id"] == "mission-purchase":
@@ -159,14 +150,16 @@ class DesignSmoke(unittest.TestCase):
                 if opened:
                     page.locator(".sc-choice").last.click()
                     expect(page.locator(".sc-say")).not_to_be_empty()
-                for language in LANGUAGES:  # The button in the bar goes from one to the next.
-                    self.assertEqual(page.locator(".st-bar").get_attribute("lang"), language)
+                for language in LANGUAGES:
+                    speak(page, language)
                     for width in widths:
                         page.set_viewport_size({"width": width, "height": 900})
                         page.wait_for_function("width => innerWidth === width", arg=width)
                         with self.subTest(stop=stop["id"], language=language, width=width, opened=opened):
                             self.assertEqual(page.evaluate(LOOK_AT, opened), [])
                     with self.subTest(stop=stop["id"], language=language, opened=opened):
+                        self.assertEqual(page.evaluate(SPEAKS), [language] * 3)  # A screen reader takes its voice from there.
+                        self.assertEqual(page.evaluate(STILL_ENGLISH), [])
                         self.assertEqual(page.locator(".st-title").inner_text(), stop[language])
                         if not opened:
                             self.assertNotIn(stop["idea"][language], page.locator("body").inner_text())
@@ -174,7 +167,6 @@ class DesignSmoke(unittest.TestCase):
                             self.assertEqual(page.locator('.sc-choice[data-verdict="right"]').count(), 1)
                             # The idea belongs to the learner after the guess, right or wrong.
                             self.assertIn(stop["idea"][language], page.locator(".st-idea").inner_text())
-                    page.locator(".st-language").click()
             page.locator(".sc-skip").click()  # "Ask me again" leaves the answer nowhere on the page.
             with self.subTest(stop=stop["id"]):
                 self.assertNotIn(stop["idea"][page.locator(".st-bar").get_attribute("lang")], page.locator("body").inner_text())
@@ -203,13 +195,16 @@ class DesignSmoke(unittest.TestCase):
         page.goto(self.url)
         expect(page.locator("#units a.stop")).to_have_count(len(self.stops))
         page.evaluate(STRETCH)
-        for width in (1280, 1100, 390, 320):
-            page.set_viewport_size({"width": width, "height": 900})
-            self.assertEqual(page.evaluate(CUT), [], width)
+        self.assertEqual(page.locator(".st-language option").evaluate_all("options => options.map(option => option.value)"), LANGUAGES)
+        for language in LANGUAGES:
+            speak(page, language)
+            expect(page.locator("html")).to_have_attribute("lang", language)
+            self.assertEqual(page.evaluate(STILL_ENGLISH), [])
+            for width in (1280, 1100, 390, 320):
+                page.set_viewport_size({"width": width, "height": 900})
+                self.assertEqual(page.evaluate(CUT), [], f"{language} {width}")
         page.set_viewport_size({"width": 1100, "height": 900})
-        page.locator(".st-language").click()
-        expect(page.locator("html")).to_have_attribute("lang", "de")
-        self.assertEqual(page.evaluate(CUT), [])
+        speak(page, "de")
         page.locator('#units a[data-stop="streaming"]').click()
         expect(page.locator(".st-title")).to_have_text("Streaming-Labor")
         expect(page.locator("h1")).to_have_text("Streaming-Labor")
@@ -218,7 +213,7 @@ class DesignSmoke(unittest.TestCase):
         expect(page.locator(".sc-say")).to_have_attribute("data-tone", "right")
         expect(page.locator(".st-done")).to_be_visible()
         expect(page.locator(".st-count")).to_contain_text(f"1 / {len(self.stops)}")
-        page.locator(".st-language").click()
+        speak(page, "en")
         expect(page.locator("h1")).to_have_text("Streaming Performance Lab")
         expect(page.locator(".sc-ask")).to_contain_text("What is the lag of this group?")
         page.locator("#studio-next a").click()
@@ -266,7 +261,7 @@ class DesignSmoke(unittest.TestCase):
         page.wait_for_timeout(900)
         self.assertEqual(page.locator("#case").input_value(), case)
         page.locator(".sc-choice").first.click()
-        page.locator(".st-language").click()
+        speak(page, "de")
         expect(page.locator(".sc")).to_have_count(1)
         expect(page.locator(".sc-ask")).to_contain_text("Welcher Neustart verliert einen Verkauf?")
         self.assertEqual(page.errors, [])
@@ -315,7 +310,7 @@ class DesignSmoke(unittest.TestCase):
             page.locator(place).click()
         expect(page.locator(".sc-say")).to_contain_text("Good guess. Second 5:", timeout=8000)
         page.locator("h1").click()
-        page.locator(".st-language").click()
+        speak(page, "de")
         expect(page.locator(".sc-say")).to_have_attribute("data-tone", "right")
         page.goto(self.url + "architecture.html")
         page.locator("#inputs summary").filter(has_text="Wiederherstellung").click()
@@ -553,7 +548,7 @@ class DesignSmoke(unittest.TestCase):
         expect(page.locator(".st-idea")).to_have_count(0)
         page.get_by_role("button", name="600", exact=True).click()
         expect(page.locator(".st-done")).to_be_visible()
-        page.locator(".st-language").click()
+        speak(page, "de")
         expect(other.locator(".sc-ask")).to_contain_text("Consumer A hat")
         expect(other.locator("h1")).to_have_text("Ablaufsimulator")
         expect(other.locator(".st-count")).to_contain_text("1 / ")

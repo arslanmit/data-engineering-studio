@@ -49,6 +49,11 @@ export function setLanguage(next) {
 /** What a text says now, see languages.js. A name or a number that looks the same in each language may be a string. */
 export const say = words => typeof words === 'object' ? words[language()] ?? words.en : String(words);
 
+const fill = (english, own = {}) => Object.fromEntries(Object.entries(english).map(([name, words]) => [name, words?.constructor === Object ? fill(words, own[name]) : own[name] ?? words]));
+
+/** The same for all words of a page at once: {en: {title: 'Map'}, de: {title: 'Karte'}} becomes {title: 'Karte'}. What a language lacks stays English. */
+export const sayAll = pages => fill(pages.en, pages[language()]);
+
 /** 1,391.25 in English is 1.391,25 in German. */
 export const count = (value, digits = 2) => value.toLocaleString(LANGUAGES[language()].locale, {maximumFractionDigits: digits});
 

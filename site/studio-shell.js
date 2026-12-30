@@ -8,10 +8,10 @@ import {art, evt} from './stop-art.js';
 const KINDS = {lesson: {en: 'Lesson', de: 'Lektion', tr: 'Ders'}, mission: {en: 'Mission', de: 'Mission', tr: 'Görev'}, lab: {en: 'Lab', de: 'Labor', tr: 'Laboratuvar'}};
 const TEXTS = {
   map: {en: 'Map', de: 'Karte', tr: 'Harita'}, academy: {en: 'Academy', de: 'Akademie', tr: 'Akademi'}, missions: {en: 'Missions', de: 'Missionen', tr: 'Görevler'},
-  main: {en: 'Studio', de: 'Studio', tr: 'Stüdyo'}, place: {en: 'Place on the map', de: 'Dein Platz auf der Karte', tr: 'Haritadaki yerin'},
+  main: {en: 'Studio', de: 'Studio', tr: 'Stüdyo'}, language: {en: 'Language', de: 'Sprache', tr: 'Dil'}, place: {en: 'Place on the map', de: 'Dein Platz auf der Karte', tr: 'Haritadaki yerin'},
   next: {en: 'Next stop', de: 'Nächster Halt', tr: 'Sıradaki durak'}, go: {en: 'Go on', de: 'Weiter', tr: 'Devam et'},
   done: {en: 'Done', de: 'Geschafft', tr: 'Tamam'}, idea: {en: 'What you found out', de: 'Das hast du herausgefunden', tr: 'Öğrendiğin fikir'}, all: {en: 'stops done', de: 'Halte geschafft', tr: 'durak tamam'},
-  english: {en: '', de: 'Buttons und Ausgaben auf Englisch', tr: 'Düğmeler ve çıktılar İngilizce'},
+  english: {en: 'Buttons and output in English', de: 'Buttons und Ausgaben auf Englisch', tr: 'Düğmeler ve çıktılar İngilizce'},
 };
 export const kind = stop => say(KINDS[stop.kind]);
 
@@ -37,6 +37,25 @@ function link(words, href, current) {
 
 const page = () => location.pathname.split('/').pop().replace(/\.html$/, '');
 
+/** The list of the languages. It lies invisible over a sign with the present one, because their names need more room than a phone has. */
+function languages() {
+  const box = make('div', 'st-language'), list = make('select');
+  box.dataset.code = language().toUpperCase();
+  box.dataset.name = LANGUAGES[language()].name;
+  list.setAttribute('aria-label', say(TEXTS.language));
+  for (const code of OFFERED) {
+    const option = new Option(LANGUAGES[code].name, code, false, code === language());
+    option.lang = code;
+    list.append(option);
+  }
+  list.onchange = () => {
+    setLanguage(list.value);
+    bar.querySelector('.st-language select').focus();
+  };
+  box.append(list);
+  return box;
+}
+
 function drawBar() {
   const name = make('a', 'st-name'), words = make('span'), count = make('div', 'st-count'), meter = make('i');
   name.href = home;
@@ -53,18 +72,8 @@ function drawBar() {
   meter.setAttribute('aria-hidden', 'true');
   count.append(make('span', '', `${finished} / ${mine.length}`), meter);
   count.title = `${finished} / ${mine.length} ${say(TEXTS.all)}`;
-  const next = OFFERED[(OFFERED.indexOf(language()) + 1) % OFFERED.length], other = make('button', 'st-language', next.toUpperCase());
-  other.type = 'button';
-  other.lang = next;
-  other.setAttribute('aria-label', LANGUAGES[next].name);
-  // Two pages use this ID for the language of a program.
-  if (bar.querySelector('#language') || !document.getElementById('language')) other.id = 'language';
-  other.onclick = () => {
-    setLanguage(next);
-    bar.querySelector('.st-language').focus();
-  };
   bar.lang = language();
-  bar.replaceChildren(name, links, count, other);
+  bar.replaceChildren(name, links, count, languages());
 }
 
 function drawStrip() {
@@ -76,7 +85,7 @@ function drawStrip() {
   strip.lang = language();
   strip.setAttribute('aria-label', say(TEXTS.place));
   path.append(link(say(TEXTS.map), home), make('span', '', '›'), link(say(from), home + '#' + from.id), make('span', '', '› ' + kind(here)));
-  if (here.english && say(TEXTS.english)) path.append(make('span', '', '· ' + say(TEXTS.english)));
+  if (here.english && language() !== 'en') path.append(make('span', '', '· ' + say(TEXTS.english)));
   where.append(path, make('p', 'st-title', say(here)));
   if (learned(here)) where.append(make('p', 'st-idea', `${say(TEXTS.idea)}: ${say(here.idea)}`));
   const picture = make('div');
@@ -118,14 +127,12 @@ function translate() {
   for (const element of withTwin()) {
     if (!originals.has(element)) originals.set(element, [...element.childNodes]);
     const twin = element.getAttribute('data-' + language()), nodes = originals.get(element), inside = nodes.filter(node => node.nodeType === Node.ELEMENT_NODE);
-    if (element.lang === (twin === null ? '' : language())) continue; // The same words again would be news for a screen reader.
-    if (twin === null) {
-      element.removeAttribute('lang');
-      element.replaceChildren(...nodes);
-      continue;
-    }
-    element.lang = language();
-    element.replaceChildren(...twin.split(/(\{\d(?::[^}]*)?\})/).map(part => {
+    // Without a twin the English words stand there, and on a page in another language they say so.
+    const spoken = language() === 'en' ? '' : twin === null ? 'en' : language();
+    if (element.lang === spoken) continue; // The same words again would be news for a screen reader.
+    if (spoken) element.lang = spoken;
+    else element.removeAttribute('lang');
+    element.replaceChildren(...twin === null ? nodes : twin.split(/(\{\d(?::[^}]*)?\})/).map(part => {
       const [, number, words] = /^\{(\d)(?::(.*))?\}$/.exec(part) ?? [];
       if (number === undefined) return part;
       const copy = inside[number].cloneNode(true);

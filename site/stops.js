@@ -38,7 +38,7 @@ const lesson = (id, station, scene, name, idea, deeper) =>
   ({id: 'lesson-' + id, kind: 'lesson', lesson: id, station, scene, ...name, idea, deeper, href: './learn.html?lesson=' + id});
 const mission = (id, station, scene, name, idea, href = './missions.html?mission=' + id) =>
   ({id: 'mission-' + id, kind: 'mission', mission: id, station, scene, ...every(() => name), idea, href});
-/** Buttons, results and generated texts of these labs exist in English only, and their strip says so. A new lab speaks every language of the switch. */
+/** Buttons, results and generated texts of these labs exist in English only, and their strip says so. A new lab speaks every language of the bar. */
 const ENGLISH = ['workspace', 'analytics', 'modeling',
   'warehouse', 'delivery', 'release', 'technical', 'whiteboard', 'interview', 'atlas'];
 const lab = (page, station, scene, name, idea) =>

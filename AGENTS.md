@@ -9,7 +9,7 @@ The studio has to stay visual, consistent, friendly, fun and instructive. **[doc
 - Every page is a stop on the map in `site/stops.js`, and every stop has a picture that starts with a question. Before the guess it shows the situation and never the answer.
 - Pictures draw the numbers of the project and name their source. No decoration, no typed results.
 - Bar, strip, picture frame, next stop, colours and type come from the shared files. No page gets its own.
-- Everything new works in each language of the switch, now English and German, at 1280, 390 and 320 pixels, with the keyboard and with reduced motion.
+- Everything new works in each language that the bar offers, now English, German and Turkish, at 1280, 390 and 320 pixels, with the keyboard and with reduced motion.
 - A state never depends on colour alone, and the scale of a chart never changes with a control.
 
 Run these checks after a change to a page. CI runs them too, and a failure blocks the release:

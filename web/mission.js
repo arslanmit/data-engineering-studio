@@ -3,7 +3,7 @@
 import {show} from './scene-kit.js';
 import {sign} from './stop-art.js';
 import {arrive} from './studio-shell.js';
-import {language, onChange, say, state as progressOf} from './studio-state.js';
+import {language, onChange, say, sayAll, state as progressOf} from './studio-state.js';
 import {stops} from './stops.js';
 
 const WORDS = {
@@ -52,7 +52,7 @@ const patient = (scene, begin) => ({
 });
 
 /**
- * id: the mission. copy: the words of its page in both languages. scene: a promise of its picture. api: the address of its run.
+ * id: the mission. copy: the words of its page in each language. scene: a promise of its picture. api: the address of its run.
  * ask(values, button): what the run gets. As a rule these are the values of the form.
  * toPicture(values) and toForm(state): the same choice in the picture and in the form. Without toForm an answer leaves the form alone.
  * begin: where the picture stands while a choice waits for its run. Without it the picture looks as it did before the guess.
@@ -71,7 +71,7 @@ export function mission({id, copy, scene, api, ask = values => values, toPicture
   const values = () => Object.fromEntries(new FormData(form));
 
   function write() {
-    const words = copy[language()], [passed, sentence] = report ? judge(report, words) : [false, words[missing ?? status]];
+    const words = sayAll(copy), [passed, sentence] = report ? judge(report, words) : [false, words[missing ?? status]];
     document.documentElement.lang = language();
     for (const node of document.querySelectorAll('[data-copy]')) put(node, words[node.dataset.copy]);
     put(covered, say(WORDS.covered));

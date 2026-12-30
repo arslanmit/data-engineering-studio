@@ -1,13 +1,15 @@
 // The words that a lab writes, in each language. An element keeps them all, and a change of the language only swaps them.
 // The elements themselves stay, and with them what somebody has set up, the step of a run and the focus. See docs/DESIGN.md.
 import {every, LANGUAGES, t} from './languages.js';
-import {say} from './studio-state.js';
+import {language, say} from './studio-state.js';
 
 export {every, glue, numbers, t} from './languages.js';
 export {count} from './studio-state.js';
 
+const ready = words => typeof words === 'function' ? words() : words;
+
 /** What the words say now. They are a text as in languages.js, a string for all languages, or a function that returns one of these. */
-export const said = words => say(typeof words === 'function' ? words() : words);
+export const said = words => say(ready(words));
 
 /** An error that says in each language what went wrong: fault('No file.', 'Keine Datei.'), or with a text. Its message is the English one. */
 export function fault(...words) {
@@ -33,9 +35,12 @@ export function reporter(twins) {
 const kept = new WeakMap(); // Of each element: a map from "text" or the name of an attribute to its words.
 
 function put(element, place, words) {
-  const now = said(words);
-  if (place !== 'text') element.setAttribute(place, now);
-  else if (element.textContent !== now) element.textContent = now; // The same words again would be news for a screen reader.
+  const text = ready(words), now = say(text);
+  if (place !== 'text') { element.setAttribute(place, now); return; }
+  if (element.textContent !== now) element.textContent = now; // The same words again would be news for a screen reader.
+  // What a program says in English only keeps its English voice on the page of another language.
+  if (typeof text === 'object' && language() !== 'en' && !text[language()]) element.lang = 'en';
+  else element.removeAttribute('lang');
 }
 
 /**
@@ -48,12 +53,11 @@ export function write(element, words, place = 'text') {
   element.dataset.words = '';
   // From now on the lab speaks here and not the page, see translate() in studio-shell.js.
   for (const code of Object.keys(LANGUAGES)) element.removeAttribute(`data-${code}${place === 'text' ? '' : '-' + place}`);
-  if (place === 'text') element.removeAttribute('lang');
   put(element, place, words);
   return element;
 }
 
-/** Fills a box for the output of a program: first what the lab says, then what the program has printed. Only the words of the lab have two languages. */
+/** Fills a box for the output of a program: first what the lab says, then what the program has printed. Only the words of the lab change with the language. */
 export function report(box, words, printed = '') {
   const output = document.createElement('samp');
   output.textContent = printed && '\n' + printed;

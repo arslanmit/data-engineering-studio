@@ -1,4 +1,4 @@
-"""Walk through every lab in each language of the switch and look for words that stayed English. The rules are in docs/DESIGN.md.
+"""Walk through every lab in each language and look for words that stayed English. The rules are in docs/DESIGN.md.
 
 STUDIO_TEST_PART=2/3 walks through the second third of the labs, so that several processes can share the work.
 """
@@ -21,7 +21,8 @@ from pipeline.reliability import run as recover
 from scripts.build_site import build
 from tests.ingestion_support import FEED
 from tests.browser_smoke import QuietHandler as LocalHandler
-from tests.design_smoke import LANGUAGES, STRETCH, stops
+from tests.design_smoke import STRETCH, stops
+from tests.language_support import LANGUAGES
 from tests.site_smoke import SLUG, QuietHandler, Server
 from web.server import Studio
 
@@ -54,7 +55,7 @@ TWINS = {
     "tr": "an disk normal on plan program test",
 }
 SAME = {language: {word.casefold() for word in (NAMES + words).split()} for language, words in TWINS.items()}
-# How the strip says that the buttons of a lab are still in English.
+# How the strip of a lab says that its buttons are still in English.
 ENGLISH_ONLY = {"de": "auf Englisch", "tr": "İngilizce"}
 # An English term may stand in brackets behind its name, as in "gecikme (lag)". The learner will meet it again in an interview.
 TERMS = {"boolean", "broadcast", "channel", "checksum", "cursor", "driver", "exchange", "failover", "heap", "idempotence", "lag", "medallion", "rebalance", "spill",
@@ -72,7 +73,8 @@ CODE = re.compile(r"[’']\w+|\w+\[\d+\]|\b\w+(?:\.\w+){2,}\b|\b[a-z]+-\d+\b|\b(
 READ = """() => [document.querySelector('title'), ...document.querySelectorAll('body *')].flatMap(element => {
   if (element.closest('script, style, noscript, .st-bar, .st-strip, .st-scene, .st-next')) return [];
   if (element.closest('code, samp') || element.closest('pre:not([role=status])') && !('words' in element.dataset)) return [];
-  if (document.documentElement.lang !== 'en' && element.closest('[lang]').lang === 'en') return [];
+  const voice = element.closest('[lang]');
+  if (document.documentElement.lang !== 'en' && voice.lang === 'en' && !('words' in voice.dataset)) return []; // A lab marks a text of its own only when the twin is missing.
   const nodes = element.matches('textarea') ? [] : [...element.childNodes]; // Here the learner writes code.
   return [...nodes.filter(child => child.nodeType === Node.TEXT_NODE).map(child => child.data),
     ...['aria-label', 'aria-valuetext', 'title', 'placeholder', 'data-column'].map(name => element.getAttribute(name) ?? '')].map(text => text.trim()).filter(Boolean);
@@ -81,10 +83,11 @@ READ = """() => [document.querySelector('title'), ...document.querySelectorAll('
 STATE = """() => [...document.querySelectorAll('main :is(a, button, details, input, select, textarea, [id], [class])')].filter(part => !part.closest('.st-scene'))
   .map(part => [part.tagName, part.id, part.className, part.hidden, part.open, part.disabled, part.tagName === 'OUTPUT' || part.value, part.checked, part.href,
     part.getAttribute('aria-current'), part.getAttribute('aria-pressed'), part.style.cssText, [...part.options ?? []].map(option => option.value)].join())"""
-# Where the lab says something at all. A text without a twin leaves its place empty, and a label then says "undefined".
-SPOKEN = """() => [...document.querySelectorAll('title, [data-words], [data-tr], [data-tr-aria-label], [data-tr-placeholder], [data-tr-title]')].map(part =>
+# Where the lab says something at all. A twin without words leaves its place empty. One that is missing shows the English words, see test_design_rules.mjs.
+SPOKEN = """() => [...document.querySelectorAll('title, [data-words], TWINS')].map(part =>
   [part.tagName, part.id, part.className, Boolean(part.textContent.trim()),
-    ...['aria-label', 'aria-valuetext', 'placeholder', 'title'].map(name => ![null, '', 'undefined'].includes(part.getAttribute(name)))].join())"""
+    ...['aria-label', 'aria-valuetext', 'placeholder', 'title'].map(name => ![null, '', 'undefined'].includes(part.getAttribute(name)))].join())""".replace(
+    "TWINS", ", ".join(f"[data-{language}{part}]" for language in OTHERS for part in ("", "-aria-label", "-placeholder", "-title")))
 # A guess at the picture is no news for the lab below it. Even the same words again would make a screen reader read them once more.
 GUESS = """() => {
   const watch = new MutationObserver(() => {});
@@ -154,7 +157,7 @@ def words_of(text):
 
 
 # ---------- The walks. Each step says its name, and the test looks at the page. ----------
-# They work in both languages, so they find every control by its ID, its value or its place.
+# They work in every language, so they find every control by its ID, its value or its place.
 
 
 def each(page, selector):
