@@ -50,17 +50,17 @@ LOOK_AT = """open => {
   (ROOM)(picture, say);
   return found;
 }""".replace("ROOM", ROOM)
-# Draws every picture in every state that its controls can reach, in both languages, for screens and phones.
+# Draws every picture in every state that its controls can reach, in each language, for screens and phones.
 EVERY_STATE = """async ({source, only, local}) => {
   const load = name => import(new URL(name, document.baseURI)), {statesOf} = await import('data:text/javascript,' + encodeURIComponent(source));
-  const scenes = {}, pictures = await (await fetch('pictures.json')).json(), {setLanguage} = await load('studio-state.js'), found = new Map();
+  const scenes = {}, pictures = await (await fetch('pictures.json')).json(), {setLanguage} = await load('studio-state.js'), {OFFERED} = await load('languages.js'), found = new Map();
   for (const name of ['scenes-learn.js', 'scenes-home.js', 'scenes-labs.js']) Object.assign(scenes, (await load(name)).scenes);
   if (only) for (const name of Object.keys(scenes)) if (!only.includes(name)) delete scenes[name];
   const stage = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   stage.setAttribute('class', 'sc-pic');
   document.querySelector('.sc').append(stage);
   let drawn = 0;
-  for (const language of ['en', 'tr']) {
+  for (const language of OFFERED) {
     setLanguage(language);
     for (const [name, scene] of Object.entries(scenes)) for (const width of [640, 330]) for (const now of statesOf(scene, pictures[name], local)) {
       const {svg, height} = scene.draw(now, {open: true, answer: 0, right: true, data: scene.recorded ? pictures[name] : undefined, width, small: width < 480, playing: false});
@@ -103,10 +103,17 @@ CUT = """() => [...document.querySelectorAll('#units a.stop *')].flatMap(part =>
   }).map(([word]) => word))"""
 
 
+def read(name, part):
+    """Read the map and the languages from their only source."""
+    code = f"import('./site/{name}').then(({{{part}}}) => console.log(JSON.stringify({part})))"
+    return json.loads(subprocess.run(["node", "-e", code], cwd=ROOT, check=True, capture_output=True, text=True).stdout)
+
+
 def stops():
-    """Read the map from its only source."""
-    script = "import('./site/stops.js').then(({stops}) => console.log(JSON.stringify(stops)))"
-    return json.loads(subprocess.run(["node", "-e", script], cwd=ROOT, check=True, capture_output=True, text=True).stdout)
+    return read("stops.js", "stops")
+
+
+LANGUAGES = read("languages.js", "OFFERED")  # The languages of the switch, English first.
 
 
 class DesignSmoke(unittest.TestCase):
@@ -150,8 +157,8 @@ class DesignSmoke(unittest.TestCase):
                 if opened:
                     page.locator(".sc-choice").last.click()
                     expect(page.locator(".sc-say")).not_to_be_empty()
-                for _ in ("en", "tr"):
-                    language = page.locator(".st-bar").get_attribute("lang")
+                for language in LANGUAGES:  # The button in the bar goes from one to the next.
+                    self.assertEqual(page.locator(".st-bar").get_attribute("lang"), language)
                     for width in widths:
                         page.set_viewport_size({"width": width, "height": 900})
                         page.wait_for_function("width => innerWidth === width", arg=width)
@@ -199,11 +206,11 @@ class DesignSmoke(unittest.TestCase):
             self.assertEqual(page.evaluate(CUT), [], width)
         page.set_viewport_size({"width": 1100, "height": 900})
         page.locator(".st-language").click()
-        expect(page.locator("html")).to_have_attribute("lang", "tr")
+        expect(page.locator("html")).to_have_attribute("lang", "de")
         self.assertEqual(page.evaluate(CUT), [])
         page.locator('#units a[data-stop="streaming"]').click()
-        expect(page.locator(".st-title")).to_have_text("Akış Laboratuvarı")
-        expect(page.locator("h1")).to_have_text("Akış Performansı Laboratuvarı")
+        expect(page.locator(".st-title")).to_have_text("Streaming-Labor")
+        expect(page.locator("h1")).to_have_text("Streaming-Labor")
         expect(page.locator(".st-idea")).to_have_count(0)
         page.get_by_role("button", name="600", exact=True).click()
         expect(page.locator(".sc-say")).to_have_attribute("data-tone", "right")
@@ -259,7 +266,7 @@ class DesignSmoke(unittest.TestCase):
         page.locator(".sc-choice").first.click()
         page.locator(".st-language").click()
         expect(page.locator(".sc")).to_have_count(1)
-        expect(page.locator(".sc-ask")).to_contain_text("Hangi başlangıç satış kaybettirir?")
+        expect(page.locator(".sc-ask")).to_contain_text("Welcher Neustart verliert einen Verkauf?")
         self.assertEqual(page.errors, [])
 
     def test_a_guess_keeps_its_verdict_when_somebody_takes_over(self):
@@ -309,13 +316,13 @@ class DesignSmoke(unittest.TestCase):
         page.locator(".st-language").click()
         expect(page.locator(".sc-say")).to_have_attribute("data-tone", "right")
         page.goto(self.url + "architecture.html")
-        page.locator("#inputs summary").filter(has_text="Kurtarma").click()
+        page.locator("#inputs summary").filter(has_text="Wiederherstellung").click()
         page.locator("#replicationLagMinutes").fill("7")
         page.locator(".sc-choice").nth(1).click()
         page.locator("h1").click()
         page.wait_for_timeout(50)
         expect(page.locator(".sc-say")).to_have_attribute("data-tone", "right")
-        expect(page.locator(".sc-pic")).to_have_attribute("aria-label", re.compile("^3 dakikalık veri kayıp"))
+        expect(page.locator(".sc-pic")).to_have_attribute("aria-label", re.compile("^Daten verloren: 3 Minuten"))
         self.assertEqual(page.errors + page.evaluate("faults"), [])
 
     def test_a_picture_and_the_part_below_it_agree(self):
@@ -545,14 +552,14 @@ class DesignSmoke(unittest.TestCase):
         page.get_by_role("button", name="600", exact=True).click()
         expect(page.locator(".st-done")).to_be_visible()
         page.locator(".st-language").click()
-        expect(other.locator(".sc-ask")).to_contain_text("Tüketici")
-        expect(other.locator("h1")).to_have_text("Akış simülatörü")
+        expect(other.locator(".sc-ask")).to_contain_text("Consumer A hat")
+        expect(other.locator("h1")).to_have_text("Ablaufsimulator")
         expect(other.locator(".st-count")).to_contain_text("1 / ")
         other.goto(self.url)
-        expect(other.locator("#today")).to_contain_text("yanıtlandı")
+        expect(other.locator("#today")).to_contain_text("beantwortet")
         # A full storage must not swallow a guess as long as the page is open.
         page.evaluate("() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; }")
-        page.get_by_role("button", name="Yeniden sor").click()
+        page.get_by_role("button", name="Frag mich noch mal").click()
         page.locator(".sc-choice").first.click()
         expect(page.locator(".st-done")).to_have_count(0)
         self.assertEqual(page.errors, [])

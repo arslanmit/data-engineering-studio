@@ -14,6 +14,11 @@ const REASONS = {
     source_missing: 'The hour 11:00 is empty, and the archive has no rows for it.',
     source_mismatch: 'The hour 11:00 is empty, and the archive holds changed rows.',
   },
+  de: {
+    recoverable: 'Die Stunde 11:00 ist leer, ihre Originalzeilen liegen im Archiv.',
+    source_missing: 'Die Stunde 11:00 ist leer, und das Archiv hat keine Zeilen für sie.',
+    source_mismatch: 'Die Stunde 11:00 ist leer, und im Archiv liegen veränderte Zeilen.',
+  },
   tr: {
     recoverable: '11:00 saati boş, özgün satırları arşivde duruyor.',
     source_missing: '11:00 saati boş, arşivde bu saate ait satır yok.',
@@ -50,7 +55,33 @@ const missions = {
 };
 
 /* The questions and answers above in the other languages, and in text the words of the page. The English ones stand in missions.html. */
-const TWINS = {tr: {
+const TWINS = {de: {
+  text: {
+    title: 'Missionslabor', intro: 'Sechs Störungen in einem Spielestudio. Tippe zuerst, dann sieh, was die Python-Pipeline wirklich getan hat.',
+    choose: 'Alle Fälle vergleichen', mission: 'Mission', case: 'Fall', source: 'Python-Quellcode lesen',
+    covered: 'Tippe zuerst. Die Fälle und das Ergebnis öffnen sich zusammen mit dem Bild.', result: 'Ergebnis', inspect: 'Ausgabe der Pipeline ansehen (JSON)', noscript: 'Aktiviere JavaScript, um die Fälle zu vergleichen.',
+  },
+  traffic: {
+    question: 'Wie viele Worker und welche Verteilung auf die Partitionen halten den Rückstand klein und bleiben im Budget?',
+    summary: r => `Höchster Rückstand: ${r.peak_lag}. Rückstand am Ende: ${r.final_lag}, je Partition ${r.timeline.at(-1).partition_lag.join(', ')}. Kosteneinheiten: ${r.cost_units}. ${r.passed ? 'Ziel erreicht.' : 'Ziel verfehlt.'}`,
+  },
+  packets: {
+    question: 'Welche Events bestehen die Prüfung, und warum landen die anderen in der Quarantäne?',
+    summary: rows => `${rows.length} Pakete. Öffne die Ausgabe, um jede Entscheidung anzusehen.`,
+  },
+  recovery: {
+    question: 'Welcher Checkpoint stellt das unterbrochene Journal vollständig wieder her?',
+    summary: r => `Neustart nach Event ${r.resume_offset}. Wiederholte Events: ${r.replayed_ids.length}. ${r.verified ? 'Journal geprüft.' : `Bericht gesperrt, ${r.missing_ids.join(', ')} fehlt.`}`,
+  },
+  revenue: {
+    question: 'Wann reicht das Originalarchiv, um die fehlende Stunde wiederherzustellen?',
+    summary: r => r.verified ? `Geprüfte Verkäufe: ${r.sales}. Umsatz: ${r.revenue_cents} US-Cent.` : `Bericht gesperrt. ${REASONS.de[brokenHour(r).status]}`,
+  },
+  incident: {
+    question: 'Welche Wahl für kaputte Pakete und für den Neustart gibt den KPI frei?',
+    summary: r => r.release ? `KPI freigegeben. Verkäufe: ${r.sales}. Umsatz: ${r.revenue_cents} US-Cent.` : `KPI gesperrt. Nicht bestanden: ${failedGates(r).join(', ')}.`,
+  },
+}, tr: {
   text: {
     title: 'Görev Laboratuvarı', intro: 'Bir oyun stüdyosunda altı olay. Önce tahmin et, sonra Python veri hattının gerçekte ne yaptığını gör.',
     choose: 'Bütün durumları karşılaştır', mission: 'Görev', case: 'Senaryo', source: 'Python kaynak kodunu incele',
@@ -77,7 +108,14 @@ const TWINS = {tr: {
     summary: r => r.release ? `KPI yayımlandı. Satış: ${r.sales}. Gelir: ${r.revenue_cents} ABD senti.` : `KPI yayımı engellendi. Kalan kontroller: ${failedGates(r).join(', ')}.`,
   },
 }};
-const caseWords = {tr: {
+const caseWords = {de: {
+  worker: 'Worker', workers: 'Worker',
+  balanced: 'gleichmäßig', skewed: 'ungleich', quarantine: 'Quarantäne', discard: 'verwerfen',
+  committed: 'gesicherter Checkpoint', beginning: 'Anfang', optimistic: 'optimistischer Checkpoint',
+  available: 'Archiv vorhanden', unavailable: 'Archiv fehlt', mismatch: 'Archiv weicht ab',
+  audit: 'prüfen', restore: 'wiederherstellen', 'Accepted packets': 'Angenommene Pakete',
+  'Quarantined packets': 'Pakete in Quarantäne',
+}, tr: {
   worker: 'işleyici', workers: 'işleyici',
   balanced: 'dengeli', skewed: 'dengesiz', quarantine: 'karantina', discard: 'sil',
   committed: 'kalıcı kontrol noktası', beginning: 'başlangıç', optimistic: 'iyimser kontrol noktası',
@@ -111,7 +149,7 @@ function renderCase() {
 }
 
 function drawTabs() {
-  tabs.setAttribute('aria-label', say({en: 'Missions', tr: 'Görevler'}));
+  tabs.setAttribute('aria-label', say({en: 'Missions', de: 'Missionen', tr: 'Görevler'}));
   tabs.replaceChildren(...way.map(stop => {
     const here = stop.mission === mission.value, tab = document.createElement(stop.mission === 'purchase' ? 'a' : 'button');
     tab.innerHTML = sign('mission');

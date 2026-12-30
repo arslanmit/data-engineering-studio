@@ -28,7 +28,7 @@ for name, text in modules(every_choice=True).items():
 (site / "package.json").write_text('{"type": "module"}')
 `, site], {cwd: root});
 const load = name => import(pathToFileURL(join(site, name)));
-const {OFFERED: languages} = await load('languages.js'), others = languages.filter(code => code !== 'en');
+const {LANGUAGES, OFFERED: languages, glue, t} = await load('languages.js'), others = languages.filter(code => code !== 'en');
 const {stations, stops, stopAt} = await load('stops.js');
 const state = await load('studio-state.js');
 const learn = await load('scenes-learn.js'), home = await load('scenes-home.js'), labs = await load('scenes-labs.js');
@@ -47,7 +47,7 @@ const both = (words, where) => {
 
 /* ---------- The map ---------- */
 
-test('every stop has a station, a page, both languages and a picture of its own', () => {
+test('every stop has a station, a page, a name in each language and a picture of its own', () => {
   assert.equal(new Set(stops.map(stop => stop.id)).size, stops.length, 'two stops share an ID');
   assert.equal(new Set(stops.map(stop => stop.scene)).size, stops.length, 'two stops share a picture');
   for (const place of stations) {
@@ -193,9 +193,11 @@ test('every picture starts with a question that has one right answer', () => {
   }
 });
 
-test('every picture draws each state, for screens and phones, in both languages', () => {
-  const broken = /undefined|NaN|null|Infinity|\[object/, plural = /(?<!Type |Worker |Version |Partition )\b(?<![\d.,:–-])1 (?!is |was |has )[a-z]+s\b/;
+test('every picture draws each state, for screens and phones, in each language', () => {
+  // A German sentence may speak of "null", because that is the number zero. The English one would show the same fault.
+  const faults = /undefined|NaN|null|Infinity|\[object/, plural = /(?<!Type |Worker |Version |Partition )\b(?<![\d.,:–-])1 (?!is |was |has )[a-z]+s\b/;
   for (const [name, scene] of Object.entries(scenes)) for (const language of languages) {
+    const broken = language === 'de' ? RegExp(faults.source.replace('null|', '')) : faults;
     state.setLanguage(language);
     for (const now of statesOf(scene)) for (const width of [640, 330]) for (const open of [false, true]) {
       const where = `${name} ${language} ${width} ${open ? 'open' : 'closed'} ${JSON.stringify(now)}`;
@@ -213,6 +215,13 @@ test('every picture draws each state, for screens and phones, in both languages'
     }
   }
   state.setLanguage('en');
+});
+
+test('a note ends without a point, because the frame adds it', () => {
+  for (const [name, scene] of Object.entries(scenes)) for (const note of [scene.note].flat().filter(Boolean)) {
+    const words = call(note, {data: dataOf(scene)});
+    for (const language of languages) assert.doesNotMatch(words[language], /[.:,]$/, `${name}: "${words[language]}"`);
+  }
 });
 
 test('a control says what it has changed', () => {
@@ -355,6 +364,25 @@ test('pictures of code and rules follow the code', async () => {
 });
 
 /* ---------- What the browser remembers ---------- */
+
+test('a browser may remember a language that nobody offers any more', () => {
+  const waiting = Object.keys(LANGUAGES).find(code => !languages.includes(code));
+  assert.deepEqual(languages, ['en', 'de']);
+  for (const code of languages) {
+    state.setLanguage(code);
+    assert.equal(state.language(), code);
+  }
+  state.setLanguage(waiting);
+  assert.equal(state.language(), 'en');
+  assert.equal(state.say(t('Map', 'Karte', 'Harita')), 'Map');
+  state.setLanguage('de');
+  assert.equal(state.say(t('Map', 'Karte', 'Harita')), 'Karte');
+  assert.equal(state.say({en: 'Map'}), 'Map', 'a text without a twin shows the English words');
+  assert.equal(state.say(glue(t('Map', 'Karte'), ' · ', {en: 'evt-042'})), 'Karte · evt-042');
+  assert.deepEqual([state.count(1391.25), state.money(499), state.share(12.5, 1)], ['1.391,25', '4,99\u00a0$', '12,5\u00a0%']);
+  state.setLanguage('en');
+  assert.deepEqual([state.count(1391.25), state.money(499), state.share(12.5, 1)], ['1,391.25', '$4.99', '12.5%']);
+});
 
 test('progress, guesses and the question of the day', () => {
   const [first, second, third] = stops, day = '2026-12-25';

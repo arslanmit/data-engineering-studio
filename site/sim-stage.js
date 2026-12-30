@@ -16,7 +16,7 @@ function laneCard(frame, index, [label, value]) {
   card.dataset.active = String(active);
   card.append(element('span', 'sim-stage-label', label), element('strong', 'sim-stage-value', value));
   if (active) {
-    card.append(element('span', 'sim-stage-indicator', frame.stop ? t('Paused here', 'Burada durdu') : t('Active', 'Etkin')));
+    card.append(element('span', 'sim-stage-indicator', frame.stop ? t('Paused here', 'Hier angehalten', 'Burada durdu') : t('Active', 'Aktiv', 'Etkin')));
     card.dataset.state = frame.stop ? 'stop' : 'active';
   }
   return card;
@@ -25,14 +25,14 @@ function laneCard(frame, index, [label, value]) {
 function flow(topic, frame) {
   const list = element('ol', 'sim-stage-flow');
   list.setAttribute('role', 'list');
-  write(list, t('Execution flow', 'Akışın adımları'), 'aria-label');
+  write(list, t('Execution flow', 'Schritte des Ablaufs', 'Akışın adımları'), 'aria-label');
 
   if (topic === 'kafka' || (topic === 'ci' && frame.jobs?.length)) {
     const kafka = topic === 'kafka';
     const group = element('li', 'sim-stage-group');
     const branch = element('ul', 'sim-stage-parallel');
     branch.setAttribute('role', 'list');
-    group.append(element('span', 'sim-stage-group-label', kafka ? t('Topic partitions', 'Topic’in bölümleri') : t('Parallel checks', 'Paralel kontroller')), branch);
+    group.append(element('span', 'sim-stage-group-label', kafka ? t('Topic partitions', 'Topic-Partitionen', 'Topic’in bölümleri') : t('Parallel checks', 'Parallele Prüfungen', 'Paralel kontroller')), branch);
     const lanes = kafka ? frame.lanes.slice(1, 4) : frame.jobs;
     lanes.forEach((lane, index) => {
       // The source timeline treats Airflow, Terraform, Delta, dbt and the release gate as a common stage.
@@ -51,11 +51,11 @@ function flow(topic, frame) {
   return list;
 }
 
-const nameOf = owner => owner ? t('Consumer ' + owner, 'Tüketici ' + owner) : t('Unassigned', 'Sahipsiz');
+const nameOf = owner => owner ? t('Consumer ' + owner, 'Consumer ' + owner, 'Tüketici ' + owner) : t('Unassigned', 'Ohne Consumer', 'Sahipsiz');
 
 function partitionMap(ownership, previous) {
   const region = element('section', 'sim-stage-branches');
-  region.append(element('h3', '', t('Partition ownership', 'Bölümleri kim okuyor?')));
+  region.append(element('h3', '', t('Partition ownership', 'Wer liest welche Partition?', 'Bölümleri kim okuyor?')));
   const groups = element('ul', 'sim-stage-owners');
   groups.setAttribute('role', 'list');
   const owners = [...new Set(ownership)];
@@ -71,9 +71,9 @@ function partitionMap(ownership, previous) {
       if (previous && previous[index] !== owner) {
         chip.dataset.moved = 'true';
         const before = nameOf(previous[index]);
-        write(chip, t(`Partition ${index} reassigned from ${before.en}`, `Bölüm ${index}, önceki durumu: ${before.tr}`), 'aria-label');
+        write(chip, t(`Partition ${index} reassigned from ${before.en}`, `Partition ${index}, neu zugeteilt, vorher: ${before.de}`, `Bölüm ${index}, önceki durumu: ${before.tr}`), 'aria-label');
       } else {
-        write(chip, t('Partition ' + index, 'Bölüm ' + index), 'aria-label');
+        write(chip, t('Partition ' + index, 'Partition ' + index, 'Bölüm ' + index), 'aria-label');
       }
       partitions.append(chip);
     });

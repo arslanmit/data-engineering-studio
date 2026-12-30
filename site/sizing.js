@@ -5,30 +5,30 @@ import { numbers, t } from './languages.js';
  * MB and GB are decimal. Executor memory is expressed in GiB.
  */
 export const fields = {
-  dau: { label: t('Daily active players', 'Günlük aktif oyuncu'), min: 1, max: 500_000_000, step: 1, unit: t('players', 'kişi') },
-  eventsPerPlayer: { label: t('Events per player per day', 'Oyuncu başına günlük olay'), min: 1, max: 10_000, step: 1, unit: t('events', 'adet') },
-  eventBytes: { label: t('Average serialized event size', 'Serileştirilmiş olayın ortalama boyutu'), min: 1, max: 1_000_000, step: 1, unit: t('bytes', 'bayt') },
-  peakMultiplier: { label: t('Peak-to-average traffic ratio', 'Tepe trafiğin ortalamaya oranı'), min: 1, max: 100, step: 'any', unit: '×' },
-  headroom: { label: t('Provisioning headroom', 'Yedek kapasite payı'), min: 1, max: 10, step: 'any', unit: '×' },
-  hotDays: { label: t('Hot lake retention', 'Veri gölünde sıcak saklama süresi'), min: 0, max: 10_000, step: 1, unit: t('days', 'gün') },
-  archiveDays: { label: t('Total lake retention', 'Veri gölünde toplam saklama süresi'), min: 0, max: 10_000, step: 1, unit: t('days', 'gün') },
-  compressionRatio: { label: t('Lake stored bytes / raw bytes', 'Gölde saklanan bayt / ham bayt'), min: 0.01, max: 1, step: 'any', unit: '×' },
-  kafkaRetentionHours: { label: t('Kafka retention', 'Kafka saklama süresi'), min: 1, max: 8_760, step: 1, unit: t('hours', 'saat') },
-  replicationFactor: { label: t('Kafka replication factor', 'Kafka replikasyon faktörü'), min: 1, max: 9, step: 1, unit: t('replicas', 'kopya') },
-  partitionMBps: { label: t('Assumed ingress per Kafka partition', 'Kafka bölümü başına giriş varsayımı'), min: 0.01, max: 1_000, step: 'any', unit: t('MB/s', 'MB/sn') },
-  partitionEventsPerSecond: { label: t('Assumed consumer rate per partition', 'Bölüm başına tüketici hızı varsayımı'), min: 1, max: 10_000_000, step: 1, unit: t('events/s', 'olay/sn') },
-  sparkEventsPerCore: { label: t('Assumed Spark processing rate per core', 'Çekirdek başına Spark işleme hızı varsayımı'), min: 1, max: 10_000_000, step: 1, unit: t('events/s/core', 'olay/sn/çekirdek') },
-  coresPerExecutor: { label: t('Spark cores per executor', 'Executor başına Spark çekirdeği'), min: 1, max: 64, step: 1, unit: t('cores', 'adet') },
-  gibPerExecutor: { label: t('Spark memory per executor', 'Executor başına Spark belleği'), min: 1, max: 1_024, step: 'any', unit: 'GiB' },
-  computeHoursPerMonth: { label: t('Spark runtime per month', 'Spark’ın aylık çalışma süresi'), min: 0, max: 744, step: 'any', unit: t('hours', 'saat') },
-  computeUsdPerCoreHour: { label: t('Illustrative compute rate', 'Örnek işlem ücreti'), min: 0, max: 100, step: 'any', unit: t('USD/core-hour', 'USD/çekirdek-saat') },
-  hotUsdPerGBMonth: { label: t('Illustrative hot storage rate', 'Örnek sıcak saklama ücreti'), min: 0, max: 100, step: 'any', unit: t('USD/GB-month', 'USD/GB-ay') },
-  archiveUsdPerGBMonth: { label: t('Illustrative archive storage rate', 'Örnek arşiv saklama ücreti'), min: 0, max: 100, step: 'any', unit: t('USD/GB-month', 'USD/GB-ay') },
-  kafkaUsdPerGBMonth: { label: t('Illustrative Kafka disk rate', 'Örnek Kafka disk ücreti'), min: 0, max: 100, step: 'any', unit: t('USD/GB-month', 'USD/GB-ay') },
-  targetRtoMinutes: { label: t('Recovery time objective', 'Kurtarma süresi hedefi, RTO'), min: 0, max: 10_080, step: 'any', unit: t('minutes', 'dakika') },
-  restoreMinutes: { label: t('Assumed end-to-end restore time', 'Uçtan uca geri yükleme süresi varsayımı'), min: 0, max: 10_080, step: 'any', unit: t('minutes', 'dakika') },
-  targetRpoMinutes: { label: t('Recovery point objective', 'Kurtarma noktası hedefi, RPO'), min: 0, max: 10_080, step: 'any', unit: t('minutes', 'dakika') },
-  replicationLagMinutes: { label: t('Assumed recovery point lag', 'Kurtarma noktası gecikmesi varsayımı'), min: 0, max: 10_080, step: 'any', unit: t('minutes', 'dakika') },
+  dau: { label: t('Daily active players', 'Aktive Spieler pro Tag', 'Günlük aktif oyuncu'), min: 1, max: 500_000_000, step: 1, unit: t('players', 'Spieler', 'kişi') },
+  eventsPerPlayer: { label: t('Events per player per day', 'Events pro Spieler und Tag', 'Oyuncu başına günlük olay'), min: 1, max: 10_000, step: 1, unit: t('events', 'Events', 'adet') },
+  eventBytes: { label: t('Average serialized event size', 'Mittlere Größe eines serialisierten Events', 'Serileştirilmiş olayın ortalama boyutu'), min: 1, max: 1_000_000, step: 1, unit: t('bytes', 'Byte', 'bayt') },
+  peakMultiplier: { label: t('Peak-to-average traffic ratio', 'Spitzenlast im Verhältnis zum Durchschnitt', 'Tepe trafiğin ortalamaya oranı'), min: 1, max: 100, step: 'any', unit: '×' },
+  headroom: { label: t('Provisioning headroom', 'Reserve bei der Kapazität', 'Yedek kapasite payı'), min: 1, max: 10, step: 'any', unit: '×' },
+  hotDays: { label: t('Hot lake retention', 'Aufbewahrung im Hot Tier des Lakes', 'Veri gölünde sıcak saklama süresi'), min: 0, max: 10_000, step: 1, unit: t('days', 'Tage', 'gün') },
+  archiveDays: { label: t('Total lake retention', 'Aufbewahrung im Lake insgesamt', 'Veri gölünde toplam saklama süresi'), min: 0, max: 10_000, step: 1, unit: t('days', 'Tage', 'gün') },
+  compressionRatio: { label: t('Lake stored bytes / raw bytes', 'Gespeicherte Bytes im Lake / Rohbytes', 'Gölde saklanan bayt / ham bayt'), min: 0.01, max: 1, step: 'any', unit: '×' },
+  kafkaRetentionHours: { label: t('Kafka retention', 'Aufbewahrung in Kafka', 'Kafka saklama süresi'), min: 1, max: 8_760, step: 1, unit: t('hours', 'Stunden', 'saat') },
+  replicationFactor: { label: t('Kafka replication factor', 'Replikationsfaktor in Kafka', 'Kafka replikasyon faktörü'), min: 1, max: 9, step: 1, unit: t('replicas', 'Replikate', 'kopya') },
+  partitionMBps: { label: t('Assumed ingress per Kafka partition', 'Angenommener Zufluss je Kafka-Partition', 'Kafka bölümü başına giriş varsayımı'), min: 0.01, max: 1_000, step: 'any', unit: t('MB/s', 'MB/s', 'MB/sn') },
+  partitionEventsPerSecond: { label: t('Assumed consumer rate per partition', 'Angenommene Consumer-Rate je Partition', 'Bölüm başına tüketici hızı varsayımı'), min: 1, max: 10_000_000, step: 1, unit: t('events/s', 'Events/s', 'olay/sn') },
+  sparkEventsPerCore: { label: t('Assumed Spark processing rate per core', 'Angenommene Spark-Rate je Kern', 'Çekirdek başına Spark işleme hızı varsayımı'), min: 1, max: 10_000_000, step: 1, unit: t('events/s/core', 'Events/s/Kern', 'olay/sn/çekirdek') },
+  coresPerExecutor: { label: t('Spark cores per executor', 'Spark-Kerne je Executor', 'Executor başına Spark çekirdeği'), min: 1, max: 64, step: 1, unit: t('cores', 'Kerne', 'adet') },
+  gibPerExecutor: { label: t('Spark memory per executor', 'Spark-Speicher je Executor', 'Executor başına Spark belleği'), min: 1, max: 1_024, step: 'any', unit: 'GiB' },
+  computeHoursPerMonth: { label: t('Spark runtime per month', 'Spark-Laufzeit pro Monat', 'Spark’ın aylık çalışma süresi'), min: 0, max: 744, step: 'any', unit: t('hours', 'Stunden', 'saat') },
+  computeUsdPerCoreHour: { label: t('Illustrative compute rate', 'Beispielpreis für Rechenleistung', 'Örnek işlem ücreti'), min: 0, max: 100, step: 'any', unit: t('USD/core-hour', 'USD/Kernstunde', 'USD/çekirdek-saat') },
+  hotUsdPerGBMonth: { label: t('Illustrative hot storage rate', 'Beispielpreis für Hot Storage', 'Örnek sıcak saklama ücreti'), min: 0, max: 100, step: 'any', unit: t('USD/GB-month', 'USD/GB-Monat', 'USD/GB-ay') },
+  archiveUsdPerGBMonth: { label: t('Illustrative archive storage rate', 'Beispielpreis für Archivspeicher', 'Örnek arşiv saklama ücreti'), min: 0, max: 100, step: 'any', unit: t('USD/GB-month', 'USD/GB-Monat', 'USD/GB-ay') },
+  kafkaUsdPerGBMonth: { label: t('Illustrative Kafka disk rate', 'Beispielpreis für Kafka-Disks', 'Örnek Kafka disk ücreti'), min: 0, max: 100, step: 'any', unit: t('USD/GB-month', 'USD/GB-Monat', 'USD/GB-ay') },
+  targetRtoMinutes: { label: t('Recovery time objective', 'Ziel für die Wiederherstellungszeit, RTO', 'Kurtarma süresi hedefi, RTO'), min: 0, max: 10_080, step: 'any', unit: t('minutes', 'Minuten', 'dakika') },
+  restoreMinutes: { label: t('Assumed end-to-end restore time', 'Angenommene Wiederherstellungszeit, Ende zu Ende', 'Uçtan uca geri yükleme süresi varsayımı'), min: 0, max: 10_080, step: 'any', unit: t('minutes', 'Minuten', 'dakika') },
+  targetRpoMinutes: { label: t('Recovery point objective', 'Ziel für den höchsten Datenverlust, RPO', 'Kurtarma noktası hedefi, RPO'), min: 0, max: 10_080, step: 'any', unit: t('minutes', 'Minuten', 'dakika') },
+  replicationLagMinutes: { label: t('Assumed recovery point lag', 'Angenommener Rückstand der Kopie', 'Kurtarma noktası gecikmesi varsayımı'), min: 0, max: 10_080, step: 'any', unit: t('minutes', 'Minuten', 'dakika') },
 };
 
 const globalInputs = {
@@ -60,14 +60,16 @@ const globalInputs = {
 
 export const presets = {
   global: {
-    name: t('Global game telemetry', 'Küresel oyun verisi'),
+    name: t('Global game telemetry', 'Globale Spieltelemetrie', 'Küresel oyun verisi'),
     description: t('Daily players generate product, economy and client reliability events across regions.',
+      'Die Spieler erzeugen jeden Tag in allen Regionen Events zu Produkt, Spielwirtschaft und Stabilität des Clients.',
       'Günlük oyuncular her bölgede ürün, ekonomi ve istemci güvenilirliği olayları üretiyor.'),
     inputs: { ...globalInputs },
   },
   launch: {
-    name: t('Regional launch', 'Bölgesel çıkış'),
+    name: t('Regional launch', 'Regionaler Launch', 'Bölgesel çıkış'),
     description: t('A new title needs inexpensive daily reporting and a short recovery window for the launch dashboard.',
+      'Ein neues Spiel braucht günstige tägliche Berichte und eine kurze Wiederherstellungszeit für das Launch-Dashboard.',
       'Yeni bir oyun, ucuz bir günlük rapor ile çıkış panosu için kısa bir kurtarma süresi istiyor.'),
     inputs: {
       ...globalInputs, dau: 180_000, eventsPerPlayer: 24, peakMultiplier: 8, hotDays: 7,
@@ -76,8 +78,9 @@ export const presets = {
     },
   },
   liveops: {
-    name: t('Live event and store sale', 'Canlı etkinlik ve indirim'),
+    name: t('Live event and store sale', 'Live-Event mit Rabatt', 'Canlı etkinlik ve indirim'),
     description: t('A scheduled tournament and limited offer create a synchronized traffic spike and stricter recovery targets.',
+      'Ein geplantes Turnier und ein befristetes Angebot lassen den Traffic auf einen Schlag steigen und verschärfen die Ziele für die Wiederherstellung.',
       'Planlı bir turnuva ile kısa süreli bir teklif trafiği aynı anda yükseltiyor ve kurtarma hedeflerini sıkılaştırıyor.'),
     inputs: {
       ...globalInputs, dau: 3_000_000, eventsPerPlayer: 60, peakMultiplier: 20, headroom: 1.5,
@@ -114,11 +117,12 @@ export function calculate(input = {}) {
     if (!Number.isFinite(value) || value < min || value > max || (step === 1 && !Number.isInteger(value))) {
       const whole = step === 1, [least, most] = [min, max].map(numbers);
       throw new InputError(t(`${label.en} must be ${whole ? 'a whole number' : 'a finite number'} between ${min} and ${max}.`,
+        `„${label.de}“ braucht eine ${whole ? 'ganze Zahl' : 'Zahl'} zwischen ${least.de} und ${most.de}.`,
         `${label.tr}: ${least.tr} ile ${most.tr} arasında bir ${whole ? 'tam sayı' : 'sayı'} gir.`));
     }
   }
   if (values.hotDays > values.archiveDays) {
-    throw new InputError(t('Hot lake retention must fit within total lake retention.', 'Sıcak saklama süresi toplam saklama süresini aşamaz.'));
+    throw new InputError(t('Hot lake retention must fit within total lake retention.', 'Die Aufbewahrung im Hot Tier darf nicht länger sein als die gesamte Aufbewahrung im Lake.', 'Sıcak saklama süresi toplam saklama süresini aşamaz.'));
   }
 
   const dailyEvents = values.dau * values.eventsPerPlayer;

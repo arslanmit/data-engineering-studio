@@ -5,13 +5,13 @@ import {language, learned, onChange, say, setLanguage, state, visit} from './stu
 import {station, stopAt, stops} from './stops.js';
 import {art, evt} from './stop-art.js';
 
-const KINDS = {lesson: {en: 'Lesson', tr: 'Ders'}, mission: {en: 'Mission', tr: 'Görev'}, lab: {en: 'Lab', tr: 'Laboratuvar'}};
+const KINDS = {lesson: {en: 'Lesson', de: 'Lektion', tr: 'Ders'}, mission: {en: 'Mission', de: 'Mission', tr: 'Görev'}, lab: {en: 'Lab', de: 'Labor', tr: 'Laboratuvar'}};
 const TEXTS = {
-  map: {en: 'Map', tr: 'Harita'}, academy: {en: 'Academy', tr: 'Akademi'}, missions: {en: 'Missions', tr: 'Görevler'},
-  main: {en: 'Studio', tr: 'Stüdyo'}, place: {en: 'Place on the map', tr: 'Haritadaki yerin'},
-  next: {en: 'Next stop', tr: 'Sıradaki durak'}, go: {en: 'Go on', tr: 'Devam et'},
-  done: {en: 'Done', tr: 'Tamam'}, idea: {en: 'What you found out', tr: 'Öğrendiğin fikir'}, all: {en: 'stops done', tr: 'durak tamam'},
-  english: {en: '', tr: 'Düğmeler ve çıktılar İngilizce'},
+  map: {en: 'Map', de: 'Karte', tr: 'Harita'}, academy: {en: 'Academy', de: 'Akademie', tr: 'Akademi'}, missions: {en: 'Missions', de: 'Missionen', tr: 'Görevler'},
+  main: {en: 'Studio', de: 'Studio', tr: 'Stüdyo'}, place: {en: 'Place on the map', de: 'Dein Platz auf der Karte', tr: 'Haritadaki yerin'},
+  next: {en: 'Next stop', de: 'Nächster Halt', tr: 'Sıradaki durak'}, go: {en: 'Go on', de: 'Weiter', tr: 'Devam et'},
+  done: {en: 'Done', de: 'Geschafft', tr: 'Tamam'}, idea: {en: 'What you found out', de: 'Das hast du herausgefunden', tr: 'Öğrendiğin fikir'}, all: {en: 'stops done', de: 'Halte geschafft', tr: 'durak tamam'},
+  english: {en: '', de: 'Buttons und Ausgaben auf Englisch', tr: 'Düğmeler ve çıktılar İngilizce'},
 };
 export const kind = stop => say(KINDS[stop.kind]);
 

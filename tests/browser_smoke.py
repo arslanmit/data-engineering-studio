@@ -223,7 +223,7 @@ class BrowserSmoke(unittest.TestCase):
                 opened = state == "answered"
                 if state != "asks":
                     page.locator(".sc-choice" if opened else ".sc-skip").last.click()
-                for language, other in (("en", "Türkçe"), ("tr", "English")):
+                for language, other in (("en", "Deutsch"), ("de", "English")):
                     with self.subTest(route=route, state=state, language=language):
                         expect(page.locator("html")).to_have_attribute("lang", language)
                         self.assertEqual(page.locator("[data-copy]").evaluate_all("nodes => nodes.filter(node => !node.textContent.trim()).length"), 0)
@@ -444,11 +444,11 @@ class BrowserSmoke(unittest.TestCase):
         expect(page.locator("#drain")).to_have_text("9 s")
         page.locator("#trace button").nth(5).click()
         expect(page.locator("#tick-summary")).to_contain_text("360 waiting")
-        self.click("Türkçe")
-        expect(page.locator(".st-scene")).to_have_text("Resim yüklenemedi. Görev onsuz da çalışır.")
+        self.click("Deutsch")
+        expect(page.locator(".st-scene")).to_have_text("Das Bild wurde nicht geladen. Die Mission funktioniert auch ohne.")
         page.route("**/fixtures/packets", lambda route: route.fulfill(status=503))
         self.open("/packets")
-        expect(page.locator("#feedback")).to_contain_text("Paket dosyası yüklenemedi")
+        expect(page.locator("#feedback")).to_contain_text("Die Pakete konnten nicht geladen werden")
         expect(page.locator("main form button")).to_be_disabled()
 
     def test_every_choice_has_room_in_the_picture(self):

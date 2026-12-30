@@ -6,7 +6,6 @@ STUDIO_TEST_PART=2/3 walks through the second third of the labs, so that several
 import json
 import os
 import re
-import subprocess
 import tempfile
 import threading
 import unittest
@@ -22,20 +21,12 @@ from pipeline.reliability import run as recover
 from scripts.build_site import build
 from tests.ingestion_support import FEED
 from tests.browser_smoke import QuietHandler as LocalHandler
-from tests.design_smoke import STRETCH, stops
+from tests.design_smoke import LANGUAGES, STRETCH, stops
 from tests.site_smoke import SLUG, QuietHandler, Server
 from web.server import Studio
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def offered():
-    """The languages of the switch beside English. They stand in site/languages.js only."""
-    script = "import('./site/languages.js').then(({OFFERED}) => console.log(OFFERED.join(' ')))"
-    return subprocess.run(["node", "-e", script], cwd=ROOT, check=True, capture_output=True, text=True).stdout.split()[1:]
-
-
-OTHERS = offered()
+OTHERS = LANGUAGES[1:]  # The page of each of them is compared with the English one.
 # Names of people, tools, events and consumers, commands, units and words that engineers of every language use as they are.
 NAMES = """
     a addbatch airflow amazon api apply aqe arslan aws b broker bronze c cd chromium ci cloud coalesce commit cpu dag darwin databricks dataproc dau dbt delta
@@ -46,7 +37,20 @@ NAMES = """
 # Words that look the same in English and in another language, and English words that its engineers use. Some mean something else there:
 # German "die" and "war" are "the" and "was", Turkish "an" is a moment and "on" is ten. A new language needs a list of its own.
 TWINS = {
-    "de": "",
+    "de": """
+        adaptive aggregation alternative an analytics app assertion atlas audit backfill backfills backpressure balanced batch batches benchmark
+        benchmarks block broadcast browser buckets budget build bytes cache cents channel checkpoint checkpoints child client clients code commits
+        consumer container credits cursor dashboard dashboards data dbus dead debugging deployment destroy diagnose die dimension disk driver engine
+        engineering event events exactly exchange execution executors exit explorer failover feed fetch filter funnel gaming gate gates heap hot id
+        idempotent ids in ingestion interview job join key keys kill kpis lag lake launch leader left letter letters level live log maximum medallion
+        median micro migration min module modulo nearest negative normal notebook notebooks observability off offline offs offsets once operations
+        parallel parser partition pause payload payloads per performance phase pipeline plan plans portfolio position positive producer profile
+        pruning pseudocode publish quality query queue rank rate reader rebalance region release reliability repository resilience restore retention
+        revision right root run runner s sales salt salting scan scheduler server schema session signal simulation sink skew sleep slots snapshot so sort
+        spill stage stages staging standalone standby start statement status streaming studio sync system tab tail task tasks team terminal test tests
+        tier time timeout trade traffic travel trigger tuning unpersist update validator variable version volume warehouse was watermark watermarks
+        whiteboard worker workers workflow workspace
+    """,
     "tr": "an disk normal on plan program test",
 }
 SAME = {language: {word.casefold() for word in (NAMES + words).split()} for language, words in TWINS.items()}

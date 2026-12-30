@@ -18,6 +18,21 @@ const copy = {
     blocked: 'Blocked', missing: 'Missing from ledger', duplicate: 'Replayed · counted once',
     persisted: 'Written before restart', recovered: 'Written after restart',
   },
+  de: {
+    title: 'Der Verkauf ist gebucht. Die Bestätigung kam nie an.',
+    brief: 'Im Journal stehen drei Verkäufe, aber der gesicherte Checkpoint steht bei 2. Entscheide, wo der Stream neu startet, und prüfe den Umsatz.',
+    source: 'Synthetische Verkäufe · Lokales SQLite-Journal', controls: 'Wähle einen Startpunkt', choose: 'Welcher Offset ist als letzter fertig?',
+    committed: 'Gesicherter Checkpoint', beginning: 'Ganz von vorn', optimistic: 'Annehmen, dass Offset 4 fertig ist',
+    run: 'Neu starten und prüfen', report: 'Bericht zur Wiederherstellung', checkpoint: 'Checkpoint vorher / nachher',
+    replayed: 'Doppelte Zustellungen', coverage: 'Gesehene / erwartete IDs', revenue: 'Geprüfter Umsatz',
+    trace: 'Quelle und Journal abgleichen', code: 'Code des Checkpoints anzeigen', more: 'Dieselbe Idee mit Dateien und einem Manifest',
+    initial: 'Wähle einen Startpunkt und teste die Wiederherstellung.', pending: 'Das Journal wird geöffnet und der Stream wiederholt …',
+    correct: 'Alle IDs der Quelle sind da. Wiederholte Verkäufe haben den Umsatz nicht verändert.',
+    retry: 'Es fehlen Verkäufe aus der Quelle. Der Umsatz bleibt gesperrt.',
+    error: 'Die Wiederherstellung konnte nicht laufen. Prüfe den lokalen Server und versuche es noch einmal.',
+    blocked: 'Gesperrt', missing: 'Fehlt im Journal', duplicate: 'Wiederholt · einmal gezählt',
+    persisted: 'Vor dem Neustart geschrieben', recovered: 'Nach dem Neustart geschrieben',
+  },
   tr: {
     title: 'Kayıt yazıldı. Onay ulaşmadı.',
     brief: 'Satış defterinde üç kayıt var, ancak kalıcı kontrol noktası 2. Hattı nereden başlatacağını seç ve geliri doğrula.',
@@ -34,7 +49,7 @@ const copy = {
     persisted: 'Yeniden başlatmadan önce yazıldı', recovered: 'Yeniden başlatmadan sonra yazıldı',
   },
 };
-for (const name of ['en', 'tr']) copy[name].lab = stops.find(stop => stop.id === 'reliability')[name];
+for (const [name, words] of Object.entries(copy)) words.lab = stops.find(stop => stop.id === 'reliability')[name];
 
 const byId = id => document.getElementById(id);
 

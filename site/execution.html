@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en" class="studio"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title data-tr="Spark Yürütme Stüdyosu · Ümit Arslan">Spark Execution Studio · Ümit Arslan</title>
+<title data-de="Spark Execution Studio · Ümit Arslan" data-tr="Spark Yürütme Stüdyosu · Ümit Arslan">Spark Execution Studio · Ümit Arslan</title>
 <link rel="stylesheet" href="./lakehouse.css"><link rel="stylesheet" href="./execution.css">
 <link rel="stylesheet" href="./studio-look.css">
 <script type="module" src="./studio-shell.js"></script><script type="module" src="./lab-scene.js"></script>
@@ -8,39 +8,39 @@
 <header class="st-bar" id="studio-bar"><a class="st-name" href="./"><strong>Ümit Arslan</strong></a></header>
 <nav class="st-strip" id="studio-strip"></nav>
 <main>
-<div class="st-tools"><a href="./notebook.html" data-tr="Defter">Notebook</a><a href="#incidents" data-tr="Arıza denemeleri">Incident lab</a><button id="present" aria-pressed="false" data-tr="Sunum görünümü">Presenter view</button></div>
-<small data-tr="SPARK / YÜRÜTME STÜDYOSU">SPARK / EXECUTION STUDIO</small>
-<h1 data-tr="Yavaş bir Spark işinin izini sür">Trace a slow Spark job</h1>
-<p id="machine" role="status" data-tr="Kaydedilmiş yerel koşular yükleniyor…">Loading recorded local events…</p>
+<div class="st-tools"><a href="./notebook.html" data-de="Notebook" data-tr="Defter">Notebook</a><a href="#incidents" data-de="Störungen" data-tr="Arıza denemeleri">Incident lab</a><button id="present" aria-pressed="false" data-de="Präsentation" data-tr="Sunum görünümü">Presenter view</button></div>
+<small data-de="SPARK / EXECUTION STUDIO" data-tr="SPARK / YÜRÜTME STÜDYOSU">SPARK / EXECUTION STUDIO</small>
+<h1 data-de="Geh einem langsamen Spark-Job auf den Grund" data-tr="Yavaş bir Spark işinin izini sür">Trace a slow Spark job</h1>
+<p id="machine" role="status" data-de="Lädt aufgezeichnete lokale Läufe …" data-tr="Kaydedilmiş yerel koşular yükleniyor…">Loading recorded local events…</p>
 <div class="st-scene"></div>
 <section>
-<header><strong data-tr="01 / Fiziksel planları karşılaştır">01 / Compare physical plans</strong><a href="./execution.json" data-tr="Koşuların kanıtı ↗">Event evidence ↗</a></header>
+<header><strong data-de="01 / Physische Pläne vergleichen" data-tr="01 / Fiziksel planları karşılaştır">01 / Compare physical plans</strong><a href="./execution.json" data-de="Nachweis der Läufe ↗" data-tr="Koşuların kanıtı ↗">Event evidence ↗</a></header>
 <div id="experiments" class="rail"></div>
 <h2 id="title"></h2><p id="trade"></p>
-<div class="rail"><label><span data-tr="Ölçüm">Measurement</span> <select id="run"></select></label><span id="parity"></span></div>
+<div class="rail"><label><span data-de="Messung" data-tr="Ölçüm">Measurement</span> <select id="run"></select></label><span id="parity"></span></div>
 <div class="scroll"><table id="comparison"></table></div>
-<p data-tr="Görev yüzdelikleri seçtiğin işlemi anlatır. En yüksek yürütme belleği, tek bir görevin en büyük değeridir. JVM GC süreleri görevler arasında çakışabilir. Bu makinedeki farklar bir kümenin maliyetini göstermez.">Task percentiles describe the selected action. Peak execution memory is the largest task value. JVM GC time can overlap across tasks. Differences on this host do not predict cluster costs.</p>
+<p data-de="Die Perzentile der Tasks beschreiben die gewählte Aktion. Der höchste Ausführungsspeicher ist der größte Wert eines einzelnen Tasks. Die GC-Zeiten der JVM können sich zwischen Tasks überschneiden. Unterschiede auf diesem Rechner sagen nichts über die Kosten eines Clusters voraus." data-tr="Görev yüzdelikleri seçtiğin işlemi anlatır. En yüksek yürütme belleği, tek bir görevin en büyük değeridir. JVM GC süreleri görevler arasında çakışabilir. Bu makinedeki farklar bir kümenin maliyetini göstermez.">Task percentiles describe the selected action. Peak execution memory is the largest task value. JVM GC time can overlap across tasks. Differences on this host do not predict cluster costs.</p>
 </section>
 <section>
-<header><strong data-tr="02 / İş → aşama → görev">02 / Job → stage → task</strong><select id="side" aria-label="Physical plan" data-tr-aria-label="Fiziksel plan"><option value="baseline" data-tr="İlk plan">Baseline</option><option value="optimized" data-tr="Değiştirilen plan">Alternative</option></select></header>
+<header><strong data-de="02 / Job → Stage → Task" data-tr="02 / İş → aşama → görev">02 / Job → stage → task</strong><select id="side" aria-label="Physical plan" data-de-aria-label="Physischer Plan" data-tr-aria-label="Fiziksel plan"><option value="baseline" data-de="Ausgangsplan" data-tr="İlk plan">Baseline</option><option value="optimized" data-de="Alternative" data-tr="Değiştirilen plan">Alternative</option></select></header>
 <p id="executor"></p><p id="jobs"></p><div id="joblist" class="rail"></div><p id="jobinfo"></p><div id="stages" class="rail"></div>
 <p id="stage"></p><div id="tasks"></div>
 <p id="details"></p>
-<details><summary data-tr="Fiziksel plan">Physical plan</summary><pre id="plan"></pre></details>
-<details><summary data-tr="Spark UI · kaydedilmiş uygulama verisi">Spark UI · captured application data</summary>
-<p data-tr="Yerel Spark UI API üzerinden kaydedildi. Canlı süreci görmek için kendi koşunda yerel arayüzü aç.">Recorded through the local Spark UI API. Open the local UI during your own run to inspect the live process.</p>
+<details><summary data-de="Physischer Plan" data-tr="Fiziksel plan">Physical plan</summary><pre id="plan"></pre></details>
+<details><summary data-de="Spark UI · aufgezeichnete Daten der Anwendung" data-tr="Spark UI · kaydedilmiş uygulama verisi">Spark UI · captured application data</summary>
+<p data-de="Aufgezeichnet über die API der lokalen Spark UI. Öffne die lokale UI während deines eigenen Laufs, um den Prozess live zu sehen." data-tr="Yerel Spark UI API üzerinden kaydedildi. Canlı süreci görmek için kendi koşunda yerel arayüzü aç.">Recorded through the local Spark UI API. Open the local UI during your own run to inspect the live process.</p>
 <pre id="ui"></pre>
-<a href="https://github.com/arslanmit/data-engineering-studio/tree/main/lakehouse/execution" data-tr="Bu koşuyu kendin yap ↗">Reproduce this run ↗</a></details>
+<a href="https://github.com/arslanmit/data-engineering-studio/tree/main/lakehouse/execution" data-de="Lauf nachstellen ↗" data-tr="Bu koşuyu kendin yap ↗">Reproduce this run ↗</a></details>
 </section>
 <section id="incidents">
-<header><strong data-tr="03 / Arıza denemeleri">03 / Incident lab</strong><a href="./incidents.json" data-tr="Arızaların kanıtı ↗">Incident evidence ↗</a></header>
-<p id="origin" data-tr="Arıza kayıtları yükleniyor…">Loading incident records…</p>
+<header><strong data-de="03 / Störungen nachstellen" data-tr="03 / Arıza denemeleri">03 / Incident lab</strong><a href="./incidents.json" data-de="Nachweis der Störungen ↗" data-tr="Arızaların kanıtı ↗">Incident evidence ↗</a></header>
+<p id="origin" data-de="Lädt aufgezeichnete Störungen …" data-tr="Arıza kayıtları yükleniyor…">Loading incident records…</p>
 <div class="rail" id="cases"></div>
 <h2 id="case"></h2>
 <ol id="steps"></ol><pre id="facts"></pre>
-<details><summary data-tr="Kontrol noktasından yeniden işleme · ayrı bir yerel Delta testi">Checkpoint replay · separate local Delta test</summary>
-<p data-tr="Silver’daki MERGE’den sonra çıkan hata yüzünden 1. parti için akışın commit’i yapılmadı. Sorgu aynı JVM’de tekrar başlatılınca partiyi yeniden işledi. Değişmeyen olay kimlikleri ve sürüm kontrolleri sayesinde Silver aynı kaldı (eşsonuçluluk).">A failure after Silver MERGE left batch 1 without a streaming commit. Restarting the query in the same JVM replayed the batch. Stable event IDs and revision checks kept Silver idempotent.</p>
-<a href="./lakehouse.html" data-tr="Lakehouse simülasyonunda prova yap">Rehearse in the simulated Lakehouse</a> · <a href="https://github.com/arslanmit/data-engineering-studio/blob/main/lakehouse/local/verify_delta.py" data-tr="Gerçek testi incele">Inspect the real test</a></details>
+<details><summary data-de="Batch nach dem Checkpoint erneut verarbeiten · eigener lokaler Delta-Test" data-tr="Kontrol noktasından yeniden işleme · ayrı bir yerel Delta testi">Checkpoint replay · separate local Delta test</summary>
+<p data-de="Nach dem MERGE in Silver trat ein Fehler auf, darum fehlte für Batch 1 der Commit des Streams. Beim Neustart in derselben JVM verarbeitete die Abfrage den Batch erneut. Dank fester Event-IDs und geprüfter Revisionen blieb Silver idempotent." data-tr="Silver’daki MERGE’den sonra çıkan hata yüzünden 1. parti için akışın commit’i yapılmadı. Sorgu aynı JVM’de tekrar başlatılınca partiyi yeniden işledi. Değişmeyen olay kimlikleri ve sürüm kontrolleri sayesinde Silver aynı kaldı (eşsonuçluluk).">A failure after Silver MERGE left batch 1 without a streaming commit. Restarting the query in the same JVM replayed the batch. Stable event IDs and revision checks kept Silver idempotent.</p>
+<a href="./lakehouse.html" data-de="Im simulierten Lakehouse üben" data-tr="Lakehouse simülasyonunda prova yap">Rehearse in the simulated Lakehouse</a> · <a href="https://github.com/arslanmit/data-engineering-studio/blob/main/lakehouse/local/verify_delta.py" data-de="Den echten Test ansehen" data-tr="Gerçek testi incele">Inspect the real test</a></details>
 </section>
 </main>
 <div class="st-next" id="studio-next" role="navigation"></div>

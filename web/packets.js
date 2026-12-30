@@ -22,6 +22,27 @@ const copy = {
       duplicate_key: 'Duplicate field name.',
     },
   },
+  de: {
+    title: 'Welchen Paketen können wir vertrauen?',
+    brief: 'Sieben Pakete kommen an. Die gültigen gehen in den Stream für die Analyse. Die anderen gehen mit ihrem Originalinhalt und einem Grund in die Quarantäne.',
+    packets: 'Jetzt prüfst du', instructions: 'Hake jede gültige Zeile an', check: 'Prüfung starten',
+    source: 'Synthetisches JSONL · Lokales Python', report: 'Bericht zur Prüfung', total: 'Empfangen',
+    accepted: 'Angenommen', quarantined: 'In Quarantäne', contract: 'Event-Vertrag',
+    rule: 'Verlangt sind Schemaversion 1, eine ID aus evt- und 1–12 Ziffern, der Typ level_started oder level_finished und als Level eine ganze Zahl von 1 bis 999. Zusätzliche Felder und doppelte Schlüssel sind ungültig.',
+    output: 'Die Entscheidung je Zeile', code: 'Ausgeführtes Python anzeigen', line: 'Zeile',
+    loading: 'Synthetische Pakete werden geladen …', initial: 'Wähle die gültigen Pakete und starte die Prüfung.',
+    pending: 'Die Pakete werden geprüft …', error: 'Die Prüfung konnte nicht laufen. Sieh nach, ob der lokale Server erreichbar ist, und versuche es noch einmal.',
+    missing: 'Die Pakete konnten nicht geladen werden. Prüfe den lokalen Server und lade die Seite neu.',
+    correct: 'Du hast jedes Paket richtig zugeordnet.', retry: 'Du hast nicht überall richtig gewählt. Sieh dir die Entscheidung zu jeder Zeile an.',
+    mismatch: ' · Du hast anders gewählt',
+    reasons: {
+      not_object: 'Erwartet wird ein JSON-Objekt.', missing_field: 'Ein Pflichtfeld fehlt.',
+      unexpected_field: 'Unbekanntes Feld.', unsupported_schema: 'Diese Schemaversion wird nicht unterstützt.',
+      invalid_event_id: 'Ungültige Event-ID.', invalid_event_type: 'Unbekannter Event-Typ.',
+      invalid_level: 'Das Level muss eine ganze Zahl von 1 bis 999 sein.', invalid_json: 'Ungültiges JSON.',
+      duplicate_key: 'Ein Feldname kommt doppelt vor.',
+    },
+  },
   tr: {
     title: 'Hangi paketlere güvenebiliriz?',
     brief: 'Yedi paket geliyor. Geçerli olanlar analitik akışa girer. Diğerleri, özgün içeriği ve gerekçesiyle birlikte karantinaya ayrılır.',
@@ -54,7 +75,7 @@ const upToTheTwins = packets => ({
   tell(state, view) {
     const told = packets.tell(state, view);
     return state.all || state.gate !== TWINS ? told
-      : {en: told.en + ' Which of them get through all gates? Now you choose.', tr: told.tr + ' Hangileri bütün kapılardan geçer? Şimdi sen seç.'};
+      : {en: told.en + ' Which of them get through all gates? Now you choose.', de: told.de + ' Welche kommen durch alle Tore? Jetzt wählst du.', tr: told.tr + ' Hangileri bütün kapılardan geçer? Şimdi sen seç.'};
   },
 });
 

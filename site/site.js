@@ -27,7 +27,31 @@ for (const [index, row] of deliveries.entries()) {
 }
 
 /* The words of the page itself. The English ones stand in index.html. */
-const TWINS = {tr: {
+const TWINS = {de: {
+  localTools: 'Die lokalen Werkzeuge ausführen', skip: 'Zum Inhalt springen',
+  title: 'Vom Spiel-Event zur Entscheidung, der du vertrauen kannst.',
+  intro: 'Reise mit einem Event durch sieben Stationen. Tippe zuerst, sieh dann, was wirklich passiert, und sammle an jedem Halt eine Idee.',
+  wayTitle: 'Dein Weg durch das Studio', ideasTitle: 'Deine gesammelten Ideen',
+  ideasEmpty: 'Jedes beantwortete Bild lässt hier eine Idee da. Deine erste ist nur einen Klick entfernt.',
+  mission: 'Drei Zustellungen. Wie viele Verkäufe?', own: 'Jetzt wähle selbst',
+  brief: 'Zwei Spieler haben denselben Betrag bezahlt. Eine Bestätigung kam zweimal an. Wähle für jeden Verkauf genau eine Zustellung.',
+  choices: 'In den Umsatzbericht aufnehmen', run: 'Meine Entscheidung prüfen', resultTitle: 'Umsatzbericht',
+  ready: 'Wähle die Zustellungen und prüfe dein Ergebnis.', selected: 'Ausgewählte Zustellungen',
+  raw: 'Summe aller Zustellungen', verified: 'Geprüfter Umsatz', sales: 'Eindeutige Verkäufe',
+  boundary: 'Diese Seite rechnet das Beispiel in deinem Browser. Sie schickt deine Auswahl an keinen Server.',
+  evidenceTitle: 'Sieh dir die Technik dahinter an', repo: 'Quellcode und lokale Einrichtung',
+  evidenceIntro: 'Das sind die sechs geprüften lokalen Missionen. Die Nachweise zeigen Befehle zum Nachmachen, die erwarteten Ergebnisse und die Grenzen der Tests.',
+  purchaseSummary: 'Doppelte Käufe über die ID entfernen und den Umsatz in DuckDB abgleichen.',
+  trafficSummary: 'Ungleiche Partitionen, Rückstand und Kosten der Consumer in einer Simulation vergleichen.',
+  packetsSummary: 'Das Schema prüfen und abgelehnte Pakete mit ihrem Grund aufheben.',
+  recoverySummary: 'Ein gesichertes Journal wieder öffnen und eine unterbrochene Zustellung wiederholen.',
+  revenueSummary: 'Nur Originalzeilen wiederherstellen, die zum erwarteten Digest passen.',
+  incidentSummary: 'Vier Prüfungen bestehen, bevor ein abgeglichener KPI freigegeben wird.',
+  purchaseEvidence: 'Nachweis zu Purchase Replay', trafficEvidence: 'Nachweis zu Traffic Storm',
+  packetsEvidence: 'Nachweis zu Corrupted Packets', recoveryEvidence: 'Nachweis zu Frozen Pipeline',
+  revenueEvidence: 'Nachweis zu Missing Revenue', incidentEvidence: 'Nachweis zu Ultimate Incident',
+  ci: 'Testverlauf auf GitHub Actions',
+}, tr: {
   localTools: 'Yerel mühendislik araçlarını çalıştır', skip: 'İçeriğe geç',
   title: 'Oyun olaylarından güvenilir kararlara.',
   intro: 'Bir olayla birlikte yedi istasyondan geç. Önce tahmin et, sonra gerçekte ne olduğunu gör ve her durakta bir fikir topla.',
@@ -61,6 +85,12 @@ const messages = {
     retry: 'Try again. Pick one delivery for A and one for B.',
     conflict: 'Conflicting amounts for an ID. Revenue is withheld.',
   },
+  de: {
+    delivery: 'Zustellung', replay: 'wiederholt die erste',
+    correct: 'Richtig. Jede Transaktion zählt einmal.',
+    retry: 'Noch einmal. Wähle eine Zustellung für A und eine für B.',
+    conflict: 'Zu einer ID gibt es verschiedene Beträge. Der Umsatz wird zurückgehalten.',
+  },
   tr: {
     delivery: 'teslimat', replay: 'ilkinin tekrarı',
     correct: 'Doğru. Her işlem bir kez sayıldı.',
@@ -82,7 +112,7 @@ function make(tag, look, words) {
 
 function drawWay() {
   const saved = progress(), next = following(mine);
-  el('way-key').replaceChildren(...[['new', t('new', 'yeni')], ['open', t('opened', 'açıldı')], ['done', t('done', 'tamam')]].map(([look, words]) => {
+  el('way-key').replaceChildren(...[['new', t('new', 'neu', 'yeni')], ['open', t('opened', 'geöffnet', 'açıldı')], ['done', t('done', 'geschafft', 'tamam')]].map(([look, words]) => {
     const part = make('span', '', words), disc = make('i', 'disc');
     disc.dataset.state = look;
     part.prepend(disc);
@@ -91,7 +121,7 @@ function drawWay() {
     const part = make('span', '', kind({kind: name}));
     part.insertAdjacentHTML('afterbegin', sign(name));
     return part;
-  }), ...mine.length < stops.length ? [make('span', '', t('↗ on the public site, with a progress of its own', '↗ genel sitede, ilerlemesi ayrı'))] : []);
+  }), ...mine.length < stops.length ? [make('span', '', t('↗ on the public site, with a progress of its own', '↗ auf der öffentlichen Seite, mit eigenem Fortschritt', '↗ genel sitede, ilerlemesi ayrı'))] : []);
   el('units').replaceChildren(...stations.map(place => {
     const unit = make('section', 'unit'), head = make('div', 'unit-head'), picture = make('div', 'unit-art'), words = make('div'), title = make('h3', '', say(place)), list = make('ol', 'path');
     const own = stopsOf(place.id), count = own.filter(offered), done = count.filter(stop => state(stop) === 'done').length;
@@ -100,7 +130,7 @@ function drawWay() {
     title.id = 'unit-' + place.id;
     unit.setAttribute('aria-labelledby', title.id);
     picture.innerHTML = art(place.id);
-    words.append(title, make('p', '', say(place.idea)), make('small', '', count.length ? `${done} / ${count.length}` : t('↗ on the public site', '↗ genel sitede')));
+    words.append(title, make('p', '', say(place.idea)), make('small', '', count.length ? `${done} / ${count.length}` : t('↗ on the public site', '↗ auf der öffentlichen Seite', '↗ genel sitede')));
     head.append(picture, words);
     list.setAttribute('role', 'list');
     list.append(...own.map(stop => {
@@ -110,13 +140,13 @@ function drawWay() {
       way.dataset.stop = stop.id;
       disc.dataset.state = look;
       disc.innerHTML = look === 'done' ? '<b aria-hidden="true">✓</b>' : sign(stop.kind);
-      way.append(disc, make('strong', '', say(stop)), make('small', '', kind(stop) + (look === 'done' ? ', ' + t('done', 'tamam') : offered(stop) ? '' : ' ↗')));
-      if (!offered(stop)) way.append(make('span', 'unseen', t('on the public site', 'genel sitede')));
-      if (look === 'open') way.append(make('span', 'unseen', t('opened', 'açıldı')));
+      way.append(disc, make('strong', '', say(stop)), make('small', '', kind(stop) + (look === 'done' ? ', ' + t('done', 'geschafft', 'tamam') : offered(stop) ? '' : ' ↗')));
+      if (!offered(stop)) way.append(make('span', 'unseen', t('on the public site', 'auf der öffentlichen Seite', 'genel sitede')));
+      if (look === 'open') way.append(make('span', 'unseen', t('opened', 'geöffnet', 'açıldı')));
       if (stop === next) {
         way.classList.add('next');
         way.insertAdjacentHTML('afterbegin', `<span class="here">${evt('curious', 40)}</span>`);
-        way.append(make('em', '', t('You are here', 'Buradasın')));
+        way.append(make('em', '', t('You are here', 'Du bist hier', 'Buradasın')));
       }
       item.append(way);
       return item;
@@ -132,18 +162,18 @@ function drawGuide() {
   const answeredToday = guessed(stop.scene)?.day === today();
   el('guide').innerHTML = evt(finished ? 'happy' : 'curious', 112);
   el('bubble').textContent = finished === mine.length
-    ? t('You have been everywhere. The question of the day keeps the ideas awake.', 'Her durağa uğradın. Günün sorusu fikirleri canlı tutar.')
-    : returning ? t(`Good to see you again. Your next stop is ${say(next)}.`, `Yeniden hoş geldin. Sıradaki durağın: ${say(next)}.`)
-      : t('Hello, I am evt-042, a purchase in a game. Come with me and see what happens to me on the way.', 'Merhaba, ben evt-042, oyundaki bir satın alma olayıyım. Benimle gel, yolda başıma neler geldiğini gör.');
+    ? t('You have been everywhere. The question of the day keeps the ideas awake.', 'Du warst überall. Die Frage des Tages hält die Ideen wach.', 'Her durağa uğradın. Günün sorusu fikirleri canlı tutar.')
+    : returning ? t(`Good to see you again. Your next stop is ${say(next)}.`, `Schön, dass du wieder da bist. Dein nächster Halt: ${say(next)}.`, `Yeniden hoş geldin. Sıradaki durağın: ${say(next)}.`)
+      : t('Hello, I am evt-042, a purchase in a game. Come with me and see what happens to me on the way.', 'Hallo, ich bin evt-042, ein Kauf in einem Spiel. Komm mit und sieh, was mir unterwegs passiert.', 'Merhaba, ben evt-042, oyundaki bir satın alma olayıyım. Benimle gel, yolda başıma neler geldiğini gör.');
   el('start').href = next.href;
-  el('start').textContent = `${returning ? t('Go on', 'Devam et') : t('Start', 'Başla')}: ${say(next)} →`;
+  el('start').textContent = `${returning ? t('Go on', 'Weiter', 'Devam et') : t('Start', 'Start', 'Başla')}: ${say(next)} →`;
   el('today').href = stop.href;
-  el('today').textContent = answeredToday ? t('Question of the day: answered ✓', 'Günün sorusu: yanıtlandı ✓') : `${t('Question of the day', 'Günün sorusu')}: ${say(stop)}`;
+  el('today').textContent = answeredToday ? t('Question of the day: answered ✓', 'Frage des Tages: beantwortet ✓', 'Günün sorusu: yanıtlandı ✓') : `${t('Question of the day', 'Frage des Tages', 'Günün sorusu')}: ${say(stop)}`;
   const first = answers.filter(entry => entry.first).length;
   el('counts').replaceChildren(...[
-    [t('Stops done', 'Tamamlanan durak'), `${finished} / ${mine.length}`],
-    [t('Days in a row', 'Gün üst üste'), String(streak(saved))],
-    [t('Right at first guess', 'İlk tahminde doğru'), answers.length ? `${first} / ${answers.length}` : '–'],
+    [t('Stops done', 'Halte geschafft', 'Tamamlanan durak'), `${finished} / ${mine.length}`],
+    [t('Days in a row', 'Tage in Folge', 'Gün üst üste'), String(streak(saved))],
+    [t('Right at first guess', 'Beim ersten Tipp richtig', 'İlk tahminde doğru'), answers.length ? `${first} / ${answers.length}` : '–'],
   ].map(([name, value]) => {
     const part = make('div');
     part.append(make('dt', '', name), make('dd', '', value));

@@ -4,7 +4,7 @@ import {scenes} from './scenes-labs.js';
 import {stopAt} from './stops.js';
 import {onChange, say} from './studio-state.js';
 
-const MISSING = {en: 'The picture did not load. The lab below works without it.', tr: 'Resim yüklenemedi. Aşağıdaki laboratuvar onsuz da çalışır.'};
+const MISSING = {en: 'The picture did not load. The lab below works without it.', de: 'Das Bild wurde nicht geladen. Das Labor darunter funktioniert auch ohne.', tr: 'Resim yüklenemedi. Aşağıdaki laboratuvar onsuz da çalışır.'};
 
 async function recorded(name) {
   const response = await fetch('./pictures.json');

@@ -15,14 +15,14 @@ const animations = () => el('stage').getAnimations({subtree:true});
 function controls() {
   const end = cursor === frames.length-1;
   const block = locked() && cursor === breakpoint;
-  tell('play', timer ? t('Pause', 'Duraklat') : end ? t('Replay', 'Yeniden oynat') : frames[cursor].stop ? t('Recover', 'Onar') : t('Play', 'Oynat'));
+  tell('play', timer ? t('Pause', 'Pause', 'Duraklat') : end ? t('Replay', 'Noch einmal', 'Yeniden oynat') : frames[cursor].stop ? t('Recover', 'Beheben', 'Onar') : t('Play', 'Abspielen', 'Oynat'));
   el('play').disabled = block;
   el('next').disabled = end || block;
   el('prev').disabled = cursor === 0;
   el('seek').max = locked() ? breakpoint : frames.length-1;
   el('seek').value = cursor;
   el('position').textContent = (cursor+1)+' / '+frames.length;
-  tell('status', frames[cursor].stop ? t('Paused · incident', 'Durdu · arıza') : end ? t('Complete', 'Tamamlandı') : timer ? t('Playing', 'Oynatılıyor') : t('Ready to step', 'Adım atmaya hazır'));
+  tell('status', frames[cursor].stop ? t('Paused · incident', 'Angehalten · Störung', 'Durdu · arıza') : end ? t('Complete', 'Fertig', 'Tamamlandı') : timer ? t('Playing', 'Läuft', 'Oynatılıyor') : t('Ready to step', 'Bereit zum Weiterklicken', 'Adım atmaya hazır'));
   el('challenge').hidden = !block;
   el('source').hidden = block;
   el('evidence').parentElement.hidden = block;
@@ -78,10 +78,11 @@ function reset() {
   const scenario = scenarios[topic];
   frames = lineage ? ['scala','kafka','spark'].flatMap(key=>scenarios[key].normal.map(f=>({...f,topic:key,title: glue(key.toUpperCase()+' · ', f.title)})))
     : normal ? scenario.normal : scenario.incident;
-  tell('title', lineage ? t('Trace evt-042', 'evt-042’yi izle') : scenario.title);
+  tell('title', lineage ? t('Trace evt-042', 'Verfolge evt-042', 'evt-042’yi izle') : scenario.title);
   tell('scenario', lineage ? t('A fictional event connects three independent examples. Follow its validation, partition and output. Choose a technology to inject a fault.',
+    'Ein erfundenes Event verbindet drei unabhängige Beispiele. Verfolge, wie es geprüft wird, in welche Partition es kommt und was am Ende herauskommt. Wähle eine Technologie, um einen Fehler einzubauen.',
     'Uydurma bir olay üç bağımsız örneği birbirine bağlıyor. Nasıl doğrulandığını, hangi bölüme gittiğini ve çıktısını izle. Hata eklemek için bir teknoloji seç.')
-    : normal ? t('Explore the normal path or choose a failure scenario.', 'Normal yolu keşfet ya da bir hata senaryosu seç.') : scenario.fault);
+    : normal ? t('Explore the normal path or choose a failure scenario.', 'Erkunde den normalen Ablauf oder wähle ein Fehlerszenario.', 'Normal yolu keşfet ya da bir hata senaryosu seç.') : scenario.fault);
   tell('question', scenario?.question ?? '');
   unlocked = false;
   breakpoint = frames.findIndex(f=>f.stop);
@@ -94,7 +95,7 @@ function selectTopic() {
   for (const a of el('topics').children) a.setAttribute('aria-current',a.hash==='#'+topic?'page':'false');
   reset();
 }
-for (const {id,title} of [{id:'lineage',title:t('Event lineage','Olayın yolu')},...topics]) {
+for (const {id,title} of [{id:'lineage',title:t('Event lineage','Weg des Events','Olayın yolu')},...topics]) {
   const a = write(document.createElement('a'),title);
   a.href = '#'+id;
   el('topics').append(a);
@@ -119,7 +120,7 @@ el('seek').oninput = e => move(Number(e.target.value),false,false);
 el('present').onclick = () => {
   const on = document.body.classList.toggle('present');
   el('present').setAttribute('aria-pressed',String(on));
-  tell('present', on ? t('Exit presentation', 'Sunumdan çık') : t('Presenter view', 'Sunum görünümü'));
+  tell('present', on ? t('Exit presentation', 'Präsentation beenden', 'Sunumdan çık') : t('Presenter view', 'Präsentation', 'Sunum görünümü'));
 };
 window.addEventListener("resize", () => {
   // Motion coordinates belong to the old layout. Keep the current frame.

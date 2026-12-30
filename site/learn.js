@@ -108,7 +108,7 @@ function dashboard() {
   const progress = el('progress');
   progress.max = lessons.length;
   progress.value = done;
-  const label = t('Challenges', 'Sınavlar') + ' · ' + done + '/' + lessons.length;
+  const label = t('Challenges', 'Challenges', 'Sınavlar') + ' · ' + done + '/' + lessons.length;
   el('course-title').textContent = label;
   progress.setAttribute('aria-label', label);
   const list = el('lessons');
@@ -138,27 +138,27 @@ function dashboard() {
   }
   const stats = el('stats');
   stats.replaceChildren();
-  node(stats, 'p', t('First try', 'İlk deneme') + ' · ' + (attempts ? Math.round(first / attempts * 100) + '%' : '—'));
-  node(stats, 'p', t('Hints used', 'İpucu sayısı') + ' · ' + hints);
+  node(stats, 'p', t('First try', 'Erster Versuch', 'İlk deneme') + ' · ' + (attempts ? Math.round(first / attempts * 100) + '%' : '—'));
+  node(stats, 'p', t('Hints used', 'Hinweise genutzt', 'İpucu sayısı') + ' · ' + hints);
   if (review.length) {
     const queue = node(stats, 'details', '');
-    node(queue, 'summary', t('Review', 'Tekrar') + ' · ' + review.length);
+    node(queue, 'summary', t('Review', 'Wiederholen', 'Tekrar') + ' · ' + review.length);
     for (const item of review) button(queue, item.title, () => openLesson(item.id));
   }
-  if (!persistent) node(stats, 'p', t('Progress is in memory only.', 'İlerleme yalnızca bellekte tutuluyor.'));
+  if (!persistent) node(stats, 'p', t('Progress is in memory only.', 'Dein Fortschritt bleibt nur im Arbeitsspeicher.', 'İlerleme yalnızca bellekte tutuluyor.'));
   const details = node(stats, 'details', '');
-  node(details, 'summary', t('Local code tests', 'Yerel kod testleri'));
-  node(details, 'p', t('Run in the repository and import your result.', 'Depoda çalıştır ve sonucu içe aktar.'));
+  node(details, 'summary', t('Local code tests', 'Lokale Code-Tests', 'Yerel kod testleri'));
+  node(details, 'p', t('Run in the repository and import your result.', 'Führe sie im Repository aus und importiere dein Ergebnis.', 'Depoda çalıştır ve sonucu içe aktar.'));
   node(details, 'code', 'python3 scripts/academy_check.py');
   const picker = node(details, 'input', '');
   picker.type = 'file';
   picker.accept = '.json';
-  picker.setAttribute('aria-label', t('Import local results', 'Yerel sonuçları içe aktar'));
+  picker.setAttribute('aria-label', t('Import local results', 'Lokale Ergebnisse importieren', 'Yerel sonuçları içe aktar'));
   const message = node(details, 'p', '');
   function describeChecks() {
     const keys = ['scala', 'terraform', 'sql'];
     message.textContent = saved.checks
-      ? t('Self-reported', 'Kişisel kayıt') + ' · ' + keys.map(key => key + (saved.checks[key] ? ' ✓' : ' ×')).join(', ')
+      ? t('Self-reported', 'Eigene Angabe', 'Kişisel kayıt') + ' · ' + keys.map(key => key + (saved.checks[key] ? ' ✓' : ' ×')).join(', ')
       : 'demo-output/academy-checks.json';
   }
   describeChecks();
@@ -174,7 +174,7 @@ function dashboard() {
       save();
       describeChecks();
     } catch {
-      message.textContent = t('Invalid result file.', 'Geçersiz sonuç dosyası.');
+      message.textContent = t('Invalid result file.', 'Ungültige Ergebnisdatei.', 'Geçersiz sonuç dosyası.');
     }
   };
 }
@@ -182,7 +182,7 @@ function dashboard() {
 function architecture() {
   const panel = el('architecture');
   panel.replaceChildren();
-  el('map').textContent = t('Data flow', 'Veri akışı');
+  el('map').textContent = t('Data flow', 'Datenfluss', 'Veri akışı');
   el('map').setAttribute('aria-expanded', String(!panel.hidden));
   const paths = [
     [['Game', 'design'], ['Kafka', 'stream'], ['Scala', 'scala'], ['Spark', 'stream'], ['Redis', 'stream']],
@@ -190,15 +190,16 @@ function architecture() {
     [['Terraform', 'terraform'], ['Traffic Storm', 'terraform']],
     [['Git / Docker', 'docker'], ['CI/CD', 'ci'], ['Failure Lab', 'capstone']],
   ];
-  node(panel, 'h3', t('Explore the target architecture', 'Hedef mimariyi keşfet'));
+  node(panel, 'h3', t('Explore the target architecture', 'Erkunde die Zielarchitektur', 'Hedef mimariyi keşfet'));
   node(panel, 'p', t('Select a stage to open its lesson. Kafka, Spark, Redis, Snowflake, dbt and AI are design exercises here.',
+    'Wähle eine Stufe, um ihre Lektion zu öffnen. Kafka, Spark, Redis, Snowflake, dbt und KI sind hier Entwurfsübungen.',
     'Dersi açmak için bir aşama seç. Burada Kafka, Spark, Redis, Snowflake, dbt ve AI mimari alıştırmalardır.'));
   for (const path of paths) {
     const row = node(panel, 'div', '');
     row.className = 'path';
     path.forEach(([label, id], index) => {
       if (index) node(row, 'span', '→');
-      button(row, label === 'Game' ? t('Game', 'Oyun') : label, () => {
+      button(row, label === 'Game' ? t('Game', 'Spiel', 'Oyun') : label, () => {
         panel.hidden = true;
         openLesson(id);
       });
@@ -223,12 +224,12 @@ function exercise() {
       if (presentationResult) {
         const {elapsed, visited, total, skipped} = presentationResult;
         const clock = Math.floor(elapsed / 60) + ':' + String(elapsed % 60).padStart(2, '0');
-        const result = node(box, 'p', t('Presentation complete', 'Sunum tamamlandı') + ' · ' + clock + ' · '
-          + t('Visited stops', 'Açılan konular') + ` ${visited} / ${total}`);
+        const result = node(box, 'p', t('Presentation complete', 'Vortrag beendet', 'Sunum tamamlandı') + ' · ' + clock + ' · '
+          + t('Visited stops', 'Besuchte Halte', 'Açılan konular') + ` ${visited} / ${total}`);
         result.tabIndex = -1;
         if (skipped.length) {
           const review = node(box, 'details', '');
-          node(review, 'summary', t('Topics to revisit', 'Tekrar bakılacak konular'));
+          node(review, 'summary', t('Topics to revisit', 'Themen zum Nachholen', 'Tekrar bakılacak konular'));
           const list = node(review, 'ul', '');
           for (const id of skipped) {
             const item = node(list, 'li', '');
@@ -236,21 +237,21 @@ function exercise() {
           }
         }
       }
-      node(box, 'h3', t('Presentation routes', 'Sunum rotaları'));
+      node(box, 'h3', t('Presentation routes', 'Routen für den Vortrag', 'Sunum rotaları'));
       for (const [minutes, stops] of Object.entries(routes)) {
         const details = node(box, 'details', '');
-        node(details, 'summary', minutes + t(' min', ' dk') + ` · ${stops.length} ` + t('stops', 'durak'));
+        node(details, 'summary', minutes + t(' min', ' min', ' dk') + ` · ${stops.length} ` + t('stops', 'Halte', 'durak'));
         const outline = node(details, 'ol', '');
         for (const id of stops) node(outline, 'li', byId.get(id).title);
       }
       return;
     }
-    node(box, 'p', index === -1 ? t('Outside this route', 'Bu rotanın dışında')
-      : t('Stop', 'Durak') + ` ${index + 1} / ${route.length}`);
+    node(box, 'p', index === -1 ? t('Outside this route', 'Außerhalb dieser Route', 'Bu rotanın dışında')
+      : t('Stop', 'Halt', 'Durak') + ` ${index + 1} / ${route.length}`);
     const details = node(box, 'details', '');
     details.open = presenterOutlineOpen;
     details.ontoggle = () => { presenterOutlineOpen = details.open; };
-    node(details, 'summary', t('Jump to a route topic', 'Bir rota konusuna git'));
+    node(details, 'summary', t('Jump to a route topic', 'Zu einem Thema springen', 'Bir rota konusuna git'));
     const outline = node(details, 'ol', '');
     for (const id of route) {
       const stop = node(outline, 'li', '');
@@ -258,10 +259,10 @@ function exercise() {
       if (id === lesson.id) jump.setAttribute('aria-current', 'step');
     }
     if (index === -1) {
-      button(actions, t('Return to route', 'Rotaya dön'), () => openLesson(route[presenterStop]));
+      button(actions, t('Return to route', 'Zurück zur Route', 'Rotaya dön'), () => openLesson(route[presenterStop]));
       return;
     }
-    button(actions, next ? t('Next stop', 'Sonraki konu') : t('Finish', 'Bitir'),
+    button(actions, next ? t('Next stop', 'Nächster Halt', 'Sonraki konu') : t('Finish', 'Beenden', 'Bitir'),
       () => {
         if (next) {
           openLesson(next);
@@ -278,7 +279,7 @@ function exercise() {
         el('exercise').querySelector('p').focus();
       });
     if (index > 0) {
-      button(actions, t('Previous stop', 'Önceki konu'), () => openLesson(route[index - 1]));
+      button(actions, t('Previous stop', 'Voriger Halt', 'Önceki konu'), () => openLesson(route[index - 1]));
     }
     return;
   }
@@ -294,9 +295,9 @@ function exercise() {
     option.disabled = submitted;
   });
   if (!submitted) {
-    button(actions, t('Check answer', 'Yanıtı kontrol et'), () => submit()).disabled = selected === undefined;
+    button(actions, t('Check answer', 'Antwort prüfen', 'Yanıtı kontrol et'), () => submit()).disabled = selected === undefined;
     if (mode === 'learn') {
-      button(actions, t('Hint', 'İpucu'), () => {
+      button(actions, t('Hint', 'Hinweis', 'İpucu'), () => {
         hinted = true;
         const stat = saved[lesson.id] ??= {};
         stat.hints = (stat.hints || 0) + 1;
@@ -310,16 +311,16 @@ function exercise() {
   }
   const correct = selected === question[4];
   feedback.className = correct ? 'good' : '';
-  const verdict = selected === undefined ? t('Time is up.', 'Süre doldu.')
-    : correct ? t('Correct.', 'Doğru.') : t('Try again.', 'Tekrar dene.');
+  const verdict = selected === undefined ? t('Time is up.', 'Die Zeit ist um.', 'Süre doldu.')
+    : correct ? t('Correct.', 'Richtig.', 'Doğru.') : t('Try again.', 'Versuch es noch mal.', 'Tekrar dene.');
   feedback.textContent = verdict + ' ' + question[5];
   if (!correct) {
-    button(actions, t('Retry', 'Tekrar dene'), () => { resetAttempt(); render(); });
+    button(actions, t('Retry', 'Noch einmal', 'Tekrar dene'), () => { resetAttempt(); render(); });
   } else if (mode === 'learn') {
-    button(actions, t('Start challenge', 'Sınava başla'), () => changeMode('challenge'));
+    button(actions, t('Start challenge', 'Challenge starten', 'Sınava başla'), () => changeMode('challenge'));
   } else {
     const next = way.map(entry => entry.lesson).find(item => !saved[item.id]?.passed);
-    button(actions, next ? t('Next lesson', 'Sonraki ders') : t('Review lessons', 'Dersleri incele'), () => {
+    button(actions, next ? t('Next lesson', 'Nächste Lektion', 'Sonraki ders') : t('Review lessons', 'Lektionen ansehen', 'Dersleri incele'), () => {
       mode = 'learn';
       openLesson(next?.id ?? lesson.id);
     });
@@ -354,7 +355,7 @@ function tick() {
     display.textContent = selected === content().challenge[4] ? '1 / 1' : '0 / 1';
   } else {
     const time = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
-    display.textContent = overtime ? t('Overtime', 'Ek süre') + ' +' + time : time;
+    display.textContent = overtime ? t('Overtime', 'Überzogen', 'Ek süre') + ' +' + time : time;
     if (!left && mode === 'challenge') submit();
   }
 }
@@ -362,12 +363,12 @@ function tick() {
 function render() {
   const challenge = mode === 'challenge';
   document.documentElement.lang = language();
-  document.querySelector('h1').textContent = t('Academy', 'Akademi');
-  document.title = lesson.title + ' · ' + t('Academy', 'Akademi');
-  el('evidence').textContent = t('CI and release history', 'Test ve yayın geçmişi');
-  el('proof').textContent = t('Lab evidence', 'Test kanıtları');
+  document.querySelector('h1').textContent = t('Academy', 'Akademie', 'Akademi');
+  document.title = lesson.title + ' · ' + t('Academy', 'Akademie', 'Akademi');
+  el('evidence').textContent = t('CI and release history', 'CI- und Release-Verlauf', 'Test ve yayın geçmişi');
+  el('proof').textContent = t('Lab evidence', 'Nachweise der Labore', 'Test kanıtları');
   el('modes').replaceChildren();
-  for (const [id, title] of [['learn', t('Learn', 'Öğren')], ['challenge', t('Challenge', 'Sınav')], ['presenter', t('Present', 'Sunum')]]) {
+  for (const [id, title] of [['learn', t('Learn', 'Lernen', 'Öğren')], ['challenge', t('Challenge', 'Challenge', 'Sınav')], ['presenter', t('Present', 'Vortrag', 'Sunum')]]) {
     button(el('modes'), title, () => changeMode(id), mode === id);
   }
   el('goal').textContent = content().goal;
@@ -380,13 +381,13 @@ function render() {
   const guessed = !challenge && picture.open;
   el('lab').hidden = !guessed;
   el('lab-title').hidden = !guessed;
-  el('lab-title').textContent = t('Try it with the numbers', 'Sayılarla dene');
+  el('lab-title').textContent = t('Try it with the numbers', 'Probier es mit den Zahlen aus', 'Sayılarla dene');
   el('references').hidden = challenge;
   el('levels').replaceChildren();
   el('clock').replaceChildren();
   if (mode === 'presenter') {
     for (const minutes of [3, 10, 30]) {
-      button(el('clock'), minutes + t(' min', ' dk'), () => {
+      button(el('clock'), minutes + t(' min', ' min', ' dk'), () => {
         duration = minutes;
         presentationResult = null;
         visitedStops.clear();
@@ -410,31 +411,31 @@ function render() {
         tick();
       });
       function labelTimer() {
-        toggle.textContent = pausedAt === null ? t('Pause timer', 'Sayacı duraklat')
-          : t('Resume timer', 'Sayacı sürdür');
+        toggle.textContent = pausedAt === null ? t('Pause timer', 'Timer anhalten', 'Sayacı duraklat')
+          : t('Resume timer', 'Timer fortsetzen', 'Sayacı sürdür');
       }
       labelTimer();
     }
-    if (!deadline) node(el('clock'), 'span', t('Select a duration to start.', 'Başlatmak için süre seç.'));
+    if (!deadline) node(el('clock'), 'span', t('Select a duration to start.', 'Wähle eine Dauer, um zu starten.', 'Başlatmak için süre seç.'));
   }
   if (mode !== 'learn' && deadline) node(el('clock'), 'span', '').id = 'time';
   el('reading').textContent = '';
   el('lab').replaceChildren();
   el('references').replaceChildren();
   if (!challenge) {
-    const names = [t('Understand', 'Kavra'), t('Implement', 'Uygula'), t('Engineer', 'Tasarla')];
+    const names = [t('Understand', 'Verstehen', 'Kavra'), t('Implement', 'Umsetzen', 'Uygula'), t('Engineer', 'Abwägen', 'Tasarla')];
     names.forEach((name, i) => button(el('levels'), name, () => { level = i; render(); }, level === i));
     el('reading').textContent = content()[['concept', 'implement', 'engineer'][level]];
     renderLab(el('lab'), lesson, level, labState);
     const mission = lesson.mission;
     const deeper = stops.find(stop => stop.page === stopOf(lesson.id).deeper);
-    if (deeper) node(el('references'), 'a', t('Go deeper', 'Daha derine') + ' · ' + say(deeper)).href = deeper.href;
-    node(el('references'), 'a', t('Open related mission', 'İlgili görevi aç')).href =
+    if (deeper) node(el('references'), 'a', t('Go deeper', 'Mehr dazu', 'Daha derine') + ' · ' + say(deeper)).href = deeper.href;
+    node(el('references'), 'a', t('Open related mission', 'Passende Mission öffnen', 'İlgili görevi aç')).href =
       mission === 'purchase' ? './#play' : './missions.html?mission=' + mission;
     if (['sql', 'scala', 'terraform'].includes(lesson.id)) {
-      node(el('references'), 'a', t('Code playground', 'Kod alıştırmaları')).href = repo + 'docs/evidence/ACADEMY.md#code-playground';
+      node(el('references'), 'a', t('Code playground', 'Code-Übungen', 'Kod alıştırmaları')).href = repo + 'docs/evidence/ACADEMY.md#code-playground';
     }
-    node(el('references'), 'a', t('Source & setup', 'Kaynak ve kurulum')).href = repo + (lesson.source ?? 'README.md');
+    node(el('references'), 'a', t('Source & setup', 'Quellcode und Einrichtung', 'Kaynak ve kurulum')).href = repo + (lesson.source ?? 'README.md');
   }
   architecture();
   dashboard();

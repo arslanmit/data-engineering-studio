@@ -2,7 +2,7 @@
 <html lang="en" class="studio">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title data-tr="Akış simülatörü · Data Engineering Studio">Execution simulator · Data Engineering Studio</title>
+<title data-de="Ablaufsimulator · Data Engineering Studio" data-tr="Akış simülatörü · Data Engineering Studio">Execution simulator · Data Engineering Studio</title>
 <link rel="stylesheet" href="./technical.css">
 <link rel="stylesheet" href="./simulator.css">
 <link rel="stylesheet" href="./sim-stage.css">
@@ -12,33 +12,33 @@
 <header class="st-bar" id="studio-bar"><a class="st-name" href="./"><strong>Ümit Arslan</strong></a></header>
 <nav class="st-strip" id="studio-strip"></nav>
 <main>
-<div class="st-tools"><a href="./atlas.html" data-tr="Portföy Atlası">Portfolio Atlas</a><button id="present" aria-pressed="false" data-tr="Sunum görünümü">Presenter view</button></div>
-<h1 data-tr="Akış simülatörü">Execution simulator</h1>
-<p data-tr="Uydurma bir olayı adım adım izle. Sonra bir hata ekle ve onarımını gör.">Follow a synthetic event step by step. Then add a fault and watch the repair.</p>
+<div class="st-tools"><a href="./atlas.html" data-de="Portfolio-Atlas" data-tr="Portföy Atlası">Portfolio Atlas</a><button id="present" aria-pressed="false" data-de="Präsentation" data-tr="Sunum görünümü">Presenter view</button></div>
+<h1 data-de="Ablaufsimulator" data-tr="Akış simülatörü">Execution simulator</h1>
+<p data-de="Folge einem synthetischen Event Schritt für Schritt. Dann baue einen Fehler ein und sieh, wie er behoben wird." data-tr="Uydurma bir olayı adım adım izle. Sonra bir hata ekle ve onarımını gör.">Follow a synthetic event step by step. Then add a fault and watch the repair.</p>
 <div class="st-scene"></div>
-<nav aria-label="Select a walkthrough" data-tr-aria-label="Bir örnek seç" id="topics"></nav>
+<nav aria-label="Select a walkthrough" data-de-aria-label="Beispiel wählen" data-tr-aria-label="Bir örnek seç" id="topics"></nav>
 <section class="canvas">
-<div class="toolbar"><div><small data-tr="Simülasyon · uydurma girdiler">Simulation · synthetic inputs</small><h2 id="title"></h2></div>
-<label><span data-tr="Koşu">Run</span> <select id="mode"><option value="normal">Normal</option><option value="incident" data-tr="Hata ve kurtarma">Failure &amp; recovery</option><option value="interview" data-tr="Mülakat sorusu">Interview challenge</option></select></label></div>
+<div class="toolbar"><div><small data-de="Simulation · synthetische Eingaben" data-tr="Simülasyon · uydurma girdiler">Simulation · synthetic inputs</small><h2 id="title"></h2></div>
+<label><span data-de="Lauf" data-tr="Koşu">Run</span> <select id="mode"><option value="normal">Normal</option><option value="incident" data-de="Fehler und Behebung" data-tr="Hata ve kurtarma">Failure &amp; recovery</option><option value="interview" data-de="Interviewfrage" data-tr="Mülakat sorusu">Interview challenge</option></select></label></div>
 <p id="scenario"></p>
 <div id="stage"></div>
 <div class="transport">
-<button id="play">Play</button><button id="prev" data-tr="Önceki">Previous</button><button id="next" data-tr="Sonraki">Next</button><button id="reset" data-tr="Başa dön">Reset</button>
-<label><span data-tr="Hız">Speed</span> <select id="speed"><option value=".5" data-tr="0,5×">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+<button id="play">Play</button><button id="prev" data-de="Zurück" data-tr="Önceki">Previous</button><button id="next" data-de="Weiter" data-tr="Sonraki">Next</button><button id="reset" data-de="Zurücksetzen" data-tr="Başa dön">Reset</button>
+<label><span data-de="Tempo" data-tr="Hız">Speed</span> <select id="speed"><option value=".5" data-de="0,5×" data-tr="0,5×">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
 <output id="position"></output>
 </div>
-<input id="seek" aria-label="Timeline step" data-tr-aria-label="Zaman çizgisindeki adım" type="range" min="0" value="0">
+<input id="seek" aria-label="Timeline step" data-de-aria-label="Schritt auf der Zeitleiste" data-tr-aria-label="Zaman çizgisindeki adım" type="range" min="0" value="0">
 <div id="story" aria-live="polite"><small id="status"></small><h2 id="frame"></h2><p id="detail"></p></div>
-<div id="challenge" hidden><h3 id="question"></h3><button id="reveal" data-tr="Kurtarmayı göster ve devam et">Reveal recovery and continue</button></div>
+<div id="challenge" hidden><h3 id="question"></h3><button id="reveal" data-de="Behebung zeigen und weiter" data-tr="Kurtarmayı göster ve devam et">Reveal recovery and continue</button></div>
 </section>
 <section class="grid">
-<article id="source"><small data-tr="Depodan alıntı · örnek eşleştirme">Repository excerpt · illustrative mapping</small><h2 id="step"></h2><a id="file"></a>
+<article id="source"><small data-de="Auszug aus dem Repository · beispielhaft zugeordnet" data-tr="Depodan alıntı · örnek eşleştirme">Repository excerpt · illustrative mapping</small><h2 id="step"></h2><a id="file"></a>
 <pre tabindex="0"><code id="snippet"></code></pre>
-<a id="diagram" data-tr="Teknik diyagramı incele →">Inspect the technical diagram →</a></article>
-<aside><article><small data-tr="Geçilen adımlar">Execution history</small><ol id="history"></ol></article>
-<article class="drill"><small data-tr="Başka bir laboratuvarın kanıtı">Separate lab evidence</small><p id="evidence"></p><a id="proof" data-tr="Testin kapsamına bak ↗">Review test scope ↗</a></article></aside>
+<a id="diagram" data-de="Technisches Diagramm ansehen →" data-tr="Teknik diyagramı incele →">Inspect the technical diagram →</a></article>
+<aside><article><small data-de="Bisherige Schritte" data-tr="Geçilen adımlar">Execution history</small><ol id="history"></ol></article>
+<article class="drill"><small data-de="Nachweis aus einem anderen Labor" data-tr="Başka bir laboratuvarın kanıtı">Separate lab evidence</small><p id="evidence"></p><a id="proof" data-de="Testumfang ansehen ↗" data-tr="Testin kapsamına bak ↗">Review test scope ↗</a></article></aside>
 </section>
-<footer data-tr="Oynatma, önceden belirlenmiş bir zaman akışıyla ilerler. Süreler ve durum değişiklikleri örnektir. Hiçbir altyapı, iş ya da canlı veri değişmez. Adım atmak için ← ve →, oynatmak için Boşluk, sunumdan çıkmak için Esc tuşunu kullan.">Playback uses a scripted clock. Timing and state changes are illustrative. No infrastructure, jobs or live records are modified. Use ← and → to step, Space to play and Escape to exit presentation.</footer>
+<footer data-de="Die Wiedergabe folgt einem festen Zeitplan. Zeiten und Zustandswechsel sind Beispiele. Keine Infrastruktur, keine Jobs und keine echten Daten werden verändert. Mit ← und → gehst du schrittweise, die Leertaste spielt ab und Esc beendet die Präsentation." data-tr="Oynatma, önceden belirlenmiş bir zaman akışıyla ilerler. Süreler ve durum değişiklikleri örnektir. Hiçbir altyapı, iş ya da canlı veri değişmez. Adım atmak için ← ve →, oynatmak için Boşluk, sunumdan çıkmak için Esc tuşunu kullan.">Playback uses a scripted clock. Timing and state changes are illustrative. No infrastructure, jobs or live records are modified. Use ← and → to step, Space to play and Escape to exit presentation.</footer>
 </main>
 <div class="st-next" id="studio-next" role="navigation"></div>
 </html>
