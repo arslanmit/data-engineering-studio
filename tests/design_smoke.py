@@ -28,6 +28,9 @@ LOOK_AT = """open => {
   const found = [], box = element => element?.getBoundingClientRect() ?? {width: 0, height: 0};
   const say = (rule, broken) => { if (broken) found.push(rule); };
   say('no bar', box(document.querySelector('.st-bar .st-links')).height < 40);
+  // The open list of languages takes its colours from here, and some pages have white words in their own lists.
+  const list = document.querySelector('.st-language select'), colours = part => { const {color, backgroundColor} = getComputedStyle(part); return color + backgroundColor; };
+  say('another list of languages', box(list).height < 40 || [list, ...list.options].some(part => colours(part) !== colours(document.querySelector('.st-bar'))));
   say('no place on the map', box(document.querySelector('.st-strip .st-title')).height < 10);
   say('no way to the next stop', !document.querySelector('#studio-next a[href]'));
   say('the page is wider than the window', document.documentElement.scrollWidth > innerWidth);
