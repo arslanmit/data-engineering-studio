@@ -3,7 +3,7 @@ import {renderLab} from './labs.js';
 import {show} from './scene-kit.js';
 import {scenes} from './scenes-learn.js';
 import {t as text} from './languages.js';
-import {language, say} from './studio-state.js';
+import {language, say, share} from './studio-state.js';
 import {arrive} from './studio-shell.js';
 import {station, stops} from './stops.js';
 
@@ -140,7 +140,7 @@ function dashboard() {
   }
   const stats = el('stats');
   stats.replaceChildren();
-  node(stats, 'p', t('First try', 'Erster Versuch', 'İlk deneme') + ' · ' + (attempts ? Math.round(first / attempts * 100) + '%' : '—'));
+  node(stats, 'p', t('First try', 'Erster Versuch', 'İlk deneme') + ' · ' + (attempts ? share(first / attempts * 100) : '—'));
   node(stats, 'p', t('Hints used', 'Hinweise genutzt', 'İpucu sayısı') + ' · ' + hints);
   if (review.length) {
     const queue = node(stats, 'details', '');
@@ -187,10 +187,10 @@ function architecture() {
   el('map').textContent = t('Data flow', 'Datenfluss', 'Veri akışı');
   el('map').setAttribute('aria-expanded', String(!panel.hidden));
   const paths = [
-    [['Game', 'design'], ['Kafka', 'stream'], ['Scala', 'scala'], ['Spark', 'stream'], ['Redis', 'stream']],
-    [['Spark', 'stream'], ['Bronze', 'quality'], ['Airflow', 'airflow'], ['DuckDB / Snowflake', 'warehouse'], ['dbt', 'sql'], ['KPI', 'growth'], ['AI', 'ai']],
+    [[t('Game', 'Spiel', 'Oyun'), 'design'], ['Kafka', 'stream'], ['Scala', 'scala'], ['Spark', 'stream'], ['Redis', 'stream']],
+    [['Spark', 'stream'], ['Bronze', 'quality'], ['Airflow', 'airflow'], ['DuckDB / Snowflake', 'warehouse'], ['dbt', 'sql'], ['KPI', 'growth'], [t('AI', 'KI', 'Yapay zekâ'), 'ai']],
     [['Terraform', 'terraform'], ['Traffic Storm', 'terraform']],
-    [['Git / Docker', 'docker'], ['CI/CD', 'ci'], ['Failure Lab', 'capstone']],
+    [['Git / Docker', 'docker'], ['CI/CD', 'ci'], [nameOf(byId.get('capstone')), 'capstone']],
   ];
   node(panel, 'h3', t('Explore the target architecture', 'Erkunde die Zielarchitektur', 'Hedef mimariyi keşfet'));
   node(panel, 'p', t('Select a stage to open its lesson. Kafka, Spark, Redis, Snowflake, dbt and AI are design exercises here.',
@@ -201,7 +201,7 @@ function architecture() {
     row.className = 'path';
     path.forEach(([label, id], index) => {
       if (index) node(row, 'span', '→');
-      button(row, label === 'Game' ? t('Game', 'Spiel', 'Oyun') : label, () => {
+      button(row, label, () => {
         panel.hidden = true;
         openLesson(id);
       });

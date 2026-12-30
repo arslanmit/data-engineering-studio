@@ -66,7 +66,7 @@ function flow(pattern, cloud, sink, m) {
       'Plane abgeschlossene UTC-Stunden ein, prüfe die Manifeste und fülle nur unvollständige Intervalle per Backfill. Stündliche Lieferung kann eine Entscheidung um einen ganzen Zyklus verzögern.',
       'Kapanmış UTC saatlerini zamanla, manifest’leri doğrula ve yalnızca eksik aralıkları yeniden doldur. Saatlik teslimat bir kararı tam bir tur geciktirebilir.'),
     [lake]:t('Keep immutable Bronze objects by event date and hour. Rebuild from retained source records when a contract changes.',
-      'Lege unveränderliche Bronze-Objekte nach Tag und Stunde des Events ab. Ändert sich ein Vertrag, baust du sie aus den aufbewahrten Quelldaten neu auf.',
+      'Lege unveränderliche Bronze-Objekte nach Tag und Stunde des Events ab. Ändert sich ein Vertrag, baust du die Ergebnisse aus den aufbewahrten Quelldaten neu auf.',
       'Bronze nesnelerini olayın gününe ve saatine göre sakla ve hiç değiştirme. Sözleşme değişirse saklanan kaynak kayıtlardan yeniden kur.'),
     [spark]:t('Run Spark with ' + m.sparkExecutors + ' executors per modeled path. Keep checkpoints separate from business data. Test state size and skew.',
       'Starte Spark mit ' + m.sparkExecutors + (m.sparkExecutors === 1 ? ' Executor' : ' Executors') + ' für jeden modellierten Weg. Halte Checkpoints und Geschäftsdaten getrennt. Teste die Größe des States und die ungleiche Verteilung (Skew).',
@@ -172,7 +172,7 @@ function render() {
     [t('Executor memory', 'Executor-Speicher', 'Executor belleği'),() => fmt(m.sparkMemoryGiB * paths) + ' GiB'],
     [t('Raw input / day', 'Rohdaten / Tag', 'Günlük ham girdi'),() => fmt(m.dailyRawGB) + ' GB'],
     [t('Hot / archive GB', 'Hot / Archiv, GB', 'Sıcak / arşiv GB'),() => fmt(m.hotStorageGB) + ' / ' + fmt(m.archiveStorageGB)],
-    [t('Replicated broker disk', 'Broker-Speicher mit Kopien', 'Broker diski, kopyalarla'),() => fmt(batch ? 0 : m.kafkaStorageGB) + ' GB'],
+    [t('Replicated broker disk', 'Broker-Speicher, repliziert', 'Broker diski, kopyalarla'),() => fmt(batch ? 0 : m.kafkaStorageGB) + ' GB'],
   ]);
   const within = t('Within assumption', 'Innerhalb des Ziels', 'Hedefin içinde');
   // In English these are the numbers as somebody has typed them.
@@ -181,7 +181,7 @@ function render() {
     [t('RTO target / restore', 'RTO-Ziel / Restore', 'RTO hedefi / geri yükleme'),() => typed(input.targetRtoMinutes) + ' / ' + typed(input.restoreMinutes) + said(t(' min', ' min', ' dk'))],
     [t('Restore gap', 'Abstand zum RTO-Ziel', 'Geri yükleme farkı'),m.rtoMet ? within : () => '+' + fmt(m.rtoGapMinutes) + said(t(' min', ' min', ' dk'))],
     [t('RPO target / replication lag', 'RPO-Ziel / Rückstand der Replikation', 'RPO hedefi / replikasyon gecikmesi'),() => typed(input.targetRpoMinutes) + ' / ' + typed(input.replicationLagMinutes) + said(t(' min', ' min', ' dk'))],
-    [t('Data loss exposure', 'Daten in Gefahr', 'Olası veri kaybı'),m.rpoMet ? within : () => t('+' + fmt(m.rpoGapMinutes) + ' min over target', '+' + fmt(m.rpoGapMinutes) + ' min über dem Ziel', 'hedefin ' + fmt(m.rpoGapMinutes) + ' dk üstünde')],
+    [t('Data loss exposure', 'Möglicher Daten\u00adverlust', 'Olası veri kaybı'),m.rpoMet ? within : () => t('+' + fmt(m.rpoGapMinutes) + ' min over target', '+' + fmt(m.rpoGapMinutes) + ' min über dem Ziel', 'hedefin ' + fmt(m.rpoGapMinutes) + ' dk üstünde')],
   ]);
   const advice = {
     batch:t('Hourly batches simplify replay. A live outage may go undetected until the next run.',
@@ -207,8 +207,8 @@ function render() {
       [PARTITIONS,partitions],
       [EXECUTORS,executors],
       [t('Hot + archive GB', 'Hot + Archiv, GB', 'Sıcak + arşiv GB'),() => fmt(m.hotStorageGB + m.archiveStorageGB)],
-      [t('Monthly subtotal', 'Summe pro Monat', 'Aylık ara toplam'),() => usd(subtotal)],
-      [t('RTO / RPO gaps in minutes', 'Lücken RTO / RPO in Minuten', 'RTO / RPO farkı, dakika'),() => fmt(m.rtoGapMinutes) + ' / ' + fmt(m.rpoGapMinutes)],
+      [t('Monthly subtotal', 'Zwischensumme / Monat', 'Aylık ara toplam'),() => usd(subtotal)],
+      [t('RTO / RPO gaps in minutes', 'RTO / RPO über Ziel, Minuten', 'RTO / RPO farkı, dakika'),() => fmt(m.rtoGapMinutes) + ' / ' + fmt(m.rpoGapMinutes)],
     ],
   };
   el('difference').hidden = el('clear').hidden = !saved;

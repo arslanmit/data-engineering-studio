@@ -39,7 +39,7 @@ function ci(frames) {
     });
 }
 const scala = (frames) => timeline(
-  [t('JSONL input', 'JSONL-Eingabe', 'JSONL girdisi'), t('Parser', 'Parser', 'Ayrıştırıcı'), t('Typed contract', 'Vertrag mit Typen', 'Tipli sözleşme'), t('Decision', 'Entscheidung', 'Karar')],
+  [t('JSONL input', 'JSONL-Eingabe', 'JSONL girdisi'), t('Parser', 'Parser', 'Ayrıştırıcı'), t('Typed contract', 'Typisierter Vertrag', 'Tipli sözleşme'), t('Decision', 'Entscheidung', 'Karar')],
   frames
 );
 
@@ -97,7 +97,7 @@ const batchComplete = frame(
   [3], 2
 );
 const batchVerified = frame(
-  t('Reconcile the output by event ID', 'Die Ausgabe nach Event-ID abgleichen', 'Çıktıyı olay kimliğine göre karşılaştır'),
+  t('Reconcile the output by event ID', 'Die Ausgabe anhand der Event-ID abgleichen', 'Çıktıyı olay kimliğine göre karşılaştır'),
   t('Check the expected event IDs against the sink. The example finds one evt-042 row, zero missing IDs and zero duplicate IDs.',
     'Vergleiche die erwarteten Event-IDs mit dem Ziel (Sink). Das Beispiel findet eine Zeile für evt-042, keine fehlende und keine doppelte ID.',
     'Beklenen olay kimliklerini hedeftekilerle karşılaştır. Örnekte evt-042 için tek satır var, eksik ya da tekrar eden kimlik yok.'),
@@ -180,7 +180,7 @@ const parseScala = frame(
   [1], 1, {line: 4}
 );
 const validateScala = frame(
-  t('Construct a typed Event', 'Ein Event mit Typen erzeugen', 'Tipli olayı oluştur'),
+  t('Construct a typed Event', 'Ein typisiertes Event erzeugen', 'Tipli olayı oluştur'),
   t('With a valid event ID, supported event type and integer level 7, the validator returns a Right containing the typed event.',
     'Die Event-ID ist gültig, der Event-Typ wird unterstützt, und Level 7 ist eine ganze Zahl. Der Validator gibt ein Right zurück, das das typisierte Event enthält.',
     'Olay kimliği geçerli, olay türü destekleniyor ve seviye 7 bir tam sayı. Doğrulayıcı tipli olayı Right(Event) olarak döndürüyor.'),
@@ -263,7 +263,7 @@ export const scenarios = {
   },
   terraform: {
     title: t('Validate, plan, apply and destroy', 'Validieren, planen, anwenden und löschen', 'Doğrula, planla, uygula ve sil'),
-    fault: t('Worker count exceeds the module limit', 'Zu viele Worker für die Grenze des Moduls', 'İşleyici sayısı modülün sınırını aşıyor'),
+    fault: t('Worker count exceeds the module limit', 'Mehr Worker, als das Modul erlaubt', 'İşleyici sayısı modülün sınırını aşıyor'),
     question: t('Where does validation stop this plan, and what should already exist in state at that point?', 'An welcher Stelle stoppt die Validierung diesen Plan, und was sollte dann schon im State stehen?', 'Doğrulama bu planı nerede durdurur ve o anda state’te ne bulunmalı?'),
     normal: terraform([
       tfInput,
@@ -286,7 +286,7 @@ export const scenarios = {
         'Beş, desteklenen aralığın dışında. Planlama, geçerli bir plan kaydedilmeden duruyor.'),
         [profile(5), t('Rejected', 'Abgelehnt', 'Reddedildi'), t('Unavailable', 'Nicht vorhanden', 'Yok'), EMPTY], [1], 1, {stop: true}),
       frame(t('Correct and revalidate the profile', 'Das Profil korrigieren und neu validieren', 'Profili düzelt ve yeniden doğrula'), t('Reduce the worker count to two and run validation again. The corrected profile passes.',
-        'Verringere die Zahl der Worker auf zwei und starte die Validierung noch einmal. Das korrigierte Profil besteht.',
+        'Verringere die Zahl der Worker auf zwei und starte die Validierung noch einmal. Das korrigierte Profil besteht die Prüfung.',
         'İşleyici sayısını ikiye indir ve doğrulamayı yeniden çalıştır. Düzeltilen profil geçiyor.'),
         [profile(2), PASSED, '—', EMPTY], [0, 1], 1),
       frame(t('Save a fresh plan and review it', 'Einen neuen Plan speichern und prüfen', 'Yeni bir plan kaydet ve incele'), t('Plan against the same empty local state with the corrected inputs. One local resource will be created.',
@@ -303,13 +303,13 @@ export const scenarios = {
   ci: {
     title: t('Parallel checks and release gates', 'Parallele Prüfungen und Release Gates', 'Paralel kontroller ve yayın kapıları'),
     fault: t('Scala check fails', 'Scala-Prüfung schlägt fehl', 'Scala kontrolü başarısız oluyor'),
-    question: t('Should Pages build when Scala fails and all other checks pass?', 'Soll Pages bauen, wenn Scala fehlschlägt und alle anderen Prüfungen bestehen?', 'Scala başarısız olur ve diğer bütün kontroller geçerse Pages paketi oluşturulmalı mı?'),
+    question: t('Should Pages build when Scala fails and all other checks pass?', 'Soll Pages bauen, wenn die Scala-Prüfung fehlschlägt und alle anderen Prüfungen erfolgreich sind?', 'Scala başarısız olur ve diğer bütün kontroller geçerse Pages paketi oluşturulmalı mı?'),
     normal: ci([ciTrigger, ciRunning, ciBuild, ciPublish]),
     incident: ci([
       ciTrigger,
       ciRunning,
       frame(t('The release gate blocks the revision', 'Das Release Gate sperrt die Revision', 'Yayın kapısı sürümü durduruyor'), t('The Scala contract check fails. Its result prevents the dependent release job from starting even though the other jobs passed.',
-        'Die Prüfung der Scala-Verträge schlägt fehl. Darum startet der abhängige Release-Job nicht, obwohl die anderen Jobs bestanden haben.',
+        'Die Prüfung der Scala-Verträge schlägt fehl. Darum startet der abhängige Release-Job nicht, obwohl die anderen Jobs erfolgreich waren.',
         'Scala sözleşme kontrolü başarısız. Diğer işler geçse de bu sonuç, ona bağlı yayın işinin başlamasını engelliyor.'),
         [PUSH, PASSED, t('Failed', 'Fehler', 'Başarısız'), PASSED, t('Skipped', 'Übersprungen', 'Atlandı')], [2, 4], 2, {stop: true}),
       frame(t('Verify a new revision', 'Eine neue Revision prüfen', 'Yeni bir sürümü doğrula'), t('Correct the expected Scala behavior and push a new revision. The workflow checks it again before evaluating the release gate.',

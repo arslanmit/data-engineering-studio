@@ -24,7 +24,7 @@ const TWINS = [
     'Der Eingang blieb gleich, aber die Kapazität des Consumers sank. Die Queue wuchs, und ältere Events kamen später beim Consumer an. Erst als die Kapazität wieder über dem Eingang lag, baute sich der Rückstau ab.',
     'Girdi hızı aynı kaldı ama tüketicinin kapasitesi düştü. Kuyruk büyüdü ve eski olaylar tüketiciye daha geç ulaştı. Kapasite girdi hızının üstüne çıkınca kuyruk eridi.'),
   t('The source stopped producing events while consumer capacity stayed available. Lag remained at zero even as published data grew stale. Delivery resumed after the source recovered.',
-    'Die Quelle erzeugte keine Events mehr, obwohl der Consumer Kapazität frei hatte. Der Rückstand blieb bei null, während die veröffentlichten Daten veralteten. Als die Quelle sich erholt hatte, kamen wieder Events.',
+    'Die Quelle erzeugte keine Events mehr. Der Consumer hatte weiter freie Kapazität. Der Rückstand blieb bei null, während die veröffentlichten Daten veralteten. Als die Quelle wieder lief, kamen auch wieder Events an.',
     'Tüketicinin kapasitesi yerindeyken kaynak olay üretmeyi bıraktı. Yayımlanan veri eskidi ama gecikme sıfırda kaldı. Kaynak toparlanınca veri yeniden gelmeye başladı.'),
   t('Baseline', 'Normalzustand', 'Normal durum'),
   t('Consumer slows', 'Consumer bremst ab', 'Tüketici yavaşlıyor'),

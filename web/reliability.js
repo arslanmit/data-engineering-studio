@@ -83,7 +83,7 @@ if (recorded) {
 
 function showResult(result, scenario) {
   set('events-before', result.before);
-  set('events-after', result.recovered ? result.after : t('Unavailable', 'Fehlt', 'Yok'));
+  set('events-after', result.recovered ? result.after : t('Unavailable', 'Kein Wert', 'Yok'));
   set('gate-status', result.blocked ? t('Blocked', 'Gesperrt', 'Durdurdu') : t('Open', 'Offen', 'Açık kaldı'));
   set('gate-check', result.gate === 'archive' ? t('Source snapshot', 'Vergleich mit der Quelle', 'Kaynakla karşılaştırma') : t('DuckDB report', 'DuckDB-Bericht', 'DuckDB raporu'));
   set('recovery-status', result.recovered ? t('Verified', 'Geprüft', 'Doğrulandı') : t('Failed', 'Fehlgeschlagen', 'Başarısız'));

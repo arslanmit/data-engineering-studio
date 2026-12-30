@@ -19,14 +19,14 @@ const both = (one, two) => glue(one, ' ', two);
 
 const ORDERS = [['before_data', t('Bookmark first', 'Erst Lesezeichen', 'Önce yer imi')], ['after_data', t('Data first', 'Erst Daten', 'Önce veri')], ['with_data', t('Both together', 'Beides zusammen', 'İkisi birlikte')]];
 const kills = {
-  id: 'kills', recorded: true, source: 'recorded', note: t('One cell is one SQL statement, and the worker was killed before each of them', 'Eine Zelle ist ein SQL-Statement. Vor jedem davon wurde der Worker hart gestoppt', 'Bir hücre bir SQL deyimidir ve işçi her birinden önce durduruldu'),
+  id: 'kills', recorded: true, source: 'recorded', note: t('One cell is one SQL statement, and the worker was killed before each of them', 'Eine Zelle ist eine SQL-Anweisung. Vor jeder davon wurde der Worker hart gestoppt', 'Bir hücre bir SQL deyimidir ve işçi her birinden önce durduruldu'),
   ask: t('The worker moves its bookmark first and writes the data afterwards. What happens if it dies in between?', 'Der Worker setzt zuerst sein Lesezeichen weiter und schreibt danach die Daten. Was passiert, wenn er genau dazwischen abstürzt?', 'İşçi önce yer imini ilerletiyor, sonra veriyi yazıyor. Tam arada ölürse ne olur?'),
   choices: [t('The page comes twice', 'Die Seite kommt zweimal', 'Sayfa iki kez gelir'), t('The page is lost', 'Die Seite geht verloren', 'Sayfa kaybolur'), t('Nothing, it reads on', 'Nichts, er liest weiter', 'Bir şey olmaz, devam eder')], right: 1,
-  covered: t('Three orders of saving, with 36 to 40 SQL statements each. The results are covered.', 'Drei Reihenfolgen beim Speichern, mit je 36 bis 40 SQL-Statements. Die Ergebnisse sind noch verdeckt.', 'Üç kayıt sırası, her birinde 36 ile 40 arası SQL deyimi. Sonuçlar henüz kapalı.'),
+  covered: t('Three orders of saving, with 36 to 40 SQL statements each. The results are covered.', 'Drei Reihenfolgen beim Speichern, mit je 36 bis 40 SQL-Anweisungen. Die Ergebnisse sind noch verdeckt.', 'Üç kayıt sırası, her birinde 36 ile 40 arası SQL deyimi. Sonuçlar henüz kapalı.'),
   start: {order: 'before_data', kill: 20},
   controls: (state, {data}) => [
     {kind: 'pick', key: 'order', label: t('Order', 'Reihenfolge', 'Sıra'), options: ORDERS, replay: false},
-    {kind: 'slide', key: 'kill', label: t('Kill before statement', 'Stopp vor Statement', 'Şu deyimden önce durdur'), min: 1, max: data[state.order].lost.length},
+    {kind: 'slide', key: 'kill', label: t('Kill before statement', 'Stopp vor Anweisung', 'Şu deyimden önce durdur'), min: 1, max: data[state.order].lost.length},
   ],
   draw({order, kill}, {small, width, data, open}) {
     const left = small ? 2 : 128, cell = (width - left - 4) / 40, tone = {tables: 'rest', cursor: 'sun', data: 'field', both: 'sun'};
@@ -54,14 +54,14 @@ const kills = {
     });
     const held = ['A', 'B', 'C'].filter(name => !gone.includes(name)).join(', ');
     return {svg, height: small ? base + 56 : base + 24, label: t(`Three orders of saving. ${ORDERS.map(([name, words]) => `${words.en}: ${data[name].lost.filter(names => names.length).length} of ${data[name].lost.length} kills lose an award`).join('. ')}. Chosen: before statement ${Math.min(kill, lost.length)}. In the end the database holds ${held}.`,
-      `Drei Reihenfolgen beim Speichern. ${ORDERS.map(([name, words]) => `${words.de}: Bei ${data[name].lost.filter(names => names.length).length} von ${data[name].lost.length} Stopps geht eine Belohnung verloren`).join('. ')}. Gewählt: vor Statement ${Math.min(kill, lost.length)}. Am Ende in der Datenbank: ${held}.`,
+      `Drei Reihenfolgen beim Speichern. ${ORDERS.map(([name, words]) => `${words.de}: Bei ${data[name].lost.filter(names => names.length).length} von ${data[name].lost.length} Stopps geht eine Belohnung verloren`).join('. ')}. Gewählt: vor Anweisung ${Math.min(kill, lost.length)}. Am Ende in der Datenbank: ${held}.`,
       `Üç kayıt sırası. ${ORDERS.map(([name, words]) => `${words.tr}: ${data[name].lost.length} durdurmadan ${data[name].lost.filter(names => names.length).length} tanesi ödül kaybettiriyor`).join('. ')}. Seçilen: ${Math.min(kill, lost.length)}. deyimden önce. Sonunda veritabanında ${held} var.`)};
   },
   tell({order, kill}, {data}) {
     const {lost} = data[order], at = Math.min(kill, lost.length), gone = lost[at - 1], bad = lost.filter(names => names.length).length;
     const here = gone.length
-      ? t(`Killed before statement ${at}: the bookmark says "done", but the page was never written. The next worker skips it, and award ${gone.join(' and ')} is lost.`, `Harter Stopp vor Statement ${at}: Das Lesezeichen sagt „fertig“, aber die Seite wurde nie geschrieben. Der nächste Worker überspringt sie, und Belohnung ${gone.join(' und ')} ist verloren.`, `${at}. deyimden önce durunca yer imi “tamam” diyor, ama sayfa hiç yazılmadı. Sıradaki işçi onu atlıyor ve ${gone.join(' ve ')} ödülü kayboluyor.`)
-      : t(`Killed before statement ${at}: nothing is lost.`, `Harter Stopp vor Statement ${at}: Nichts geht verloren.`, `${at}. deyimden önce durunca kayıp yok.`);
+      ? t(`Killed before statement ${at}: the bookmark says "done", but the page was never written. The next worker skips it, and award ${gone.join(' and ')} is lost.`, `Harter Stopp vor Anweisung ${at}: Das Lesezeichen sagt „fertig“, aber die Seite wurde nie geschrieben. Der nächste Worker überspringt sie, und Belohnung ${gone.join(' und ')} ist verloren.`, `${at}. deyimden önce durunca yer imi “tamam” diyor, ama sayfa hiç yazılmadı. Sıradaki işçi onu atlıyor ve ${gone.join(' ve ')} ödülü kayboluyor.`)
+      : t(`Killed before statement ${at}: nothing is lost.`, `Harter Stopp vor Anweisung ${at}: Nichts geht verloren.`, `${at}. deyimden önce durunca kayıp yok.`);
     return both(here, order === 'before_data' ? t(`${bad} of ${lost.length} places cost an award.`, `${bad} von ${lost.length} Stellen kosten eine Belohnung.`, `${lost.length} yerden ${bad} tanesi bir ödüle mal oluyor.`)
       : order === 'after_data' ? t('In the worst case a page is read twice, and the event ID recognises it.', 'Schlimmstenfalls wird eine Seite zweimal gelesen, und die Event-ID deckt die Wiederholung auf.', 'En kötü ihtimalle bir sayfa iki kez okunur ve olay kimliği onu tanır.')
         : t('One transaction saves both or neither, so there is no gap to die in.', 'Eine Transaktion speichert beides oder nichts. Dazwischen bleibt keine Lücke für einen Absturz.', 'Tek işlem ikisini birden kaydeder ya da hiçbirini, arada ölünecek bir boşluk kalmaz.'));
@@ -157,7 +157,7 @@ const watermark = {
     if (end <= data.behind) return t(`Its window ended at ${end}, and the watermark has already passed that point. Spark has given the result away and forgets the event.`, `Sein Fenster endete bei ${end}, und die Watermark ist schon daran vorbei. Spark hat das Ergebnis bereits ausgegeben und verwirft das Event.`, `Penceresi ${end}. saniyede bitti ve filigran bu noktayı çoktan geçti. Spark sonucu teslim etmiş, bu olayı artık saymaz.`);
     return late < data.behind
       ? t(`The event is older than the watermark, and still it counts: its window runs until ${end} and is open. The window decides, not the event.`, `Das Event ist älter als die Watermark und zählt trotzdem: Sein Fenster läuft bis ${end} und ist noch offen. Das Fenster entscheidet, nicht das Event.`, `Olay filigrandan eski, yine de sayılıyor: penceresi ${end}. saniyeye kadar sürüyor ve hâlâ açık. Kararı olay değil, pencere verir.`)
-      : t(`It comes out of order, but its window until ${end} is still open. It counts.`, `Es kommt außer der Reihe, aber sein Fenster bis ${end} ist noch offen. Es zählt.`, `Sırasız geldi, ama ${end}. saniyede bitecek penceresi hâlâ açık. Sayılır.`);
+      : t(`It comes out of order, but its window until ${end} is still open. It counts.`, `Es kommt nicht in der richtigen Reihenfolge, aber sein Fenster bis ${end} ist noch offen. Es zählt.`, `Sırasız geldi, ama ${end}. saniyede bitecek penceresi hâlâ açık. Sayılır.`);
   },
 };
 
@@ -591,7 +591,7 @@ const backlog = {
     const arriving = GRAPH.dau * GRAPH.events * GRAPH.peak / 86400, spare = capacity('spark') - arriving, seconds = catchUp(pause).length - 1 - pause;
     if (!pause) return t('No stop, no queue. Spark keeps up, but with little to spare.', 'Kein Stopp, keine Queue. Spark hält mit, aber mit wenig Reserve.', 'Duruş yoksa kuyruk da yok. Spark yetişiyor, ama payı az.');
     return t(`${count(arriving)} events arrive every second, and Spark can do ${count(capacity('spark'))}. Only the difference of ${count(spare)} works off the queue. ${amount(pause, 'second')} of standstill ${pause === 1 ? 'costs' : 'cost'} ${amount(seconds, 'second')} of catching up.`,
-      `Jede Sekunde kommen ${count(arriving)} Events an, und Spark schafft ${count(capacity('spark'))}. Nur die Differenz von ${count(spare)} baut die Queue ab. ${amount(pause, 'Sekunde', 'Sekunden')} Stillstand ${pause === 1 ? 'kostet' : 'kosten'} ${amount(seconds, 'Sekunde', 'Sekunden')} zum Aufholen.`,
+      `Jede Sekunde kommen ${count(arriving)} Events an, und Spark schafft ${count(capacity('spark'))}. Nur die Differenz von ${count(spare)} baut die Queue ab. Nach ${amount(pause, 'Sekunde', 'Sekunden')} Stillstand dauert das Aufholen ${amount(seconds, 'Sekunde', 'Sekunden')}.`,
       `Her saniye ${count(arriving)} olay geliyor, Spark ise ${count(capacity('spark'))} işleyebiliyor. Kuyruğu yalnızca aradaki ${count(spare)} olaylık fark eritir. ${pause} saniyelik duruşun kuyruğunu eritmek ${seconds} saniye sürer.`);
   },
 };
@@ -677,7 +677,7 @@ const teams = {
   tell({news, versions}) {
     if (!news) return t('Before the news, everybody believes that the player was in Fox at 10:00. The booking is right for what is known.', 'Vor der Nachricht glauben alle, dass der Spieler um 10:00 bei Fox war. Nach allem, was bekannt ist, stimmt die Buchung.', 'Haber gelmeden önce herkes oyuncunun 10:00’da Fox’ta olduğunu sanıyor. Bilinenlere göre kayıt doğru.');
     return versions === 'rebuild'
-      ? t('A happened at 10:00, and at that moment the player was in Elk. Only the news came later. The build writes the history of the player again, and A moves from Fox to Elk.', 'A gab es um 10:00, und in diesem Moment war der Spieler bei Elk. Nur die Nachricht kam später. Der Build schreibt den Verlauf des Spielers neu, und A wandert von Fox zu Elk.', 'A saat 10:00’da oldu ve oyuncu o anda Elk’teydi. Geç gelen yalnızca haberdi. Derleme oyuncunun geçmişini yeniden yazar ve A, Fox’tan Elk’e geçer.')
+      ? t('A happened at 10:00, and at that moment the player was in Elk. Only the news came later. The build writes the history of the player again, and A moves from Fox to Elk.', 'Belohnung A gab es um 10:00, und in diesem Moment war der Spieler bei Elk. Nur die Nachricht kam später. Der Build schreibt den Verlauf des Spielers neu, und A wandert von Fox zu Elk.', 'A saat 10:00’da oldu ve oyuncu o anda Elk’teydi. Geç gelen yalnızca haberdi. Derleme oyuncunun geçmişini yeniden yazar ve A, Fox’tan Elk’e geçer.')
       : t('This build knows only the newest entry. Fox keeps the time until 10:01 and Elk claims everything from 9:00 on. A counts twice, and B is in the wrong team.', 'Dieser Build kennt nur den letzten Eintrag. Fox behält die Zeit bis 10:01, und Elk beansprucht alles ab 9:00. A zählt doppelt, und B landet im falschen Team.', 'Bu derleme yalnızca son kaydı tanır. Fox 10:01’e kadarki zamanı bırakmaz, Elk ise 9:00’dan sonrasının tamamını ister. A iki kez sayılır, B yanlış takımda kalır.');
   },
 };

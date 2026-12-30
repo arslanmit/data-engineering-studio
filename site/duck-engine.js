@@ -9,7 +9,7 @@ export async function execute(setup, sql, explain=false, most=1000) {
   const query = sql.trim().replace(/;$/, '');
   // A semicolon inside a quoted text ends nothing.
   if (!/^(select|with)\b/i.test(query) || query.replace(/\b[eE]'(?:[^'\\]|''|\\[^])*'|'(?:[^']|'')*'|"(?:[^"]|"")*"|\$(|[A-Za-z_]\w*)\$[^]*?\$\1\$/g, '').includes(';'))
-    throw fault('Use one SELECT or WITH statement.', 'Schreib genau ein Statement mit SELECT oder WITH.', 'Tek bir SELECT ya da WITH deyimi yaz.');
+    throw fault('Use one SELECT or WITH statement.', 'Schreib genau eine Anweisung mit SELECT oder WITH.', 'Tek bir SELECT ya da WITH deyimi yaz.');
   cancel();
   const worker = new Worker(new URL('./vendor/duckdb-browser-eh.worker.js', import.meta.url));
   let timer, wait, ready = false;

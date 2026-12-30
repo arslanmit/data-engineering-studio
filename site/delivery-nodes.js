@@ -29,7 +29,7 @@ export const delivery = [
     error_message = "Choose a whole worker count from one to four."
   }`,
         file: 'infra/modules/traffic/main.tf',
-        evidence: {en: 'Five Terraform tests passed in the local evidence, covering two valid profiles and rejection of fractional workers, out-of-range workers, and unknown routing.', de: 'Im lokalen Nachweis haben fünf Terraform-Tests bestanden. Sie decken zwei gültige Profile ab und zeigen, dass Kommazahlen bei den Workern, eine Worker-Zahl außerhalb des Bereichs und eine unbekannte Verteilung abgelehnt werden.', tr: 'Yerel kanıtta beş Terraform testi geçti. Bu testler iki geçerli profili deniyor. Küsuratlı ya da aralık dışı işleyici sayısının ve bilinmeyen bir dağıtımın reddedildiğini de gösteriyor.'},
+        evidence: {en: 'Five Terraform tests passed in the local evidence, covering two valid profiles and rejection of fractional workers, out-of-range workers, and unknown routing.', de: 'Im lokalen Nachweis sind fünf Terraform-Tests erfolgreich durchgelaufen. Sie decken zwei gültige Profile ab und zeigen, dass Kommazahlen bei den Workern, eine Worker-Zahl außerhalb des Bereichs und eine unbekannte Verteilung abgelehnt werden.', tr: 'Yerel kanıtta beş Terraform testi geçti. Bu testler iki geçerli profili deniyor. Küsuratlı ya da aralık dışı işleyici sayısının ve bilinmeyen bir dağıtımın reddedildiğini de gösteriyor.'},
         failure: 'An input file specifies 1.5 workers or a routing strategy called round-robin.',
         action: 'Correct the input file to use an allowed worker count and routing strategy. Rerun the input tests before preparing the saved plan.',
       },
@@ -40,7 +40,7 @@ export const delivery = [
         code: `expect_plan_exit 2 -var-file=examples/tuned.tfvars -out="$scratch/tuned.tfplan"
 tf show -json "$scratch/tuned.tfplan" > "$scratch/tuned-plan.json"`,
         file: 'infra/check.sh',
-        evidence: {en: 'The passing lifecycle check required the tuned plan to contain exactly one resource change with action update.', de: 'Die Prüfung des Lebenszyklus hat bestanden. Sie verlangte, dass der Plan mit den neuen Einstellungen genau eine Ressource ändert, und zwar mit der Aktion update.', tr: 'Yaşam döngüsü kontrolü, yeni ayarların planında yalnızca bir kaynağın yerinde güncellenmesini şart koştu ve geçti.'},
+        evidence: {en: 'The passing lifecycle check required the tuned plan to contain exactly one resource change with action update.', de: 'Die Prüfung des Lebenszyklus war erfolgreich. Sie verlangte, dass der Plan mit den neuen Einstellungen genau eine Ressource ändert, und zwar mit der Aktion update.', tr: 'Yaşam döngüsü kontrolü, yeni ayarların planında yalnızca bir kaynağın yerinde güncellenmesini şart koştu ve geçti.'},
         failure: 'The tuned plan unexpectedly proposes deleting and recreating the configuration resource.',
         action: 'Review the saved plan and resource addresses. Check whether the module path, state, or configuration changed, and create a new plan after the discrepancy is resolved.',
       },
@@ -101,7 +101,7 @@ fi`,
         code: `      - name: Verify data pipeline and simulation
         run: python -m unittest discover -s tests -v`,
         file: '.github/workflows/ci.yml',
-        evidence: {en: 'All four gates passed on the recorded normal push. In the rehearsal, the Python assertion failed when only two of seven packets qualified.', de: 'Beim aufgezeichneten normalen Push haben alle vier Gates bestanden. In der Probe schlug die Python-Assertion fehl, weil nur zwei von sieben Paketen gültig waren.', tr: 'Kaydedilen normal push’ta dört kapının hepsi geçti. Provada yedi veri paketinden yalnızca ikisi uygun çıkınca Python kontrolü başarısız oldu.'},
+        evidence: {en: 'All four gates passed on the recorded normal push. In the rehearsal, the Python assertion failed when only two of seven packets qualified.', de: 'Beim aufgezeichneten normalen Push waren alle vier Gates erfolgreich. In der Probe schlug die Python-Assertion fehl, weil nur zwei von sieben Paketen gültig waren.', tr: 'Kaydedilen normal push’ta dört kapının hepsi geçti. Provada yedi veri paketinden yalnızca ikisi uygun çıkınca Python kontrolü başarısız oldu.'},
         failure: 'The packet assertion fails while Scala, Terraform, and Airflow succeed.',
         action: 'Inspect the rejected records and the expected count. Correct the validator, inputs, or rehearsal settings as appropriate and rerun the checks.',
       },

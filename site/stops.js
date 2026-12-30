@@ -9,7 +9,7 @@ export const stations = [
     tr: 'Sağlam olayları içeri al, bozukları nedeniyle birlikte sakla.'}},
   {id: 'move', en: 'Move', de: 'Bewegen', tr: 'Taşı', idea: {
     en: 'Share the work, and know where to go on after a crash.',
-    de: 'Verteile die Arbeit und wisse, wo es nach einem Absturz weitergeht.',
+    de: 'Verteile die Arbeit und merk dir, wo es nach einem Absturz weitergeht.',
     tr: 'İşi paylaştır ve çökmeden sonra nereden devam edeceğini bil.'}},
   {id: 'store', en: 'Store', de: 'Speichern', tr: 'Sakla', idea: {
     en: 'Fill whole hours, notice the holes and repair only those.',
@@ -155,7 +155,7 @@ export const stops = [
     tr: 'Tek bir sayıyı dört kontrol korur. Her biri başka bir hatayı yakalar.'}),
   lesson('capstone', 'decide', 'circuit', t('Failure Lab', 'Störungslabor', 'Arıza laboratuvarı'), {
     en: 'One broken link is enough to hold the report back.',
-    de: 'Ein kaputtes Glied reicht, um den Bericht aufzuhalten.',
+    de: 'Eine Unterbrechung reicht, um den Bericht aufzuhalten.',
     tr: 'Raporu durdurmaya tek kopuk halka yeter.'}, 'operations'),
 
   lesson('terraform', 'ship', 'budget', t('Terraform', 'Terraform', 'Terraform'), {
@@ -168,7 +168,7 @@ export const stops = [
     tr: 'Tek kırmızı iş, son doğrulanmış sürümü yayında tutar.'}, 'release'),
   lesson('docker', 'ship', 'tags', t('Docker · Git · GHCR', 'Docker · Git · GHCR', 'Docker · Git · GHCR'), {
     en: 'A tag can move. A digest is the image itself.',
-    de: 'Ein Tag kann wandern. Ein Digest ist das Image selbst.',
+    de: 'Ein Image-Tag kann wandern. Ein Digest ist das Image selbst.',
     tr: 'Etiket yer değiştirebilir. Digest imajın kendisidir.'}, 'workspace'),
   lab('delivery', 'ship', 'drift', t('Scala · Terraform · CI/CD', 'Scala · Terraform · CI/CD', 'Scala · Terraform · CI/CD'), {
     en: 'A plan compares the code, the state and the real world.',
@@ -205,7 +205,7 @@ export const stops = [
     tr: 'Sana hiç sorulmayan konuları da çalış.'}),
   lab('atlas', 'design', 'kinds', t('Portfolio Atlas', 'Portfolio-Atlas', 'Portföy Atlası'), {
     en: 'Know whether a number was measured, computed or made up.',
-    de: 'Wisse, ob eine Zahl gemessen, berechnet oder erfunden ist.',
+    de: 'Frag bei jeder Zahl, ob sie gemessen, berechnet oder erfunden ist.',
     tr: 'Bir sayının ölçüldüğünü mü, hesaplandığını mı, uydurulduğunu mu bil.'}),
 ];
 

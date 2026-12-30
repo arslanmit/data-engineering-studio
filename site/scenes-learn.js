@@ -186,7 +186,7 @@ const contract = {
 
 /** The rules that stop a packet of the fixture, in the order of pipeline/packets.py. */
 export const GATES = [
-  ['invalid_json', t('Valid JSON', 'JSON gültig', 'Geçerli JSON'), t('JSON', 'JSON', 'JSON')], ['duplicate_key', t('No twins', 'Kein Duplikat', 'Tekrar yok'), t('Twins', 'Doppelt', 'Tekrar')],
+  ['invalid_json', t('Valid JSON', 'JSON gültig', 'Geçerli JSON'), t('JSON', 'JSON', 'JSON')], ['duplicate_key', t('No twins', 'Nichts doppelt', 'Tekrar yok'), t('Twins', 'Doppelt', 'Tekrar')],
   ['missing_field', t('Complete', 'Vollständig', 'Eksiksiz'), t('Full', 'Felder', 'Tam')], ['unsupported_schema', t('Version 1', 'Version 1', 'Sürüm 1'), t('Version', 'Version', 'Sürüm')],
   ['invalid_level', t('Level', 'Level', 'Seviye'), t('Level', 'Level', 'Seviye')],
 ];
@@ -299,7 +299,7 @@ const buckets = {
 
 const towers = {
   id: 'towers', source: 'example', note: t('The local side comes from the simulation, the warehouse side is made up', 'Die lokale Seite kommt aus der Simulation, die Seite des Warehouse ist erfunden', 'Yerel taraf simülasyondan, ambar tarafı uydurma'),
-  ask: t('Both sides add up to $9.98. Does that prove that they hold the same sales?', 'Beide Seiten ergeben zusammen je 9,98 $. Beweist das, dass sie dieselben Verkäufe enthalten?', 'İki tarafın toplamı da 9,98 $. Bu, içlerindeki satışların aynı olduğunu kanıtlar mı?'),
+  ask: t('Both sides add up to $9.98. Does that prove that they hold the same sales?', 'Jede Seite ergibt in der Summe 9,98 $. Beweist das, dass beide dieselben Verkäufe enthalten?', 'İki tarafın toplamı da 9,98 $. Bu, içlerindeki satışların aynı olduğunu kanıtlar mı?'),
   choices: [t('Yes', 'Ja', 'Evet'), t('Yes, if the number of rows matches too', 'Ja, wenn auch die Zeilenzahl stimmt', 'Evet, satır sayısı da aynıysa'), t('No', 'Nein', 'Hayır')], right: 2,
   start: {scenario: 'identity'},
   fromLab: lab => ({scenario: lab.warehouse ?? 'identity'}),
@@ -521,7 +521,7 @@ const known = {
   id: 'known', source: 'rule', note: t('A value older than 30 minutes no longer counts', 'Ein Wert, der älter als 30 Minuten ist, zählt nicht mehr', '30 dakikadan eski bir değer artık sayılmaz'),
   ask: t('It is 10:25. The player reached level 8 at 10:20, but the value only arrives at 10:45. Which level may you use now?', 'Es ist 10:25. Der Spieler hat Level 8 um 10:20 erreicht, aber der Wert kommt erst um 10:45 an. Welches Level darfst du jetzt verwenden?', 'Saat 10:25. Oyuncu 8. seviyeye 10:20’de ulaştı, ama değer ancak 10:45’te geliyor. Şimdi hangi seviyeyi kullanabilirsin?'),
   choices: [t('Level 4', 'Level 4', 'Seviye 4'), t('Level 8', 'Level 8', 'Seviye 8'), t('None', 'Keines', 'Hiçbirini')], right: 0,
-  covered: t('Two values on a time line. Level 4 happened at 10:00 and was known at 10:05. Level 8 happened at 10:20 and is known at 10:45. The decision is at 10:25.', 'Zwei Werte auf einer Zeitachse. Level 4 passierte um 10:00 und war um 10:05 bekannt. Level 8 passierte um 10:20 und ist um 10:45 bekannt. Die Entscheidung fällt um 10:25.', 'Zaman çizgisinde iki değer. Seviye 4: oldu 10:00, bilindi 10:05. Seviye 8: oldu 10:20, bilinecek 10:45. Karar anı 10:25.'),
+  covered: t('Two values on a time line. Level 4 happened at 10:00 and was known at 10:05. Level 8 happened at 10:20 and is known at 10:45. The decision is at 10:25.', 'Zwei Werte auf einer Zeitachse. Level 4 wurde um 10:00 erreicht und war um 10:05 bekannt. Level 8 wurde um 10:20 erreicht und ist um 10:45 bekannt. Die Entscheidung fällt um 10:25.', 'Zaman çizgisinde iki değer. Seviye 4: oldu 10:00, bilindi 10:05. Seviye 8: oldu 10:20, bilinecek 10:45. Karar anı 10:25.'),
   start: {minute: 25},
   controls: [{kind: 'slide', key: 'minute', label: t('Decision at', 'Entscheidung um', 'Karar anı'), min: 0, max: 59, show: time}],
   fromLab: lab => ({minute: Number((lab.decision ?? '10:25').slice(3))}),
@@ -534,7 +534,7 @@ const known = {
       const y = top + index * gap + 14, end = Math.min(60, feature.event + FRESH), active = open && knownAt(minute).level === feature.level && !knownAt(minute).why;
       words += text(small ? left : 0, small ? y - 6 : y + 17, t(`Level ${feature.level}`, `Level ${feature.level}`, `Seviye ${feature.level}`), active ? 'b ok halo' : 'b halo');
       svg += box(x(feature.event), y, (feature.known - feature.event) * scale, 24, 'free', 5) + (end > feature.known ? box(x(feature.known), y, (end - feature.known) * scale, 24, active ? 'ok' : 'rest', 5) : '');
-      words += text(x(feature.event) + (small && !index ? 74 : 2), y - 6, t(`happened ${time(feature.event)}`, `passiert ${time(feature.event)}`, `oldu ${time(feature.event)}`), 's halo') + text(x(feature.known) + (index ? 0 : 2), y + 39, t(`known ${time(feature.known)}`, `bekannt ${time(feature.known)}`, `biliniyor ${time(feature.known)}`), 's halo', index && small ? 'middle' : 'start');
+      words += text(x(feature.event) + (small && !index ? 74 : 2), y - 6, t(`happened ${time(feature.event)}`, `erreicht ${time(feature.event)}`, `oldu ${time(feature.event)}`), 's halo') + text(x(feature.known) + (index ? 0 : 2), y + 39, t(`known ${time(feature.known)}`, `bekannt ${time(feature.known)}`, `biliniyor ${time(feature.known)}`), 's halo', index && small ? 'middle' : 'start');
     });
     const aside = within(x(minute), 25, width) - x(minute);
     svg += place('now', x(minute), top - 16, line(`M0 0V${2 * gap + 16}`, 'stop') + box(aside - 25, -22, 50, 22, 'ink', 6) + text(aside, -6, time(minute), 'b w', 'middle')) + words;
@@ -548,7 +548,7 @@ const known = {
     if (state.why === 'early') return t(`At ${time(minute)} nothing has arrived yet. The default offer is the honest answer.`, `Um ${time(minute)} ist noch nichts angekommen. Das Standardangebot ist die ehrliche Antwort.`, `${time(minute)} anında henüz hiçbir şey ulaşmadı. Dürüst cevap varsayılan tekliftir.`);
     if (state.why === 'stale') return t(`At ${time(minute)} the last known value is ${minute - FEATURES.find(entry => entry.level === state.level).event} minutes old. That is too old, so the default offer goes out.`, `Um ${time(minute)} ist der letzte bekannte Wert ${minute - FEATURES.find(entry => entry.level === state.level).event} Minuten alt. Das ist zu alt, also geht das Standardangebot raus.`, `${time(minute)} anında bilinen son değer ${minute - FEATURES.find(entry => entry.level === state.level).event} dakikalık. Bu çok eski, varsayılan teklif verilir.`);
     return state.level === 4 && minute >= 20
-      ? t('Level 8 has happened, but nobody can know it yet. Training a model with it would teach it to look into the future.', 'Level 8 ist passiert, aber das kann noch niemand wissen. Ein Modell, das damit trainiert, lernt in die Zukunft zu schauen.', 'Seviye 8 oldu ama bunu henüz kimse bilemez. Modeli bu değerle eğitmek, ona geleceğe bakmayı öğretmek olur.')
+      ? t('Level 8 has happened, but nobody can know it yet. Training a model with it would teach it to look into the future.', 'Level 8 ist erreicht, aber das kann noch niemand wissen. Ein Modell, das damit trainiert, lernt, in die Zukunft zu schauen.', 'Seviye 8 oldu ama bunu henüz kimse bilemez. Modeli bu değerle eğitmek, ona geleceğe bakmayı öğretmek olur.')
       : t(`Level ${state.level} has arrived and is ${state.age} minutes old. It may be used.`, `Level ${state.level} ist angekommen und ${state.age} Minuten alt. Du darfst es verwenden.`, `Seviye ${state.level} ulaştı ve ${state.age} dakikalık. Kullanılabilir.`);
   },
 };
@@ -661,9 +661,9 @@ const jobs = {
 
 const tags = {
   id: 'tags', source: 'example',
-  ask: t('Today’s image is broken. You go back by pulling the tag "latest". Which image do you get?', 'Das Image von heute ist kaputt. Um zurückzugehen, ziehst du den Tag „latest“. Welches Image bekommst du?', 'Bugünkü imaj bozuk. Geri dönmek için “latest” etiketini çekiyorsun. Hangi imaj gelir?'),
+  ask: t('Today’s image is broken. You go back by pulling the tag "latest". Which image do you get?', 'Das Image von heute ist kaputt. Um zurückzugehen, ziehst du das Tag „latest“. Welches Image bekommst du?', 'Bugünkü imaj bozuk. Geri dönmek için “latest” etiketini çekiyorsun. Hangi imaj gelir?'),
   choices: [t('Yesterday’s', 'Das von gestern', 'Dünkü'), t('Today’s, the broken one', 'Das von heute, das kaputte', 'Bugünkü, bozuk olan'), t('Neither', 'Keines davon', 'Hiçbiri')], right: 1,
-  covered: t('Yesterday’s image, today’s image and the tag latest. It is covered which image the tag hangs on.', 'Das Image von gestern, das Image von heute und der Tag latest. An welchem Image der Tag hängt, ist verdeckt.', 'Dünkü ve bugünkü imaj, bir de latest etiketi. Etiketin hangi imajda asılı olduğu henüz kapalı.'),
+  covered: t('Yesterday’s image, today’s image and the tag latest. It is covered which image the tag hangs on.', 'Das Image von gestern, das Image von heute und das Tag latest. An welchem Image das Tag hängt, ist verdeckt.', 'Dünkü ve bugünkü imaj, bir de latest etiketi. Etiketin hangi imajda asılı olduğu henüz kapalı.'),
   start: {image: 'tag', schema: 'v2'},
   fromLab: lab => ({image: lab.image ?? 'tag', schema: lab.schema ?? 'v2'}),
   toLab: ({image, schema}) => ({image, schema}),
@@ -679,13 +679,13 @@ const tags = {
       const fits = image === 'tag' || schema === 'v1', by = y + high + 66;
       svg += box(one, by, two + room - one, 34, fits ? 'good' : 'bad', 9) + text(one + 14, by + 22, t(`Data today: schema ${schema}`, `Daten heute: Schema ${schema}`, `Bugünkü veri: ${schema} şeması`), 'b') + text(two + room - 14, by + 22, fits ? t('fits', 'passt', 'uyuyor') : t('does not fit', 'passt nicht', 'uymuyor'), fits ? 'b ok' : 'b stop', 'end');
       return {svg, height: by + 42, label: t(`The tag latest hangs on today's image. ${image === 'tag' ? 'The tag brings the broken image.' : 'The digest brings yesterday\'s image.'} The data has schema ${schema}.`,
-        `Der Tag latest hängt am Image von heute. ${image === 'tag' ? 'Der Tag bringt das kaputte Image.' : 'Der Digest bringt das Image von gestern.'} Die Daten haben Schema ${schema}.`,
+        `Das Tag latest hängt am Image von heute. ${image === 'tag' ? 'Das Tag bringt das kaputte Image.' : 'Der Digest bringt das Image von gestern.'} Die Daten haben Schema ${schema}.`,
         `latest etiketi bugünkü imajda. ${image === 'tag' ? 'Etiket bozuk imajı getirir.' : 'Digest dünkü imajı getirir.'} Verinin şeması ${schema}.`)};
     }
     return {svg, height: y + high + 10, label: tags.covered};
   },
   tell: ({image, schema}) => image === 'tag'
-    ? t('The tag moved on when today’s image was built. Going back needs the digest, which never moves.', 'Der Tag ist weitergewandert, als das Image von heute gebaut wurde. Für den Weg zurück brauchst du den Digest, der nie wandert.', 'Bugünkü imaj üretilince etiket ona taşındı. Geri dönmek için hiç yer değiştirmeyen digest gerekir.')
+    ? t('The tag moved on when today’s image was built. Going back needs the digest, which never moves.', 'Das Tag ist weitergewandert, als das Image von heute gebaut wurde. Für den Weg zurück brauchst du den Digest, der nie wandert.', 'Bugünkü imaj üretilince etiket ona taşındı. Geri dönmek için hiç yer değiştirmeyen digest gerekir.')
     : schema === 'v1' ? t('Right image, and it can still read the data. Now a rehearsal makes sense.', 'Richtiges Image, und es kann die Daten noch lesen. Jetzt lohnt sich eine Probe.', 'Doğru imaj ve veriyi hâlâ okuyabiliyor. Şimdi prova yapmak anlamlı.')
       : t('Right image, but the data has moved on to v2. Old code that cannot read today’s data is no way back.', 'Richtiges Image, aber die Daten sind schon bei v2. Alter Code, der die Daten von heute nicht lesen kann, ist kein Weg zurück.', 'Doğru imaj, ama veri v2’ye geçmiş. Bugünkü veriyi okuyamayan eski kod, geri dönüş yolu değildir.'),
 };
@@ -716,7 +716,7 @@ const lamps = {
     for (let index = 0; index < 2; index++) svg += waits ? `<circle class="b-free" cx="${aside(index)}" cy="${y + 21}" r="13"/>` + bead('bad' + index, queue(ARRIVING[1][index]), y + 20, '✗', 'stop', {r: small ? 12 : 13})
       : index < kept ? bead('bad' + index, aside(index), y + 21, '✗', 'stop', {r: 13})
         : index < kept + run.discarded ? `<circle class="b-hole" cx="${aside(index)}" cy="${y + 21}" r="13"/>` : bead('bad' + index, aside(index), y + 21, '✗', 'wait', {r: 13, mark: 'wait'});
-    if (!small) svg += text(trayX + tray + 14, y + 26, waits ? thrown ? t('will be thrown away', 'wird weggeworfen', 'çöpe atılacak') : t('will be kept', 'wird aufgehoben', 'saklanacak') : thrown ? t('gone without a trace', 'spurlos verschwunden', 'iz bırakmadan yok oldu') : t('kept with a reason', 'mit Grund aufgehoben', 'nedeniyle saklandı'), thrown ? 's stop' : 's');
+    if (!small) svg += text(trayX + tray + 14, y + 26, waits ? thrown ? t('will be thrown away', 'werden weggeworfen', 'çöpe atılacak') : t('will be kept', 'werden aufgehoben', 'saklanacak') : thrown ? t('gone without a trace', 'spurlos verschwunden', 'iz bırakmadan yok oldu') : t('kept with a reason', 'mit Grund aufgehoben', 'nedeniyle saklandı'), thrown ? 's stop' : 's');
     const row = 118;
     LAMPS.forEach(([gate, words], index) => {
       const x = (index + .5) * width / 5 - (small ? 3 : 0), on = looked(index);
@@ -756,7 +756,7 @@ const lamps = {
   },
 };
 
-const SWITCHES = [['invalid', t('Keep bad packets', 'Kaputtes aufheben', 'Bozukları sakla')], ['duplicate', t('Count once', 'Einmal zählen', 'Bir kez say')], ['lag', t('Balance keys', 'Schlüssel verteilen', 'Anahtarı dengele')], ['missing', t('Restore the hour', 'Stunde zurückholen', 'Saati geri yükle')], ['kpi', t('Quality gate', 'Quality Gate', 'Kalite kapısı')], ['ci', t('Checks pass', 'Tests bestehen', 'Testler geçsin')]];
+const SWITCHES = [['invalid', t('Keep bad packets', 'Kaputtes aufheben', 'Bozukları sakla')], ['duplicate', t('Count once', 'Einmal zählen', 'Bir kez say')], ['lag', t('Balance keys', 'Schlüssel verteilen', 'Anahtarı dengele')], ['missing', t('Restore the hour', 'Stunde zurückholen', 'Saati geri yükle')], ['kpi', t('Quality gate', 'Quality Gate', 'Kalite kapısı')], ['ci', t('Checks pass', 'CI bestanden', 'Testler geçsin')]];
 const SIDE = [['cost', t('Measure first', 'Erst messen', 'Önce ölç')], ['ai', t('Review the text', 'Text prüfen', 'Metni incele')]];
 const LOOSE = ['lag', 'cost', 'kpi', 'duplicate', 'ci', 'missing', 'ai', 'invalid']; // The order before the guess. It tells nothing about the wires.
 const circuit = {

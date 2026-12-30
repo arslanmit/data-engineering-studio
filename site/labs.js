@@ -113,7 +113,7 @@ function sqlLab(panel, state) {
   controls.className = 'controls';
   const dataset = select(controls, t('Dataset', 'Testdaten', 'Veri seti'), {
     replay: t('Purchase replay', 'Wiederholter Kauf', 'Tekrarlanan satın alma'),
-    alternate: t('Three distinct transactions', 'Drei einzelne Transaktionen', 'Üç farklı işlem'),
+    alternate: t('Three distinct transactions', 'Drei verschiedene Transaktionen', 'Üç farklı işlem'),
   }, state.dataset ?? 'replay');
   const strategy = select(controls, t('Query', 'Abfrage', 'Sorgu'), {
     raw: t('Raw deliveries', 'Rohe Zustellungen', 'Ham teslimatlar'),
@@ -299,7 +299,7 @@ function rollbackLab(panel, state) {
   element(panel, 'p', t('Synthetic release · Check which schema the previous image can read.', 'Synthetisches Release · Prüfe, welches Schema das vorige Image lesen kann.', 'Sentetik yayın · Eski imajın hangi şemayı okuyabildiğini denetle.'));
   const controls = element(panel, 'div');
   controls.className = 'controls';
-  const artifact = select(controls, t('Image reference', 'Verweis auf das Image', 'İmaj referansı'), t({tag: 'Mutable latest tag', digest: 'Verified image digest'}, {tag: 'Veränderlicher Tag latest', digest: 'Geprüfter Image-Digest'}, {tag: 'Değişebilen latest etiketi', digest: 'Doğrulanmış imaj özeti'}), state.image ?? 'tag');
+  const artifact = select(controls, t('Image reference', 'Verweis auf das Image', 'İmaj referansı'), t({tag: 'Mutable latest tag', digest: 'Verified image digest'}, {tag: 'Veränderliches Tag latest', digest: 'Geprüfter Image-Digest'}, {tag: 'Değişebilen latest etiketi', digest: 'Doğrulanmış imaj özeti'}), state.image ?? 'tag');
   const schema = select(controls, t('Current data schema', 'Aktuelles Datenschema', 'Mevcut veri şeması'), {
     v1: 'v1', v2: 'v2',
   }, state.schema ?? 'v2');
@@ -356,7 +356,7 @@ function gateLab(panel, state) {
   const evidence = element(panel, 'div');
   evidence.className = 'controls';
   const runs = 'https://github.com/arslanmit/data-engineering-studio/actions/runs/';
-  element(evidence, 'a', t('Passing release', 'Bestandenes Release', 'Başarılı yayın')).href = runs + '49815339486';
+  element(evidence, 'a', t('Passing release', 'Erfolgreiches Release', 'Başarılı yayın')).href = runs + '49815339486';
   element(evidence, 'a', t('Deliberate failed check', 'Absichtlicher Fehlschlag', 'Kontrollü hata provası')).href = runs + '49815370967';
 }
 

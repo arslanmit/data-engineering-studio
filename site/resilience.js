@@ -2,7 +2,7 @@ import {count, glue, said, t, write} from './lab-words.js';
 
 const element = id => document.getElementById(id);
 const set = (id, words) => write(element(id), words);
-const NONE = t('Unavailable', 'Fehlt', 'Yok');
+const NONE = t('Unavailable', 'Kein Wert', 'Yok');
 /** The text of a number in the language of the page. Whoever writes it into the page wraps it in a function. */
 const numeric = (value, unit = '') => Number.isFinite(value) ? count(value, 3) + said(unit) : said(NONE);
 const RATE = t(' events/s', ' Events/s', ' olay/sn');
@@ -76,7 +76,7 @@ function kafkaCase(report) {
     steps: [
       [t('Start', 'Start', 'Başlangıç'), t(`One member received ${assignments[0].en} partitions.`, `Das einzige Mitglied bekam ${assignments[0].de} Partitionen.`, `Tek üye ${assignments[0].tr} bölüm aldı.`)],
       [t('Join', 'Beitritt', 'Katılma'), t(`After a second consumer joined, member partition counts were ${assignments[1].en}.`,
-        `Nachdem ein zweiter Consumer dazukam, hatten die Mitglieder ${assignments[1].de} Partitionen.`,
+        `Nachdem ein zweiter Consumer dazukam, verteilten sich die Partitionen so auf die beiden Mitglieder: ${assignments[1].de}.`,
         `İkinci tüketici katılınca üyelere düşen bölüm sayısı ${assignments[1].tr} oldu.`)],
       [t('Leave', 'Austritt', 'Ayrılma'), t(`After the second consumer left, the remaining member received ${assignments[2].en} partitions.`,
         `Nachdem der zweite Consumer gegangen war, bekam das verbliebene Mitglied ${assignments[2].de} Partitionen.`,
@@ -91,14 +91,14 @@ function kafkaCase(report) {
     metrics: [
       [t('Group members', 'Mitglieder', 'Gruptaki üye'), members], [t('Final lag', 'Rückstand am Ende', 'Son gecikme'), rebalance.group_lag_after],
       [t('Producer idempotence', 'Idempotenz im Producer', 'Üreticinin eşsonuçluluğu'), idempotence.enabled ? t('Enabled', 'Ein', 'Açık') : t('Disabled', 'Aus', 'Kapalı')],
-      [t('Broker sequence', 'Nummer im Broker', 'Broker’daki sıra numarası'), idempotence.broker_last_sequence], [t('Logical duplicate events', 'Fachliche Duplikate', 'Mantıksal tekrar'), idempotence.application_duplicates],
-      [t('Observed client retries', 'Beobachtete neue Versuche', 'Görülen yeniden deneme'), idempotence.retries_observed ?? NONE],
+      [t('Broker sequence', 'Letzte Sequenz\u00adnummer', 'Broker’daki sıra numarası'), idempotence.broker_last_sequence], [t('Logical duplicate events', 'Fachliche Duplikate', 'Mantıksal tekrar'), idempotence.application_duplicates],
+      [t('Observed client retries', 'Retries im Client', 'Görülen yeniden deneme'), idempotence.retries_observed ?? NONE],
     ],
     question: t('When a second consumer joins, what proves a rebalance happened? Which duplicate can still reach the sink?',
       'Ein zweiter Consumer kommt dazu. Was beweist, dass die Partitionen neu verteilt wurden (Rebalance)? Und welches Duplikat kann trotzdem im Ziel landen?',
       'İkinci bir tüketici katılınca bölümlerin yeniden dağıtıldığını (rebalance) ne kanıtlar? Hangi tekrar yine de hedefe ulaşabilir?'),
     answer: t('Inspect the assignments before and after membership changes. Producer idempotence deduplicates protocol retries for the producer session. An application issuing separate send requests with the same event ID can write both records, so a sink may still need an identity check.',
-      'Vergleiche die Zuteilung vor und nach dem Wechsel der Mitglieder. Die Idempotenz des Producers entfernt Wiederholungen des Protokolls innerhalb seiner Sitzung. Schickt eine Anwendung zwei getrennte Nachrichten mit derselben Event-ID, können beide geschrieben werden. Deshalb muss das Ziel die ID vielleicht trotzdem prüfen.',
+      'Vergleiche die Zuteilung vor und nach dem Wechsel der Mitglieder. Die Idempotenz des Producers verhindert Duplikate durch Wiederholungen auf Protokollebene, aber nur innerhalb seiner Sitzung. Schickt eine Anwendung zwei getrennte Nachrichten mit derselben Event-ID, können beide geschrieben werden. Deshalb muss das Ziel die ID vielleicht trotzdem prüfen.',
       'Üyelik değişmeden önceki ve sonraki atamalara bak. Üreticinin eşsonuçluluğu, kendi oturumundaki protokol tekrarlarını ayıklar. Uygulama aynı olay kimliğiyle iki ayrı gönderim yaparsa iki kayıt da yazılabilir. Bu yüzden hedefin de kimliğe bakması gerekebilir.'),
   };
 }
@@ -121,7 +121,7 @@ function sparkCase(report) {
         `Kurtarılan hedefte ${run.after_restart_committed} kayıt var. Mutabakat ${run.missing_ids} eksik ve ${run.duplicate_ids} tekrar eden kimlik buldu.`)],
     ],
     metrics: [
-      [t('Exit status', 'Exit-Code', 'Çıkış kodu'), `${run.signal} · ${run.exit_code}`], [t('Recovery time', 'Zeit bis zur Erholung', 'Kurtarma süresi'), () => numeric(run.recovery_ms, ' ms')],
+      [t('Exit status', 'Exit-Code', 'Çıkış kodu'), `${run.signal} · ${run.exit_code}`], [t('Recovery time', 'Dauer der Wieder\u00adherstellung', 'Kurtarma süresi'), () => numeric(run.recovery_ms, ' ms')],
       [t('Committed before kill', 'Vor dem Stopp committet', 'Durdurmadan önce commit edilen'), run.first_committed], [t('Cumulative after restart', 'Nach dem Neustart insgesamt', 'Yeniden başladıktan sonra toplam'), run.after_restart_committed],
       [t('Missing IDs', 'Fehlende IDs', 'Eksik kimlik'), run.missing_ids], [t('Duplicate IDs', 'Doppelte IDs', 'Tekrar eden kimlik'), run.duplicate_ids],
     ],
@@ -217,7 +217,7 @@ function benchmarkCase(report) {
     ],
     question: t('Do these trials establish that balanced routing is always faster?', 'Belegen diese Versuche, dass eine gleichmäßige Verteilung immer schneller ist?', 'Bu denemeler dengeli dağıtımın her zaman daha hızlı olduğunu kanıtlar mı?'),
     answer: t('Compare the spread across trials, the run order, and each timing stage. These measurements characterize a bounded workload on the isolated runner. A production decision requires evidence across representative loads and infrastructure.',
-      'Sieh dir an, wie weit die Versuche auseinanderliegen, in welcher Reihenfolge sie liefen und wie lange jeder Abschnitt dauerte. Diese Messungen beschreiben eine begrenzte Last auf dem isolierten Runner. Für eine Entscheidung in Produktion brauchst du Nachweise mit realistischer Last und Infrastruktur.',
+      'Sieh dir an, wie weit die Versuche auseinanderliegen, in welcher Reihenfolge sie liefen und wie lange jeder Abschnitt dauerte. Diese Messungen beschreiben eine begrenzte Last auf dem isolierten Runner. Für eine Entscheidung über die Produktion brauchst du Nachweise mit realistischer Last und Infrastruktur.',
       'Denemeler arasındaki farka, koşuların sırasına ve her aşamanın süresine bak. Bu ölçümler ayrı bir ortamdaki sınırlı bir iş yükünü anlatır. Üretim kararı için gerçeğe yakın yüklerden ve altyapıdan toplanmış kanıt gerekir.'),
   };
 }
@@ -230,7 +230,7 @@ function failoverCase(report) {
     title: FAILOVER,
     description: t('This capture does not include verified broker failover evidence.', 'Diese Aufzeichnung enthält keinen geprüften Nachweis für einen Broker-Failover.', 'Bu kayıtta liderin değiştiğini gösteren doğrulanmış bir kanıt yok.'),
     metrics: [], steps: [],
-    question: t('Which checks would establish that a replica became leader and the broker kept serving the partition?', 'Welche Prüfungen würden belegen, dass eine Kopie zum Leader wurde und die Partition weiter bedient wurde?', 'Bir kopyanın lider olduğunu ve bölümün okunmaya devam ettiğini hangi kontroller gösterir?'),
+    question: t('Which checks would establish that a replica became leader and the broker kept serving the partition?', 'Welche Prüfungen würden belegen, dass ein Replikat zum Leader wurde und der Broker die Partition weiter bedient hat?', 'Bir kopyanın lider olduğunu ve bölümün okunmaya devam ettiğini hangi kontroller gösterir?'),
     answer: t('Record the original leader, stop that test broker, observe the elected leader, and verify both the original and subsequent record from the surviving brokers.',
       'Halte den ursprünglichen Leader fest, stoppe diesen Testbroker und beobachte, wer als neuer Leader gewählt wird. Prüfe dann auf den verbliebenen Brokern den ursprünglichen und den späteren Datensatz.',
       'İlk lideri kaydet, o test broker’ını durdur ve seçilen yeni lidere bak. Hem önceki hem sonraki kaydı ayakta kalan broker’lardan okuyup doğrula.'),
@@ -241,7 +241,7 @@ function failoverCase(report) {
       'Das Labor stoppt den Leader einer replizierten Kafka-Partition und prüft den nächsten Leader und beide Datensätze.',
       'Laboratuvar, kopyaları olan bir Kafka bölümünün liderini durdurur. Sonra yeni lideri ve iki kaydı doğrular.'),
     steps: [
-      [t('Identify leader', 'Leader bestimmen', 'Lideri bul'), t(`Broker ${run.leader_before} led a partition configured with ${run.replicas} replicas.`, `Broker ${run.leader_before} war Leader einer Partition mit ${run.replicas} Kopien.`, `${run.replicas} kopyası olan bölümün lideri Broker ${run.leader_before} idi.`)],
+      [t('Identify leader', 'Leader bestimmen', 'Lideri bul'), t(`Broker ${run.leader_before} led a partition configured with ${run.replicas} replicas.`, `Broker ${run.leader_before} war Leader einer Partition mit ${run.replicas} Replikaten.`, `${run.replicas} kopyası olan bölümün lideri Broker ${run.leader_before} idi.`)],
       [t('Stop leader', 'Leader stoppen', 'Lideri durdur'), t(`Broker ${run.leader_after} became leader after the isolated test stopped the original broker.`,
         `Broker ${run.leader_after} wurde Leader, nachdem der isolierte Test den ursprünglichen Broker gestoppt hatte.`,
         `Ayrı ortamdaki test ilk broker’ı durdurunca Broker ${run.leader_after} lider oldu.`)],
@@ -249,7 +249,7 @@ function failoverCase(report) {
     ],
     metrics: [
       [t('Leader before', 'Leader vorher', 'Önceki lider'), run.leader_before], [t('Leader after', 'Leader nachher', 'Sonraki lider'), run.leader_after],
-      [t('Replicas', 'Kopien', 'Kopya'), run.replicas], [t('Verified messages', 'Geprüfte Nachrichten', 'Doğrulanan mesaj'), run.verified_messages],
+      [t('Replicas', 'Replikate', 'Kopya'), run.replicas], [t('Verified messages', 'Geprüfte Nachrichten', 'Doğrulanan mesaj'), run.verified_messages],
     ],
     question: t('What evidence distinguishes a successful leader election from a successful data-path recovery?',
       'Welcher Nachweis unterscheidet eine erfolgreiche Wahl des Leaders von einem Datenpfad, der wirklich wieder funktioniert?',

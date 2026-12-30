@@ -65,7 +65,7 @@ const copy = {
     stalled: 'CI/CD: Halte das Deployment an und behalte das letzte geprüfte Artefakt.',
     enforced: 'Quality Gate: Veröffentliche erst, wenn die Daten vollständig, eindeutig und abgeglichen sind.',
     bypass: 'Quality Gate: Umgehen ist gesperrt. Ein vorläufiger Umsatz wird nicht veröffentlicht.',
-    review: 'KI: Lass den Assistenten eine Erklärung entwerfen. Ein Mensch aus der Analyse prüft die Belege, bevor er sie teilt.',
+    review: 'KI: Lass den Assistenten eine Erklärung entwerfen. Ein Mensch aus der Analyse prüft die Nachweise, bevor er die Erklärung teilt.',
     manual: 'KI: Die Erklärung bleibt ein privater Entwurf, bis ein Mensch sie geprüft hat.',
   },
   tr: {

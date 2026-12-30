@@ -54,7 +54,7 @@
         </div>
         <div class="evidence-grid">
           <section class="subpanel" aria-labelledby="partition-heading">
-            <h3 id="partition-heading" data-de="Verteilung der Partitionen" data-tr="Bölümlere dağılım">Partition distribution</h3>
+            <h3 id="partition-heading" data-de="Events je Partition" data-tr="Bölümlere dağılım">Partition distribution</h3>
             <p id="partition-skew"></p>
             <ol id="partition-chart" class="partition-chart"></ol>
           </section>
@@ -68,7 +68,7 @@
           </section>
         </div>
         <p id="comparison" class="muted"></p>
-        <p class="muted" data-de="Der Durchsatz umfasst das Abarbeiten nach dem Neustart und auch die Startzeit der Query. Die Fehlerquote teilt fehlende und doppelte IDs im Ziel durch die erwarteten Events. Nur ein isolierter Lauf, der den Abgleich besteht, wird veröffentlicht." data-tr="Verim, yeniden başlamadan sonraki boşaltmayı kapsar ve sorgunun açılış süresini içerir. Hata oranı, hedefte eksik ve tekrar eden kimliklerin beklenen olay sayısına bölümüdür. Ayrı ortamdaki koşu, mutabakattan geçmeden yayımlanmaz.">Throughput covers the post-restart drain and includes query startup time. Error rate divides missing and duplicate sink IDs by expected events. The isolated run must pass reconciliation to be published.</p>
+        <p class="muted" data-de="Der Durchsatz umfasst das Abarbeiten nach dem Neustart und auch die Startzeit der Query. Die Fehlerquote ist die Zahl der fehlenden und doppelten IDs im Ziel, geteilt durch die Zahl der erwarteten Events. Nur ein isolierter Lauf, der den Abgleich besteht, wird veröffentlicht." data-tr="Verim, yeniden başlamadan sonraki boşaltmayı kapsar ve sorgunun açılış süresini içerir. Hata oranı, hedefte eksik ve tekrar eden kimliklerin beklenen olay sayısına bölümüdür. Ayrı ortamdaki koşu, mutabakattan geçmeden yayımlanmaz.">Throughput covers the post-restart drain and includes query startup time. Error rate divides missing and duplicate sink IDs by expected events. The isolated run must pass reconciliation to be published.</p>
       </div>
     </section>
 
@@ -97,7 +97,7 @@
         </details>
         <details>
           <summary data-de="Consumer-Gruppen und Checkpoints" data-tr="Tüketici grupları ve kontrol noktaları">Consumer groups and checkpoints</summary>
-          <p data-de="Der Rückstand einer Kafka-Gruppe vergleicht das Ende des Logs mit den committeten Offsets der Gruppe. Spark macht mit seinem eigenen Checkpoint weiter. Vergleiche beide Arten von Fortschritt, bevor du einen Neustart beurteilst." data-tr="Kafka grup gecikmesi, günlüğün sonunu grubun commit ettiği yerle karşılaştırır. Spark ise kendi kontrol noktasından devam eder. Bir yeniden başlamayı yorumlamadan önce ikisine de bak.">Kafka group lag compares log end offsets with committed group offsets. Spark resumes with its own checkpoint. Compare both forms of progress before diagnosing a restart.</p>
+          <p data-de="Der Rückstand einer Kafka-Gruppe ist der Abstand zwischen dem Ende des Logs und den committeten Offsets der Gruppe. Spark macht mit seinem eigenen Checkpoint weiter. Vergleiche beide Arten von Fortschritt, bevor du einen Neustart beurteilst." data-tr="Kafka grup gecikmesi, günlüğün sonunu grubun commit ettiği yerle karşılaştırır. Spark ise kendi kontrol noktasından devam eder. Bir yeniden başlamayı yorumlamadan önce ikisine de bak.">Kafka group lag compares log end offsets with committed group offsets. Spark resumes with its own checkpoint. Compare both forms of progress before diagnosing a restart.</p>
         </details>
         <details>
           <summary data-de="Backpressure und Wiederherstellung" data-tr="Geri basınç ve kurtarma">Backpressure and recovery</summary>

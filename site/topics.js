@@ -80,7 +80,7 @@ export const topics = [
       engineer: 'Lege die Ausgabe nach Intervall ab und lass einen neuen Versuch erkennen, ob die Partition schon geprüft ist. Fehlt eine Partition, bleibt die Veröffentlichung dahinter gesperrt, bis sie wiederhergestellt und geprüft ist.',
       hint: 'Ein neuer Versuch kann zu einer anderen Uhrzeit laufen und trotzdem zu demselben Datenintervall gehören.',
       practice: ['Ein Task ist für 09:00–10:00 UTC zuständig und läuft um 11:10 noch einmal. Welches Intervall soll er verarbeiten?', '11:00–12:00 UTC', '09:00–10:00 UTC', 'Den ganzen heutigen Tag', 1, 'Verarbeite immer das Intervall des Laufs. Die Uhrzeit kann von Versuch zu Versuch anders sein.'],
-      challenge: ['Ein Backfill läuft zweimal mit denselben geprüften Eingaben. Was beweist die Idempotenz?', 'Die Nummer des Versuchs ist kleiner', 'Die Logs haben dieselben Zeitstempel', 'Die veröffentlichten Zeilen und der KPI bleiben gleich', 2, 'Solange Quelle und Transformation gleich bleiben, darf ein weiterer Lauf das geprüfte Ergebnis nicht ändern.'],
+      challenge: ['Ein Backfill läuft zweimal mit denselben geprüften Eingaben. Welche Beobachtung beweist, dass er idempotent ist?', 'Die Nummer des Versuchs ist kleiner', 'Die Logs haben dieselben Zeitstempel', 'Die veröffentlichten Zeilen und der KPI bleiben gleich', 2, 'Solange Quelle und Transformation gleich bleiben, darf ein weiterer Lauf das geprüfte Ergebnis nicht ändern.'],
     },
     tr: {
       goal: 'Kapanan zaman aralığını planla ve güvenle yeniden işle',
@@ -140,8 +140,8 @@ export const topics = [
       concept: 'Ein Quality Gate prüft, was eine Entscheidung braucht: zum Beispiel vollständige Intervalle, eindeutige Event-IDs und einen passenden Digest der Quelle. Eine geprüfte leere Stunde bedeutet etwas anderes als eine fehlende Stunde.',
       implement: 'Lass den Fall mit dem abweichenden Archiv laufen und dann noch einmal mit --archive available. Sieh dir die Entscheidung für jede Stunde an und prüfe, dass der Bericht bei veränderter Eingabe gesperrt bleibt.',
       engineer: 'Halte die fehlende Zeitspanne, den Grund und die letzte vertrauenswürdige Veröffentlichung fest. Vergleiche neben der Zeilenzahl auch IDs und Digests. Bewahre die Originaldaten für die Untersuchung auf.',
-      hint: 'Gleiche Zeilenzahlen können vertauschte Zeilen und Duplikate verbergen.',
-      practice: ['Das Archiv hat die erwartete Zeilenzahl, aber einen anderen Digest. Was soll passieren?', 'Die Datei verwenden, weil die Anzahl stimmt', 'Für die Stunde null veröffentlichen', 'Die Veröffentlichung sperren und die Originalquelle untersuchen', 2, 'Der abweichende Digest zeigt, dass diese Quelle nicht die ist, die das Manifest erwartet.'],
+      hint: 'Gleiche Zeilenzahlen können ersetzte Zeilen und Duplikate verbergen.',
+      practice: ['Das Archiv hat die erwartete Zeilenzahl, aber einen anderen Digest. Was soll passieren?', 'Die Datei verwenden, weil die Anzahl stimmt', 'Für diese Stunde eine Null veröffentlichen', 'Die Veröffentlichung sperren und die Originalquelle untersuchen', 2, 'Der abweichende Digest zeigt, dass diese Quelle nicht die ist, die das Manifest erwartet.'],
       challenge: ['Das Manifest bestätigt ausdrücklich eine Stunde ohne Verkäufe. Wie gehört sie in den Bericht?', 'Als geprüfte Null', 'Als fehlende Stunde', 'Als Mittelwert der Stunden daneben', 0, 'Auch eine geprüfte Null gehört zu vollständigen Daten. Melde sie nur, wenn du einen Nachweis dafür hast.'],
     },
     tr: {
@@ -173,7 +173,7 @@ export const topics = [
       engineer: 'Beginne damit, wie schnell eine Entscheidung fallen muss, wie alt Daten sein dürfen und wie lange eine Wiederherstellung dauern darf. Versioniere die Definitionen der Features und schneide die Event-Zeit online und offline an derselben Stelle ab.',
       hint: 'Eine schnelle Antwort darf einen sicheren Standardwert nehmen. Ein endgültiger Bericht braucht seinen Nachweis.',
       practice: ['Ein veraltetes Feature könnte ein unerwünschtes Angebot auslösen. Was soll der Dienst liefern?', 'Das beste Angebot von gestern', 'Einen dokumentierten Standardwert und den Grund dafür', 'Einen fehlgeschlagenen Umsatzbericht', 1, 'Mit dem Standardwert bleibt der Dienst verfügbar. Der Grund hilft dir, veraltete oder fehlende Features zu untersuchen.'],
-      challenge: ['Du baust die Trainingszeilen von gestern. Welcher Feature-Join vermeidet den Blick in die Zukunft?', 'Der mit dem zuletzt heute berechneten Feature', 'Der mit irgendeinem Datensatz derselben Spieler-ID', 'Der mit dem Wert, der im Moment der Entscheidung vorlag', 2, 'Point-in-Time-Joins verhindern, dass Wissen aus der Zukunft in das Training oder die Offline-Auswertung gelangt.'],
+      challenge: ['Du baust die Trainingszeilen von gestern. Welcher Feature-Join vermeidet den Blick in die Zukunft?', 'Der mit dem heute zuletzt berechneten Feature', 'Der mit irgendeinem Datensatz derselben Spieler-ID', 'Der mit dem Wert, der im Moment der Entscheidung vorlag', 2, 'Point-in-Time-Joins verhindern, dass Wissen aus der Zukunft in das Training oder die Offline-Auswertung gelangt.'],
     },
     tr: {
       goal: 'Hızlı hizmet ve güvenilir raporlama için tasarla',
@@ -230,9 +230,9 @@ export const topics = [
     },
     de: {
       goal: 'Triff mit einem KPI eine Entscheidung für Spiel oder Marketing',
-      concept: 'Die Retention zeigt, wie viele Spieler einer Kohorte zurückkommen, sobald diese lange genug beobachtet wurde. Der LTV schätzt den Wert über die Zeit. CPI: Werbeausgaben geteilt durch zugeordnete Installationen. ROAS: zugeordneter Umsatz geteilt durch Werbeausgaben.',
+      concept: 'Die Retention zeigt, wie viele Spieler einer Kohorte zurückkommen. Sie gilt erst, wenn die Kohorte lange genug beobachtet wurde. Der LTV schätzt den Wert über die Zeit. CPI: Werbeausgaben geteilt durch zugeordnete Installationen. ROAS: zugeordneter Umsatz geteilt durch Werbeausgaben.',
       implement: 'Berechne den synthetischen Umsatz lokal und vergleiche die rohen Zustellungen mit den geprüften, eindeutigen Verkäufen. In einem Attributionsmodell müssen Währung der Ausgaben, Stichzeit der Events und Zeitfenster der Kohorte zusammenpassen, bevor du ein Verhältnis berechnest.',
-      engineer: 'Vergleichst du die Varianten eines Experiments, dann nenne die Regeln für Zuteilung und Ausspielung, die Unsicherheit des Effekts und die Schutzmetriken für Spieler. Sag, welche Entscheidung die Zahlen stützen und wen es trifft, wenn sie falsch ist.',
+      engineer: 'Vergleichst du die Varianten eines Experiments, dann nenne die Regeln für Zuteilung und Ausspielung, die Unsicherheit des Effekts und die Guardrail-Metriken, die die Spieler schützen. Sag, welche Entscheidung die Zahlen stützen und wen es trifft, wenn sie falsch ist.',
       hint: 'Bei einem Verhältnis müssen Zähler und Nenner denselben Zeitraum haben, und der Nenner darf nicht null sein.',
       practice: ['Aus welchen Werten entsteht der ROAS einer Kampagne?', 'Ausgaben geteilt durch zugeordnete Installationen', 'Wiederkehrer an Tag 1 geteilt durch neue Nutzer', 'Zugeordneter Umsatz geteilt durch Kampagnenausgaben', 2, 'Der ROAS vergleicht den Umsatz, der einer Werbung zugeordnet ist, mit ihren Kosten.'],
       challenge: ['Ein Dashboard für die 7-Tage-Retention enthält Spieler, die erst seit drei Tagen dabei sind. Was muss sich ändern?', 'Warten, bis die Kohorte alt genug ist, oder sie klar als unvollständig zeigen', 'Neue Spieler als verloren zählen', 'Die 3-Tage-Retention als 7-Tage-Retention ausgeben', 0, 'Neue Spieler wurden noch nicht über den ganzen Zeitraum beobachtet. In eine endgültige Retention für Tag sieben gehören sie noch nicht.'],
@@ -266,7 +266,7 @@ export const topics = [
       engineer: 'Pinne Basis-Images und halte die Herkunft jedes Builds fest, damit Releases wiederholbar sind. Prüfe vor einem Rollback, ob das frühere Image die aktuellen Daten und ihr Schema noch lesen kann.',
       hint: 'Ein Image-Tag kann wandern. Der Digest des Inhalts bestimmt das Image selbst.',
       practice: ['Welches Paar macht ein ausgerolltes Image rückverfolgbar?', 'Name des Branches und Zeit des Builds', 'Commit des Quellcodes und Digest des Inhalts', 'Ein Tag namens latest und die Größe des Images', 1, 'Der Commit bestimmt den Stand des Quellcodes, der Digest den genauen Inhalt des Images.'],
-      challenge: ['Ein Release hat gespeicherte Daten auf ein Schema umgestellt, das nicht abwärtskompatibel ist. Was prüfst du, bevor du das Image zurückrollst?', 'Ob der alte Image-Tag kürzer ist', 'Ob sich der Branch umbenennen lässt', 'Ob der alte Code den neuen Stand lesen kann oder erst Daten wiederhergestellt werden müssen', 2, 'Ein Rollback des Images macht eine Datenmigration nicht rückgängig. Prüfe die Kompatibilität und bereite die Wiederherstellung vor, bevor du die ausgerollte Version wechselst.'],
+      challenge: ['Ein Release hat gespeicherte Daten auf ein Schema umgestellt, das nicht abwärtskompatibel ist. Was prüfst du, bevor du das Image zurückrollst?', 'Ob das alte Image-Tag kürzer ist', 'Ob sich der Branch umbenennen lässt', 'Ob der alte Code den neuen Stand lesen kann oder erst Daten wiederhergestellt werden müssen', 2, 'Ein Rollback des Images macht eine Datenmigration nicht rückgängig. Prüfe die Kompatibilität und bereite die Wiederherstellung vor, bevor du die ausgerollte Version wechselst.'],
     },
     tr: {
       goal: 'Paketi oluşturan kaynak kodu ve sürümü izle',

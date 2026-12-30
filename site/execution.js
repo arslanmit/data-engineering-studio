@@ -49,7 +49,7 @@ const TWINS=[
   t('Sort merge vs broadcast','Sort-Merge gegen Broadcast','Sıralayarak birleştirme ve herkese dağıtma'),
   t('Sort merge','Sort-Merge','Sıralayarak birleştirme'),
   t('Broadcast hash','Broadcast-Hash','Herkese dağıtarak birleştirme'),
-  t('Hot key vs salted hot key','Hot Key mit und ohne Salt','Yoğun anahtar ve tuzlanmış hâli'),
+  t('Hot key vs salted hot key','Hot Key ohne und mit Salt','Yoğun anahtar ve tuzlanmış hâli'),
   t('Unsalted sort merge','Sort-Merge ohne Salt','Tuzlamadan birleştirme'),
   t('Salted sort merge','Sort-Merge mit Salt','Tuzlayarak birleştirme'),
   t('Static vs adaptive skew join','Ungleiche Daten: fester und adaptiver Join','Dengesiz veride sabit ve uyarlanan plan'),
@@ -87,7 +87,7 @@ const TWINS=[
   t('Executor replacement','Executor ersetzen','Executor’ın yenisiyle değişmesi'),
   t('Ask the standalone scheduler to kill and replace the disposable executor after a complete action.','Lass den Standalone-Scheduler nach einer abgeschlossenen Aktion den Wegwerf-Executor hart stoppen und ersetzen.','Bir işlem bittikten sonra, Spark’ın kendi zamanlayıcısından geçici executor’ı durdurup yerine yenisini koymasını iste.'),
   t('Spark removed the original executor and registered another executor.','Spark entfernte den ursprünglichen Executor und registrierte einen anderen.','Spark ilk executor’ı listeden çıkardı ve başka bir executor kaydetti.'),
-  t('The replacement executor returned the same 80 scored events.','Der Ersatz-Executor lieferte dieselben 80 bewerteten Events.','Yerine gelen executor, puanlanan aynı 80 olayı verdi.'),
+  t('The replacement executor returned the same 80 scored events.','Der Ersatz-Executor lieferte dieselben 80 Events mit denselben Punkten.','Yerine gelen executor, puanlanan aynı 80 olayı verdi.'),
 ];
 const reported=reporter(TWINS);
 const metrics=[

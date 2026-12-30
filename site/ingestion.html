@@ -23,9 +23,9 @@
 <label><input type="checkbox" name="crash" checked> <span data-de="Der Worker wird zwischen seinen zwei Schreibvorgängen hart gestoppt" data-tr="İşçi iki yazmanın arasında durdurulsun">The worker is killed between its two writes</span></label>
 </fieldset>
 <fieldset><legend data-de="Dein Entwurf" data-tr="Senin tasarımın">Your design</legend>
-<label><span data-de="Cursor speichern" data-tr="Yer imini (cursor) kaydet">Save the cursor</span> <select name="save_cursor"><option value="after_data" data-de="Nach den Daten" data-tr="Veriden sonra">After the data</option><option value="with_data" data-de="In einer Transaktion" data-tr="Veriyle aynı işlemde">In one transaction with the data</option><option value="before_data" data-de="Vor den Daten" data-tr="Veriden önce">Before the data</option></select></label>
+<label><span data-de="Cursor speichern" data-tr="Yer imini (cursor) kaydet">Save the cursor</span> <select name="save_cursor"><option value="after_data" data-de="Nach den Daten" data-tr="Veriden sonra">After the data</option><option value="with_data" data-de="Zusammen mit den Daten" data-tr="Veriyle aynı işlemde">In one transaction with the data</option><option value="before_data" data-de="Vor den Daten" data-tr="Veriden önce">Before the data</option></select></label>
 <label><span data-de="Schlüssel für Wiederholungen" data-tr="Tekrarı tanıyan anahtar">Recognize a repeat by</span> <select name="dedupe_key"><option value="event_id" data-de="Event-ID" data-tr="Olay kimliği">Event ID</option><option value="player_points" data-de="Spieler und Punkte" data-tr="Oyuncu ve puan">Player and points</option><option value="none" data-de="Keiner" data-tr="Yok">Nothing</option></select></label>
-<label><span data-de="Dein Tipp" data-tr="Tahminin">Your prediction</span> <select name="prediction"><option value="" data-de="Noch unsicher" data-tr="Henüz emin değilim">Not sure yet</option><option value="exact" data-de="Jede genau einmal" data-tr="Her ödül tam bir kez">Every award exactly once</option><option value="missing" data-de="Eine fehlt" data-tr="Bir ödül eksik">An award is missing</option><option value="duplicated" data-de="Eine zählt mehrfach" data-tr="Bir ödül tekrar sayılıyor">An award counts more than once</option><option value="both" data-de="Beide Fehler" data-tr="İki hata birden">Both mistakes</option></select></label>
+<label><span data-de="Dein Tipp" data-tr="Tahminin">Your prediction</span> <select name="prediction"><option value="" data-de="Noch unsicher" data-tr="Henüz emin değilim">Not sure yet</option><option value="exact" data-de="Jede Belohnung einmal" data-tr="Her ödül tam bir kez">Every award exactly once</option><option value="missing" data-de="Eine Belohnung fehlt" data-tr="Bir ödül eksik">An award is missing</option><option value="duplicated" data-de="Belohnung doppelt" data-tr="Bir ödül tekrar sayılıyor">An award counts more than once</option><option value="both" data-de="Beide Fehler" data-tr="İki hata birden">Both mistakes</option></select></label>
 </fieldset>
 <button id="run" disabled data-de="Ausführen" data-tr="Çalıştır">Run</button>
 </form>
@@ -40,7 +40,7 @@
 </ol>
 <div id="stepper">
 <div class="rail"><button id="back" type="button" disabled data-de="Zurück" data-tr="Geri">Back</button><input id="step" type="range" min="1" max="1" value="1" aria-label="Step" data-de-aria-label="Schritt" data-tr-aria-label="Adım" disabled><button id="next" type="button" disabled data-de="Weiter" data-tr="İleri">Next</button><button id="end" type="button" disabled data-de="Ergebnis" data-tr="Sonuç">Result</button><output id="position" for="step"></output></div>
-<p id="told" role="status" data-de="Tippe zuerst das Ergebnis, dann starte den Lauf." data-tr="Önce sonucu tahmin et, sonra çalıştır.">Predict the result, then run.</p>
+<p id="told" role="status" data-de="Tippe zuerst, dann starte den Lauf." data-tr="Önce sonucu tahmin et, sonra çalıştır.">Predict the result, then run.</p>
 </div>
 </section>
 <section aria-labelledby="result-title">

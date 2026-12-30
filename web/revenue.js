@@ -26,7 +26,7 @@ const copy = {
   },
   de: {
     title: 'Zwei Stunden ohne eine einzige Zeile.',
-    brief: 'Im Umsatzbericht fehlen die Zeilen für 11:00 und 13:00 UTC. Finde heraus, was fehlt, und veröffentliche nur, was du belegen kannst.',
+    brief: 'Der Umsatzbericht hat für 11:00 und 13:00 UTC keine Zeilen. Finde heraus, ob etwas fehlt, und veröffentliche nur, was du belegen kannst.',
     source: 'Synthetisches Archiv · Lokales DuckDB', controls: 'Sieh dir das Archiv an', choose: 'Simulierter Zustand des Archivs',
     archive: 'Archiv', available: 'Originaldatei vorhanden', unavailable: 'Datei fehlt',
     mismatch: 'Summe stimmt, Zeilen verändert', audit: 'Stunden vergleichen', restore: 'Geprüfte Zeilen einspielen',
@@ -37,7 +37,7 @@ const copy = {
     query: 'Ausgeführtes SQL für den Umsatz anzeigen',
     initial: 'Vergleiche die Stunden und finde fehlende Verkäufe.', pending: 'Quelle und Ziel werden geprüft …',
     verified: 'Alle Stunden stimmen überein. Der Umsatz darf raus.', verified_empty: 'Geprüft: keine Verkäufe',
-    recovered: 'Aus der Quelle wiederhergestellt', recoverable: 'Die Quelle passt. Ein Backfill ist möglich.',
+    recovered: 'Aus der Quelle wiederhergestellt', recoverable: 'Die Quelle passt. Du kannst die Zeilen einspielen (Backfill).',
     source_missing: 'Das Originalarchiv fehlt. Die Freigabe ist gesperrt.',
     source_mismatch: 'Die Zeilen im Archiv weichen vom Manifest ab. Die Freigabe ist gesperrt.',
     target_conflict: 'Im Ziel stehen schon andere Zeilen. Die Freigabe ist gesperrt.',

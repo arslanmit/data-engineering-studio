@@ -41,15 +41,15 @@ TWINS = {
         adaptive aggregation alternative an analytics app assertion atlas audit backfill backfills backpressure balanced batch batches benchmark
         benchmarks block broadcast browser buckets budget build bytes cache cents channel checkpoint checkpoints child client clients code commits
         consumer container credits cursor dashboard dashboards data dbus dead debugging deployment destroy diagnose die dimension disk driver engine
-        engineering event events exactly exchange execution executors exit explorer failover feed fetch filter funnel gaming gate gates heap hot id
-        idempotent ids in ingestion interview job join key keys kill kpis lag lake launch leader left letter letters level live log maximum medallion
-        median micro migration min module modulo nearest negative normal notebook notebooks observability off offline offs offsets once operations
-        parallel parser partition pause payload payloads per performance phase pipeline plan plans portfolio position positive producer profile
-        pruning pseudocode publish quality query queue rank rate reader rebalance region release reliability repository resilience restore retention
-        revision right root run runner s sales salt salting scan scheduler server schema session signal simulation sink skew sleep slots snapshot so sort
-        spill stage stages staging standalone standby start statement status streaming studio sync system tab tail task tasks team terminal test tests
-        tier time timeout trade traffic travel trigger tuning unpersist update validator variable version volume warehouse was watermark watermarks
-        whiteboard worker workers workflow workspace
+        engineering event events evolution exactly exchange execution executors exit explorer failover feed fetch filter funnel gaming gate gates heap
+        hot id idempotent ids in ingestion interview job join key keys kill kpis lag lake launch leader left letter letters level live log maximum
+        medallion median micro migration min module modulo nearest negative normal notebook notebooks observability off offline offs offsets once
+        operations parallel parser partition pause payload payloads per performance phase pipeline plan plans portfolio position positive producer
+        profile pruning pseudocode publish quality query queue rank rate reader rebalance region release reliability repository resilience restore
+        retention retries revision right root run runner s sales salt salting scan scheduler schema server session signal simulation sink skew sleep
+        slots snapshot so sort spill stage stages staging standalone standby start statement status streaming studio sync system tab tail task tasks
+        team terminal test tests tier time timeout trade traffic travel trigger tuning unpersist update validator variable version volume warehouse
+        was watermark watermarks whiteboard worker workers workflow workspace
     """,
     "tr": "an disk normal on plan program test",
 }

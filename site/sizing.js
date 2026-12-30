@@ -62,7 +62,7 @@ export const presets = {
   global: {
     name: t('Global game telemetry', 'Globale Spieltelemetrie', 'Küresel oyun verisi'),
     description: t('Daily players generate product, economy and client reliability events across regions.',
-      'Die Spieler erzeugen jeden Tag in allen Regionen Events zu Produkt, Spielwirtschaft und Stabilität des Clients.',
+      'Die Spieler erzeugen jeden Tag in allen Regionen Events zu Produkt, Spielökonomie und Stabilität des Clients.',
       'Günlük oyuncular her bölgede ürün, ekonomi ve istemci güvenilirliği olayları üretiyor.'),
     inputs: { ...globalInputs },
   },
