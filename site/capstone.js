@@ -1,5 +1,6 @@
 import purchases from './fixture.js';
 import fixtures from './mission-fixtures.js';
+import {say} from './studio-state.js';
 
 const selectedControls = new WeakMap();
 const copy = {
@@ -80,8 +81,8 @@ function textNode(tag, value) {
   return element;
 }
 
-export function renderCapstone(container, tr, state = {}) {
-  const words = tr ? copy.tr : copy.en;
+export function renderCapstone(container, state = {}) {
+  const words = say(copy);
   const previous = selectedControls.get(container) ?? {};
   const title = textNode('h3', words.title);
   const summary = textNode('p', words.description);

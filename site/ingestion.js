@@ -1,5 +1,5 @@
 import {story,decisions,crashMap,lesson,outcome,original,compare,payload,statements,cause,list,times,ORDERS,OUTCOMES} from './ingestion-story.js';
-import {fault,reason,said,t,write} from './lab-words.js';
+import {every,fault,glue,reason,said,t,write} from './lab-words.js';
 import {reported} from './runner-words.js';
 
 const el=id=>document.getElementById(id);
@@ -12,19 +12,19 @@ const CHOICES=['rate_limit','repeated_page','crash','save_cursor','dedupe_key'];
 const NONE=t('none','yok');
 const STATES={stored:t('stored','kayıtlı'),quarantined:t('quarantined','karantinada'),missing:t('missing','eksik'),'':t('not read','sırada')};
 const MEASURES={awards:t('awards','ödül'),players:t('players','oyuncu'),points:t('points','puan')};
-const TABLES={awards:'ödüller',player_totals:'oyuncu toplamları',quarantine:'karantina'};
-// The names of the checks stand in ingestion/acceptance.py, in English only.
+const TABLES={awards:t('awards','ödüller'),player_totals:t('player totals','oyuncu toplamları'),quarantine:t('quarantine','karantina')};
+// The checks have their names in ingestion/acceptance.py, in English only.
 const CHECKS={
-  all_faults_together_lose_nothing:'Aynı koşuda 429, tekrar gelen sayfa ve durdurulan işçi: hiçbir şey kaybolmuyor',
-  rate_limit_is_waited_out:'429’dan sonra işçi, servisin istediği süre kadar bekliyor',
-  repeated_page_is_counted_once:'İki kez gelen sayfa iki kez saklanıyor, bir kez sayılıyor',
-  crash_before_cursor_update_is_recovered:'Durdurulan işçinin yerine geçen, kayıtlı yer iminden devam ediyor',
-  every_statement_can_be_the_last:'İki güvenli tasarım da hangi SQL deyiminden önce durdurulursa durdurulsun toparlanıyor',
-  every_choice_ends_as_predicted:'72 seçimin hepsi beklendiği gibi bitiyor, güvensiz tasarımlar yakalanıyor',
-  next_sync_reads_only_what_is_new:'Sıradaki eşitleme yalnızca yeni olanı okuyor',
-  kept_pages_rebuild_the_result:'DuckDB saklanan sayfalardan aynı sonucu yeniden kuruyor',
-  larger_feed_survives_random_kills:'Daha büyük bir kaynakta da sonuç her tür hataya ve rastgele durdurmalara rağmen doğru çıkıyor',
-  failed_sync_publishes_nothing:'Pes eden bir eşitleme son anlık görüntüyü yerinde bırakıyor',
+  all_faults_together_lose_nothing:{tr:'Aynı koşuda 429, tekrar gelen sayfa ve durdurulan işçi: hiçbir şey kaybolmuyor'},
+  rate_limit_is_waited_out:{tr:'429’dan sonra işçi, servisin istediği süre kadar bekliyor'},
+  repeated_page_is_counted_once:{tr:'İki kez gelen sayfa iki kez saklanıyor, bir kez sayılıyor'},
+  crash_before_cursor_update_is_recovered:{tr:'Durdurulan işçinin yerine geçen, kayıtlı yer iminden devam ediyor'},
+  every_statement_can_be_the_last:{tr:'İki güvenli tasarım da hangi SQL deyiminden önce durdurulursa durdurulsun toparlanıyor'},
+  every_choice_ends_as_predicted:{tr:'72 seçimin hepsi beklendiği gibi bitiyor, güvensiz tasarımlar yakalanıyor'},
+  next_sync_reads_only_what_is_new:{tr:'Sıradaki eşitleme yalnızca yeni olanı okuyor'},
+  kept_pages_rebuild_the_result:{tr:'DuckDB saklanan sayfalardan aynı sonucu yeniden kuruyor'},
+  larger_feed_survives_random_kills:{tr:'Daha büyük bir kaynakta da sonuç her tür hataya ve rastgele durdurmalara rağmen doğru çıkıyor'},
+  failed_sync_publishes_nothing:{tr:'Pes eden bir eşitleme son anlık görüntüyü yerinde bırakıyor'},
 };
 let page, run=null, steps=[], judged='', local=false, busy=false, merging=0, log='', loaded='';
 // A local project keeps its own copy of the program, which the learner may have changed.
@@ -49,7 +49,7 @@ function show(index){
   }
   feed(step);
   el('saved').replaceChildren(...Object.entries(times(step.saved)).map(([id,count])=>count>1?make('b',id+' ×'+count,'again'):make('b',id)));
-  tell('told',last?t(step.told.en+' '+judged.en,step.told.tr+' '+judged.tr):step.told);
+  tell('told',last?glue(step.told,' ',judged):step.told);
   el('position').textContent=index+1+' / '+steps.length;
   el('step').value=index+1;
   write(el('step'),t(`${index+1} of ${steps.length}`,`${index+1}. adım, toplam ${steps.length}`),'aria-valuetext');
@@ -84,28 +84,28 @@ document.addEventListener('keydown',event=>{
 function result(){
   const {request,verdict,datasets}=run, {expected,observed,missing,duplicated,wrong,different}=verdict, found=outcome(verdict), guess=el('controls').elements.prediction.value;
   const kept=new Set((datasets.raw_pages||[]).flatMap(({body})=>JSON.parse(body).deliveries.map(row=>row.event_id)));
-  const sign=verdict.exactly_once?'✓':'✗', compared=!guess?t('',''):guess===found?t(' You predicted this.',' Tahminin tuttu.'):
+  const sign=verdict.exactly_once?'✓':'✗', compared=!guess?'':guess===found?t(' You predicted this.',' Tahminin tuttu.'):
     t(` You predicted: ${OUTCOMES[guess].en.toLowerCase()}.`,` Tahminin şuydu: ${OUTCOMES[guess].tr.toLocaleLowerCase('tr')}.`);
-  judged=t(`${sign} ${OUTCOMES[found].en}.${compared.en}`,`${sign} ${OUTCOMES[found].tr}.${compared.tr}`);
+  judged=glue(sign+' ',OUTCOMES[found],'.',compared);
   tell('verdict',judged);
   const gone=(inside,never)=>missing.map(id=>`${id} (${kept.has(id)?inside:never})`).join(', ');
   table('totals',[t('Measure','Ölçü'),t('Expected','Beklenen'),t('Database','Veritabanı')],[...Object.entries(MEASURES).map(([name,label])=>[label,expected[name],observed[name]]),
-    [t('missing','eksik'),NONE,missing.length?t(gone('in the raw pages','never saved'),gone('ham sayfalarda var','hiç kaydedilmedi')):NONE],
+    [t('missing','eksik'),NONE,missing.length?every(code=>gone(t('in the raw pages','ham sayfalarda var')[code],t('never saved','hiç kaydedilmedi')[code])):NONE],
     [t('counted more than once','birden çok kez sayılan'),NONE,list(duplicated,NONE)],[t('stored with other values','başka değerle saklanan'),NONE,list(wrong,NONE)],
-    ...(found==='wrong'?[[t('tables that differ','farklı çıkan tablolar'),NONE,t(list(different).en.replace('_',' '),list(different.map(name=>TABLES[name]??name)).tr)]]:[])]);
+    ...(found==='wrong'?[[t('tables that differ','farklı çıkan tablolar'),NONE,every(code=>list(different.map(name=>TABLES[name]?.[code]??name))[code])]]:[])]);
   const fits=original(run,page.evidence.matrix[0]);
   el('changed').hidden=fits;
   el('explained').hidden=!fits;
   if(!fits)return;
   el('decision').replaceChildren(...decisions(run).map(([choice,consequence])=>{
     const item=make('li');
-    item.append(make('strong',t(choice.en+'. ',choice.tr+'. ')),make('span',consequence));
+    item.append(make('strong',glue(choice,'. ')),make('span',consequence));
     return item;
   }));
   const map=crashMap(page.evidence,request,page.feed), orders=Object.keys(ORDERS);
   tell('lesson',lesson(map,request.dedupe_key));
   table('map',[t('The worker dies','İşçinin öldüğü an'),...Object.values(ORDERS)],map.rows.map(({label,cells})=>[label,...cells.map(({text,state,kills,now},index)=>
-    make('td',t(text.en+(kills?` (${kills} kills)`:'')+(now?' · killed here':''),text.tr+(kills?` (${kills} durdurma)`:'')+(now?' · burada durduruldu':'')),[state,orders[index]===request.save_cursor&&'chosen',now&&'now'].filter(Boolean).join(' ')))]));
+    make('td',glue(text,kills?t(` (${kills} kills)`,` (${kills} durdurma)`):'',now?t(' · killed here',' · burada durduruldu'):''),[state,orders[index]===request.save_cursor&&'chosen',now&&'now'].filter(Boolean).join(' ')))]));
 }
 function open(record){
   run=record;
@@ -157,8 +157,7 @@ el('merge').onclick=async()=>{
     const sign=right?'✓':'✗';
     told=t(`${sign} ${raw_pages.length} pages gave ${found.en}`,`${sign} ${raw_pages.length} sayfadan çıkan: ${found.tr}`);
   }catch(error){
-    const {en,tr}=reason(error);
-    told=t('DuckDB stopped: '+en,'DuckDB durdu: '+tr);
+    told=glue(t('DuckDB stopped: ','DuckDB durdu: '),reason(error));
   }
   if(turn===merging)tell('merged',told);
 };
@@ -171,10 +170,7 @@ function source(){
     t('Run once to see this.','Bunu görmek için bir kez çalıştır.')));
 }
 el('file').onchange=source;
-const told=(message,rest='')=>{
-  const {en,tr}=typeof message==='string'?reported(message):message;
-  return fault(`${en} ${rest}`.trim(),`${tr} ${rest}`.trim());
-};
+const told=(message,rest='')=>fault(glue(typeof message==='string'?reported(message):message,rest&&' '+rest));
 async function api(path,body){
   const response=await fetch('/api/ingestion'+path,body&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).catch(()=>{throw fault('The local runner does not answer.','Yerel ortam yanıt vermiyor.');});
   if(response.status===404&&!path)return null; // This server does not offer the exercise.
@@ -201,8 +197,7 @@ async function present(note,result){
     el('story').scrollIntoView({block:'nearest'});
     el('step').focus({preventScroll:true});
   }catch(error){
-    const {en,tr}=reason(error);
-    tell('told',t('There is no new result. '+en,'Yeni bir sonuç yok. '+tr));
+    tell('told',glue(t('There is no new result. ','Yeni bir sonuç yok. '),reason(error)));
     source();
   }
   finally{busy=false;}
@@ -228,7 +223,7 @@ async function start(){
     `${day} tarihinde yerel bir Docker’da kaydedildi · Python ${needs.python} · ${needs.machine} · her seçim için ${limits.memory_mb} MB bellek ve tek CPU’dan %${limits.cpu_percent} pay`));
   tell('map-origin',t(`Recorded on ${day}. Each kill had a new database and a successor that finished the feed. No other fault was on.`,
     `${day} tarihinde kaydedildi. Her durdurma yeni bir veritabanıyla denendi ve durdurulan işçinin yerine geçen işçi kaynağı sonuna kadar okudu. Başka hiçbir hata eklenmedi.`));
-  el('checklist').replaceChildren(...Object.entries(checks).map(([name,label])=>make('li',t('✓ '+label,'✓ '+(CHECKS[name]??label)))));
+  el('checklist').replaceChildren(...Object.entries(checks).map(([name,label])=>make('li',glue('✓ ',{en:label,...CHECKS[name]}))));
   el('reset').onclick();
   // Only a server without this API means a recorded page. Any other failure must stay visible.
   const state=location.hostname==='127.0.0.1'&&location.pathname==='/ingestion.html'?await api(''):null;
@@ -249,21 +244,19 @@ function restore(project){
   for(const name of project.parameters?CHOICES:[]){
     const control=el('controls').elements[name], value=project.parameters[name];
     if(control.type==='checkbox'){control.checked=value===true;continue;}
-    if(![...control.options].some(option=>option.value===value))control.append(write(new Option('',value),t(value+' (stored)',value+' (kayıtlı)')));
+    if(![...control.options].some(option=>option.value===value))control.append(write(new Option('',value),glue(value,t(' (stored)',' (kayıtlı)'))));
     control.value=value;
   }
   if(!project.current&&!project.errors.snapshot)return;
   // The last run may have failed. The result before it is still published.
   try{open(published({...project,last:null}));}
   catch(error){
-    const {en,tr}=reason(error);
-    tell('told',t('The last local result cannot be shown. '+en,'Son yerel sonuç gösterilemiyor. '+tr));
+    tell('told',glue(t('The last local result cannot be shown. ','Son yerel sonuç gösterilemiyor. '),reason(error)));
   }
   log=project.last?.attempt.log||'';
   source();
 }
 start().catch(error=>{
-  const {en,tr}=reason(error);
-  tell('mode',page?t('The local runner is unavailable. '+en,'Yerel ortam kullanılamıyor. '+tr):t('The recorded runs are unavailable.','Kaydedilmiş koşulara ulaşılamıyor.'));
+  tell('mode',page?glue(t('The local runner is unavailable. ','Yerel ortam kullanılamıyor. '),reason(error)):t('The recorded runs are unavailable.','Kaydedilmiş koşulara ulaşılamıyor.'));
   tell('told',t('Nothing can be run.','Şu an hiçbir şey çalıştırılamıyor.'));
 });

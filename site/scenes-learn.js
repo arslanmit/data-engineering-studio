@@ -2,11 +2,10 @@
 // The numbers come from mission-fixtures.js, which scripts/public_missions.py writes with the Python pipeline.
 import fixtures from './mission-fixtures.js';
 import {lessons} from './curriculum.js';
+import {t} from './languages.js';
 import {amount, arrow, bead, box, flag, lamp, line, lines, money, place, text, within} from './scene-kit.js';
-import {language} from './studio-state.js';
+import {share} from './studio-state.js';
 
-const t = (en, tr) => ({en, tr});
-export const share = (value, digits = 0) => language() === 'tr' ? `%${value.toFixed(digits).replace('.', ',')}` : `${value.toFixed(digits)}%`;
 const sum = values => values.reduce((total, value) => total + value, 0);
 
 /* ---------- Queues: lesson stream, lesson terraform, mission traffic ---------- */

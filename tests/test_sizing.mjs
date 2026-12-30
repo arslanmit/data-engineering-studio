@@ -1,13 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-
-// The studio serves this file as a browser module. Import it without changing
-// the repository's Node module defaults.
-const source = await readFile(new URL('../site/sizing.js', import.meta.url));
-const { calculate, fields, presets } = await import(
-  'data:text/javascript;base64,' + source.toString('base64')
-);
+import { calculate, fields, presets } from '../site/sizing.js';
 
 function close(actual, expected) {
   assert.ok(Math.abs(actual - expected) < 1e-8, `Expected ${expected} but got ${actual}`);

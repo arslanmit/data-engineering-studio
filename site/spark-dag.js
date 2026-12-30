@@ -1,5 +1,5 @@
-// The frame of this section stands in notebook.html. This script fills it with one join in five strategies, in English and Turkish.
-import {t, write} from './lab-words.js';
+// The frame of this section stands in notebook.html. This script fills it with one join in five strategies.
+import {glue, t, write} from './lab-words.js';
 
 const HASH = t('Hash shuffle on player_id', 'player_id üzerinden hash shuffle');
 const scenarios = {
@@ -128,9 +128,9 @@ if (mount) {
   function partitionList(values) {
     const list = make('ul', 'spark-partitions');
     list.append(...values.map((rows, index) => {
-      const hot = rows > 45, item = make('li', hot ? 'spark-hot' : ''), {en, tr} = rowsOf(rows);
+      const hot = rows > 45, item = make('li', hot ? 'spark-hot' : '');
       item.style.setProperty('--fill', `${Math.round(rows / Math.max(...values) * 100)}%`);
-      item.append(make('span', '', t(`P${index + 1} · ${en}${hot ? ' · hot' : ''}`, `P${index + 1} · ${tr}${hot ? ' · yoğun' : ''}`)));
+      item.append(make('span', '', glue(`P${index + 1} · `, rowsOf(rows), hot ? t(' · hot', ' · yoğun') : '')));
       return item;
     }));
     return list;
@@ -145,9 +145,9 @@ if (mount) {
       return tasks;
     });
     values.forEach((rows, index) => {
-      const executor = Math.floor((index % 4) / 2), wave = Math.floor(index / 4) + 1, {en, tr} = rowsOf(rows);
+      const executor = Math.floor((index % 4) / 2), wave = Math.floor(index / 4) + 1;
       const task = make('li', rows > 45 ? 'spark-hot' : '');
-      task.append(`T${index + 1} → P${index + 1}`, make('small', '', t(`${en} · wave ${wave}`, `${tr} · ${wave}. tur`)));
+      task.append(`T${index + 1} → P${index + 1}`, make('small', '', glue(rowsOf(rows), t(` · wave ${wave}`, ` · ${wave}. tur`))));
       lists[executor].append(task);
     });
     return place;

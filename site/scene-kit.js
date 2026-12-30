@@ -50,14 +50,13 @@ export function lamp(x, y, on, r = 13) {
     node('path', {d: on ? MARKS.ok : MARKS.stop, class: 'l-white'}));
 }
 
-/** "$4.99", in Turkish "4,99 $". */
-export const money = cents => language() === 'tr' ? `${(cents / 100).toFixed(2).replace('.', ',')} $` : `$${(cents / 100).toFixed(2)}`;
+export {money} from './studio-state.js';
 
 /** Keeps the middle of a word inside the drawing: half is half of its width. */
 export const within = (x, half, width) => Math.min(Math.max(x, half), width - half);
 
-/** "1 row", but "2 rows". Turkish has one form for both. */
-export const amount = (value, word) => `${value} ${word}${String(value) === '1' ? '' : 's'}`;
+/** "1 row", but "2 rows". In German both forms are needed: amount(2, 'Zeile', 'Zeilen'). */
+export const amount = (value, word, words = word + 's') => `${value} ${String(value) === '1' ? word : words}`;
 
 /** Splits a sentence into lines that fit, also with a wide system font. SVG does not wrap text by itself. */
 export function lines(x, y, words, width, look = 's', anchor = 'start', step = 16) {

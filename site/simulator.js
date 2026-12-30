@@ -1,4 +1,4 @@
-import {t, write} from './lab-words.js';
+import {glue, t, write} from './lab-words.js';
 import {scenarios} from './sim-data.js';
 import {renderStage} from './sim-stage.js';
 import {delivery} from './delivery-nodes.js';
@@ -53,7 +53,7 @@ function move(index, playing=false, animate=true) {
   tell('detail', frame.detail);
   el('story').classList.toggle('fault',Boolean(frame.stop));
   el('history').replaceChildren(...frames.slice(0,cursor+1).map(f=>write(document.createElement('li'),f.title)));
-  tell('step', t(lab.title+' / '+source.name.en, lab.title+' / '+source.name.tr));
+  tell('step', glue(lab.title+' / ', source.name));
   // On a small screen a long path breaks after a slash and not in the middle of a name.
   const path = document.createElement('code');
   path.append(...source.file.split(/(?<=\/)/).flatMap(part=>[part,document.createElement('wbr')]));
@@ -76,7 +76,7 @@ function reset() {
   if (lineage) el('mode').value='normal';
   const normal = el('mode').value==='normal';
   const scenario = scenarios[topic];
-  frames = lineage ? ['scala','kafka','spark'].flatMap(key=>scenarios[key].normal.map(f=>({...f,topic:key,title: t(key.toUpperCase()+' · '+f.title.en, key.toUpperCase()+' · '+f.title.tr)})))
+  frames = lineage ? ['scala','kafka','spark'].flatMap(key=>scenarios[key].normal.map(f=>({...f,topic:key,title: glue(key.toUpperCase()+' · ', f.title)})))
     : normal ? scenario.normal : scenario.incident;
   tell('title', lineage ? t('Trace evt-042', 'evt-042’yi izle') : scenario.title);
   tell('scenario', lineage ? t('A fictional event connects three independent examples. Follow its validation, partition and output. Choose a technology to inject a fault.',

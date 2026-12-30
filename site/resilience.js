@@ -1,4 +1,4 @@
-import {count, said, t, write} from './lab-words.js';
+import {count, glue, said, t, write} from './lab-words.js';
 
 const element = id => document.getElementById(id);
 const set = (id, words) => write(element(id), words);
@@ -43,11 +43,11 @@ function showTrials() {
   const order = language => trials.map(trial => routeOf(trial)[language].toLocaleLowerCase(language)).join(' → ');
   set('trial-note', t(`${warmups} warm-up runs before ${trials.length} recorded trials. Recorded order: ${order('en')}.`,
     `Kaydedilen ${trials.length} denemeden önce ${warmups} ısınma koşusu yapıldı. Kayıttaki sıra: ${order('tr')}.`));
-  set('trial-caption', t(`${stageNames[stage].en} · milliseconds`, `${stageNames[stage].tr} · milisaniye`));
+  set('trial-caption', glue(stageNames[stage], t(' · milliseconds', ' · milisaniye')));
   const rows = trials.map((trial, index) => {
     const duration = trial.stages_ms[stage], route = routeOf(trial);
     return row([
-      t(`${index + 1} · ${route.en}`, `${index + 1} · ${route.tr}`), () => numeric(trial.throughput_eps),
+      glue(`${index + 1} · `, route), () => numeric(trial.throughput_eps),
       ...['p50', 'p95', 'p99', 'samples'].map(key => () => numeric(duration[key])),
     ]);
   });
@@ -179,7 +179,7 @@ function benchmarkCase(report) {
     steps: [
       [t('Warm up', 'Isınma'), t(`${warmups} warm-up runs precede the recorded trials.`, `Kaydedilen denemelerden önce ${warmups} ısınma koşusu yapılır.`)],
       ...trials.map((trial, index) => [
-        t(`Trial ${index + 1} · ${routeOf(trial).en}`, `Deneme ${index + 1} · ${routeOf(trial).tr}`),
+        glue(t(`Trial ${index + 1}`, `Deneme ${index + 1}`), ' · ', routeOf(trial)),
         () => t(`Partition counts were ${trial.partition_counts.join(' / ')}. The Spark backlog fell from ${trial.peak_stream_lag} to ${trial.final_stream_lag}. Restart throughput was ${numeric(trial.throughput_eps, RATE)}.`,
           `Bölümlerdeki olay sayısı ${trial.partition_counts.join(' / ')}. Spark’ın kuyruğu ${trial.peak_stream_lag} olaydan ${trial.final_stream_lag} olaya indi. Yeniden başladıktan sonraki verim ${numeric(trial.throughput_eps, RATE)}.`),
       ]),

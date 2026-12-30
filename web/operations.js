@@ -1,4 +1,4 @@
-import {count, said, t, write} from './lab-words.js';
+import {count, glue, reporter, said, t, write} from './lab-words.js';
 
 const element = id => document.getElementById(id);
 const set = (id, words) => write(element(id), words);
@@ -15,21 +15,33 @@ const action = {
     'Kaynağın neden göndermediğini araştır. Girdi yeniden başlayınca commit edilen son olayın yine taze olduğunu doğrula.'),
 };
 // The report comes from pipeline/operations.py and has these words in English only.
-const TURKISH = {
-  'Consumer slowdown and recovery': 'Tüketici yavaşlıyor',
-  'Upstream delivery stalls': 'Kaynaktan veri gelmiyor',
-  'Input rate stayed flat while consumer capacity fell. The queue grew and older events took longer to reach the consumer. Restored capacity above the input rate cleared the backlog.':
-    'Girdi hızı aynı kaldı ama tüketicinin kapasitesi düştü. Kuyruk büyüdü ve eski olaylar tüketiciye daha geç ulaştı. Kapasite girdi hızının üstüne çıkınca kuyruk eridi.',
-  'The source stopped producing events while consumer capacity stayed available. Lag remained at zero even as published data grew stale. Delivery resumed after the source recovered.':
-    'Tüketicinin kapasitesi yerindeyken kaynak olay üretmeyi bıraktı. Yayımlanan veri eskidi ama gecikme sıfırda kaldı. Kaynak toparlanınca veri yeniden gelmeye başladı.',
-  Baseline: 'Normal durum', 'Consumer slows': 'Tüketici yavaşlıyor', 'Queue grows': 'Kuyruk büyüyor', 'Capacity restored': 'Kapasite geri geldi',
-  'Backlog cleared': 'Kuyruk eridi', Recovered: 'Toparlandı', 'Source pauses': 'Kaynak duruyor', 'Freshness warning': 'Tazelik uyarısı',
-  'Source still paused': 'Kaynak hâlâ duruyor', 'Freshness breach': 'Tazelik sınırı aşıldı', 'Delivery resumes': 'Veri yeniden geliyor',
-  'Data freshness exceeded the SLO': 'Verinin yaşı SLO sınırını aştı', 'Consumer lag exceeded the SLO': 'Tüketici gecikmesi SLO sınırını aştı',
-  'P95 latency exceeded the SLO': 'P95 gecikme süresi SLO sınırını aştı', 'One or more consumer commits failed': 'Tüketicinin en az bir commit’i başarısız oldu',
-  Healthy: 'Sağlıklı', Degraded: 'Aksıyor', Critical: 'Kritik',
-};
-const reported = words => t(words, TURKISH[words] ?? words);
+const TWINS = [
+  t('Consumer slowdown and recovery', 'Tüketici yavaşlıyor'),
+  t('Upstream delivery stalls', 'Kaynaktan veri gelmiyor'),
+  t('Input rate stayed flat while consumer capacity fell. The queue grew and older events took longer to reach the consumer. Restored capacity above the input rate cleared the backlog.',
+    'Girdi hızı aynı kaldı ama tüketicinin kapasitesi düştü. Kuyruk büyüdü ve eski olaylar tüketiciye daha geç ulaştı. Kapasite girdi hızının üstüne çıkınca kuyruk eridi.'),
+  t('The source stopped producing events while consumer capacity stayed available. Lag remained at zero even as published data grew stale. Delivery resumed after the source recovered.',
+    'Tüketicinin kapasitesi yerindeyken kaynak olay üretmeyi bıraktı. Yayımlanan veri eskidi ama gecikme sıfırda kaldı. Kaynak toparlanınca veri yeniden gelmeye başladı.'),
+  t('Baseline', 'Normal durum'),
+  t('Consumer slows', 'Tüketici yavaşlıyor'),
+  t('Queue grows', 'Kuyruk büyüyor'),
+  t('Capacity restored', 'Kapasite geri geldi'),
+  t('Backlog cleared', 'Kuyruk eridi'),
+  t('Recovered', 'Toparlandı'),
+  t('Source pauses', 'Kaynak duruyor'),
+  t('Freshness warning', 'Tazelik uyarısı'),
+  t('Source still paused', 'Kaynak hâlâ duruyor'),
+  t('Freshness breach', 'Tazelik sınırı aşıldı'),
+  t('Delivery resumes', 'Veri yeniden geliyor'),
+  t('Data freshness exceeded the SLO', 'Verinin yaşı SLO sınırını aştı'),
+  t('Consumer lag exceeded the SLO', 'Tüketici gecikmesi SLO sınırını aştı'),
+  t('P95 latency exceeded the SLO', 'P95 gecikme süresi SLO sınırını aştı'),
+  t('One or more consumer commits failed', 'Tüketicinin en az bir commit’i başarısız oldu'),
+  t('Healthy', 'Sağlıklı'),
+  t('Degraded', 'Aksıyor'),
+  t('Critical', 'Kritik'),
+];
+const reported = reporter(TWINS);
 const SECONDS = t('s', 'sn'), EVENTS = t('events', 'olay'), RATE = t('events/s', 'olay/sn');
 let report;
 
@@ -56,7 +68,7 @@ function showMeasurement(measured) {
   set('measured-peak', metric(measured.peak_lag, EVENTS));
   const captured = new Date(measured.captured_at).toISOString();
   const capture = recorded ? t('Build-time measurement', 'Derleme sırasında ölçüldü') : t('Measurement completed', 'Ölçüm tamamlandı');
-  write(feedback, t(`${capture.en} · ${captured} · ${measured.events} events committed.`, `${capture.tr} · ${captured} · ${measured.events} olay commit edildi.`));
+  write(feedback, glue(capture, ` · ${captured} · `, t(`${measured.events} events committed.`, `${measured.events} olay commit edildi.`)));
   element('measured-metrics').hidden = false;
   set('measured-samples', () => t(`${measured.samples} latency samples · ${measured.attempts} attempts · ${count(measured.error_rate * 100, 3)} % errors.`,
     `${measured.samples} süre örneği · ${measured.attempts} deneme · %${count(measured.error_rate * 100, 3)} hata.`));
@@ -80,7 +92,7 @@ function showMeasurement(measured) {
 function showWindow(index) {
   const window = report.simulations[scenario.value].timeline[index], stage = reported(window.stage);
   slider.value = index;
-  write(slider, t(`Second ${window.second}, ${stage.en}`, `${window.second}. saniye, ${stage.tr}`), 'aria-valuetext');
+  write(slider, glue(t(`Second ${window.second}`, `${window.second}. saniye`), ', ', stage), 'aria-valuetext');
   set('time-label', t(`t+${window.second}s`, `t+${window.second} sn`));
   set('stage', stage);
   const health = element('pipeline-health');
@@ -116,7 +128,7 @@ function showScenario() {
     step.dataset.index = index;
     step.toggleAttribute('data-alert', window.alerts.length > 0);
     const stage = reported(window.stage);
-    write(step, t(`Second ${window.second}, ${stage.en}, lag ${window.lag}`, `${window.second}. saniye, ${stage.tr}, gecikme ${window.lag}`), 'aria-label');
+    write(step, glue(t(`Second ${window.second}`, `${window.second}. saniye`), ', ', stage, ', ', t(`lag ${window.lag}`, `gecikme ${window.lag}`)), 'aria-label');
     track.className = 'bar-track';
     track.setAttribute('aria-hidden', 'true');
     bar.className = 'bar';

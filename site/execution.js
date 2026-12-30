@@ -1,12 +1,10 @@
-import {t,write} from './lab-words.js';
+import {glue,numbers as fmt,reporter,t,write} from './lab-words.js';
 
 const el=id=>document.getElementById(id);
 const make=(tag,words)=>{
   const item=document.createElement(tag);
   return words===undefined?item:write(item,words);
 };
-/** A number in both languages: 1,277.5 in English is 1.277,5 in Turkish. */
-const fmt=n=>t(n.toLocaleString('en-US'),n.toLocaleString('tr-TR'));
 const text=(id,words)=>write(el(id),words);
 const json=(id,value)=>{el(id).textContent=JSON.stringify(value,null,2);};
 el('present').onclick=()=>el('present').setAttribute('aria-pressed',document.body.classList.toggle('show'));
@@ -39,35 +37,53 @@ const trades={
     'Taramada bölüm filtresi var mı, ona bak. Daha az dosya okumak, toplama başlamadan önce yapılacak işi azaltabilir.')
 };
 // The experiment has the same name as in the picture above the lab.
-const names={join:'Birleştirme',salting:'Tuzlama',aqe:'AQE',cache:'Önbellek',repartition:'Bölümleme',pruning:'Budama'};
+const names={join:t('join','Birleştirme'),salting:t('salting','Tuzlama'),aqe:t('aqe','AQE'),cache:t('cache','Önbellek'),repartition:t('repartition','Bölümleme'),pruning:t('pruning','Budama')};
 // The evidence comes from lakehouse/execution/ and lakehouse/incidents/ and has these words in English only.
-const TURKISH={
-  'Sort merge vs broadcast':'Sıralayarak birleştirme ve herkese dağıtma','Sort merge':'Sıralayarak birleştirme','Broadcast hash':'Herkese dağıtarak birleştirme',
-  'Hot key vs salted hot key':'Yoğun anahtar ve tuzlanmış hâli','Unsalted sort merge':'Tuzlamadan birleştirme','Salted sort merge':'Tuzlayarak birleştirme',
-  'Static vs adaptive skew join':'Dengesiz veride sabit ve uyarlanan plan','AQE off':'AQE kapalı','AQE skew split':'AQE yoğun bölümü bölüyor',
-  'Recompute vs reuse cache':'Yeniden hesaplama ve önbellekten okuma','Recompute hash':'Yeniden hesaplama','Reuse materialized cache':'Önbellekten okuma',
-  'Repartition vs coalesce':'Repartition ve coalesce','Repartition to four':'Repartition ile dört bölüm','Coalesce to four':'Coalesce ile dört bölüm',
-  'All partitions vs partition pruning':'Bütün bölümler ve bölüm budama','Aggregate all days':'Bütün günleri topla','Filter one day first':'Önce tek günü seç',
-  SUCCEEDED:'Başarılı',FAILED:'Başarısız',passed:'deneme geçti',failed:'deneme geçmedi',
-  'Slow partition':'Yavaş bölüm','Sleep for 1.2 seconds in Spark partition 1.':'Spark’ın 1 numaralı bölümünü 1,2 saniye beklet.',
-  'Successful Spark tasks returned partition-local timings. Partition 1 became a straggler.':'Başarılı Spark görevleri kendi bölümlerinin sürelerini bildirdi. 1 numaralı bölüm geride kaldı.',
-  'All four partitions returned their expected row counts.':'Dört bölümün hepsi beklenen satır sayısını verdi.',
-  'Missing shuffle data':'Eksik shuffle verisi','Remove one synthetic shuffle data file after a successful action and repeat the action.':'Başarılı bir işlemden sonra, uydurma veriyle oluşan shuffle dosyalarından birini sil ve işlemi tekrarla.',
-  'Spark recorded a fetch failure for the missing block.':'Spark, eksik parça için bir okuma hatası kaydetti.',
-  'Spark recomputed the shuffle and returned identical per-key sums.':'Spark shuffle’ı yeniden hesapladı ve her anahtar için aynı toplamı verdi.',
-  'JVM heap allocation failure':'JVM’in belleği yetmiyor','Request a single driver-heap buffer larger than the JVM maximum.':'Spark’ı yöneten süreçte (driver), JVM’in üst sınırından büyük tek parça bellek iste.',
-  'The driver JVM threw java.lang.OutOfMemoryError.':'Bu sürecin JVM’i java.lang.OutOfMemoryError hatası verdi.',
-  'A subsequent Spark aggregation in the same driver returned 28.':'Aynı süreçte ardından çalışan bir Spark toplaması 28 sonucunu verdi.',
-  'Checkpoint restart across driver JVMs':'Kontrol noktasından yeni bir JVM ile devam',
-  'Stop a streaming driver after its first committed batch. Start a fresh driver against the same checkpoint and file sink.':'Akışı yöneten süreci (driver), commit edilen ilk partiden sonra durdur. Aynı kontrol noktası ve aynı dosya hedefiyle yeni bir süreç başlat.',
-  'The second driver opened the same query ID with a new run ID.':'İkinci süreç aynı sorgu kimliğini yeni bir koşu kimliğiyle açtı.',
-  'Only the new file was appended. The Parquet sink contained each of four event IDs once.':'Yalnızca yeni dosya eklendi. Parquet hedefinde dört olay kimliğinin her biri bir kez vardı.',
-  'Executor replacement':'Executor’ın yenisiyle değişmesi',
-  'Ask the standalone scheduler to kill and replace the disposable executor after a complete action.':'Bir işlem bittikten sonra, Spark’ın kendi zamanlayıcısından geçici executor’ı durdurup yerine yenisini koymasını iste.',
-  'Spark removed the original executor and registered another executor.':'Spark ilk executor’ı listeden çıkardı ve başka bir executor kaydetti.',
-  'The replacement executor returned the same 80 scored events.':'Yerine gelen executor, puanlanan aynı 80 olayı verdi.',
-};
-const reported=words=>t(words,TURKISH[words]??words);
+const TWINS=[
+  t('Sort merge vs broadcast','Sıralayarak birleştirme ve herkese dağıtma'),
+  t('Sort merge','Sıralayarak birleştirme'),
+  t('Broadcast hash','Herkese dağıtarak birleştirme'),
+  t('Hot key vs salted hot key','Yoğun anahtar ve tuzlanmış hâli'),
+  t('Unsalted sort merge','Tuzlamadan birleştirme'),
+  t('Salted sort merge','Tuzlayarak birleştirme'),
+  t('Static vs adaptive skew join','Dengesiz veride sabit ve uyarlanan plan'),
+  t('AQE off','AQE kapalı'),
+  t('AQE skew split','AQE yoğun bölümü bölüyor'),
+  t('Recompute vs reuse cache','Yeniden hesaplama ve önbellekten okuma'),
+  t('Recompute hash','Yeniden hesaplama'),
+  t('Reuse materialized cache','Önbellekten okuma'),
+  t('Repartition vs coalesce','Repartition ve coalesce'),
+  t('Repartition to four','Repartition ile dört bölüm'),
+  t('Coalesce to four','Coalesce ile dört bölüm'),
+  t('All partitions vs partition pruning','Bütün bölümler ve bölüm budama'),
+  t('Aggregate all days','Bütün günleri topla'),
+  t('Filter one day first','Önce tek günü seç'),
+  t('SUCCEEDED','Başarılı'),
+  t('FAILED','Başarısız'),
+  t('passed','deneme geçti'),
+  t('failed','deneme geçmedi'),
+  t('Slow partition','Yavaş bölüm'),
+  t('Sleep for 1.2 seconds in Spark partition 1.','Spark’ın 1 numaralı bölümünü 1,2 saniye beklet.'),
+  t('Successful Spark tasks returned partition-local timings. Partition 1 became a straggler.','Başarılı Spark görevleri kendi bölümlerinin sürelerini bildirdi. 1 numaralı bölüm geride kaldı.'),
+  t('All four partitions returned their expected row counts.','Dört bölümün hepsi beklenen satır sayısını verdi.'),
+  t('Missing shuffle data','Eksik shuffle verisi'),
+  t('Remove one synthetic shuffle data file after a successful action and repeat the action.','Başarılı bir işlemden sonra, uydurma veriyle oluşan shuffle dosyalarından birini sil ve işlemi tekrarla.'),
+  t('Spark recorded a fetch failure for the missing block.','Spark, eksik parça için bir okuma hatası kaydetti.'),
+  t('Spark recomputed the shuffle and returned identical per-key sums.','Spark shuffle’ı yeniden hesapladı ve her anahtar için aynı toplamı verdi.'),
+  t('JVM heap allocation failure','JVM’in belleği yetmiyor'),
+  t('Request a single driver-heap buffer larger than the JVM maximum.','Spark’ı yöneten süreçte (driver), JVM’in üst sınırından büyük tek parça bellek iste.'),
+  t('The driver JVM threw java.lang.OutOfMemoryError.','Bu sürecin JVM’i java.lang.OutOfMemoryError hatası verdi.'),
+  t('A subsequent Spark aggregation in the same driver returned 28.','Aynı süreçte ardından çalışan bir Spark toplaması 28 sonucunu verdi.'),
+  t('Checkpoint restart across driver JVMs','Kontrol noktasından yeni bir JVM ile devam'),
+  t('Stop a streaming driver after its first committed batch. Start a fresh driver against the same checkpoint and file sink.','Akışı yöneten süreci (driver), commit edilen ilk partiden sonra durdur. Aynı kontrol noktası ve aynı dosya hedefiyle yeni bir süreç başlat.'),
+  t('The second driver opened the same query ID with a new run ID.','İkinci süreç aynı sorgu kimliğini yeni bir koşu kimliğiyle açtı.'),
+  t('Only the new file was appended. The Parquet sink contained each of four event IDs once.','Yalnızca yeni dosya eklendi. Parquet hedefinde dört olay kimliğinin her biri bir kez vardı.'),
+  t('Executor replacement','Executor’ın yenisiyle değişmesi'),
+  t('Ask the standalone scheduler to kill and replace the disposable executor after a complete action.','Bir işlem bittikten sonra, Spark’ın kendi zamanlayıcısından geçici executor’ı durdurup yerine yenisini koymasını iste.'),
+  t('Spark removed the original executor and registered another executor.','Spark ilk executor’ı listeden çıkardı ve başka bir executor kaydetti.'),
+  t('The replacement executor returned the same 80 scored events.','Yerine gelen executor, puanlanan aynı 80 olayı verdi.'),
+];
+const reported=reporter(TWINS);
 const metrics=[
   [t('Action (ms)','İşlem (ms)'),'elapsed_ms'],[t('Task GC sum (ms)','Görevlerin GC toplamı (ms)'),'gc_ms'],[t('Tasks','Görev'),'task_count'],['P50 (ms)','task_p50_ms'],['P95 (ms)','task_p95_ms'],
   ['P99 (ms)','task_p99_ms'],[t('Shuffle read (B)','Shuffle okuma (B)'),'shuffle_read_bytes'],[t('Shuffle write (B)','Shuffle yazma (B)'),'shuffle_write_bytes'],
@@ -95,8 +111,8 @@ let snapshot;
 function compare(exp){
   text('title',reported(exp.title));
   const median=r=>r.samples.map(s=>s.elapsed_ms).sort((a,b)=>a-b)[1], [before,after]=[exp.baseline,exp.optimized].map(median);
-  text('trade',t(trades[exp.id].en+' Median of three runs after warm-up: '+before+' ms → '+after+' ms.',
-    trades[exp.id].tr+' Isınmadan sonraki üç koşunun ortancası: '+fmt(before).tr+' ms → '+fmt(after).tr+' ms.'));
+  text('trade',glue(trades[exp.id],t(' Median of three runs after warm-up: '+before+' ms → '+after+' ms.',
+    ' Isınmadan sonraki üç koşunun ortancası: '+fmt(before).tr+' ms → '+fmt(after).tr+' ms.')));
   text('parity',exp.parity===true?t('Results matched','Sonuçlar aynı'):t('Check parity evidence','Eşitliğin kanıtına bak'));
   const pair=[exp.baseline,exp.optimized];
   el('run').replaceChildren(...pair[0].samples.map((_,i)=>write(new Option('',i),t('Run '+(i+1),'Koşu '+(i+1)))));
@@ -112,12 +128,12 @@ function compare(exp){
       for(const r of pair)write(row.insertCell(),fmt(r.samples[idx][key]));
     }
     const run=exp[el('side').value], sample=run.samples[idx], ids=sample.job_ids.join(', ');
-    text('jobs',t(run.label+' · Job IDs '+ids+' · select a stage and a task',reported(run.label).tr+' · İş kimlikleri '+ids+' · bir aşama ve bir görev seç'));
+    text('jobs',glue(reported(run.label),t(' · Job IDs '+ids+' · select a stage and a task',' · İş kimlikleri '+ids+' · bir aşama ve bir görev seç')));
     const showStages=stages=>choices('stages',stages,s=>t('Stage '+s.id,'Aşama '+s.id),trace);
     choices('joblist',[null,...sample.job_ids],id=>id===null?t('All jobs','Bütün işler'):t('Job '+id,'İş '+id),id=>{
       const job=snapshot.jobs.find(j=>j.jobId===id);
       const stages=job?sample.stages.filter(s=>job.stageIds.includes(s.id)):sample.stages;
-      text('jobinfo',job?t(job.status+' · '+job.numTasks+' tasks · '+stages.length+' measured stages',reported(job.status).tr+' · '+job.numTasks+' görev · '+stages.length+' ölçülen aşama'):
+      text('jobinfo',job?glue(reported(job.status),t(' · '+job.numTasks+' tasks · '+stages.length+' measured stages',' · '+job.numTasks+' görev · '+stages.length+' ölçülen aşama')):
         t('Select a job to restrict the stage list.','Aşama listesini daraltmak için bir iş seç.'));
       if(!stages.length){
         for(const key of ['stages','tasks'])el(key).replaceChildren();
@@ -138,14 +154,14 @@ fetch('./execution.json').then(r=>r.json()).then(data=>{
   text('executor',t('Executor '+executor.id+' · '+executor.totalCores+' cores · '+executor.completedTasks+' tasks across the application · '+executor.totalGCTime+' ms GC · '+memory.en+' B storage memory at capture',
     'Executor ('+executor.id+') · '+executor.totalCores+' çekirdek · uygulama boyunca '+executor.completedTasks+' görev · '+executor.totalGCTime+' ms GC · kayıt anında '+memory.tr+' B saklama belleği'));
   json('ui',data.ui);
-  choices('experiments',data.experiments,e=>t(e.id,names[e.id]??e.id),compare);
+  choices('experiments',data.experiments,e=>names[e.id]??e.id,compare);
 }).catch(()=>text('machine',t('Execution evidence unavailable.','Kaydedilmiş koşulara ulaşılamıyor.')));
 fetch('./incidents.json').then(r=>r.json()).then(data=>{
   text('origin',t('Isolated Spark '+data.spark+' · controlled faults · '+data.generated_utc,'Ayrı ortamdaki Spark '+data.spark+' · bilerek oluşturulan arızalar · '+data.generated_utc));
   const parts={trigger:t('TRIGGER','TETİKLEME'),observed:t('OBSERVED','GÖZLEM'),recovery:t('RECOVERY','KURTARMA')};
   choices('cases',data.cases,c=>reported(c.title),c=>{
     const day=(c.captured_utc||data.generated_utc).slice(0,10);
-    text('case',t(c.title+' · '+c.status+' · '+day,reported(c.title).tr+' · '+reported(c.status).tr+' · '+day));
+    text('case',glue(reported(c.title),' · ',reported(c.status),' · '+day));
     el('steps').replaceChildren();
     for(const [k,label] of Object.entries(parts)){
       const li=make('li');

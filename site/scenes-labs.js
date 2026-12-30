@@ -1,19 +1,19 @@
 // The pictures of the labs. Recorded numbers come from pictures.json, which scripts/pictures.py builds from the evidence.
 import {createFlow, capacity} from './flow-model.js';
 import {batches} from './lakehouse-batches.js';
+import {glue, LANGUAGES, t} from './languages.js';
 import {amount, arrow, bead, box, flag, lamp, line, lines, money, place, text, within} from './scene-kit.js';
 import {calculate, presets} from './sizing.js';
-import {language} from './studio-state.js';
+import {count as exact, language} from './studio-state.js';
 
-const t = (en, tr) => ({en, tr});
-const count = value => value.toLocaleString(language() === 'tr' ? 'tr-TR' : 'en-US', {maximumFractionDigits: 0});
+const count = value => exact(value, 0);
 const sum = values => values.reduce((total, value) => total + value, 0);
 
 /** Marks the kill that the slider has chosen: a bolt above the row. On a phone a frame, because a bolt would cover the words. */
 const struck = (x, y, wide, high, small) => place('kill', x, y, small
   ? `<path class="b-ink" d="M${(wide / 2).toFixed(1)}-2.5l-3.5-5h7z"/><rect class="l-ink" x="-1.5" y="-1.5" width="${(wide + 3).toFixed(1)}" height="${high + 3}" rx="3"/>`
   : '<path class="b-sun" d="M0-3L-7-14H7Z"/><circle class="b-sun" cy="-20" r="10"/>' + line('M2-27l-5 8h6l-5 7', 'ink'));
-const both = (one, two) => t(`${one.en} ${two.en}`, `${one.tr} ${two.tr}`);
+const both = (one, two) => glue(one, ' ', two);
 
 /* ---------- Ingestion: where can the worker die? ---------- */
 
@@ -511,7 +511,7 @@ const outage = {
   draw(state, {small, width, open}) {
     // The same scale for every plan. Otherwise 3 minutes and 10 minutes would look alike. A longer bar is cut and marked.
     const inputs = planOf(state), scale = (width - 12) / 92, zero = 6 + 16 * scale, y = 48, high = 32, room = way => way < 0 ? 15.5 : 75.5;
-    const short = value => (value && value < .01 ? '<' : '') + (value && Math.max(value, .01)).toLocaleString(language() === 'tr' ? 'tr-TR' : 'en-US', {maximumFractionDigits: 2});
+    const short = value => (value && value < .01 ? '<' : '') + exact(value && Math.max(value, .01));
     const sides = [
       {way: -1, now: inputs.replicationLagMinutes, most: inputs.targetRpoMinutes, words: open ? t(`${short(inputs.replicationLagMinutes)} min of data lost`, `${short(inputs.replicationLagMinutes)} dk veri kayıp`) : t('Data lost: ?', 'Kaybolan veri: ?'), rule: 'RPO'},
       {way: 1, now: inputs.restoreMinutes, most: inputs.targetRtoMinutes, words: open ? t(`${short(inputs.restoreMinutes)} min without service`, `${short(inputs.restoreMinutes)} dk hizmet yok`) : t('Time without service: ?', 'Hizmetsiz süre: ?'), rule: 'RTO'},
@@ -729,7 +729,7 @@ const swap = {
 export const WORKERS = {min: 1, max: 4};
 export const allowed = workers => Number.isInteger(workers) && workers >= WORKERS.min && workers <= WORKERS.max;
 const PATH = [t('Call the module', 'Modülü çağır'), t('Check the input', 'Girdiyi denetle'), t('Save the plan', 'Planı kaydet'), t('Apply it', 'Uygula'), t('Clean up', 'Temizle')];
-const number = value => language() === 'tr' ? String(value).replace('.', ',') : String(value);
+const number = value => String(value).replace('.', LANGUAGES[language()].point);
 const gate = {
   id: 'gate', source: 'rule', note: t('The module accepts whole numbers from 1 to 4', 'Modül 1 ile 4 arasındaki tam sayıları kabul eder'),
   ask: t('Terraform is asked for 5 workers, but the module allows 1 to 4. When does it stop?', 'Terraform’dan 5 işleyici isteniyor, ama modül 1 ile 4 arasına izin veriyor. Ne zaman durur?'),

@@ -1,8 +1,8 @@
 // The first picture of the studio: three deliveries set off, two sales arrive.
 import deliveries from './fixture.js';
+import {t} from './languages.js';
 import {bead, box, line, money, text} from './scene-kit.js';
 
-const t = (en, tr) => ({en, tr});
 const TONES = {A: 'ok', B: 'twin'};
 
 /** Which deliveries share a slot when this rule recognises a repeat. "own": the learner has named the deliveries that count. */

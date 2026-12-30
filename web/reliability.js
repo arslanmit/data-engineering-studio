@@ -1,4 +1,4 @@
-import {t, write} from './lab-words.js';
+import {reporter, t, write} from './lab-words.js';
 
 const lab = document.getElementById('reliability');
 const button = lab.querySelector('button[type="submit"]');
@@ -47,32 +47,29 @@ const lessons = {
   },
 };
 
-// The steps come from pipeline/reliability.py and are in English only. $1 stands for a number or an hour of the run.
-const TURKISH = [
-  [/^Establish a baseline$/, 'Başlangıcı kaydet'],
-  [/^DuckDB verified (\d+) events across two closed UTC hours\.$/, 'DuckDB kapanmış iki UTC saatinde $1 olayı doğruladı.'],
-  [/^Inject a late event$/, 'Geç bir olay ekle'],
-  [/^A new arrival belongs to the previously published 11:00 UTC hour\.$/, 'Yeni gelen olay, daha önce yayımlanan 11:00 UTC saatine ait.'],
-  [/^Block the stale publication$/, 'Eskimiş yayını durdur'],
-  [/^The archive guard detected changed source rows and preserved the existing partition\.$/, 'Arşiv, kaynaktaki satırların değiştiğini fark etti ve eldeki bölüme dokunmadı.'],
-  [/^Remove a partition$/, 'Bir bölümü kaldır'],
-  [/^The 11:00 UTC partition moved aside in the disposable workspace\.$/, 'Geçici çalışma alanında 11:00 UTC bölümü kenara alındı.'],
-  [/^Damage a partition$/, 'Bir bölümü boz'],
-  [/^The lab changed the Parquet bytes while keeping the original manifest\.$/, 'Laboratuvar Parquet dosyasının baytlarını değiştirdi, manifest’e dokunmadı.'],
-  [/^Block KPI publication$/, 'KPI yayınını durdur'],
-  [/^The report stopped at (\S+) with reason missing\.$/, 'Rapor $1 saatinde durdu, çünkü bölüm yok.'],
-  [/^The report stopped at (\S+) with reason checksum\.$/, 'Rapor $1 saatinde durdu, çünkü sağlama toplamı tutmuyor.'],
-  [/^Backfill the affected hour$/, 'Etkilenen saati yeniden doldur'],
-  [/^The bounded scheduler pass rebuilt 11:00 UTC from SQLite and kept 12:00 UTC unchanged\.$/, 'Zamanlayıcının sınırlı turu 11:00 UTC saatini SQLite’tan yeniden kurdu, 12:00 UTC saatine dokunmadı.'],
-  [/^Verify recovery$/, 'Kurtarmayı doğrula'],
-  [/^DuckDB matched (\d+) source events and all four KPIs across the repaired range\.$/, 'DuckDB onarılan aralıkta kaynaktaki $1 olayı ve dört KPI’ın hepsini eşleştirdi.'],
-  [/^Prove idempotency$/, 'Eşsonuçluluğu kanıtla'],
-  [/^Repeating the same pass changed neither partition files nor verified totals\.$/, 'Aynı turun tekrarı ne bölüm dosyalarını ne de doğrulanan toplamları değiştirdi.'],
-];
-function reported(words) {
-  const [english, turkish] = TURKISH.find(([pattern]) => pattern.test(words)) ?? [words, words];
-  return t(words, words.replace(english, turkish));
-}
+// The steps come from pipeline/reliability.py and are in English only. {} stands for a number or an hour of the run.
+const reported = reporter([
+  t('Establish a baseline', 'Başlangıcı kaydet'),
+  t('DuckDB verified {} events across two closed UTC hours.', 'DuckDB kapanmış iki UTC saatinde {} olayı doğruladı.'),
+  t('Inject a late event', 'Geç bir olay ekle'),
+  t('A new arrival belongs to the previously published 11:00 UTC hour.', 'Yeni gelen olay, daha önce yayımlanan 11:00 UTC saatine ait.'),
+  t('Block the stale publication', 'Eskimiş yayını durdur'),
+  t('The archive guard detected changed source rows and preserved the existing partition.', 'Arşiv, kaynaktaki satırların değiştiğini fark etti ve eldeki bölüme dokunmadı.'),
+  t('Remove a partition', 'Bir bölümü kaldır'),
+  t('The 11:00 UTC partition moved aside in the disposable workspace.', 'Geçici çalışma alanında 11:00 UTC bölümü kenara alındı.'),
+  t('Damage a partition', 'Bir bölümü boz'),
+  t('The lab changed the Parquet bytes while keeping the original manifest.', 'Laboratuvar Parquet dosyasının baytlarını değiştirdi, manifest’e dokunmadı.'),
+  t('Block KPI publication', 'KPI yayınını durdur'),
+  t('The report stopped at {} with reason missing.', 'Rapor {} saatinde durdu, çünkü bölüm yok.'),
+  t('The report stopped at {} with reason checksum.', 'Rapor {} saatinde durdu, çünkü sağlama toplamı tutmuyor.'),
+  t('Backfill the affected hour', 'Etkilenen saati yeniden doldur'),
+  t('The bounded scheduler pass rebuilt 11:00 UTC from SQLite and kept 12:00 UTC unchanged.',
+    'Zamanlayıcının sınırlı turu 11:00 UTC saatini SQLite’tan yeniden kurdu, 12:00 UTC saatine dokunmadı.'),
+  t('Verify recovery', 'Kurtarmayı doğrula'),
+  t('DuckDB matched {} source events and all four KPIs across the repaired range.', 'DuckDB onarılan aralıkta kaynaktaki {} olayı ve dört KPI’ın hepsini eşleştirdi.'),
+  t('Prove idempotency', 'Eşsonuçluluğu kanıtla'),
+  t('Repeating the same pass changed neither partition files nor verified totals.', 'Aynı turun tekrarı ne bölüm dosyalarını ne de doğrulanan toplamları değiştirdi.'),
+]);
 
 if (recorded) {
   set('reliability-mode', t('Recorded results from isolated Python and DuckDB runs', 'Ayrı ortamdaki Python ve DuckDB koşularından kaydedilen sonuçlar'));

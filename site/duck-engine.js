@@ -1,4 +1,4 @@
-import {fault, reason} from './lab-words.js';
+import {fault, glue, reason, t} from './lab-words.js';
 import {AsyncDuckDB, VoidLogger} from './vendor/duckdb.js';
 
 let stop;
@@ -13,21 +13,21 @@ export async function execute(setup, sql, explain=false, most=1000) {
   cancel();
   const worker = new Worker(new URL('./vendor/duckdb-browser-eh.worker.js', import.meta.url));
   let timer, wait, ready = false;
-  const unavailable = (en, tr) => Object.assign(fault('DuckDB failed to load. '+en, 'DuckDB yüklenemedi. '+tr), {unavailable: true});
+  const unavailable = words => Object.assign(fault(glue(t('DuckDB failed to load. ', 'DuckDB yüklenemedi. '), words)), {unavailable: true});
   const abort = new Promise((_, reject) => {
     stop = () => reject(fault('Query cancelled.', 'Sorgu iptal edildi.'));
-    worker.onerror = () => reject(ready ? fault('DuckDB stopped unexpectedly.', 'DuckDB beklenmedik biçimde durdu.') : unavailable('Its worker did not start.', 'Arka plandaki programı başlamadı.'));
+    worker.onerror = () => reject(ready ? fault('DuckDB stopped unexpectedly.', 'DuckDB beklenmedik biçimde durdu.') : unavailable(t('Its worker did not start.', 'Arka plandaki programı başlamadı.')));
     // The worker reports nothing if it cannot fetch its WebAssembly file. Each part of a slow download starts the wait again.
     wait = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => reject(ready ? fault('Query exceeded 30 seconds.', 'Sorgu 30 saniyeyi aştı.') : unavailable('Nothing arrived for 30 seconds.', '30 saniye boyunca hiçbir şey gelmedi.')), 30000);
+      timer = setTimeout(() => reject(ready ? fault('Query exceeded 30 seconds.', 'Sorgu 30 saniyeyi aştı.') : unavailable(t('Nothing arrived for 30 seconds.', '30 saniye boyunca hiçbir şey gelmedi.'))), 30000);
     };
   });
   wait();
   const current = stop;
   async function run() {
     const db = new AsyncDuckDB(new VoidLogger(), worker);
-    await db.instantiate(new URL('./vendor/duckdb-eh.wasm', import.meta.url).href, null, wait).catch(error => { throw unavailable(reason(error).en, reason(error).tr); });
+    await db.instantiate(new URL('./vendor/duckdb-eh.wasm', import.meta.url).href, null, wait).catch(error => { throw unavailable(reason(error)); });
     ready = true;
     wait();
     const con = await db.connect();

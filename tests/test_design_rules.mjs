@@ -28,6 +28,7 @@ for name, text in modules(every_choice=True).items():
 (site / "package.json").write_text('{"type": "module"}')
 `, site], {cwd: root});
 const load = name => import(pathToFileURL(join(site, name)));
+const {OFFERED: languages} = await load('languages.js'), others = languages.filter(code => code !== 'en');
 const {stations, stops, stopAt} = await load('stops.js');
 const state = await load('studio-state.js');
 const learn = await load('scenes-learn.js'), home = await load('scenes-home.js'), labs = await load('scenes-labs.js');
@@ -40,7 +41,6 @@ const pages = Object.fromEntries([...readdirSync(join(root, 'site')).filter(name
 /* The local Studio has a page for each mission. It opens with Purchase Replay. */
 const missions = Object.fromEntries(stops.filter(stop => stop.kind === 'mission').map(({mission}) => [mission, read(`web/${mission === 'purchase' ? 'index' : mission}.html`)]));
 const everyPage = [...Object.entries(pages), ...Object.entries(missions).map(([name, html]) => ['local ' + name, html])];
-const languages = ['en', 'tr'];
 const both = (words, where) => {
   for (const language of languages) assert.ok(typeof words?.[language] === 'string' && words[language].trim(), `${where} has no text in "${language}"`);
 };
@@ -106,29 +106,31 @@ test('a mission of the local Studio shows the picture of its stop, and nothing e
   assert.deepEqual(names('web/home.js'), names('site/home.js'), 'the local Studio replaces this file with one of its own');
 });
 
-test('fixed headings of a lab have a Turkish twin', () => {
+test('fixed headings of a lab have a twin in each language', () => {
   // The atlas is an English document for print.
   for (const [name, html] of Object.entries(pages)) if (![...HUBS, 'atlas'].includes(name)) {
     for (const [, level, attributes, words] of html.slice(html.indexOf('<main')).matchAll(/<(h1|h2)\b([^>]*)>(.*?)<\/\1>/gs)) {
       if (!words.replace(/<[^>]+>/g, '').trim() || /id="exercise-title"/.test(attributes)) continue;
-      assert.match(attributes, /data-tr="[^"]+"/, `${name}: <${level}> "${words}" has no data-tr`);
+      for (const code of others) assert.match(attributes, RegExp(`data-${code}="[^"]+"`), `${name}: <${level}> "${words}" has no data-${code}`);
     }
-    for (const [, twin, inside] of html.matchAll(/data-tr="([^"]+)"[^>]*>(.*?)<\/(?:h1|h2|h3|p|summary)>/gs))
+    for (const code of others) for (const [, twin, inside] of html.matchAll(RegExp(`data-${code}="([^"]+)"[^>]*>(.*?)</(?:h1|h2|h3|p|summary)>`, 'gs')))
       for (const [, number] of twin.matchAll(/\{(\d)/g)) assert.ok(count(inside, /<(?!\/)/g) > Number(number), `${name}: "${twin}" asks for an element that is not there`);
   }
 });
 
-test('the Turkish twins of the local server belong to messages that it can say', async () => {
+test('the twins of the local server belong to messages that it can say', async () => {
   const {TWINS, reported} = await load('runner-words.js');
   // A long text goes over several lines of the program, and a changing part has a name there.
   const said = ['lakehouse/runner/server.py', 'lakehouse/runner/programs.py', 'lakehouse/grading.py', 'workspace_runner/runs.py', 'workspace_runner/store.py', 'workspace_runner/lab.py', 'ingestion/lab.py']
     .map(read).join('\n').replace(/"\s*\n\s*f?"/g, '');
-  for (const [english, turkish] of Object.entries(TWINS)) {
-    for (const part of english.split('{}')) assert.ok(said.includes(part), `nobody says "${english}" any more`);
-    assert.equal(count(turkish, /\{\}/g), count(english, /\{\}/g), `"${turkish}" loses a part`);
-    assert.deepEqual(reported(english.replaceAll('{}', '7')), {en: english.replaceAll('{}', '7'), tr: turkish.replaceAll('{}', '7')});
+  for (const words of TWINS) {
+    for (const part of words.en.split('{}')) assert.ok(said.includes(part), `nobody says "${words.en}" any more`);
+    for (const code of languages) {
+      assert.equal(count(words[code], /\{\}/g), count(words.en, /\{\}/g), `"${words[code]}" loses a part`);
+      assert.equal(reported(words.en.replaceAll('{}', '7'))[code], words[code].replaceAll('{}', '7'));
+    }
   }
-  assert.deepEqual(reported('Something new.'), {en: 'Something new.', tr: 'Something new.'});
+  assert.deepEqual(reported('Something new.'), {en: 'Something new.'});
 });
 
 test('nothing on a page comes from another server', () => {

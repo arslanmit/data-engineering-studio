@@ -1,6 +1,7 @@
 import {execute, cancel} from './duck-engine.js';
 import {batches} from './lakehouse-batches.js';
-import {reason, t, write} from './lab-words.js';
+import {glue, reason, t, write} from './lab-words.js';
+import {money} from './studio-state.js';
 
 const el = id => document.getElementById(id);
 const tell = (id,words) => write(el(id),words);
@@ -79,8 +80,8 @@ function render() {
     const b=document.createElement('button');
     b.id=key;
     b.textContent=key.toUpperCase();
-    const value=document.createElement('b'), dollars=(s.gold.reduce((a,r)=>a+r[1],0)/100).toFixed(2);
-    write(value,key==='gold'?t('$'+dollars,dollars.replace('.',',')+' $'):t(s[key].length+' rows',s[key].length+' satır'));
+    const value=document.createElement('b'), cents=s.gold.reduce((a,r)=>a+r[1],0);
+    write(value,key==='gold'?()=>money(cents):t(s[key].length+' rows',s[key].length+' satır'));
     b.append(value);
     b.onclick=()=>{ layer=key; preview(); };
     el('layers').append(b);
@@ -88,11 +89,11 @@ function render() {
   el('pipeline').classList.toggle('crash',s.crash);
   const place=s.cp+' / '+batches.length, retries=s.bronze.length-s.silver.length-s.rejected.length;
   tell('checkpoint',t('Checkpoint '+place+' · '+s.rejected.length+' rejected · '+retries+' retries','Kontrol noktası '+place+' · '+s.rejected.length+' ret · '+retries+' tekrar'));
-  const before=past?t('Historical snapshot. Select latest to continue. ','Bu eski bir anlık görüntü. Devam etmek için en yenisini seç. '):t('','');
+  const before=past?t('Historical snapshot. Select latest to continue. ','Bu eski bir anlık görüntü. Devam etmek için en yenisini seç. '):'';
   const now=s.crash?t('Silver committed. Gold is stale. Replay batch '+(s.cp+1)+' from the previous checkpoint.','Silver commit edildi. Gold eski kaldı. '+(s.cp+1)+'. partiyi önceki kontrol noktasından yeniden işle.'):
     s.cp===1?t('Batch 1 committed. Inspect Silver, then interrupt the next batch.','1. parti commit edildi. Silver’a bak, sonra sıradaki partiyi yarıda kes.'):
     t('Gold reconciled. Channel added without rewriting old events. '+(s.cp===batches.length?'All batches processed.':''),'Gold yine Silver ile uyumlu. Kanal sütunu, eski olaylar yeniden yazılmadan eklendi. '+(s.cp===batches.length?'Bütün partiler işlendi.':''));
-  tell('log',t(before.en+now.en,before.tr+now.tr));
+  tell('log',glue(before,now));
   el('recover').disabled=past||!s.crash;
   el('next').disabled=el('fail').disabled=past||s.crash||s.cp===batches.length;
   preview();
@@ -146,9 +147,9 @@ el('run').onclick=async()=>{
     if(token!==attempt) return;
     table('result',columns,rows);
     const pass=columns.join(',')==='player_id,revenue_cents' && JSON.stringify(rows)===JSON.stringify(aggregate(s.silver));
-    const grade=!deadline?t('',''):Date.now()>deadline?t('Time expired · ','Süre doldu · '):pass?t('Correct · ','Doğru · '):t('Review grouping, aliases and order · ','Gruplamaya, sütun adlarına ve sıraya bak · ');
+    const grade=!deadline?'':Date.now()>deadline?t('Time expired · ','Süre doldu · '):pass?t('Correct · ','Doğru · '):t('Review grouping, aliases and order · ','Gruplamaya, sütun adlarına ve sıraya bak · ');
     const took=elapsedMs.toFixed(1);
-    tell('feedback',t(grade.en+rows.length+' rows · '+took+' ms in DuckDB',grade.tr+rows.length+' satır · DuckDB’de '+took.replace('.',',')+' ms'));
+    tell('feedback',glue(grade,t(rows.length+' rows · '+took+' ms in DuckDB',rows.length+' satır · DuckDB’de '+took.replace('.',',')+' ms')));
   } catch(e) {
     if(token===attempt) tell('feedback',reason(e));
   } finally {

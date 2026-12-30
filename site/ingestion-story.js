@@ -1,5 +1,7 @@
-/* Turn the rows of one run into steps, sentences and tables, in English and Turkish. Nothing here touches the document, so Node can test it. */
-const t=(en,tr)=>({en,tr}), NOTHING=t('','');
+/* Turn the rows of one run into steps, sentences and tables, in each language. Nothing here touches the document, so Node can test it. */
+import {every,glue,t} from './languages.js';
+
+const NOTHING=every(()=>'');
 export const ORDERS={after_data:t('After the data','Veriden sonra'),with_data:t('One transaction','Tek işlem'),before_data:t('Before the data','Veriden önce')};
 export const OUTCOMES={
   exact:t('Every award exactly once','Her ödül tam bir kez'),
@@ -95,7 +97,7 @@ export function story({request:{save_cursor:order},datasets},feed){
         after_data:t(`${content.en} ${are} saved. ${still().en}`,`${content.tr} kaydedildi. ${still().tr}`),
         with_data:t(`${content.en} ${are} written, but the transaction is still open. The cursor is its next write.`,`${content.tr} yazıldı, ama işlem (transaction) hâlâ açık. Sırada yer imini yazmak var.`),
         before_data:t(`The cursor already says ${cursor}. ${content.en} ${are} only in memory.`,`Yer imi şimdiden ${cursor} diyor. ${content.tr} ise yalnızca bellekte.`)}[order];
-      told=t(now.en+' What if the worker dies now?',now.tr+' İşçi tam şimdi ölürse ne olur?');
+      told=glue(now,t(' What if the worker dies now?',' İşçi tam şimdi ölürse ne olur?'));
     }else if(row.event==='found'){
       // The supervisor read this from the database after the worker had died.
       const quit=status===1;
@@ -124,7 +126,7 @@ export function story({request:{save_cursor:order},datasets},feed){
 
 /* One [choice, consequence] pair for each decision. A sentence may only claim what this run observed. */
 export function decisions({request:{save_cursor:order,dedupe_key:key,crash,rate_limit,repeated_page},datasets,verdict}){
-  const {missing,duplicated,exactly_once}=verdict, twice=list(duplicated), calm=(en,tr)=>t('No worker died, so the order had no effect. '+en,'Hiçbir işçi ölmedi, bu yüzden sıranın etkisi olmadı. '+tr);
+  const {missing,duplicated,exactly_once}=verdict, twice=list(duplicated), calm=words=>glue(t('No worker died, so the order had no effect. ','Hiçbir işçi ölmedi, bu yüzden sıranın etkisi olmadı. '),words);
   const said=[[t('Cursor: '+ORDERS[order].en.toLowerCase(),'Yer imi: '+ORDERS[order].tr.toLocaleLowerCase('tr')),(crash?{
     after_data:t('The page was saved and the cursor was not, so the next worker read A and C a second time. A crash can repeat a page but never skip one. Choose this order when the merge recognizes repeats.',
       'Sayfa kaydedildi ama yer imi kaydedilmedi, bu yüzden sıradaki işçi A ve C’yi ikinci kez okudu. Bir çökme yüzünden sayfa iki kez okunabilir, ama hiçbir sayfa atlanmaz. Birleştirme tekrarları tanıyorsa bu sırayı seç.'),
@@ -133,8 +135,8 @@ export function decisions({request:{save_cursor:order,dedupe_key:key,crash,rate_
     before_data:t('The cursor had already passed A and C when the worker died. No later sync asks for them, nothing reported an error, and C is not even in the raw pages, so no replay can repair this. Never save progress before the work it stands for.',
       'İşçi öldüğünde yer imi A ve C’yi çoktan geçmişti. Sonraki eşitlemeler onları istemez, kimse hata bildirmedi ve C ham sayfalarda bile yok. Bu yüzden yeniden işlemek de bunu onaramaz. İlerlemeyi, temsil ettiği işten önce asla kaydetme.'),
   }:{
-    after_data:calm('A crash would repeat a page.','Bir çökme sayfayı tekrar ettirirdi.'),
-    with_data:calm('A crash would undo both writes.','Bir çökme iki yazmayı da geri alırdı.'),
+    after_data:calm(t('A crash would repeat a page.','Bir çökme sayfayı tekrar ettirirdi.')),
+    with_data:calm(t('A crash would undo both writes.','Bir çökme iki yazmayı da geri alırdı.')),
     before_data:t(`No worker died, so this run cannot show the fault of this order.${exactly_once?' The correct total proves nothing.':''} Kill the worker and run again.`,
       `Hiçbir işçi ölmedi, bu yüzden bu koşu sıranın kusurunu gösteremez.${exactly_once?' Doğru toplam hiçbir şey kanıtlamaz.':''} İşçiyi durdur ve yeniden çalıştır.`),
   })[order]],{
@@ -172,18 +174,18 @@ export function compare({awards,totals,quarantine},feed){
   for(const row of feed)versions.set(row.event_id,(versions.get(row.event_id)||new Map()).set(payload(row),row));
   const wanted=[...versions.keys()].filter(id=>versions.get(id).size===1).sort(), got=awards.map(row=>row.event_id).sort();
   const names=list(Object.entries(times(got)).map(([id,count])=>count>1?`${id} ×${count}`:id),t('nothing','hiçbir şey')), due=list(wanted,t('no award','ödül'));
-  const wrong=(en,tr)=>({right:false,told:t(names.en+en,names.tr+tr)});
-  if(JSON.stringify(got)!==JSON.stringify(wanted))return wrong(`. The feed holds ${due.en}.`,`. Kaynakta ${due.tr} ${wanted.length?'var':'yok'}.`);
+  const wrong=words=>({right:false,told:glue(names,words)});
+  if(JSON.stringify(got)!==JSON.stringify(wanted))return wrong(t(`. The feed holds ${due.en}.`,`. Kaynakta ${due.tr} ${wanted.length?'var':'yok'}.`));
   const changed=awards.filter(row=>!versions.get(row.event_id).has(payload(row))).map(row=>row.event_id).sort();
-  if(changed.length)return wrong(`, but with other values for ${list(changed).en} than the feed.`,`, ama ${list(changed).tr} için kaynaktakinden başka değerlerle.`);
+  if(changed.length)return wrong(t(`, but with other values for ${list(changed).en} than the feed.`,`, ama ${list(changed).tr} için kaynaktakinden başka değerlerle.`));
   for(const {player,points} of awards){
     const {awards:count=0,points:sum=0}=players.get(player)||{};
     players.set(player,{player,awards:count+1,points:sum+points});
   }
-  if([...players.values()].map(text).sort().join()!==totals.map(text).sort().join())return wrong(', each once, but the player totals do not fit.',', birer kez, ama oyuncu toplamları tutmuyor.');
+  if([...players.values()].map(text).sort().join()!==totals.map(text).sort().join())return wrong(t(', each once, but the player totals do not fit.',', birer kez, ama oyuncu toplamları tutmuyor.'));
   const contradicted=[...versions.values()].filter(found=>found.size>1).flatMap(found=>[...found.keys()]).sort();
-  if(quarantine.map(payload).sort().join()!==contradicted.join())return wrong(', each once, but the quarantine does not fit.',', birer kez, ama karantina tutmuyor.');
-  return {right:true,told:got.length?t(names.en+', each once.',names.tr+', birer kez.'):t('no award, and the feed holds none.','hiç ödül yok, kaynakta da yok.')};
+  if(quarantine.map(payload).sort().join()!==contradicted.join())return wrong(t(', each once, but the quarantine does not fit.',', birer kez, ama karantina tutmuyor.'));
+  return {right:true,told:got.length?glue(names,t(', each once.',', birer kez.')):t('no award, and the feed holds none.','hiç ödül yok, kaynakta da yok.')};
 }
 /* Split a script at each semicolon outside of comments and quotes. Drop parts that hold only comments. */
 export const statements=sql=>(sql.match(/(?:--.*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'|"(?:""|[^"])*"|[^;])+/g)||[]).filter(part=>part.replace(/--.*|\/\*[\s\S]*?\*\//g,'').trim());
@@ -195,9 +197,9 @@ export function crashMap({matrix,maps},{save_cursor:chosen,dedupe_key:key,crash}
   const orders=Object.keys(ORDERS), points=Object.fromEntries(feed.map(row=>[row.event_id,row.points]));
   const cell=(ids,base)=>{
     const seen=times(ids), total=ids.reduce((sum,id)=>sum+points[id],0), lost=Object.keys(points).filter(id=>!seen[id]);
-    const gone=list(lost), wrong=[...(lost.length?[t('no '+gone.en,gone.tr+' yok')]:[]),...Object.keys(seen).filter(id=>seen[id]>1).map(id=>t(`${id} ×${seen[id]}`,`${id} ×${seen[id]}`))];
+    const gone=list(lost), wrong=[...(lost.length?[t('no '+gone.en,gone.tr+' yok')]:[]),...Object.keys(seen).filter(id=>seen[id]>1).map(id=>every(()=>`${id} ×${seen[id]}`))];
     const text=language=>total+(wrong.length?': '+wrong.map(words=>words[language]).join(', '):' ✓');
-    return {ids:ids.join(),text:t(text('en'),text('tr')),state:!wrong.length?'exact':base&&base.ids!==ids.join()?'changed':''};
+    return {ids:ids.join(),text:every(text),state:!wrong.length?'exact':base&&base.ids!==ids.join()?'changed':''};
   };
   const never=orders.map(order=>cell(matrix.find(({request:r})=>r.save_cursor===order&&r.dedupe_key===key&&!r.crash&&!r.repeated_page&&!r.rate_limit).datasets.awards.map(row=>row.event_id)));
   const kills=orders.map(order=>maps.find(({request:r})=>r.save_cursor===order&&r.dedupe_key===key&&!r.repeated_page).points);

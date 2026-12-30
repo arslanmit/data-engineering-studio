@@ -1,12 +1,13 @@
 import {fields, presets, calculate} from './sizing.js';
 import {lessons, challenges} from './design-lessons.js';
 import {count as fmt, said, t, write} from './lab-words.js';
+import {LANGUAGES} from './languages.js';
 import {language} from './studio-state.js';
 
 const el = id => document.getElementById(id);
 const local = location.pathname.endsWith('/architecture');
 const pages = local ? 'https://arslanmit.github.io/data-engineering-studio/' : './';
-const usd = n => language() === 'tr' ? fmt(n) + ' $' : '$' + fmt(n);
+const usd = n => LANGUAGES[language()].dollars(fmt(n));
 const node = (tag, words) => {
   const item = document.createElement(tag);
   return words === undefined ? item : write(item, words);
@@ -163,7 +164,7 @@ function render() {
   ]);
   const within = t('Within assumption', 'Hedefin içinde');
   // In English these are the numbers as somebody has typed them.
-  const typed = n => language() === 'tr' ? n.toLocaleString('tr-TR', {maximumFractionDigits:20}) : n;
+  const typed = n => language() === 'en' ? n : fmt(n, 20);
   rows('recovery', [
     [t('RTO target / restore', 'RTO hedefi / geri yükleme'),() => typed(input.targetRtoMinutes) + ' / ' + typed(input.restoreMinutes) + said(t(' min', ' dk'))],
     [t('Restore gap', 'Geri yükleme farkı'),m.rtoMet ? within : () => '+' + fmt(m.rtoGapMinutes) + said(t(' min', ' dk'))],

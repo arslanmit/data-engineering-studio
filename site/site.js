@@ -1,6 +1,7 @@
 import deliveries from './fixture.js';
 import {offered} from './home.js';
-import {show} from './scene-kit.js';
+import {t as text} from './languages.js';
+import {money, show} from './scene-kit.js';
 import {scenes} from './scenes-home.js';
 import {art, evt, sign} from './stop-art.js';
 import {kind} from './studio-shell.js';
@@ -25,7 +26,8 @@ for (const [index, row] of deliveries.entries()) {
   }
 }
 
-const turkish = {
+/* The words of the page itself. The English ones stand in index.html. */
+const TWINS = {tr: {
   localTools: 'Yerel mühendislik araçlarını çalıştır', skip: 'İçeriğe geç',
   title: 'Oyun olaylarından güvenilir kararlara.',
   intro: 'Bir olayla birlikte yedi istasyondan geç. Önce tahmin et, sonra gerçekte ne olduğunu gör ve her durakta bir fikir topla.',
@@ -49,7 +51,7 @@ const turkish = {
   packetsEvidence: 'Corrupted Packets kanıtı', recoveryEvidence: 'Frozen Pipeline kanıtı',
   revenueEvidence: 'Missing Revenue kanıtı', incidentEvidence: 'Ultimate Incident kanıtı',
   ci: 'GitHub Actions test geçmişi',
-};
+}};
 const english = Object.fromEntries(Array.from(document.querySelectorAll('[data-text]'),
   node => [node.dataset.text, node.textContent]));
 const messages = {
@@ -66,7 +68,7 @@ const messages = {
     conflict: 'Aynı kimliğin tutarları çakışıyor. Gelir bekletildi.',
   },
 };
-const t = (en, tr) => say({en, tr});
+const t = (...words) => say(text(...words));
 const mine = stops.filter(offered); // The local Studio has some of the stops. The others lead to the public site.
 
 /* ---------- The way: seven stations with their stops ---------- */
@@ -173,18 +175,11 @@ for (const [index] of deliveries.entries()) {
   container.append(label);
 }
 
-function money(cents) {
-  return new Intl.NumberFormat(language() === 'tr' ? 'tr-TR' : 'en-US', {
-    currency: 'USD', style: 'currency', currencyDisplay: language() === 'tr' ? 'code' : 'symbol',
-  }).format(cents / 100);
-}
-
 const sum = values => Array.from(values).reduce((total, cents) => total + cents, 0);
 
 function render() {
   document.documentElement.lang = language();
-  const strings = language() === 'tr' ? turkish : english;
-  const labels = messages[language()];
+  const strings = TWINS[language()] ?? english, labels = say(messages);
   document.querySelectorAll('[data-text]').forEach(node => {
     node.textContent = strings[node.dataset.text];
   });

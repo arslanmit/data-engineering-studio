@@ -1,4 +1,4 @@
-const t = (en, tr) => ({ en, tr });
+import { numbers, t } from './languages.js';
 
 /**
  * Planning model for an event platform. All inputs are scenario assumptions.
@@ -90,11 +90,11 @@ const secondsPerDay = 86_400;
 const bytesPerMB = 1_000_000;
 const bytesPerGB = 1_000_000_000;
 
-/** Says in both languages why the model cannot compute with an input. */
+/** Says in each language why the model cannot compute with an input. */
 class InputError extends RangeError {
-  constructor(en, tr) {
-    super(en);
-    this.words = t(en, tr);
+  constructor(words) {
+    super(words.en);
+    this.words = words;
   }
 }
 
@@ -112,13 +112,13 @@ export function calculate(input = {}) {
   for (const [key, { label, min, max, step }] of Object.entries(fields)) {
     const value = values[key];
     if (!Number.isFinite(value) || value < min || value > max || (step === 1 && !Number.isInteger(value))) {
-      const whole = step === 1, [least, most] = [min, max].map(limit => limit.toLocaleString('tr-TR'));
-      throw new InputError(`${label.en} must be ${whole ? 'a whole number' : 'a finite number'} between ${min} and ${max}.`,
-        `${label.tr}: ${least} ile ${most} arasında bir ${whole ? 'tam sayı' : 'sayı'} gir.`);
+      const whole = step === 1, [least, most] = [min, max].map(numbers);
+      throw new InputError(t(`${label.en} must be ${whole ? 'a whole number' : 'a finite number'} between ${min} and ${max}.`,
+        `${label.tr}: ${least.tr} ile ${most.tr} arasında bir ${whole ? 'tam sayı' : 'sayı'} gir.`));
     }
   }
   if (values.hotDays > values.archiveDays) {
-    throw new InputError('Hot lake retention must fit within total lake retention.', 'Sıcak saklama süresi toplam saklama süresini aşamaz.');
+    throw new InputError(t('Hot lake retention must fit within total lake retention.', 'Sıcak saklama süresi toplam saklama süresini aşamaz.'));
   }
 
   const dailyEvents = values.dau * values.eventsPerPlayer;

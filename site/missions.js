@@ -3,7 +3,7 @@ import {show} from './scene-kit.js';
 import {scenes} from './scenes-learn.js';
 import {sign} from './stop-art.js';
 import {arrive} from './studio-shell.js';
-import {language, state} from './studio-state.js';
+import {language, say, state} from './studio-state.js';
 import {stops} from './stops.js';
 
 const brokenHour = report => report.hours.find(hour => !['verified', 'verified_empty', 'recovered'].includes(hour.status));
@@ -49,7 +49,8 @@ const missions = {
   },
 };
 
-const turkish = {
+/* The questions and answers above in the other languages, and in text the words of the page. The English ones stand in missions.html. */
+const TWINS = {tr: {
   text: {
     title: 'Görev Laboratuvarı', intro: 'Bir oyun stüdyosunda altı olay. Önce tahmin et, sonra Python veri hattının gerçekte ne yaptığını gör.',
     choose: 'Bütün durumları karşılaştır', mission: 'Görev', case: 'Senaryo', source: 'Python kaynak kodunu incele',
@@ -75,23 +76,23 @@ const turkish = {
     question: 'Bozuk paketler ve yeniden başlama için hangi seçimler KPI yayımına izin veriyor?',
     summary: r => r.release ? `KPI yayımlandı. Satış: ${r.sales}. Gelir: ${r.revenue_cents} ABD senti.` : `KPI yayımı engellendi. Kalan kontroller: ${failedGates(r).join(', ')}.`,
   },
-};
-const caseWords = {
+}};
+const caseWords = {tr: {
+  worker: 'işleyici', workers: 'işleyici',
   balanced: 'dengeli', skewed: 'dengesiz', quarantine: 'karantina', discard: 'sil',
   committed: 'kalıcı kontrol noktası', beginning: 'başlangıç', optimistic: 'iyimser kontrol noktası',
   available: 'arşiv mevcut', unavailable: 'arşiv yok', mismatch: 'arşiv eşleşmiyor',
   audit: 'denetle', restore: 'geri yükle', 'Accepted packets': 'Kabul edilen paketler',
   'Quarantined packets': 'Karantinaya alınan paketler',
-};
+}};
 
 function caseLabel(key) {
-  if (locale === 'en') return key.replace(/^1 workers/, '1 worker');
-  return key.split(' · ').map(part => caseWords[part] || part.replace(/ workers$/, ' işleyici')).join(' · ');
+  const plain = key.replace(/^1 workers/, '1 worker'), words = caseWords[language()];
+  return words ? plain.split(' · ').map(part => words[part] ?? part.replace(/workers?$/, name => words[name])).join(' · ') : plain;
 }
 
 const english = Object.fromEntries([...document.querySelectorAll('[data-text]')].map(node => [node.dataset.text, node.textContent]));
-let locale = language();
-const missionCopy = () => (locale === 'tr' ? turkish : missions)[mission.value];
+const missionCopy = () => (TWINS[language()] ?? missions)[mission.value];
 
 const mission = document.querySelector('#mission');
 const choice = document.querySelector('#case');
@@ -110,7 +111,7 @@ function renderCase() {
 }
 
 function drawTabs() {
-  tabs.setAttribute('aria-label', locale === 'tr' ? 'Görevler' : 'Missions');
+  tabs.setAttribute('aria-label', say({en: 'Missions', tr: 'Görevler'}));
   tabs.replaceChildren(...way.map(stop => {
     const here = stop.mission === mission.value, tab = document.createElement(stop.mission === 'purchase' ? 'a' : 'button');
     tab.innerHTML = sign('mission');
@@ -188,8 +189,8 @@ choice.addEventListener('change', () => {
 document.addEventListener('studio-progress', drawTabs);
 
 function renderLanguage() {
-  document.documentElement.lang = locale;
-  const strings = locale === 'tr' ? turkish.text : english;
+  document.documentElement.lang = language();
+  const strings = TWINS[language()]?.text ?? english;
   document.title = strings.title + ' · Data Engineering Studio';
   document.querySelectorAll('[data-text]').forEach(node => {
     node.textContent = strings[node.dataset.text];
@@ -197,9 +198,6 @@ function renderLanguage() {
   renderMission();
   drawTabs();
 }
-document.addEventListener('studio-language', () => {
-  locale = language();
-  renderLanguage();
-});
+document.addEventListener('studio-language', renderLanguage);
 renderLanguage();
 openMission();

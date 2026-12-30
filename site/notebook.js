@@ -1,13 +1,11 @@
 import {studio} from './session.js';
 import {execute} from './duck-engine.js';
-import {fault,reason,report,t,write} from './lab-words.js';
+import {fault,glue,numbers,reason,report,t,write} from './lab-words.js';
 import {explained,reported} from './runner-words.js';
 
 const el=id=>document.getElementById(id);
 const node=(tag,words)=>write(document.createElement(tag),words);
 const tell=(id,words)=>write(el(id),words);
-/** A number in both languages: 1,277.5 in English is 1.277,5 in Turkish. */
-const number=n=>t(n.toLocaleString('en-US'),n.toLocaleString('tr-TR'));
 const LANGUAGES={duck:'DuckDB SQL',sql:'Spark SQL',pyspark:'PySpark',scala:'Scala'};
 const sample={
   duck:'SELECT id % 3 AS team, SUM(id) AS points\nFROM range(12) AS t(id) GROUP BY team ORDER BY team',
@@ -29,10 +27,7 @@ async function post(path,body){
   const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
     .catch(error=>{throw fault(error.message,'Yerel ortam yanıt vermiyor.');});
   const data=await r.json().catch(error=>{throw fault(error.message,'Yerel ortamın yanıtı okunamadı.');});
-  if(!r.ok||data.error){
-    const {en,tr}=data.error?reported(data.error):t('Runner failed','Yerel ortam hata verdi');
-    throw Object.assign(fault(en,tr),{printed:data.output});
-  }
+  if(!r.ok||data.error)throw Object.assign(fault(data.error?reported(data.error):t('Runner failed','Yerel ortam hata verdi')),{printed:data.output});
   return data;
 }
 function ready(){
@@ -63,8 +58,7 @@ async function run(cells){
           report(out,t('Spark · '+lang,'Spark · '+LANGUAGES[lang]),data.output);
         }
       } catch(error){
-        const {en,tr}=reason(error);
-        report(out,t('Stopped · '+en,'Durdu · '+tr),error.printed);
+        report(out,glue(t('Stopped · ','Durdu · '),reason(error)),error.printed);
         break;
       }
     }
@@ -170,7 +164,7 @@ const measures=[
 function show(data){
   const {baseline,optimized}=data.runs;
   const pair=[baseline,optimized];
-  const where=data.environment+' · Spark '+data.spark+' · ', rows=number(data.rows);
+  const where=data.environment+' · Spark '+data.spark+' · ', rows=numbers(data.rows);
   tell('machine',t(where+rows.en+' input rows · '+data.generated_utc+' · JVM warm-up excluded',where+rows.tr+' girdi satırı · '+data.generated_utc+' · JVM’in ısınması hariç'));
   el('trial').add(write(new Option('',-1),t('Median per metric','Her ölçünün ortancası')));
   baseline.samples.forEach((_,i)=>el('trial').add(new Option(i+1,i)));
@@ -187,7 +181,7 @@ function show(data){
       write(tr.insertCell(),label);
       for(const v of vals){
         const td=tr.insertCell();
-        td.append(node('span',number(v)));
+        td.append(node('span',numbers(v)));
         const bar=document.createElement('i');
         bar.style.width=100*v/Math.max(1,...vals)+'%';
         td.append(bar);
