@@ -493,6 +493,33 @@ class DesignSmoke(unittest.TestCase):
         expect(page.locator(".sc-tools").get_by_role("button", name="60 min", exact=True)).to_have_attribute("aria-pressed", "true")
         self.assertEqual(page.errors, [])
 
+    def test_another_language_is_no_choice_in_the_lab(self):
+        """The list of languages reports a change, as the lists of a lab do. The picture must not take it for one of them."""
+        page = self.visitor(viewport={"width": 1100, "height": 1000})
+        pressed = "() => [...document.querySelectorAll('.sc-tools [aria-pressed]')].findIndex(part => part.getAttribute('aria-pressed') === 'true')"
+        page.goto(self.url + "reliability.html")
+        page.locator(".sc-choice").first.click()
+        choice = page.locator(".sc-tools").get_by_role("button", name="Damaged file", exact=True)
+        choice.click()  # Now the picture plays, and the lab gets the choice at its end.
+        chosen = page.evaluate(pressed)
+        for language in LANGUAGES[1:]:
+            speak(page, language)
+            page.wait_for_timeout(50)
+            self.assertEqual(page.evaluate(pressed), chosen, language)
+        expect(page.locator('input[name=scenario][value="corrupt"]')).to_be_checked(timeout=8000)
+        self.assertEqual(page.evaluate(pressed), chosen)
+        # What somebody has set up before the answer stays in the lab, and the picture keeps its own example.
+        page.goto(self.url + "interview.html")
+        page.locator('#times button[value="60"]').click()
+        page.locator("#topics input").nth(1).uncheck()
+        page.locator(".sc-choice").first.click()
+        chosen = page.evaluate(pressed)
+        for language in LANGUAGES:
+            speak(page, language)
+            page.wait_for_timeout(50)
+            self.assertEqual(page.evaluate(pressed), chosen, language)
+        self.assertEqual(page.errors, [])
+
     def test_a_lab_that_resets_returns_or_is_busy_stays_with_its_picture(self):
         page = self.visitor(viewport={"width": 1100, "height": 1000}, reduced_motion="reduce")
         # What the lab has reset by itself is not the learner's own, so the answer may set the scenario.
