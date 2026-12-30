@@ -272,7 +272,10 @@ html.studio main { box-sizing: border-box; width: min(1180px, calc(100% - 32px))
   .st-next .art { width: 68px; height: 51px; }
   .st-next strong { font-size: 19px; }
 }
-@media (max-width: 370px) {
+@media (max-width: 389px) {
+  .st-bar .st-count i { width: 28px; }
+}
+@media (max-width: 374px) {
   .studio .st-bar { column-gap: 4px; }
   .studio .st-bar .st-count { padding-inline: 0; }
   .st-bar .st-count i { display: none; }

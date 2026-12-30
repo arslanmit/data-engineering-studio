@@ -205,6 +205,9 @@ class AcademySmoke(unittest.TestCase):
         expect(page.locator("#stats")).to_contain_text("sql ×")
         page.locator('input[type=file]').set_input_files({"name": "broken.json", "mimeType": "application/json", "buffer": b"{}"})
         expect(page.locator("#stats")).to_contain_text("Invalid result file.")
+        page.locator("#modes button").first.click()
+        page.locator("#levels button").nth(2).click()  # Another level leaves the list open as well.
+        expect(page.locator("#stats details").last).to_have_attribute("open", "")
         speak(page, "de")  # What somebody has opened stays open, and only the words change.
         expect(page.locator("#stats details").last).to_have_attribute("open", "")
         expect(page.locator("#stats")).to_contain_text("Ungültige Ergebnisdatei.")

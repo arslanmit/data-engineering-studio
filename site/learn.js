@@ -140,17 +140,21 @@ function dashboard() {
   if (list.scrollWidth > list.clientWidth) {
     list.scrollLeft = current.offsetLeft - list.offsetLeft;
   }
-  const stats = el('stats');
+  const stats = el('stats'), opened = [...stats.querySelectorAll('details[open]')].map(list => list.className);
   stats.replaceChildren();
   node(stats, 'p', t('First try', 'Erster Versuch', 'İlk deneme') + ' · ' + (attempts ? share(first / attempts * 100) : '—'));
   node(stats, 'p', t('Hints used', 'Hinweise genutzt', 'İpucu sayısı') + ' · ' + hints);
   if (review.length) {
     const queue = node(stats, 'details', '');
+    queue.className = 'review';
+    queue.open = opened.includes('review');
     node(queue, 'summary', t('Review', 'Wiederholen', 'Tekrar') + ' · ' + review.length);
     for (const item of review) button(queue, nameOf(item), () => openLesson(item.id));
   }
   if (!persistent) node(stats, 'p', t('Progress is in memory only.', 'Dein Fortschritt bleibt nur im Arbeitsspeicher.', 'İlerleme yalnızca bellekte tutuluyor.'));
   const details = node(stats, 'details', '');
+  details.className = 'checks';
+  details.open = opened.includes('checks');
   node(details, 'summary', t('Local code tests', 'Lokale Code-Tests', 'Yerel kod testleri'));
   node(details, 'p', t('Run in the repository and import your result.', 'Führe sie im Repository aus und importiere dein Ergebnis.', 'Depoda çalıştır ve sonucu içe aktar.'));
   node(details, 'code', 'python3 scripts/academy_check.py');
