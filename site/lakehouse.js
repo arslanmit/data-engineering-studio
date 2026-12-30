@@ -164,10 +164,10 @@ el('sql').onkeydown=e=>{
 };
 el('present').onclick=()=>el('present').setAttribute('aria-pressed',document.body.classList.toggle('show'));
 // The names of the files stand in scripts/build_site.py, in English only.
-const TABS={'SQL · Time travel':'SQL · Zaman yolculuğu','Scala · Join plans':'Scala · Birleştirme planları','PySpark · Skew':'PySpark · Dengesizlik'};
+const TABS=Object.fromEntries([t('SQL · Time travel','SQL · Time Travel','SQL · Zaman yolculuğu'),t('Scala · Join plans','Scala · Join-Pläne','Scala · Birleştirme planları'),t('PySpark · Skew','PySpark · Skew','PySpark · Dengesizlik')].map(words=>[words.en,words]));
 fetch('./notebooks.json').then(r=>r.json()).then(files=>{
   for(const [name,code] of Object.entries(files)){
-    const b=write(document.createElement('button'),t(name,name,TABS[name]??name));
+    const b=write(document.createElement('button'),TABS[name]??name);
     b.onclick=()=>{
       el('source').textContent=code;
       for(const tab of el('tabs').children) tab.setAttribute('aria-pressed',tab===b);

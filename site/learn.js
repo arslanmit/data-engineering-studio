@@ -41,6 +41,8 @@ let pictured = null;
 // The lessons in the order of the map.
 const way = stops.filter(stop => stop.kind === 'lesson').map(stop => ({stop, lesson: byId.get(stop.lesson)}));
 const stopOf = id => way.find(entry => entry.lesson.id === id).stop;
+/** English titles stand in curriculum.js and topics.js. In another language a lesson has its name from the map. */
+const nameOf = item => language() === 'en' ? item.title : say(stopOf(item.id));
 const routes = {
   3: ['scala', 'terraform', 'ci', 'capstone'],
   10: ['scala', 'terraform', 'stream', 'airflow', 'quality', 'ci', 'capstone'],
@@ -119,7 +121,7 @@ function dashboard() {
   let hints = 0;
   for (const {stop, lesson: item} of way) {
     const stat = saved[item.id];
-    const link = button(list, item.title, () => openLesson(item.id));
+    const link = button(list, nameOf(item), () => openLesson(item.id));
     link.dataset.id = item.id;
     link.dataset.station = stop.station;
     link.title = say(station(stop.station));
@@ -143,7 +145,7 @@ function dashboard() {
   if (review.length) {
     const queue = node(stats, 'details', '');
     node(queue, 'summary', t('Review', 'Wiederholen', 'Tekrar') + ' · ' + review.length);
-    for (const item of review) button(queue, item.title, () => openLesson(item.id));
+    for (const item of review) button(queue, nameOf(item), () => openLesson(item.id));
   }
   if (!persistent) node(stats, 'p', t('Progress is in memory only.', 'Dein Fortschritt bleibt nur im Arbeitsspeicher.', 'İlerleme yalnızca bellekte tutuluyor.'));
   const details = node(stats, 'details', '');
@@ -233,7 +235,7 @@ function exercise() {
           const list = node(review, 'ul', '');
           for (const id of skipped) {
             const item = node(list, 'li', '');
-            node(item, 'a', byId.get(id).title).href = '?lesson=' + id;
+            node(item, 'a', nameOf(byId.get(id))).href = '?lesson=' + id;
           }
         }
       }
@@ -242,7 +244,7 @@ function exercise() {
         const details = node(box, 'details', '');
         node(details, 'summary', minutes + t(' min', ' min', ' dk') + ` · ${stops.length} ` + t('stops', 'Halte', 'durak'));
         const outline = node(details, 'ol', '');
-        for (const id of stops) node(outline, 'li', byId.get(id).title);
+        for (const id of stops) node(outline, 'li', nameOf(byId.get(id)));
       }
       return;
     }
@@ -255,7 +257,7 @@ function exercise() {
     const outline = node(details, 'ol', '');
     for (const id of route) {
       const stop = node(outline, 'li', '');
-      const jump = button(stop, byId.get(id).title, () => openLesson(id));
+      const jump = button(stop, nameOf(byId.get(id)), () => openLesson(id));
       if (id === lesson.id) jump.setAttribute('aria-current', 'step');
     }
     if (index === -1) {
@@ -364,7 +366,7 @@ function render() {
   const challenge = mode === 'challenge';
   document.documentElement.lang = language();
   document.querySelector('h1').textContent = t('Academy', 'Akademie', 'Akademi');
-  document.title = lesson.title + ' · ' + t('Academy', 'Akademie', 'Akademi');
+  document.title = nameOf(lesson) + ' · ' + t('Academy', 'Akademie', 'Akademi');
   el('evidence').textContent = t('CI and release history', 'CI- und Release-Verlauf', 'Test ve yayın geçmişi');
   el('proof').textContent = t('Lab evidence', 'Nachweise der Labore', 'Test kanıtları');
   el('modes').replaceChildren();
@@ -372,7 +374,7 @@ function render() {
     button(el('modes'), title, () => changeMode(id), mode === id);
   }
   el('goal').textContent = content().goal;
-  el('goal').setAttribute('aria-label', lesson.title + '. ' + content().goal);
+  el('goal').setAttribute('aria-label', nameOf(lesson) + '. ' + content().goal);
   el('map').hidden = challenge;
   el('levels').hidden = challenge;
   el('reading').hidden = challenge;

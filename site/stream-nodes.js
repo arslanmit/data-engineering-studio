@@ -1,5 +1,5 @@
 // Source excerpts are copied from the repository paths identified in each step.
-// The simulator shows names and evidence in English and Turkish. The other words belong to the technical diagrams, which are in English.
+// The simulator shows names and evidence in each language. The other words belong to the technical diagrams, which are in English.
 export const streaming = [
   {
     "id": "scala",

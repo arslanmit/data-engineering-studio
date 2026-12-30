@@ -1,4 +1,4 @@
-// The browser plays fixed teaching scenarios, in English and Turkish. Existing technical diagrams link to the source and measured evidence.
+// The browser plays fixed teaching scenarios. Existing technical diagrams link to the source and measured evidence.
 import {t} from './lab-words.js';
 
 const frame = (title, detail, values, active, step, options = {}) =>
