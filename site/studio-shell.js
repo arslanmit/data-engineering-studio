@@ -48,10 +48,7 @@ function languages() {
     option.lang = code;
     list.append(option);
   }
-  list.onchange = () => {
-    setLanguage(list.value);
-    bar.querySelector('.st-language select').focus();
-  };
+  list.onchange = () => setLanguage(list.value); // draw() gives the focus to the new list.
   box.append(list);
   return box;
 }
