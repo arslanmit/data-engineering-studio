@@ -719,7 +719,7 @@ const lamps = {
     if (!small) svg += text(trayX + tray + 14, y + 26, waits ? thrown ? t('will be thrown away', 'wird weggeworfen', 'çöpe atılacak') : t('will be kept', 'wird aufgehoben', 'saklanacak') : thrown ? t('gone without a trace', 'spurlos verschwunden', 'iz bırakmadan yok oldu') : t('kept with a reason', 'mit Grund aufgehoben', 'nedeniyle saklandı'), thrown ? 's stop' : 's');
     const row = 118;
     LAMPS.forEach(([gate, words], index) => {
-      const x = (index + .5) * width / 5 - (small ? 6 : 0), on = looked(index);
+      const x = (index + .5) * width / 5 - (small ? 3 : 0), on = looked(index);
       svg += line(`M${x} ${row}H${x + width / 5}`, on && run.gates[gate] ? 'ok' : 'rest');
       svg += on ? lamp(x, row, run.gates[gate], small ? 13 : 16) : `<circle class="b-free" cx="${x}" cy="${row}" r="${small ? 13 : 16}"/>`;
       svg += lines(x, row + (small ? 32 : 36), words, small ? 62 : 118, on && !run.gates[gate] ? 's stop' : 's', 'middle', 15);

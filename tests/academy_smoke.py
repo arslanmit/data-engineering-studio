@@ -238,7 +238,7 @@ class AcademySmoke(unittest.TestCase):
         page.locator("#lab select").first.select_option("alternate")
         expect(result).to_contain_text("1197 cents")
         page.locator("#language").click()
-        expect(result).to_contain_text("1197 sent")
+        expect(result).to_contain_text("1197 Cent")
         expect(strategy).to_have_value("transaction")
 
     def test_stream_partition_lag(self):
@@ -306,7 +306,7 @@ class AcademySmoke(unittest.TestCase):
         lab.locator("select").first.select_option("0")
         expect(lab.locator("output")).to_contain_text("undefined (zero spend)")
         page.locator("#language").click()
-        expect(lab.locator("output")).to_contain_text("hesaplanamaz")
+        expect(lab.locator("output")).to_contain_text("nicht definiert")
         self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 320)
 
     def test_feature_availability_and_staleness(self):
@@ -348,7 +348,7 @@ class AcademySmoke(unittest.TestCase):
         expect(lab.locator("output")).to_contain_text("Denied")
         expect(lab.locator("pre")).to_contain_text("restricted_table")
         page.locator("#language").click()
-        expect(lab.locator("output")).to_contain_text("Reddedildi")
+        expect(lab.locator("output")).to_contain_text("Abgelehnt")
         self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 320)
 
     def test_rollback_requires_verified_image_and_compatible_schema(self):

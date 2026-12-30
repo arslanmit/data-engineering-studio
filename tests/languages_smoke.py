@@ -127,7 +127,8 @@ ROOM = """() => {
       const range = document.createRange();
       range.setStart(child, word.index);
       range.setEnd(child, word.index + word[0].length);
-      const lines = [...range.getClientRects()];
+      // Where a soft hyphen divides a word, the hyphen itself counts as the beginning of the second half.
+      const lines = [...range.getClientRects()].slice(child.data[word.index - 1] === '\u00ad' ? 1 : 0);
       if (new Set(lines.map(line => Math.round(line.top))).size > 1) found.add(`"${word[0]}" is cut`);
       if (lines.some(line => line.right > box(element).right + 1)) found.add(`"${word[0]}" sticks out`);
     }

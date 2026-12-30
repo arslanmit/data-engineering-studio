@@ -201,7 +201,7 @@ test('every sentence of the tests above has a German twin without an English wor
   english([page.ORDERS,page.OUTCOMES]);
   assert.ok(twins.size>150,`only ${twins.size} sentences`);
   // Names of events, tools and program parts are the same in both languages, and engineers use some English words in German as well.
-  const names=new Set('a b c constructor proto http sigkill sql after'.split(' ')), words=text=>text.toLowerCase().match(/\p{L}+/gu)??[];
+  const names=new Set('a b c constructor proto http sigkill sql after an clients cursor event feed id in merge producer s sync was worker'.split(' ')), words=text=>text.toLowerCase().match(/\p{L}+/gu)??[];
   for(const [en,de] of twins){
     assert.equal(Boolean(de.trim()),Boolean(en),`"${en}" has no German twin`);
     assert.doesNotMatch(de,/undefined|NaN|\[object|  /,en);

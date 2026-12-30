@@ -99,7 +99,9 @@ CUT = """() => [...document.querySelectorAll('#units a.stop *')].flatMap(part =>
     const range = document.createRange();
     range.setStart(part, word.index);
     range.setEnd(part, word.index + word[0].length);
-    return new Set([...range.getClientRects()].map(line => Math.round(line.top))).size > 1;
+    // Where a soft hyphen divides a word, the hyphen itself counts as the beginning of the second half.
+    const lines = [...range.getClientRects()].slice(part.data[word.index - 1] === '\u00ad' ? 1 : 0);
+    return new Set(lines.map(line => Math.round(line.top))).size > 1;
   }).map(([word]) => word))"""
 
 
