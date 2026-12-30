@@ -19,7 +19,7 @@ const action = {
 // The report comes from pipeline/operations.py and has these words in English only.
 const TWINS = [
   t('Consumer slowdown and recovery', 'Consumer wird langsamer', 'Tüketici yavaşlıyor'),
-  t('Upstream delivery stalls', 'Die Quelle liefert nicht mehr', 'Kaynaktan veri gelmiyor'),
+  t('Upstream delivery stalls', 'Die Quelle stockt', 'Kaynaktan veri gelmiyor'),
   t('Input rate stayed flat while consumer capacity fell. The queue grew and older events took longer to reach the consumer. Restored capacity above the input rate cleared the backlog.',
     'Der Eingang blieb gleich, aber die Kapazität des Consumers sank. Die Queue wuchs, und ältere Events kamen später beim Consumer an. Erst als die Kapazität wieder über dem Eingang lag, baute sich der Rückstau ab.',
     'Girdi hızı aynı kaldı ama tüketicinin kapasitesi düştü. Kuyruk büyüdü ve eski olaylar tüketiciye daha geç ulaştı. Kapasite girdi hızının üstüne çıkınca kuyruk eridi.'),
