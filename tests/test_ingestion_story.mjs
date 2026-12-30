@@ -200,8 +200,8 @@ test('every sentence of the tests above has a Turkish twin without an English wo
   for(const run of evidence.matrix)lesson(crashMap(evidence,run.request,feed),run.request.dedupe_key);
   english([page.ORDERS,page.OUTCOMES]);
   assert.ok(twins.size>150,`only ${twins.size} sentences`);
-  // Names of events, tools and program parts are the same in both languages.
-  const names=new Set('a b c constructor proto http sigkill sql after'.split(' ')), words=text=>text.toLowerCase().match(/\p{L}+/gu)??[];
+  // Names of events, tools and program parts are the same in both languages, and "işlem (transaction)" teaches the English term.
+  const names=new Set('a b c constructor proto http sigkill sql after'.split(' ')), words=text=>text.replace('(transaction)','').toLowerCase().match(/\p{L}+/gu)??[];
   for(const [en,tr] of twins){
     assert.equal(Boolean(tr.trim()),Boolean(en),`"${en}" has no Turkish twin`);
     assert.doesNotMatch(tr,/undefined|NaN|null|\[object|  /,en);
