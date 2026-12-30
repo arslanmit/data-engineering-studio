@@ -46,7 +46,7 @@ class AcademySmoke(unittest.TestCase):
         page.locator("#picture .sc-choice").first.click()
         expect(page.locator("#lab")).to_be_visible()
 
-    def test_responsive_bilingual_and_operable_offline(self):
+    def test_responsive_translated_and_operable_offline(self):
         for width in (320, 390, 768, 1366):
             with self.subTest(width=width):
                 context = self.browser.new_context(viewport={"width": width, "height": 900})

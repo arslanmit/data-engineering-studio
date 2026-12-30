@@ -991,7 +991,7 @@ class SiteSmoke(unittest.TestCase):
         expect(page.locator("#source")).to_contain_text("is_incremental()")
         self.assertFalse(page.evaluate("document.documentElement.scrollWidth > innerWidth"))
 
-    def test_project_subpath_responsive_bilingual_and_operable_offline(self):
+    def test_project_subpath_responsive_translated_and_operable_offline(self):
         for width in (320, 390, 768, 1366):
             with self.subTest(width=width):
                 context = self.browser.new_context(viewport={"width": width, "height": 900})
