@@ -90,10 +90,10 @@ export function story({request:{save_cursor:order},datasets},feed){
     }else if(row.event==='next'){
       lane='worker';
       between=true;
-      worker=t(`Worker ${number} is between its two writes`,`${number}. işçi iki yazmasının arasında`);
+      worker=t(`Worker ${number} is between its two writes`,`${number}. işçi iki yazmanın arasında`);
       const content=list(held,t('The empty page','Boş sayfa')), are=held.length>1?'are':'is', now={
         after_data:t(`${content.en} ${are} saved. ${still().en}`,`${content.tr} kaydedildi. ${still().tr}`),
-        with_data:t(`${content.en} ${are} written, but the transaction is still open. The cursor is its next write.`,`${content.tr} yazıldı, ama işlem hâlâ açık. Sıradaki yazma yer imi.`),
+        with_data:t(`${content.en} ${are} written, but the transaction is still open. The cursor is its next write.`,`${content.tr} yazıldı, ama işlem (transaction) hâlâ açık. Sırada yer imini yazmak var.`),
         before_data:t(`The cursor already says ${cursor}. ${content.en} ${are} only in memory.`,`Yer imi şimdiden ${cursor} diyor. ${content.tr} ise yalnızca bellekte.`)}[order];
       told=t(now.en+' What if the worker dies now?',now.tr+' İşçi tam şimdi ölürse ne olur?');
     }else if(row.event==='found'){
@@ -127,11 +127,11 @@ export function decisions({request:{save_cursor:order,dedupe_key:key,crash,rate_
   const {missing,duplicated,exactly_once}=verdict, twice=list(duplicated), calm=(en,tr)=>t('No worker died, so the order had no effect. '+en,'Hiçbir işçi ölmedi, bu yüzden sıranın etkisi olmadı. '+tr);
   const said=[[t('Cursor: '+ORDERS[order].en.toLowerCase(),'Yer imi: '+ORDERS[order].tr.toLocaleLowerCase('tr')),(crash?{
     after_data:t('The page was saved and the cursor was not, so the next worker read A and C a second time. A crash can repeat a page but never skip one. Choose this order when the merge recognizes repeats.',
-      'Sayfa kaydedildi ama yer imi kaydedilmedi, bu yüzden sıradaki işçi A ve C’yi ikinci kez okudu. Çökme bir sayfayı tekrar ettirebilir ama asla atlatmaz. Birleştirme tekrarları tanıyorsa bu sırayı seç.'),
+      'Sayfa kaydedildi ama yer imi kaydedilmedi, bu yüzden sıradaki işçi A ve C’yi ikinci kez okudu. Bir çökme yüzünden sayfa iki kez okunabilir, ama hiçbir sayfa atlanmaz. Birleştirme tekrarları tanıyorsa bu sırayı seç.'),
     with_data:t('The kill undid the page and the cursor together, so the next worker read A and C as if for the first time. Choose this when the cursor can live in the same database as the data.',
       'Durdurma sayfayı da yer imini de geri aldı, bu yüzden sıradaki işçi A ve C’yi ilk kez görüyormuş gibi okudu. Yer imi veriyle aynı veritabanında durabiliyorsa bunu seç.'),
     before_data:t('The cursor had already passed A and C when the worker died. No later sync asks for them, nothing reported an error, and C is not even in the raw pages, so no replay can repair this. Never save progress before the work it stands for.',
-      'İşçi öldüğünde yer imi A ve C’yi çoktan geçmişti. Sonraki eşitlemeler onları istemez, kimse hata bildirmedi ve C ham sayfalarda bile yok. Bu yüzden yeniden işlemek de bunu onaramaz. İlerlemeyi, arkasındaki işten önce asla kaydetme.'),
+      'İşçi öldüğünde yer imi A ve C’yi çoktan geçmişti. Sonraki eşitlemeler onları istemez, kimse hata bildirmedi ve C ham sayfalarda bile yok. Bu yüzden yeniden işlemek de bunu onaramaz. İlerlemeyi, temsil ettiği işten önce asla kaydetme.'),
   }:{
     after_data:calm('A crash would repeat a page.','Bir çökme sayfayı tekrar ettirirdi.'),
     with_data:calm('A crash would undo both writes.','Bir çökme iki yazmayı da geri alırdı.'),
@@ -140,11 +140,11 @@ export function decisions({request:{save_cursor:order,dedupe_key:key,crash,rate_
   })[order]],{
     event_id:[t('Key: event ID','Anahtar: olay kimliği'),missing.length?t('The ID recognizes repeats. It cannot bring back an event that was never saved.','Kimlik tekrarları tanır. Hiç kaydedilmemiş bir olayı geri getiremez.'):
       t('A repeated delivery meets its own award and changes nothing, while A and B stay two awards. The producer must assign the ID once and keep it when it sends again.',
-        'Tekrar gelen teslimat kendi ödülünü bulur ve hiçbir şeyi değiştirmez. A ile B ise iki ayrı ödül olarak kalır. Üretici kimliği bir kez vermeli ve yeniden gönderirken aynısını kullanmalı.')],
+        'Tekrar gelen teslimat kendi ödülünü bulur ve hiçbir şeyi değiştirmez. A ile B ise iki ayrı ödül olarak kalır. Üretici, olaya kimliğini bir kez vermeli ve yeniden gönderirken aynı kimliği kullanmalı.')],
     player_points:[t('Key: player and points','Anahtar: oyuncu ve puan'),t('A and B are two real awards with the same player and amount, so the merge dropped B as a repeat. Business values cannot identify an event. B is still in the raw pages, so a replay with the event ID brings it back.',
-      'A ve B, aynı oyuncuya aynı puanı veren iki gerçek ödül. Birleştirme bu yüzden B’yi tekrar sanıp attı. İş değerleri bir olayın kimliği olamaz. B hâlâ ham sayfalarda duruyor, olay kimliğiyle yeniden işlemek onu geri getirir.')],
+      'A ve B, aynı oyuncuya aynı puanı veren iki gerçek ödül. Birleştirme bu yüzden B’yi tekrar sanıp attı. Oyuncu ve puan gibi iş verileri bir olayın kimliği olamaz. B hâlâ ham sayfalarda duruyor, olay kimliğiyle yeniden işlemek onu geri getirir.')],
     none:[t('Key: none','Anahtar: yok'),duplicated.length?t(`Every saved delivery became an award, so ${twice.en} ${duplicated.length>1?'count':'counts'} more than once. The producer repeats A even without a fault (33 points), so no cursor order can replace a key.`,
-      `Kaydedilen her teslimat bir ödül oldu, bu yüzden ${twice.tr} birden çok kez sayılıyor. Üretici A’yı hata olmasa da tekrar gönderiyor (33 puan). Yani hiçbir yer imi sırası anahtarın yerini tutamaz.`):
+      `Kaydedilen her teslimat bir ödül oldu, bu yüzden ${twice.tr} birden çok kez sayılıyor. Üretici A’yı hata olmasa da tekrar gönderiyor (33 puan). Yani yer imini ne zaman kaydedersen kaydet, anahtarın yerini tutmaz.`):
       t('The repeat of A was on the lost page, so this run hides what the missing key costs.','A’nın tekrarı kaybolan sayfadaydı. Bu yüzden bu koşu, eksik anahtarın bedelini gizliyor.')],
   }[key]];
   const {timeline}=datasets, at=timeline.findIndex(row=>row.status===429), next=timeline.slice(at+1).find(row=>row.event==='answer'), costs=[];
@@ -202,8 +202,8 @@ export function crashMap({matrix,maps},{save_cursor:chosen,dedupe_key:key,crash}
   const never=orders.map(order=>cell(matrix.find(({request:r})=>r.save_cursor===order&&r.dedupe_key===key&&!r.crash&&!r.repeated_page&&!r.rate_limit).datasets.awards.map(row=>row.event_id)));
   const kills=orders.map(order=>maps.find(({request:r})=>r.save_cursor===order&&r.dedupe_key===key&&!r.repeated_page).points);
   const count=(order,changed)=>kills[order].filter(({end})=>!changed||cell(end.awards.map(([id])=>id),never[order]).state==='changed').reduce((sum,{numbers})=>sum+numbers.length,0);
-  const rows=[[t('Nothing is saved yet','Henüz hiçbir şey kayıtlı değilken'),0,false],[t('Between the two writes of page 1','1. sayfanın iki yazması arasında'),0,true],
-    [t('Page 1 and its cursor are saved','1. sayfa ve yer imi kayıtlıyken'),1,false],[t('Between the two writes of page 2','2. sayfanın iki yazması arasında'),1,true]];
+  const rows=[[t('Nothing is saved yet','Henüz hiçbir şey kayıtlı değilken'),0,false],[t('Between the two writes of page 1','1. sayfada iki yazmanın arasında'),0,true],
+    [t('Page 1 and its cursor are saved','1. sayfa ve yer imi kayıtlıyken'),1,false],[t('Between the two writes of page 2','2. sayfada iki yazmanın arasında'),1,true]];
   // The story kills between two writes. In one open transaction, that leaves only page 1.
   const now=([,done,gap])=>crash&&done===1&&gap===(chosen!=='with_data');
   return {total:orders.map((_,order)=>count(order)),changed:orders.map((_,order)=>count(order,true)),
@@ -222,7 +222,7 @@ export function lesson({total,changed},key){
   return {
     event_id:t(`The check killed a worker before each of its SQL statements. Both safe orders always ended with the correct result. Cursor first lost a page after ${changed[2]} of ${before} kills. One transaction has no gap between its writes.`,
       `Kontrol, işçiyi her SQL deyiminden önce bir kez durdurdu. İki güvenli sıra her seferinde doğru sonuçla bitti. Yer imini önce kaydetmek ise ${before} durdurmanın ${changed[2]} tanesinde bir sayfa kaybettirdi. Tek işlemde iki yazmanın arasında boşluk yoktur.`),
-    player_points:t('B is missing even without a kill, so no cursor order can repair a wrong key.','B hiç durdurma olmasa bile eksik. Yani hiçbir yer imi sırası yanlış anahtarı onaramaz.'),
+    player_points:t('B is missing even without a kill, so no cursor order can repair a wrong key.','Durdurma hiç olmasa bile B eksik. Yani yer imini ne zaman kaydedersen kaydet, yanlış anahtarı telafi etmez.'),
     none:t(`Without a key, reading a page twice becomes visible: cursor after the data counted it twice after ${changed[0]} of ${after} kills. One transaction always ended like the run without a kill, but the repeat that the producer sent still counts.`,
       `Anahtar yoksa bir sayfayı iki kez okumanın etkisi görünür: yer imini veriden sonra kaydetmek, ${after} durdurmanın ${changed[0]} tanesinde sayfayı iki kez saydırdı. Tek işlem her seferinde durdurmasız koşu gibi bitti, ama üreticinin gönderdiği tekrar yine de sayılıyor.`),
   }[key];

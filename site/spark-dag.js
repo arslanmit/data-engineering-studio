@@ -38,7 +38,7 @@ const scenarios = {
     split: true,
   },
   broadcast: {
-    title: t('Broadcast hash join', 'Herkese dağıtma'),
+    title: t('Broadcast hash join', 'Herkese dağıt (broadcast)'),
     join: 'BroadcastHashJoin',
     exchange: t('Keep fact scan partitions', 'Olgu taramasının bölümlerini koru'),
     right: t('Broadcast the small build side to executors', 'Küçük tarafı bütün executor’lara dağıt (broadcast)'),
@@ -159,8 +159,8 @@ if (mount) {
     const FIRST = t('First action', 'İlk işlem');
     const states = [
       cachedRead ? [card(FIRST, t('Materialize the join', 'Birleştirmeyi sakla')), card(t('Storage', 'Saklama'), t('Persist result partitions', 'Sonucun bölümlerini tut'))]
-        : [card(t('Fact input', 'Olgu girdisi'), t('Game events', 'Oyun olayları')), card(t('Build input', 'Küçük girdi'), t('Player dimension', 'Oyuncu boyutu'))],
-      [card(cachedRead ? FIRST : t('Fact path', 'Olgunun yolu'), scenario.exchange), card(cachedRead ? FIRST : t('Dimension path', 'Boyutun yolu'), scenario.right)],
+        : [card(t('Fact input', 'Olgu girdisi'), t('Game events', 'Oyun olayları')), card(t('Build input', 'Küçük girdi'), t('Player dimension', 'Oyuncu tablosu (boyut)'))],
+      [card(cachedRead ? FIRST : t('Fact path', 'Olgu tablosunun yolu'), scenario.exchange), card(cachedRead ? FIRST : t('Dimension path', 'Boyut tablosunun yolu'), scenario.right)],
       [card(cachedRead ? t('Repeated action', 'Tekrarlanan işlem') : t('Join stage', 'Birleştirme aşaması'), scenario.join)],
       [card(t('Result', 'Sonuç'), t('Joined game events', 'Birleştirilmiş oyun olayları'))],
     ];

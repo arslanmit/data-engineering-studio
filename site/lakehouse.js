@@ -8,7 +8,7 @@ const lessons = {
   bronze:t('Raw arrivals retain retries. Batch 2 adds channel. Earlier records read as NULL after this additive schema change.',
     'Ham kayıtlar tekrarları da saklar. 2. parti kanal sütununu (channel) ekler. Şema böyle genişleyince eski kayıtlarda bu sütun NULL okunur.'),
   silver:t('Reject non-positive purchases. MERGE inserts only unseen event IDs. This assumes immutable purchases and a stable ID across retries.',
-    'Tutarı artı olmayan satın almalar reddedilir. MERGE yalnızca daha önce görülmemiş olay kimliklerini ekler. Bu, satın almaların hiç değişmediğini ve tekrarlarda kimliğin aynı kaldığını varsayar.'),
+    'Tutarı pozitif olmayan satın almalar reddedilir. MERGE yalnızca daha önce görülmemiş olay kimliklerini ekler. Bu, satın almaların hiç değişmediğini ve tekrarlarda kimliğin aynı kaldığını varsayar.'),
   gold:t('Sum valid cents by player. Gold stays stale if the job stops after Silver. Replay must not inflate revenue.',
     'Geçerli sentler oyuncu başına toplanır. İş Silver’dan sonra durursa Gold eski kalır. Yeniden işlemek geliri şişirmemeli.')
 };
@@ -91,7 +91,7 @@ function render() {
   const before=past?t('Historical snapshot. Select latest to continue. ','Bu eski bir anlık görüntü. Devam etmek için en yenisini seç. '):t('','');
   const now=s.crash?t('Silver committed. Gold is stale. Replay batch '+(s.cp+1)+' from the previous checkpoint.','Silver commit edildi. Gold eski kaldı. '+(s.cp+1)+'. partiyi önceki kontrol noktasından yeniden işle.'):
     s.cp===1?t('Batch 1 committed. Inspect Silver, then interrupt the next batch.','1. parti commit edildi. Silver’a bak, sonra sıradaki partiyi yarıda kes.'):
-    t('Gold reconciled. Channel added without rewriting old events. '+(s.cp===batches.length?'All batches processed.':''),'Gold yine tutuyor. Kanal sütunu, eski olaylar yeniden yazılmadan eklendi. '+(s.cp===batches.length?'Bütün partiler işlendi.':''));
+    t('Gold reconciled. Channel added without rewriting old events. '+(s.cp===batches.length?'All batches processed.':''),'Gold yine Silver ile uyumlu. Kanal sütunu, eski olaylar yeniden yazılmadan eklendi. '+(s.cp===batches.length?'Bütün partiler işlendi.':''));
   tell('log',t(before.en+now.en,before.tr+now.tr));
   el('recover').disabled=past||!s.crash;
   el('next').disabled=el('fail').disabled=past||s.crash||s.cp===batches.length;

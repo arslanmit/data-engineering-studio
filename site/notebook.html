@@ -23,7 +23,7 @@
 <input hidden type="file" id="file" accept=".ipynb">
 </div><p id="notice" role="status" data-tr="Yalnızca kod · çıktı ya da parola gerekmez. Yüklediğin kodu çalıştırmadan önce gözden geçir.">Code only · no output or credentials required. Review imported code before running.</p>
 <div id="session"><strong data-tr="Ortak SparkSession">Shared SparkSession</strong>
-<p data-tr="Sırayla en çok altı hücre seç. PySpark ile Spark SQL’i karıştırabilir ya da Scala hücrelerini birlikte seçebilirsin. Her koşu sıfırdan başlar. Durumu yalnızca seçtiğin hücreler paylaşır.">Select up to six cells in order. Mix PySpark and Spark SQL, or select Scala cells together. Each run starts fresh. Only the selected batch shares state.</p>
+<p data-tr="Sırayla en çok altı hücre seç. PySpark ile Spark SQL’i karıştırabilir ya da Scala hücrelerini birlikte seçebilirsin. Her koşu sıfırdan başlar. Durumu (state) yalnızca seçtiğin hücreler paylaşır.">Select up to six cells in order. Mix PySpark and Spark SQL, or select Scala cells together. Each run starts fresh. Only the selected batch shares state.</p>
 <div class="row"><button id="demo" data-tr="Ortak örneği ekle">Append shared example</button><button id="shared" data-tr="Seçilenleri birlikte çalıştır">Run selected together</button></div>
 <pre id="batch" role="status" hidden></pre></div>
 <div id="cells"></div>
@@ -37,8 +37,8 @@
 <section id="exam">
 <header><strong data-tr="02 / Mülakat sorusu">02 / Interview challenge</strong><output id="timer" data-tr="3 dakika">3 minutes</output></header>
 <label><span data-tr="Soru">Question</span> <select id="question"><option value="sum" data-tr="Kazanılan puan">Points earned</option><option value="count" data-tr="Ödül sayısı">Award count</option></select></label>
-<p id="prompt"><span data-question="sum" data-tr="DuckDB’de her oyuncunun yalnızca artı puanlarını topla. Tekrar eden ödülleri koru, artı puanı olmayan oyuncuları çıkar ve oyuncuya göre artan sırala. {0} ve {1} sütunlarını döndür.">In DuckDB, sum only positive points per player. Keep repeated awards, exclude players without positive points and sort by player ascending. Return <code>player</code> and <code>total</code>.</span>
-<span data-question="count" hidden data-tr="En az bir artı ödülü olan her oyuncunun artı ödüllerini say. Tekrar eden ödülleri koru. {0} ve {1} sütunlarını oyuncuya göre artan sırayla döndür.">Count positive awards for each player with at least one positive award. Keep repeated awards. Return <code>player</code> and <code>awards</code> in ascending player order.</span></p>
+<p id="prompt"><span data-question="sum" data-tr="DuckDB’de her oyuncunun yalnızca pozitif puanlarını topla. Tekrar eden ödülleri koru, pozitif puanı olmayan oyuncuları çıkar. {0} ve {1} sütunlarını oyuncuya göre artan sırayla döndür.">In DuckDB, sum only positive points per player. Keep repeated awards, exclude players without positive points and sort by player ascending. Return <code>player</code> and <code>total</code>.</span>
+<span data-question="count" hidden data-tr="En az bir pozitif ödülü olan her oyuncunun pozitif ödüllerini say. Tekrar eden ödülleri koru. {0} ve {1} sütunlarını oyuncuya göre artan sırayla döndür.">Count positive awards for each player with at least one positive award. Keep repeated awards. Return <code>player</code> and <code>awards</code> in ascending player order.</span></p>
 <code>events(player, points) → (1,5), (1,5), (2,-3), (3,2)</code>
 <textarea id="answer" spellcheck="false" aria-label="SQL answer" data-tr-aria-label="SQL yanıtın">SELECT * FROM events</textarea>
 <div class="row"><button id="start" data-tr="Süreyi başlat">Start challenge</button><button id="submit" disabled data-tr="Yanıtı kontrol et">Check answer</button></div>
@@ -47,11 +47,11 @@
 <pre id="example">SELECT player, SUM(points) AS total
 FROM events WHERE points &gt; 0
 GROUP BY player ORDER BY player</pre>
-<span data-question="sum" data-tr="Eksi ödülleri dışarıda bırakmak için gruplamadan önce filtrele. {0} aynı değerdeki tekrar ödülleri atardı.">Filter before grouping to exclude negative awards. <code>DISTINCT</code> would drop repeated awards of equal value.</span>
+<span data-question="sum" data-tr="Negatif ödülleri dışarıda bırakmak için gruplamadan önce filtrele. {0} aynı değerde tekrar eden ödülleri atardı.">Filter before grouping to exclude negative awards. <code>DISTINCT</code> would drop repeated awards of equal value.</span>
 <span data-question="count" hidden data-tr="Saymadan önce filtrele. {0} aynı değerdeki iki ödülü tek ödül sayardı.">Filter before counting. <code>COUNT(DISTINCT points)</code> would merge two awards of the same value.</span></details>
 </section>
 <section id="debug"><header><strong data-tr="Hata ayıklama mülakatı · Spark">Debugging interview · Spark</strong><output id="remaining">5 min</output></header>
-<p data-tr="{0} işlevini düzelt. Her oyuncunun artı puanlarını topla, tekrar eden ödülleri koru, artı puanı olmayanları çıkar ve oyuncuya göre sırala. {1} ve {2} sütunlarını döndür. Girdinin iki sütunu da boş olabilen tam sayılardır.">Fix <code>awards(events)</code>. Sum positive points per player, retain repeated awards, exclude players without positive awards and sort by player. Return <code>player</code> and <code>total</code>. Both input columns are nullable integers.</p>
+<p data-tr="{0} işlevini düzelt. Her oyuncunun pozitif puanlarını topla, tekrar eden ödülleri koru, pozitif puanı olmayanları çıkar ve oyuncuya göre sırala. {1} ve {2} sütunlarını döndür. Girdinin iki sütunu da boş olabilen tam sayılardır.">Fix <code>awards(events)</code>. Sum positive points per player, retain repeated awards, exclude players without positive awards and sort by player. Return <code>player</code> and <code>total</code>. Both input columns are nullable integers.</p>
 <div class="row"><select id="language" aria-label="Challenge language" data-tr-aria-label="Programın dili"><option value="pyspark">PySpark</option><option value="scala">Scala</option></select>
 <button id="begin" data-tr="Süreyi başlat">Start timer</button><button id="check" disabled data-tr="Gizli testleri çalıştır">Run private tests</button></div>
 <textarea spellcheck="false" id="fix" aria-label="Spark debugging solution" data-tr-aria-label="Düzelttiğin Spark programı"></textarea>
@@ -83,7 +83,7 @@ GROUP BY player ORDER BY player</pre>
 <section id="metrics"><header><strong data-tr="04 / Kaydedilmiş Spark ölçümü">04 / Recorded Spark benchmark</strong><label><span data-tr="Koşu">Run</span> <select id="trial"></select></label></header>
 <p id="machine" data-tr="Ölçülen kanıt yükleniyor…">Loading measured evidence…</p>
 <div class="scroll"><table id="comparison"></table></div>
-<p data-tr="Isınmadan sonra plan başına üç koşu. Küçük oyuncu tablosu belleğe sığar. Onu herkese dağıtmak büyük olay tablosunu taşımaktan kurtarır, ama her executor’da bir kopya ister. Görev süreleri en yakın sıra yüzdeliğiyle hesaplanır. En yüksek yürütme belleği tek bir görevin değeridir, JVM yığını değil. Az görevde P95 ve P99 aynı çıkabilir.">Three runs per plan after warm-up. The small player dimension fits in memory. Broadcasting it avoids shuffling the large event table but requires a copy on each executor. Task durations use nearest-rank percentiles. Peak execution memory is the largest task value, not JVM heap usage. Small task counts can yield equal P95 and P99.</p>
+<p data-tr="Isınmadan sonra plan başına üç koşu. Küçük oyuncu tablosu belleğe sığar. Onu herkese dağıtmak büyük olay tablosunu taşımaktan kurtarır, ama her executor’da bir kopya ister. Görev sürelerinin yüzdelikleri en yakın sıra yöntemiyle hesaplanır. En yüksek yürütme belleği tek bir görevin en büyük değeridir, JVM’in kullandığı bellek (heap) değil. Az görevde P95 ve P99 aynı çıkabilir.">Three runs per plan after warm-up. The small player dimension fits in memory. Broadcasting it avoids shuffling the large event table but requires a copy on each executor. Task durations use nearest-rank percentiles. Peak execution memory is the largest task value, not JVM heap usage. Small task counts can yield equal P95 and P99.</p>
 <details><summary data-tr="Aşama ölçümleri ve fiziksel planlar">Stage metrics and physical plans</summary><pre id="plans"></pre></details>
 </section>
 <section id="delta"><header><strong data-tr="05 / Kaydedilmiş Delta işlemleri">05 / Recorded Delta transactions</strong><a href="./performance.json" data-tr="Ham kanıt ↗">Raw evidence ↗</a></header>

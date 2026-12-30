@@ -117,6 +117,7 @@ function translate() {
     if (!originals.has(element)) originals.set(element, [...element.childNodes]);
     const nodes = originals.get(element), inside = nodes.filter(node => node.nodeType === Node.ELEMENT_NODE);
     if (language() === 'tr') {
+      if (element.lang === 'tr') continue; // The same words again would be news for a screen reader.
       element.lang = 'tr';
       element.replaceChildren(...element.dataset.tr.split(/(\{\d(?::[^}]*)?\})/).map(part => {
         const [, number, words] = /^\{(\d)(?::(.*))?\}$/.exec(part) ?? [];

@@ -36,10 +36,11 @@ NAMES = """
 TWINS = "an disk normal on plan program test"
 SAME = {word.casefold() for word in (NAMES + TWINS).split()}
 # An English term may stand in brackets behind its Turkish name. The learner will meet it again in an interview.
-TERMS = {"broadcast", "channel", "checksum", "cursor", "driver", "exchange", "failover", "idempotence", "lag", "medallion", "rebalance", "spill", "state", "transaction", "watermark"}
+TERMS = {"boolean", "broadcast", "channel", "checksum", "cursor", "driver", "exchange", "failover", "heap", "idempotence", "lag", "medallion", "rebalance", "spill",
+         "state", "transaction", "volume", "watermark"}
 # Names that are ordinary words as well. They count only the way they stand here.
 PHRASES = ("Data Engineering Studio", "Traffic Storm", "Pages", "Right(Event)", "Left(InvalidLevel)", "“Exchange”", "events(player, points)",
-           "SELECT", "WITH", "OPTIMIZE", "WRITE", "LIMIT", "Auto Loader", "Unity Catalog", "Lakeflow", "Jobs", "Ctrl / ⌘ + Enter")
+           "SELECT", "WITH", "OPTIMIZE", "WRITE", "LIMIT", "Auto Loader", "Unity Catalog", "Lakeflow", "Jobs", "Ctrl / ⌘ + Enter", "rewards-ingestion")
 # Names inside a sentence that are code: event_id, local[2], evt-042, InvalidLevel, java.lang.String and the path of a file.
 # An ending such as in "Kafka’dan" is no word either.
 CODE = re.compile(r"[’']\w+|\w+\[\d+\]|\b\w+(?:\.\w+){2,}\b|\b[a-z]+-\d+\b|\b(?:[A-Z][a-z]+){2,}\b|[\w./-]+\.(?:py|sql|json|ipynb|txt|scala|tf|sh|yml)\b")
@@ -59,6 +60,19 @@ READ = """() => [document.querySelector('title'), ...document.querySelectorAll('
 STATE = """() => [...document.querySelectorAll('main :is(a, button, details, input, select, textarea, [id], [class])')].filter(part => !part.closest('.st-scene'))
   .map(part => [part.tagName, part.id, part.className, part.hidden, part.open, part.disabled, part.tagName === 'OUTPUT' || part.value, part.checked, part.href,
     part.getAttribute('aria-current'), part.getAttribute('aria-pressed'), part.style.cssText, [...part.options ?? []].map(option => option.value)].join())"""
+# Where the lab says something at all. A text without a twin leaves its place empty, and a label then says "undefined".
+SPOKEN = """() => [...document.querySelectorAll('title, [data-words], [data-tr], [data-tr-aria-label], [data-tr-placeholder], [data-tr-title]')].map(part =>
+  [part.tagName, part.id, part.className, Boolean(part.textContent.trim()),
+    ...['aria-label', 'aria-valuetext', 'placeholder', 'title'].map(name => ![null, '', 'undefined'].includes(part.getAttribute(name)))].join())"""
+# A guess at the picture is no news for the lab below it. Even the same words again would make a screen reader read them once more.
+GUESS = """() => {
+  const watch = new MutationObserver(() => {});
+  watch.observe(document.querySelector('main'), {childList: true, characterData: true, subtree: true});
+  document.dispatchEvent(new CustomEvent('studio-progress'));
+  const touched = watch.takeRecords().map(record => record.target.closest ? record.target : record.target.parentElement);
+  watch.disconnect();
+  return touched.filter(part => !part.closest('.st-scene')).map(part => part.id || part.tagName);
+}"""
 # The way that another tab changes the language: no click, and the focus stays where it is.
 SPEAK = "async language => (await import(new URL('studio-state.js', document.baseURI))).setLanguage(language)"
 # Gives the focus to each part of the lab that has not had it yet, and changes the language twice.
@@ -295,7 +309,7 @@ def ingestion(page):
             page.click("#end")
         yield f"{choices}: result"
     merged = page.locator("#merged")
-    yield from answer(page, "**/duck-engine.js", lambda: page.click("#merge"), ("merge", REAL))
+    yield from answer(page, "**/duck-engine.js", lambda: page.click("#merge"), ("no engine file", NOTHING), ("merge", REAL))
     page.fill("#sql", page.input_value("#sql").replace("THEN event_id", "THEN load || ':' || position"))
     page.click("#merge")
     expect(merged).to_contain_text("✗", timeout=30_000)
@@ -334,6 +348,7 @@ def ingestion_runner(page):
                       ("failed", ended("failed", "The program exited with status 1.")), ("too slow", ended("timed_out")), ("cancelled", ended("cancelled")),
                       ("nothing", {"json": {"project": calm}}), ("something else", {"json": {"project": {**project(), "current": {**project()["current"], "summary": None}}}}),
                       ("busy", {"status": 409, "json": {"error": "Wait for the active cell or workspace run to finish."}}),
+                      ("a cleanup", {"status": 409, "json": {"error": "Project rewards-ingestion is busy. Wait for its run or cleanup to finish."}}),
                       ("no words", {"status": 500, "json": {}}), ("no answer to read", {"body": "?"}), ("no answer", NOTHING),
                       ("another program", {"json": {"project": project({"code": {"digest": "another"}}, exactly_once=False, wrong=["A"], different=["player_totals"])}}))
     page.click("#end")
@@ -491,23 +506,25 @@ def notebook_runner(page):
     yield "start"
     printed = {"output": "+-----+\n|total|\n+-----+\n|   10|\n+-----+\n"}
     yield from answer(page, "**/api/cell", page.locator(".execute").nth(1).click, ("a cell", {"json": printed}),
-                      ("a cell that fails", {"json": {**printed, "error": "Spark exited with status 1."}}), ("no words", {"status": 500, "json": {}}))
+                      ("a cell that fails", {"json": {**printed, "error": "Spark exited with status 1."}}), ("no words", {"status": 500, "json": {}}),
+                      ("no answer to read", {"body": "?"}), ("no answer", NOTHING))
     page.click("#shared")
     yield "nothing chosen"
     page.click("#demo")
     yield from answer(page, "**/api/session", lambda: page.click("#shared"), ("together", {"json": printed}),
-                      ("too slow", {"json": {"output": "", "error": "Cell timed out."}}))
+                      ("too slow", {"json": {"output": "", "error": "Cell timed out."}}), ("together, no words", {"status": 500, "json": {}}),
+                      ("together, no answer to read", {"body": "?"}), ("together, no answer", NOTHING))
     page.click("#start")
     yield "challenge"
     yield from answer(page, "**/api/grade", lambda: page.click("#submit"),
                       ("wrong answer", {"json": {"passed": False, "output": "Check duplicates, non-positive values, aliases and ascending order."}}),
                       ("no query", {"status": 400, "json": {"output": "", "error": "Use one valid SELECT on events(player, points)."}}),
-                      ("right answer", {"json": {"passed": True, "output": "All three private checks passed."}}))
+                      ("no grade", NOTHING), ("right answer", {"json": {"passed": True, "output": "All three private checks passed."}}))
     page.click("#begin")
     yield "five minutes"
     yield from answer(page, "**/api/grade", lambda: page.click("#check"),
                       ("both faults are left", {"json": {"passed": False, "output": FAILED}}), ("no program", {"json": {"passed": False, "output": FAILED, "error": "Spark exited with status 1."}}),
-                      ("repaired", {"json": {"passed": True, "output": "All three private checks passed."}}))
+                      ("no verdict", NOTHING), ("repaired", {"json": {"passed": True, "output": "All three private checks passed."}}))
 
 
 def lakehouse(page):
@@ -624,11 +641,12 @@ class TurkishSmoke(unittest.TestCase):
             with self.subTest(lab=name):
                 page, english, changed = self.learner("en", address), set(), {}
                 for step in walk(page):
-                    texts, state = page.evaluate(READ), page.evaluate(STATE)
+                    texts, state, spoken = page.evaluate(READ), page.evaluate(STATE), page.evaluate(SPOKEN)
                     english.update(*map(words_of, texts))
                     page.evaluate(SPEAK, "tr")
                     changed[step] = page.evaluate(READ)
                     self.assertEqual(page.evaluate(STATE), state, f"{step}: the lab is another one after a change of the language")
+                    self.assertEqual(page.evaluate(SPOKEN), spoken, f"{step}: a text has no Turkish twin")
                     page.evaluate(SPEAK, "en")
                     self.assertEqual(page.evaluate(READ), texts, f"{step}: the English words did not come back")
                 english.update(*map(words_of, page.questions))
@@ -641,6 +659,7 @@ class TurkishSmoke(unittest.TestCase):
                 for step in walk(page):
                     texts = page.evaluate(READ)
                     self.assertEqual(texts, changed[step], f"{step}: a change of the language gives other words than a new visit")
+                    self.assertEqual(page.evaluate(GUESS), [], f"{step}: a guess at the picture changes the lab")
                     for text in texts:
                         self.assertNotRegex(text, POINT, step)
                         for word in words_of(text) & english - SAME:

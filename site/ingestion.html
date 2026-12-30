@@ -20,12 +20,12 @@
 <fieldset><legend data-tr="Ne ters gitsin?">What goes wrong</legend>
 <label><input type="checkbox" name="rate_limit" checked> <span data-tr="Servis ilk isteği reddetsin (HTTP 429)">The service refuses the first request (HTTP 429)</span></label>
 <label><input type="checkbox" name="repeated_page" checked> <span data-tr="Servis bir sayfayı iki kez göndersin">The service sends one page twice</span></label>
-<label><input type="checkbox" name="crash" checked> <span data-tr="İşçi iki yazmasının arasında durdurulsun">The worker is killed between its two writes</span></label>
+<label><input type="checkbox" name="crash" checked> <span data-tr="İşçi iki yazmanın arasında durdurulsun">The worker is killed between its two writes</span></label>
 </fieldset>
 <fieldset><legend data-tr="Senin tasarımın">Your design</legend>
 <label><span data-tr="Yer imini (cursor) kaydet">Save the cursor</span> <select name="save_cursor"><option value="after_data" data-tr="Veriden sonra">After the data</option><option value="with_data" data-tr="Veriyle aynı işlemde">In one transaction with the data</option><option value="before_data" data-tr="Veriden önce">Before the data</option></select></label>
 <label><span data-tr="Tekrarı tanıyan anahtar">Recognize a repeat by</span> <select name="dedupe_key"><option value="event_id" data-tr="Olay kimliği">Event ID</option><option value="player_points" data-tr="Oyuncu ve puan">Player and points</option><option value="none" data-tr="Yok">Nothing</option></select></label>
-<label><span data-tr="Tahminin">Your prediction</span> <select name="prediction"><option value="" data-tr="Henüz emin değilim">Not sure yet</option><option value="exact" data-tr="Her ödül tam bir kez">Every award exactly once</option><option value="missing" data-tr="Bir ödül eksik">An award is missing</option><option value="duplicated" data-tr="Bir ödül fazla sayılıyor">An award counts more than once</option><option value="both" data-tr="İki hata birden">Both mistakes</option></select></label>
+<label><span data-tr="Tahminin">Your prediction</span> <select name="prediction"><option value="" data-tr="Henüz emin değilim">Not sure yet</option><option value="exact" data-tr="Her ödül tam bir kez">Every award exactly once</option><option value="missing" data-tr="Bir ödül eksik">An award is missing</option><option value="duplicated" data-tr="Bir ödül tekrar sayılıyor">An award counts more than once</option><option value="both" data-tr="İki hata birden">Both mistakes</option></select></label>
 </fieldset>
 <button id="run" disabled data-tr="Çalıştır">Run</button>
 </form>
@@ -47,7 +47,7 @@
 <header><h2 id="result-title" data-tr="03 / Veritabanını kaynakla karşılaştır">03 / Compare the database with the feed</h2><span id="verdict"></span></header>
 <p id="pending" data-tr="Karşılaştırma son adımda açılır.">The comparison appears at the last step.</p>
 <div id="result" hidden>
-<p data-tr="Beklenen sonuç, kaynağın DuckDB’de baştan sona bir kez okunmasıyla bulunur. İşçiyle ortak tek bir deyimi yoktur.">Expected comes from one full pass over the feed in DuckDB. It shares no statement with the worker.</p>
+<p data-tr="Beklenen sonuç, kaynağın DuckDB’de baştan sona bir kez okunmasıyla bulunur. Bu hesap, işçinin SQL deyimlerinden hiçbirini kullanmaz.">Expected comes from one full pass over the feed in DuckDB. It shares no statement with the worker.</p>
 <div class="wide"><table id="totals"></table></div>
 <p id="changed" data-tr="Bu koşuda program, kaynak ya da bir ayar değiştirilmişti. Yukarıdaki karşılaştırma yine geçerli, ama alıştırmanın açıklamaları bu koşuya uymuyor.">This run used a changed program, feed or setting. The comparison above still holds, but the explanations of the exercise do not apply.</p>
 <div id="explained">
@@ -60,8 +60,8 @@
 </div>
 </section>
 <section aria-labelledby="merge-title">
-<header><h2 id="merge-title" data-tr="04 / MERGE’i değiştir">04 / Change the merge</h2><span data-tr="Bu tarayıcıdaki DuckDB">DuckDB in this browser</span></header>
-<p data-tr="İşçi bu deyimleri her sayfa için bir kez çalıştırır. Onları değiştir ve yukarıdaki koşunun sakladığı sayfaları birleştir. Tarayıcından hiçbir şey çıkmaz. Kendi {0} koşulunu dene ya da {1} satırını sil ve veritabanının ne dediğini oku.">The worker runs these statements once for each page. Edit them and merge the pages that the run above kept. Nothing leaves your browser. Try a <code>WHEN</code> of your own, or delete <code>ON CONFLICT (award_key) DO NOTHING</code> and read what the database says.</p>
+<header><h2 id="merge-title" data-tr="04 / Birleştirmeyi değiştir">04 / Change the merge</h2><span data-tr="Bu tarayıcıdaki DuckDB">DuckDB in this browser</span></header>
+<p data-tr="İşçi bu deyimleri her sayfa için bir kez çalıştırır. Onları değiştir ve yukarıdaki koşunun sakladığı sayfaları birleştir. Her şey tarayıcında kalır. Kendi {0} satırını yaz ya da {1} satırını sil ve veritabanının ne dediğini oku.">The worker runs these statements once for each page. Edit them and merge the pages that the run above kept. Nothing leaves your browser. Try a <code>WHEN</code> of your own, or delete <code>ON CONFLICT (award_key) DO NOTHING</code> and read what the database says.</p>
 <textarea id="sql" aria-label="Merge statements" data-tr-aria-label="Birleştirme deyimleri" spellcheck="false" rows="14"></textarea>
 <div class="rail"><button id="merge" type="button" disabled data-tr="Saklanan sayfaları birleştir">Merge the kept pages</button><button id="reset" type="button" data-tr="Sıfırla">Reset</button></div>
 <p id="merged" role="status" data-tr="Sayfalar için önce bir kez çalıştır.">Run once to get pages.</p>
@@ -73,7 +73,7 @@
 <p data-tr="Kontroller, işçinin kendisi hakkında söylediğine bakmaz. Tek bir kapsayıcıda durdurulan süreçleri kapsarlar. Elektrik kesintisi ve aynı anda çalışan iki işçi bu kaydın dışındadır.">The checks ignore what the worker reports about itself. They cover killed processes inside one container. Power loss and two workers at the same time are outside this record.</p>
 </section>
 <section id="code" aria-labelledby="code-title">
-<header><h2 id="code-title" data-tr="Kaynak ve satırlar">Source and rows</h2><label><span data-tr="Göster">Show</span> <select id="file"></select></label></header>
+<header><h2 id="code-title" data-tr="Kod ve satırlar">Source and rows</h2><label><span data-tr="Göster">Show</span> <select id="file"></select></label></header>
 <pre id="source" tabindex="0"></pre>
 <p><a href="https://github.com/arslanmit/data-engineering-studio/tree/main/ingestion" data-tr="Bu koşuyu kendin yap ↗">Reproduce this run ↗</a></p>
 </section>

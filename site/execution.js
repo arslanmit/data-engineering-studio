@@ -26,17 +26,17 @@ function choices(id,items,label,choose,first=0) {
 }
 const trades={
   join:t('Broadcast a small dimension to avoid shuffling the larger table. Check its size against executor memory first.',
-    'Küçük boyut tablosunu herkese dağıt (broadcast), böylece büyük tablonun shuffle’a girmesi gerekmez. Önce boyutunu executor belleğiyle karşılaştır.'),
+    'Küçük boyut tablosunu herkese dağıt (broadcast), böylece büyük tablonun shuffle’a girmesi gerekmez. Önce küçük tablo executor belleğine sığıyor mu, ona bak.'),
   salting:t('Split a hot key across buckets and combine partial results. Compare the longest task against the extra work.',
-    'Yoğun anahtarı parçalara böl ve ara sonuçları birleştir. En uzun görevin kısalmasını, eklenen işle karşılaştır.'),
+    'Yoğun anahtarı parçalara böl ve ara sonuçları birleştir. En uzun görevin süresini, eklenen işle karşılaştır.'),
   aqe:t('Adaptive execution uses runtime statistics to change the plan. Inspect the final operators before attributing any timing difference to skew splitting.',
-    'Uyarlanan yürütme (AQE), planı koşu sırasında topladığı istatistiklere göre değiştirir. Bir süre farkını yoğun bölümün bölünmesine bağlamadan önce son plandaki adımlara bak.'),
+    'Uyarlanan yürütme (AQE), planı koşu sırasında topladığı istatistiklere göre değiştirir. Süre farkını yoğun bölümün bölünmesine bağlamadan önce son plandaki adımlara bak.'),
   cache:t('Materialization consumes time and memory. Compare reuse under the measured conditions before choosing to persist data.',
-    'Ara sonucu saklamak zaman ve bellek ister. Veriyi önbellekte tutmaya karar vermeden önce, ondan okumanın kazancını ölçülen koşullarda karşılaştır.'),
+    'Ara sonucu saklamak zaman ve bellek ister. Veriyi önbellekte tutmaya karar vermeden önce, önbellekten okumanın kazancını ölçülen koşullarda bu bedelle karşılaştır.'),
   repartition:t('Repartition redistributes rows with an exchange. Coalesce can reduce partitions without a full shuffle but may retain imbalance.',
     'Repartition satırları bir shuffle ile yeniden dağıtır. Coalesce bölüm sayısını tam bir shuffle olmadan azaltabilir, ama dengesizlik kalabilir.'),
   pruning:t('Look for partition filters in the scan. Reading fewer files can save work before any aggregation.',
-    'Taramada bölüm filtresi var mı, ona bak. Daha az dosya okumak, toplama başlamadan önce iş kazandırabilir.')
+    'Taramada bölüm filtresi var mı, ona bak. Daha az dosya okumak, toplama başlamadan önce yapılacak işi azaltabilir.')
 };
 // The experiment has the same name as in the picture above the lab.
 const names={join:'Birleştirme',salting:'Tuzlama',aqe:'AQE',cache:'Önbellek',repartition:'Bölümleme',pruning:'Budama'};
@@ -52,14 +52,14 @@ const TURKISH={
   'Slow partition':'Yavaş bölüm','Sleep for 1.2 seconds in Spark partition 1.':'Spark’ın 1 numaralı bölümünü 1,2 saniye beklet.',
   'Successful Spark tasks returned partition-local timings. Partition 1 became a straggler.':'Başarılı Spark görevleri kendi bölümlerinin sürelerini bildirdi. 1 numaralı bölüm geride kaldı.',
   'All four partitions returned their expected row counts.':'Dört bölümün hepsi beklenen satır sayısını verdi.',
-  'Missing shuffle data':'Eksik shuffle verisi','Remove one synthetic shuffle data file after a successful action and repeat the action.':'Başarılı bir işlemden sonra uydurma bir shuffle dosyasını sil ve işlemi tekrarla.',
+  'Missing shuffle data':'Eksik shuffle verisi','Remove one synthetic shuffle data file after a successful action and repeat the action.':'Başarılı bir işlemden sonra, uydurma veriyle oluşan shuffle dosyalarından birini sil ve işlemi tekrarla.',
   'Spark recorded a fetch failure for the missing block.':'Spark, eksik parça için bir okuma hatası kaydetti.',
   'Spark recomputed the shuffle and returned identical per-key sums.':'Spark shuffle’ı yeniden hesapladı ve her anahtar için aynı toplamı verdi.',
   'JVM heap allocation failure':'JVM’in belleği yetmiyor','Request a single driver-heap buffer larger than the JVM maximum.':'Spark’ı yöneten süreçte (driver), JVM’in üst sınırından büyük tek parça bellek iste.',
   'The driver JVM threw java.lang.OutOfMemoryError.':'Bu sürecin JVM’i java.lang.OutOfMemoryError hatası verdi.',
   'A subsequent Spark aggregation in the same driver returned 28.':'Aynı süreçte ardından çalışan bir Spark toplaması 28 sonucunu verdi.',
   'Checkpoint restart across driver JVMs':'Kontrol noktasından yeni bir JVM ile devam',
-  'Stop a streaming driver after its first committed batch. Start a fresh driver against the same checkpoint and file sink.':'Akışı yöneten süreci, commit edilen ilk partiden sonra durdur. Aynı kontrol noktası ve aynı dosya hedefiyle yeni bir süreç başlat.',
+  'Stop a streaming driver after its first committed batch. Start a fresh driver against the same checkpoint and file sink.':'Akışı yöneten süreci (driver), commit edilen ilk partiden sonra durdur. Aynı kontrol noktası ve aynı dosya hedefiyle yeni bir süreç başlat.',
   'The second driver opened the same query ID with a new run ID.':'İkinci süreç aynı sorgu kimliğini yeni bir koşu kimliğiyle açtı.',
   'Only the new file was appended. The Parquet sink contained each of four event IDs once.':'Yalnızca yeni dosya eklendi. Parquet hedefinde dört olay kimliğinin her biri bir kez vardı.',
   'Executor replacement':'Executor’ın yenisiyle değişmesi',
@@ -82,7 +82,7 @@ function trace(stage){
   choices('tasks',tasks,()=>undefined,task=>{
     const [peak,read,wrote,memory,disk]=['peak_task_memory_bytes','shuffle_read_bytes','shuffle_write_bytes','memory_spill_bytes','disk_spill_bytes'].map(key=>fmt(task[key]));
     text('details',t('Task '+task.id+' · executor '+task.executor+' · partition '+task.partition+' · GC '+task.gc_ms+' ms · peak '+peak.en+' B · shuffle read / write '+read.en+' / '+wrote.en+' B · memory / disk spill '+memory.en+' / '+disk.en+' B',
-      'Görev '+task.id+' · executor ('+task.executor+') · bölüm '+task.partition+' · GC '+task.gc_ms+' ms · en yüksek bellek '+peak.tr+' B · shuffle okuma / yazma '+read.tr+' / '+wrote.tr+' B · bellekte / diskte taşan '+memory.tr+' / '+disk.tr+' B'));
+      'Görev '+task.id+' · executor ('+task.executor+') · bölüm '+task.partition+' · GC '+task.gc_ms+' ms · en yüksek bellek '+peak.tr+' B · shuffle okuma / yazma '+read.tr+' / '+wrote.tr+' B · taşan veri, bellekteki / diskteki boyu '+memory.tr+' / '+disk.tr+' B'));
   },tasks.findIndex(t=>t.duration_ms===max));
   tasks.forEach((task,i)=>{
     const b=el('tasks').children[i], line=make('i');
@@ -132,7 +132,7 @@ function compare(exp){
 fetch('./execution.json').then(r=>r.json()).then(data=>{
   const rows=fmt(data.workload.rows);
   text('machine',t('Recorded Spark '+data.spark+' · '+data.environment+' · '+rows.en+' synthetic rows · '+data.generated_utc,
-    'Kaydedilmiş Spark '+data.spark+' · '+data.environment+' · '+rows.tr+' uydurma satır · '+data.generated_utc));
+    'Spark '+data.spark+' ile kaydedildi · '+data.environment+' · '+rows.tr+' uydurma satır · '+data.generated_utc));
   snapshot=data.ui;
   const executor=snapshot.executors[0], memory=fmt(executor.memoryUsed);
   text('executor',t('Executor '+executor.id+' · '+executor.totalCores+' cores · '+executor.completedTasks+' tasks across the application · '+executor.totalGCTime+' ms GC · '+memory.en+' B storage memory at capture',
@@ -141,7 +141,7 @@ fetch('./execution.json').then(r=>r.json()).then(data=>{
   choices('experiments',data.experiments,e=>t(e.id,names[e.id]??e.id),compare);
 }).catch(()=>text('machine',t('Execution evidence unavailable.','Kaydedilmiş koşulara ulaşılamıyor.')));
 fetch('./incidents.json').then(r=>r.json()).then(data=>{
-  text('origin',t('Isolated Spark '+data.spark+' · controlled faults · '+data.generated_utc,'Ayrı ortamdaki Spark '+data.spark+' · bilerek verilen arızalar · '+data.generated_utc));
+  text('origin',t('Isolated Spark '+data.spark+' · controlled faults · '+data.generated_utc,'Ayrı ortamdaki Spark '+data.spark+' · bilerek oluşturulan arızalar · '+data.generated_utc));
   const parts={trigger:t('TRIGGER','TETİKLEME'),observed:t('OBSERVED','GÖZLEM'),recovery:t('RECOVERY','KURTARMA')};
   choices('cases',data.cases,c=>reported(c.title),c=>{
     const day=(c.captured_utc||data.generated_utc).slice(0,10);

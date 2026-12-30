@@ -11,10 +11,13 @@ export const TWINS = {
   'Local Docker is unavailable.': 'Yerel Docker’a ulaşılamıyor.',
   'Local workspace storage is unavailable.': 'Yerel çalışma alanının diskine ulaşılamıyor.',
   'Workspace storage failed.': 'Çalışma alanı diske yazamadı.',
-  "The local workspace could not be opened. Check the runner's terminal output.": 'Yerel çalışma alanı açılamadı. Sunucunun terminaldeki çıktısına bak.',
+  "The local workspace could not be opened. Check the runner's terminal output.": 'Yerel çalışma alanı açılamadı. Yerel ortamın terminaldeki çıktısına bak.',
   'Install requirements.txt to compare a result with its feed.': 'Sonucu kaynağıyla karşılaştırmak için requirements.txt içindekileri kur.',
-  'Wait for the active cell or workspace run to finish.': 'Süren hücrenin ya da koşunun bitmesini bekle.',
+  'Wait for the active cell or workspace run to finish.': 'Çalışan hücrenin ya da süren koşunun bitmesini bekle.',
   'Wait for the active run to finish.': 'Süren koşunun bitmesini bekle.',
+  'Project {} is busy. Wait for its run or cleanup to finish.': '{} projesi şu an meşgul. Koşusunun ya da temizliğinin bitmesini bekle.',
+  'A project file is unavailable.': 'Bir proje dosyasına ulaşılamıyor.',
+  'Choose a listed value for {}.': '{} için listedeki değerlerden birini seç.',
   'The server is stopping.': 'Sunucu kapanıyor.',
   'Unable to start the Spark container. Check Docker and the local image.': 'Spark kapsayıcısı başlatılamadı. Docker’a ve yerel imaja bak.',
   'Spark exited with status {}.': 'Spark {} koduyla bitti.',
@@ -26,8 +29,8 @@ export const TWINS = {
   'Use one valid SELECT on events(player, points).': 'events(player, points) üzerinde geçerli tek bir SELECT yaz.',
   'Evaluation timed out.': 'Değerlendirme süre sınırını aştı.',
   'All three private checks passed.': 'Üç gizli kontrolün üçü de geçti.',
-  'Check duplicates, non-positive values, aliases and ascending order.': 'Tekrarlara, artı olmayan değerlere, sütun adlarına ve artan sıraya bak.',
-  'Private checks failed. Review positive-point filtering, duplicates, aliases, and player order.': 'Gizli kontroller geçmedi. Artı puan filtresine, tekrarlara, sütun adlarına ve oyuncu sırasına bak.',
+  'Check duplicates, non-positive values, aliases and ascending order.': 'Tekrarlara, pozitif olmayan değerlere, sütun adlarına ve artan sıraya bak.',
+  'Private checks failed. Review positive-point filtering, duplicates, aliases, and player order.': 'Gizli kontroller geçmedi. Pozitif puan filtresine, tekrarlara, sütun adlarına ve oyuncu sırasına bak.',
 };
 const patterns = Object.entries(TWINS).map(([english, turkish]) => [RegExp(`^${english.replace(/[.()]/g, '\\$&').replaceAll('{}', '(.+)')}$`), turkish]);
 

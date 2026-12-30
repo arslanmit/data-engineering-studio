@@ -22,12 +22,13 @@ if(location.hostname==='127.0.0.1' && location.pathname==='/notebook.html'){
 tell('runtime',local?t('Local runner · Spark + DuckDB','Yerel ortam · Spark + DuckDB'):t('Browser · DuckDB only','Tarayıcı · yalnızca DuckDB'));
 tell('scope',local?
   t('Run cell and Run all use independent containers. Use Run selected together for shared state.',
-    '“Hücreyi çalıştır” ve “Hepsini çalıştır” her hücreye ayrı bir kapsayıcı açar. Hücreler durumu paylaşsın istiyorsan “Seçilenleri birlikte çalıştır” düğmesini kullan.'):
+    '“Hücreyi çalıştır” ve “Hepsini çalıştır” her hücreye ayrı bir kapsayıcı açar. Hücreler durumu (state) paylaşsın istiyorsan “Seçilenleri birlikte çalıştır” düğmesini kullan.'):
   t('Run DuckDB here. Spark SQL, PySpark and Scala remain editable examples until opened with the local runner. Save explicitly to keep code in this browser.',
-    'DuckDB burada çalışır. Spark SQL, PySpark ve Scala hücreleri, sayfayı yerel ortamda açana kadar değiştirebileceğin örneklerdir. Kodun bu tarayıcıda kalsın istiyorsan kaydet.'));
-async function post(path,language,code){
-  const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({language,code})});
-  const data=await r.json();
+    'DuckDB burada çalışır. Spark SQL, PySpark ve Scala hücrelerini burada yalnızca değiştirebilirsin. Çalıştırmak için sayfayı yerel ortamda aç. Kodun bu tarayıcıda kalsın istiyorsan kaydet.'));
+async function post(path,body){
+  const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+    .catch(error=>{throw fault(error.message,'Yerel ortam yanıt vermiyor.');});
+  const data=await r.json().catch(error=>{throw fault(error.message,'Yerel ortamın yanıtı okunamadı.');});
   if(!r.ok||data.error){
     const {en,tr}=data.error?reported(data.error):t('Runner failed','Yerel ortam hata verdi');
     throw Object.assign(fault(en,tr),{printed:data.output});
@@ -58,7 +59,7 @@ async function run(cells){
           const took=elapsedMs.toFixed(1);
           report(out,t('DuckDB · '+took+' ms','DuckDB · '+took.replace('.',',')+' ms'),[columns,...rows].map(r=>r.join('    ')).join('\n'));
         } else {
-          const data=await post('cell',lang,code);
+          const data=await post('cell',{language:lang,code});
           report(out,t('Spark · '+lang,'Spark · '+LANGUAGES[lang]),data.output);
         }
       } catch(error){
@@ -141,7 +142,7 @@ el('submit').onclick=async()=>{
   let msg,pass=false;
   try {
     if(local){
-      const result=await post('grade',counting?'sql-count':'sql',code);
+      const result=await post('grade',{language:counting?'sql-count':'sql',code});
       pass=result.passed;
       msg=reported(result.output);
     } else {
@@ -150,7 +151,7 @@ el('submit').onclick=async()=>{
         ? r.columns.join(',')==='player,awards' && JSON.stringify(r.rows)==='[[1,2],[3,1]]'
         : r.columns.join(',')==='player,total' && JSON.stringify(r.rows)==='[[1,10],[3,2]]';
       msg=pass?t('Public sample passed. Private checks require the local runner.','Açık örnek geçti. Gizli kontroller yerel ortam ister.'):
-        t('Check aliases, positive points and row order.','Sütun adlarına, artı puanlara ve satırların sırasına bak.');
+        t('Check aliases, positive points and row order.','Sütun adlarına, pozitif puanlara ve satırların sırasına bak.');
     }
   } catch(e){msg=explained(e);}
   if(id!==generation||Date.now()>=deadline) return;
@@ -199,7 +200,7 @@ function show(data){
   tell('files',t('Delta '+data.delta+' · OPTIMIZE compacted '+d.files_before+' files to '+d.files_after+'. Filtered rows came from '+d.files_with_partition_filter+' file(s) ('+d.rows_with_partition_filter+' of '+d.rows+' rows). Time travel points at v0: '+d.time_travel_points+' · latest: '+d.latest_points+'.',
     'Delta '+data.delta+' · OPTIMIZE '+d.files_before+' dosyayı '+d.files_after+' dosyada topladı. Filtrelenen satırlar '+d.files_with_partition_filter+' dosyadan geldi ('+d.rows+' satırın '+d.rows_with_partition_filter+' tanesi). v0’a geri bakınca '+d.time_travel_points+' puan · en son sürümde '+d.latest_points+' puan.'));
   const operations=[t('Small files add scheduling and metadata overhead.','Çok sayıda küçük dosya, zamanlamaya ve üst veriye ek yük getirir.'),
-    t('Compaction replaces files while preserving the rows. Removed files remain available until cleanup.','Birleştirme dosyaları yeniler ama satırlara dokunmaz. Listeden çıkan dosyalar temizliğe kadar durur.'),
+    t('Compaction replaces files while preserving the rows. Removed files remain available until cleanup.','OPTIMIZE küçük dosyaların yerine daha büyüklerini yazar, satırlar aynı kalır. Listeden çıkan dosyalar temizliğe kadar durur.'),
     t('MERGE updates the matching record. Historical reads use the earlier snapshot.','MERGE eşleşen kaydı günceller. Geçmişe bakanlar önceki anlık görüntüyü okur.')];
   for(const tx of d.transactions){
     const entry=d.history.find(v=>v.version===tx.version);

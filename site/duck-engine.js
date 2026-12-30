@@ -36,7 +36,7 @@ export async function execute(setup, sql, explain=false, most=1000) {
     const start = performance.now();
     const table = await con.query(explain ? 'EXPLAIN ANALYZE '+query : 'SELECT * FROM ('+query+'\n) AS answer LIMIT '+(most+1));
     const elapsedMs = performance.now()-start;
-    if (table.numRows > most) throw fault(`Over ${most} rows. Aggregate or add LIMIT.`, `${most} satırdan fazla. Satırları topla ya da LIMIT ekle.`);
+    if (table.numRows > most) throw fault(`Over ${most} rows. Aggregate or add LIMIT.`, `${most} satırdan fazla. Satırları gruplayıp özetle ya da LIMIT ekle.`);
     const columns = table.schema.fields.map(f => f.name);
     const rows = table.toArray().map(row => columns.map((k,i) => {
       const v = row[k];

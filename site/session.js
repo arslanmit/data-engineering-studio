@@ -22,7 +22,7 @@ def awards(events: DataFrame): DataFrame =
 
 function decode(raw){
   let doc;
-  try{doc=JSON.parse(raw);}catch(error){throw fault(error.message,'Bu dosya okunamıyor, çünkü içinde JSON yok.');}
+  try{doc=JSON.parse(raw);}catch(error){throw fault(error.message,'Bu dosya okunamıyor, çünkü içeriği geçerli bir JSON değil.');}
   if(doc.nbformat!==4 || !Array.isArray(doc.cells)) throw fault('Expected a v4 notebook.','Bu, 4. sürümden bir defter değil.');
   const kernel=doc.metadata?.language_info?.name || doc.metadata?.kernelspec?.language || 'python';
   const cells=doc.cells.filter(c=>c.cell_type==='code');
@@ -112,10 +112,9 @@ export function studio(local,add,post){
     controls.forEach(id=>el(id).inert=true);
     report(out,t('Starting a disposable SparkSession…','Geçici bir SparkSession başlatılıyor…'));
     try {
-      const response=await fetch('/api/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cells})});
-      const result=await response.json();
-      report(out,result.error?reported(result.error):t('Shared batch completed','Seçilen hücreler birlikte çalıştı'),result.output);
-    } catch(e){report(out,reason(e));}
+      const {output}=await post('session',{cells});
+      report(out,t('Shared batch completed','Seçilen hücreler birlikte çalıştı'),output);
+    } catch(e){report(out,reason(e),e.printed);}
     finally{controls.forEach(id=>el(id).inert=false);}
   };
 
@@ -163,7 +162,7 @@ export function studio(local,add,post){
     el('check').disabled=true;
     tell('verdict',t('Evaluating in Spark…','Spark’ta değerlendiriliyor…'));
     try{
-      const r=await post('grade',lang,el('fix').value);
+      const r=await post('grade',{language:lang,code:el('fix').value});
       if(id!==token)return;
       tell('verdict',reported(r.output));
       if(r.passed){clearInterval(timer);until=0;tell('remaining',t('Passed','Geçti'));}

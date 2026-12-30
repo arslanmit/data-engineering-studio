@@ -23,7 +23,7 @@ const CHECKS={
   every_choice_ends_as_predicted:'72 seçimin hepsi beklendiği gibi bitiyor, güvensiz tasarımlar yakalanıyor',
   next_sync_reads_only_what_is_new:'Sıradaki eşitleme yalnızca yeni olanı okuyor',
   kept_pages_rebuild_the_result:'DuckDB saklanan sayfalardan aynı sonucu yeniden kuruyor',
-  larger_feed_survives_random_kills:'Daha büyük bir kaynak her tür hataya ve rastgele durdurmalara dayanıyor',
+  larger_feed_survives_random_kills:'Daha büyük bir kaynakta da sonuç her tür hataya ve rastgele durdurmalara rağmen doğru çıkıyor',
   failed_sync_publishes_nothing:'Pes eden bir eşitleme son anlık görüntüyü yerinde bırakıyor',
 };
 let page, run=null, steps=[], judged='', local=false, busy=false, merging=0, log='', loaded='';
@@ -91,7 +91,7 @@ function result(){
   const gone=(inside,never)=>missing.map(id=>`${id} (${kept.has(id)?inside:never})`).join(', ');
   table('totals',[t('Measure','Ölçü'),t('Expected','Beklenen'),t('Database','Veritabanı')],[...Object.entries(MEASURES).map(([name,label])=>[label,expected[name],observed[name]]),
     [t('missing','eksik'),NONE,missing.length?t(gone('in the raw pages','never saved'),gone('ham sayfalarda var','hiç kaydedilmedi')):NONE],
-    [t('counted more than once','birden çok sayılan'),NONE,list(duplicated,NONE)],[t('stored with other values','başka değerle saklanan'),NONE,list(wrong,NONE)],
+    [t('counted more than once','birden çok kez sayılan'),NONE,list(duplicated,NONE)],[t('stored with other values','başka değerle saklanan'),NONE,list(wrong,NONE)],
     ...(found==='wrong'?[[t('tables that differ','farklı çıkan tablolar'),NONE,t(list(different).en.replace('_',' '),list(different.map(name=>TABLES[name]??name)).tr)]]:[])]);
   const fits=original(run,page.evidence.matrix[0]);
   el('changed').hidden=fits;
@@ -105,7 +105,7 @@ function result(){
   const map=crashMap(page.evidence,request,page.feed), orders=Object.keys(ORDERS);
   tell('lesson',lesson(map,request.dedupe_key));
   table('map',[t('The worker dies','İşçinin öldüğü an'),...Object.values(ORDERS)],map.rows.map(({label,cells})=>[label,...cells.map(({text,state,kills,now},index)=>
-    make('td',t(text.en+(kills?` (${kills} kills)`:'')+(now?' · killed here':''),text.tr+(kills?` (${kills} durdurma)`:'')+(now?' · burada durdu':'')),[state,orders[index]===request.save_cursor&&'chosen',now&&'now'].filter(Boolean).join(' ')))]));
+    make('td',t(text.en+(kills?` (${kills} kills)`:'')+(now?' · killed here':''),text.tr+(kills?` (${kills} durdurma)`:'')+(now?' · burada durduruldu':'')),[state,orders[index]===request.save_cursor&&'chosen',now&&'now'].filter(Boolean).join(' ')))]));
 }
 function open(record){
   run=record;
@@ -150,7 +150,7 @@ el('merge').onclick=async()=>{
   tell('merged',t('Loading DuckDB and merging…','DuckDB yükleniyor ve sayfalar birleştiriliyor…'));
   let told;
   try{
-    const {execute}=await import('./duck-engine.js');
+    const {execute}=await import('./duck-engine.js').catch(error=>{throw fault(error.message,'Tarayıcı, DuckDB’yi başlatan dosyayı yükleyemedi.');});
     const {columns,rows}=await execute(script,RESULT,false,20000), part=name=>rows.filter(([table])=>table===name).map(row=>
       Object.fromEntries(columns.map((column,index)=>[column,row[index]]).filter(([column,value])=>column!=='from_table'&&value!==null)));
     const {right,told:found}=compare({awards:part('award'),totals:part('player_total'),quarantine:part('quarantine')},run.feed||page.feed);
@@ -172,7 +172,7 @@ function source(){
 }
 el('file').onchange=source;
 const told=(message,rest='')=>{
-  const {en,tr}=reported(message);
+  const {en,tr}=typeof message==='string'?reported(message):message;
   return fault(`${en} ${rest}`.trim(),`${tr} ${rest}`.trim());
 };
 async function api(path,body){
@@ -186,8 +186,8 @@ async function api(path,body){
 function published({current,last,errors}){
   const attempt=last?.attempt;
   log=attempt?.log||'';
-  if(attempt&&attempt.manifest.status!=='succeeded')throw attempt.reason?told(attempt.reason,cause(log)):
-    attempt.manifest.status==='timed_out'?fault('The run exceeded its time limit.','Koşu süre sınırını aştı.'):fault('The run was cancelled.','Koşu iptal edildi.');
+  if(attempt&&attempt.manifest.status!=='succeeded')throw told(attempt.reason||
+    (attempt.manifest.status==='timed_out'?t('The run exceeded its time limit.','Koşu süre sınırını aştı.'):t('The run was cancelled.','Koşu iptal edildi.')),cause(log));
   if(!current)throw errors.snapshot?told(errors.snapshot):fault('Nothing is published yet.','Henüz yayımlanan bir şey yok.');
   if(!current.summary||!current.datasets.timeline||!current.datasets.raw_pages)throw errors.snapshot?told(errors.snapshot):fault('This program publishes something else.','Bu program başka bir şey yayımlıyor.');
   const {manifest,summary,datasets}=current;
@@ -227,7 +227,7 @@ async function start(){
   tell('recorded',t(`Recorded on ${day} on a local Docker engine · Python ${needs.python} · ${needs.machine} · ${limits.memory_mb} MB and ${limits.cpu_percent}% of one CPU per choice`,
     `${day} tarihinde yerel bir Docker’da kaydedildi · Python ${needs.python} · ${needs.machine} · her seçim için ${limits.memory_mb} MB bellek ve tek CPU’dan %${limits.cpu_percent} pay`));
   tell('map-origin',t(`Recorded on ${day}. Each kill had a new database and a successor that finished the feed. No other fault was on.`,
-    `${day} tarihinde kaydedildi. Her durdurmanın kendi veritabanı vardı ve yerine geçen işçi kaynağı sonuna kadar okudu. Başka hiçbir hata açık değildi.`));
+    `${day} tarihinde kaydedildi. Her durdurma yeni bir veritabanıyla denendi ve durdurulan işçinin yerine geçen işçi kaynağı sonuna kadar okudu. Başka hiçbir hata eklenmedi.`));
   el('checklist').replaceChildren(...Object.entries(checks).map(([name,label])=>make('li',t('✓ '+label,'✓ '+(CHECKS[name]??label)))));
   el('reset').onclick();
   // Only a server without this API means a recorded page. Any other failure must stay visible.

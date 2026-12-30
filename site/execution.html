@@ -38,8 +38,8 @@
 <div class="rail" id="cases"></div>
 <h2 id="case"></h2>
 <ol id="steps"></ol><pre id="facts"></pre>
-<details><summary data-tr="Kontrol noktasından tekrar · ayrı bir yerel Delta testi">Checkpoint replay · separate local Delta test</summary>
-<p data-tr="Silver MERGE’den sonraki hata, 1. partiyi akış commit’i olmadan bıraktı. Sorgu aynı JVM’de yeniden başlayınca partiyi tekrar işledi. Değişmeyen olay kimlikleri ve sürüm kontrolleri sayesinde Silver aynı kaldı.">A failure after Silver MERGE left batch 1 without a streaming commit. Restarting the query in the same JVM replayed the batch. Stable event IDs and revision checks kept Silver idempotent.</p>
+<details><summary data-tr="Kontrol noktasından yeniden işleme · ayrı bir yerel Delta testi">Checkpoint replay · separate local Delta test</summary>
+<p data-tr="Silver’daki MERGE’den sonra çıkan hata yüzünden 1. parti için akışın commit’i yapılmadı. Sorgu aynı JVM’de tekrar başlatılınca partiyi yeniden işledi. Değişmeyen olay kimlikleri ve sürüm kontrolleri sayesinde Silver aynı kaldı (eşsonuçluluk).">A failure after Silver MERGE left batch 1 without a streaming commit. Restarting the query in the same JVM replayed the batch. Stable event IDs and revision checks kept Silver idempotent.</p>
 <a href="./lakehouse.html" data-tr="Lakehouse simülasyonunda prova yap">Rehearse in the simulated Lakehouse</a> · <a href="https://github.com/arslanmit/data-engineering-studio/blob/main/lakehouse/local/verify_delta.py" data-tr="Gerçek testi incele">Inspect the real test</a></details>
 </section>
 </main>

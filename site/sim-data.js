@@ -53,19 +53,19 @@ const STABLE = t('stable', 'kararlı'), lag = events => t('lag ' + events, 'geci
 const available = t('evt-042 available', 'evt-042 hazır');
 const batch = state => t('Batch 7 · ' + state.en, 'Parti 7 · ' + state.tr), rows = count => t(`${count} ${count === 1 ? 'row' : 'rows'} for evt-042`, `evt-042 için ${count} satır`);
 const profile = workers => t(`${workers} workers · balanced`, `${workers} işleyici · dengeli`);
-const parsed = t('Object parsed', 'Nesne çözümlendi');
+const parsed = t('Object parsed', 'Nesne ayrıştırıldı');
 
 const routeEvent = frame(
   t('Route evt-042 to partition 0', 'evt-042’yi bölüm 0’a gönder'),
   t('The teaching producer routes by numeric ID modulo 3. Partition 0 now has offset 42, while its committed next offset remains 42.',
-    'Örnek üretici, kimlikteki sayının 3’e bölümünden kalana bakıyor. Bölüm 0’da artık offset 42 var, ama commit edilen sıradaki offset hâlâ 42.'),
+    'Örnek üretici, kimlikteki sayıyı 3’e bölüp kalana bakıyor. Bölüm 0’da artık offset 42 var, ama commit edilen sıradaki offset hâlâ 42.'),
   ['evt-042', t('A · offset 42 appended', 'A · offset 42 eklendi'), t('A · idle', 'A · boşta'), t('A · idle', 'A · boşta'), group(1, lag(1))],
   [0, 1], 2
 );
 const groupReady = frame(
   t('Consumer A owns three partitions', 'Üç bölümü de tüketici A okuyor'),
   t('The group has one active member. Each partition has exactly one owner within this group.',
-    'Grupta tek bir etkin üye var. Bir grubun içinde her bölümün tam bir sahibi olur.'),
+    'Grupta tek bir etkin üye var. Bir grubun içinde her bölümün yalnızca bir sahibi olur.'),
   [t('evt-042 queued', 'evt-042 kuyrukta'), owns('A'), owns('A'), owns('A'), group(1, STABLE)],
   [1, 2, 3, 4], 0
 );
@@ -95,7 +95,7 @@ const batchVerified = frame(
   t('Reconcile the output by event ID', 'Çıktıyı olay kimliğine göre karşılaştır'),
   t('Check the expected event IDs against the sink. The example finds one evt-042 row, zero missing IDs and zero duplicate IDs.',
     'Beklenen olay kimliklerini hedeftekilerle karşılaştır. Örnekte evt-042 için tek satır var, eksik ya da tekrar eden kimlik yok.'),
-  [t('evt-042 expected', 'evt-042 bekleniyor'), batch(t('reconciled', 'mutabık')), rows(1), next(43)],
+  [t('evt-042 expected', 'beklenen: evt-042'), batch(t('reconciled', 'kimlikler tuttu')), rows(1), next(43)],
   [2, 3], 3
 );
 
@@ -158,9 +158,9 @@ const readScala = frame(
   [0], 0, {line: 3}
 );
 const parseScala = frame(
-  t('Parse a JSON object', 'JSON nesnesini çözümle'),
+  t('Parse a JSON object', 'JSON nesnesini ayrıştır'),
   t('The JSON parser forwards the object to contract validation. An invalid field can still fail the contract even when the JSON parses.',
-    'JSON ayrıştırıcısı nesneyi sözleşme doğrulamasına iletiyor. JSON düzgün çözülse bile geçersiz bir alan sözleşmeye takılabilir.'),
+    'JSON ayrıştırıcısı nesneyi sözleşme doğrulamasına iletiyor. JSON düzgün ayrıştırılsa bile geçersiz bir alan sözleşmeye takılabilir.'),
   ['evt-042 · JSONL', parsed, WAITING, WAITING],
   [1], 1, {line: 4}
 );
@@ -184,7 +184,7 @@ export const scenarios = {
     title: t('Partition routing and rebalance', 'Bölümlere dağıtım ve yeniden paylaşım (rebalance)'),
     fault: t('Consumer leaves before commit', 'Tüketici commit etmeden ayrılıyor'),
     question: t('Which position can another consumer resume from if the first consumer finishes a write before committing its offset?',
-      'İlk tüketici yazmayı bitirip offset’ini commit etmeden giderse başka bir tüketici hangi konumdan devam edebilir?'),
+      'İlk tüketici yazmayı bitirir ama offset’ini commit etmeden giderse, başka bir tüketici hangi konumdan devam edebilir?'),
     normal: kafka([
       groupReady,
       routeEvent,
@@ -207,7 +207,7 @@ export const scenarios = {
         'B katılıyor ve commit edilen offset 42’den başlıyor. İş anahtarı evt-042 hedefte zaten olduğu için ikinci yazma hiçbir şeyi değiştirmiyor.'),
         [t('evt-042 replayed', 'evt-042 yeniden okunuyor'), t('B · replaying offset 42', 'B · offset 42 yeniden okunuyor'), owns('B'), owns('B'), group(1, lag(1))], [1, 2, 3, 4], 1),
       frame(t('Commit and verify the sink', 'Commit et ve hedefi doğrula'), t('B commits next offset 43 after checking the write. The group lag is zero and the sink has exactly one row for evt-042.',
-        'B yazmayı kontrol ettikten sonra sıradaki offset olarak 43’ü commit ediyor. Grubun gecikmesi sıfır ve hedefte evt-042 için tam bir satır var.'),
+        'B yazmayı kontrol ettikten sonra sıradaki offset olarak 43’ü commit ediyor. Grubun gecikmesi sıfır ve hedefte evt-042 için yalnızca bir satır var.'),
         [available, commits('B', 43), owns('B'), owns('B'), group(1, lag(0))], [1, 4], 4)
     ])
   },
@@ -218,7 +218,7 @@ export const scenarios = {
     normal: spark([
       batchStarts,
       frame(t('Publish the Parquet batch', 'Parquet partisini yayımla'), t('The sink publishes batch 7. The query still has to record successful completion of that batch.',
-        'Hedef 7. partiyi yayımlıyor. Sorgunun bu partinin başarıyla bittiğini ayrıca kaydetmesi gerekiyor.'),
+        'Hedef, parti 7’yi yayımlıyor. Sorgunun bu partinin başarıyla bittiğini ayrıca kaydetmesi gerekiyor.'),
         ['evt-042 · offset 42', batch(t('writing complete', 'yazma bitti')), rows(1), next(42)], [2], 1),
       batchComplete,
       batchVerified
@@ -226,7 +226,7 @@ export const scenarios = {
     incident: spark([
       batchStarts,
       frame(t('The driver stops before the sink commit', 'Süreç, hedefteki commit’ten önce duruyor'), t('The persisted query progress still points to the unfinished batch. The example stops before publishing output for batch 7.',
-        'Sorgunun kayıtlı ilerlemesi hâlâ bitmemiş partiyi gösteriyor. Örnek, 7. partinin çıktısı yayımlanmadan önce duruyor.'),
+        'Sorgunun kayıtlı ilerlemesi hâlâ bitmemiş partiyi gösteriyor. Örnek, parti 7’nin çıktısı yayımlanmadan önce duruyor.'),
         ['evt-042 · offset 42', batch(t('interrupted', 'yarıda kaldı')), rows(0), next(42)], [1], 1, {stop: true}),
       frame(t('Restart with the original checkpoint', 'Aynı kontrol noktasıyla yeniden başlat'), t('With the original checkpoint and sink paths, the restarted query reprocesses the unfinished range. This example keeps the input available for replay.',
         'Kontrol noktasının ve hedefin yolu aynı kalınca, yeniden başlayan sorgu bitmemiş aralığı bir daha işliyor. Bu örnekte girdi, yeniden okunabilsin diye saklanıyor.'),
@@ -280,7 +280,7 @@ export const scenarios = {
         'Scala sözleşme kontrolü başarısız. Diğer işler geçse de bu sonuç, ona bağlı yayın işinin başlamasını engelliyor.'),
         [PUSH, PASSED, t('Failed', 'Başarısız'), PASSED, t('Skipped', 'Atlandı')], [2, 4], 2, {stop: true}),
       frame(t('Verify a new revision', 'Yeni bir sürümü doğrula'), t('Correct the expected Scala behavior and push a new revision. The workflow checks it again before evaluating the release gate.',
-        'Scala’nın beklenen davranışını düzelt ve yeni bir sürüm gönder. İş akışı, yayın kapısına bakmadan önce onu baştan denetliyor.'),
+        'Scala’nın beklenen davranışını düzelt ve yeni bir sürüm gönder. İş akışı, yayın kapısına bakmadan önce bu yeni sürümü baştan denetliyor.'),
         [t('New push to main', 'main’e yeni push'), RECHECKING, RECHECKING, RECHECKING, CHECKS], [0, 1, 2, 3], 1),
       ciBuild,
       ciPublish
@@ -296,7 +296,7 @@ export const scenarios = {
       readScala,
       parseScala,
       frame(t('The integer check returns InvalidLevel', 'Tam sayı kontrolü InvalidLevel döndürüyor'), t('Level 7.5 parses as JSON but fails the integer range check. The validator returns a Left describing the rejection.',
-        'Seviye 7.5 JSON olarak çözülüyor, ama tam sayı aralığı kontrolünden geçmiyor. Doğrulayıcı ret nedenini Left(InvalidLevel) olarak döndürüyor.'),
+        'Seviye 7.5 JSON olarak ayrıştırılıyor, ama tam sayı aralığı kontrolünden geçmiyor. Doğrulayıcı ret nedenini Left(InvalidLevel) olarak döndürüyor.'),
         [t('evt-042 · level 7.5', 'evt-042 · seviye 7.5'), parsed, 'Left(InvalidLevel)', WAITING], [2], 2, {stop: true, line: 7}),
       frame(t('Record the quarantine decision', 'Karantina kararını kaydet'), t('The rejected decision keeps the original text and the invalid_level reason so the source can be corrected.',
         'Ret kararı özgün metni ve invalid_level nedenini saklıyor. Böylece kaynak düzeltilebiliyor.'),
