@@ -372,19 +372,23 @@ test('the scan for texts sees each way to write one, and what is missing', () =>
     throw fault('No file, sorry.', '', undefined);
     const own = {id: 'a', en: {title: 'Map', list: ['a, b', 'c'], more: {rows: n => \`\${n} rows, {x}\`}}, // Don't stop here.
       de: {title: 'Karte', list: ['a, b'], more: {}}, tr: {title: 'Harita', list: ['a, b', ''], more: {rows: n => n}}};
-    const twins = {de: {title: 'Karte', text: 'Text'}, tr: {title: 'Harita'}};
-    const error = {en: message}, sql = 'FROM (VALUES ' + rows + ') AS t(' + names + ')', number = format(3);`;
+    const twins = {de: {title: 'Karte', text: 'Text'}, tr: {title: 'Harita', more: 'Dahası'}};
+    const error = {en: message}, sql = 'FROM (VALUES ' + rows + ') AS t(' + names + ')', number = format(3);
+    const typed = {en: 'Nothing is here yet.'}, entry = {id: 'b', ...t('The map')};
+    const box = { // The words of a box.
+      en: {title: 'Map'}, de: {}, tr: {title: 'Harita'}};`;
   const faults = offered => texts(script, offered, ['en', 'de', 'tr']).map(({line, faults}) => `${line}: ${faults.join(' ')}`);
-  assert.deepEqual(faults(['en', 'de']), ['2: ', '2: de', '3: de', '4: de.list, which has another length de.more.rows', '6: ']);
-  assert.deepEqual(faults(['en', 'tr']), ['2: ', '2: tr', '3: tr', '4: tr.list[1]', '6: tr.text']);
+  assert.deepEqual(faults(['en', 'de']), ['2: ', '2: de', '3: de', '4: de.list, which has another length de.more.rows', '6: ', '8: de', '8: de', '10: de.title']);
+  assert.deepEqual(faults(['en', 'tr']), ['2: ', '2: tr', '3: tr', '4: tr.list[1]', '6: ', '8: tr', '8: tr', '10: ']);
+  assert.equal(faults(['en', 'de', 'tr'])[4], '6: de.more tr.text', 'what one of them has, the other one needs as well');
 });
 
 test('every text in the source has a twin in each language', () => {
   const found = [], scripts = new Map(['site', 'web'].flatMap(folder => readdirSync(join(root, folder)).filter(name => name.endsWith('.js')).map(name => [`${folder}/${name}`, read(`${folder}/${name}`)])));
   scripts.delete('site/languages.js');
   for (const [name, script] of scripts) for (const {line, words, faults} of texts(script, languages, Object.keys(LANGUAGES))) if (faults.length) found.push(`${name}:${line} ${words} lacks ${faults.join(', ')}`);
-  for (const [name, html] of everyPage) for (const [tag] of html.matchAll(/<[a-z][^>]*\sdata-[a-z]{2}(?:-[a-z-]+)?="[^>]*>/g)) for (const kind of new Set([...tag.matchAll(/\sdata-[a-z]{2}(-aria-label|-title|-placeholder)?="/g)].map(([, kind = '']) => kind)))
-    for (const code of others) if (!RegExp(`\\sdata-${code}${kind}="[^"]`).test(tag)) found.push(`${name}: ${tag.slice(0, 100)} lacks data-${code}${kind}`);
+  for (const [name, html] of everyPage) for (const {index, 0: tag} of html.matchAll(/<[a-z][^>]*\sdata-[a-z]{2}(?:-[a-z-]+)?="[^>]*>/g)) for (const kind of new Set([...tag.matchAll(/\sdata-[a-z]{2}(-aria-label|-title|-placeholder)?="/g)].map(([, kind = '']) => kind)))
+    for (const code of others) if (!RegExp(`\\sdata-${code}${kind}="[^"]`).test(tag)) found.push(`${name}.html:${html.slice(0, index).split('\n').length} ${tag.slice(0, 100)} lacks data-${code}${kind}`);
   // Two pages hold their English words themselves, and the twins stand in the script.
   for (const [page, script, start] of [['index', 'site/site.js', 'const TWINS = {'], ['missions', 'site/missions.js', 'const COPY = {']]) {
     const twins = entries(scripts.get(script), scripts.get(script).indexOf(start) + start.length - 1);
@@ -394,6 +398,14 @@ test('every text in the source has a twin in each language', () => {
     }
   }
   assert.deepEqual(found, []);
+});
+
+test('an amount does not break before its sign', () => {
+  const found = [];
+  for (const folder of ['site', 'web']) for (const name of readdirSync(join(root, folder)).filter(name => /\.(js|html)$/.test(name))) read(`${folder}/${name}`).split('\n').forEach((line, index) => {
+    if (!/^\s*\/?[/*]/.test(line)) for (const [words] of line.matchAll(/.{0,20}\d [$%€](?!\{).{0,9}/g)) found.push(`${folder}/${name}:${index + 1} ${words}`);
+  });
+  assert.deepEqual(found, [], 'write 4,99\\u00a0$ in a script and 95&nbsp;% in a page');
 });
 
 test('a browser may remember a language that nobody offers any more', () => {

@@ -44,22 +44,24 @@ export function lacks(model, twin, path = '') {
 /** Every text of a script: its line, how it begins and what the languages lack. offered: the languages to look for. known: all of them, in the order of t(). */
 export function texts(script, offered, known) {
   const source = script.replace(/^\s*\/\*\*[^]*?\*\//gm, comment => comment.replace(/./g, ' ')); // An example in a comment is no text.
-  const found = [], [first, ...others] = offered;
-  const note = (at, words, faults) => found.push({line: source.slice(0, at).split('\n').length, words: words.replace(/\s+/g, ' ').slice(0, 70), faults});
-  for (const {index, 0: call} of source.matchAll(/(?<![\w$.]|AS )(?:t|fault)\((?!\.\.\.|\))/g)) { // In SQL, AS t(id) names a table.
+  const found = [], gap = '\\s*(?:\\/\\/[^\\n]*\\s*)*'; // Between a bracket and the first language may stand a comment.
+  const note = (at, words, faults) => found.push({line: source.slice(0, at).split('\n').length, words: words.replace(/\s+/g, ' ').slice(0, 70), faults: [...new Set(faults)]});
+  // What one language says, the others have to say as well, so each of them is the model once. Some English words stand in the page instead.
+  const compare = (at, own) => {
+    const models = offered.filter(code => own.has(code));
+    if (!models.length) models.push(known.find(code => own.has(code)));
+    note(at, own.get(models[0]), offered.slice(1).flatMap(code => models.flatMap(model => lacks(own.get(model), own.get(code), code))));
+  };
+  for (const {index, 0: call} of source.matchAll(/(?<![\w$]|AS |(?<!\.\.)\.)(?:t|fault)\((?!\.\.\.|\))/g)) { // In SQL, AS t(id) names a table.
     const words = parts(source, index + call.length - 1);
     if (words.length === 1 && !QUOTES.includes(words[0][0])) continue; // fault() may get a text that is ready.
     note(index, words[0], offered.flatMap(code => lacks(words[0], words[known.indexOf(code)], code)));
   }
-  for (const {index} of source.matchAll(RegExp(`(?<=[{,]\\s*)["']?${first}["']?\\s*:`, 'g'))) {
+  for (const {index} of source.matchAll(RegExp(`(?<=[{,]${gap})["']?${known[0]}["']?\\s*:`, 'g'))) {
     const own = entries('{' + source.slice(index));
-    if (own.size > 1) note(index, own.get(first), others.flatMap(code => lacks(own.get(first), own.get(code), code)));
-    // {en: message} alone is what a program says that knows English only.
+    if (own.size === 1 && !QUOTES.includes(own.get(known[0])[0])) continue; // {en: message} is what a program says that knows English only.
+    compare(index, own);
   }
-  // Here the English words stand somewhere else, for example in the page. So the languages are compared with each other.
-  for (const {index, 1: model} of source.matchAll(RegExp(`\\{\\s*["']?(${known.slice(1).join('|')})["']?\\s*:`, 'g'))) {
-    const own = entries(source, index);
-    note(index, own.get(model), others.flatMap(code => lacks(own.get(model), own.get(code), code)));
-  }
-  return found;
+  for (const {index} of source.matchAll(RegExp(`\\{${gap}["']?(?:${known.slice(1).join('|')})["']?\\s*:`, 'g'))) compare(index, entries(source, index));
+  return found.sort((one, two) => one.line - two.line);
 }

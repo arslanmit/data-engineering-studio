@@ -69,7 +69,7 @@ const copy = {
     manual: 'KI: Die Erklärung bleibt ein privater Entwurf, bis ein Mensch sie geprüft hat.',
   },
   tr: {
-    title: 'Gelir olay simülasyonu',
+    title: 'Gelir arızası simülasyonu',
     description: 'Her seferinde bir kararı değiştir ve etkisini izle. Laboratuvar, önceden hesaplanan sentetik örnekleri tarayıcıda çalışan kurallarla birleştirir.',
     controls: 'Kararlar',
     invalid: 'Geçersiz paketleri karantinaya al',
@@ -83,7 +83,7 @@ const copy = {
     reset: 'Kararları sıfırla',
     verified: 'KPI yayıma hazır',
     held: 'KPI yayımı engellendi',
-    sales: (count, cents) => `Olay örneğinde ${count} doğrulanmış satış, ${cents} ABD senti gelir.`,
+    sales: (count, cents) => `Arıza örneğinde ${count} doğrulanmış satış, ${cents} ABD senti gelir.`,
     quarantine: count => `Doğrulama: karantinadaki ${count} kayıt hesaba katıldı.`,
     discard: 'Doğrulama: paketleri atmak kayıt mutabakatını bozdu.',
     dedup: (unique, raw) => `Yeniden işleme örneği: teslim edilen ${raw} sentten ${unique} sent doğrulandı.`,

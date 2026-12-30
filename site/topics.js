@@ -145,7 +145,7 @@ export const topics = [
       challenge: ['Das Manifest bestätigt ausdrücklich eine Stunde ohne Verkäufe. Wie gehört sie in den Bericht?', 'Als geprüfte Null', 'Als fehlende Stunde', 'Als Mittelwert der Stunden daneben', 0, 'Auch eine geprüfte Null gehört zu vollständigen Daten. Melde sie nur, wenn du einen Nachweis dafür hast.'],
     },
     tr: {
-      goal: 'Doğrulanmayan gelir KPI’ını yayımlama',
+      goal: 'Doğrulanmamış gelir KPI’ını beklet',
       concept: 'Kalite kontrolü karar için gereken özellikleri inceler. Bunlar arasında eksiksiz saatler, benzersiz olay kimlikleri ve eşleşen veri özeti bulunur. Doğrulanmış boş saat ile eksik saat farklı anlam taşır.',
       implement: 'Uyuşmayan arşiv örneğini çalıştır, sonra --archive available ile karşılaştır. Saatlik kararları incele ve değiştirilmiş girdiyle raporun engellendiğini doğrula.',
       engineer: 'Eksik aralığı, nedeni ve son güvenilir yayımı kaydet. Satır sayılarıyla birlikte kimlikleri ve özetleri karşılaştır. İnceleme için özgün kayıtları koru.',

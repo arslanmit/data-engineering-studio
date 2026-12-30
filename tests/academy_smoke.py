@@ -10,7 +10,7 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 from scripts.build_site import build
-from tests.language_support import LANGUAGES, STILL_ENGLISH, speak
+from tests.language_support import LANGUAGES, speak, untranslated
 
 SLUG = "data-engineering-studio"
 
@@ -190,6 +190,11 @@ class AcademySmoke(unittest.TestCase):
         page.get_by_role("button", name="Finish", exact=True).click()
         expect(page.locator("#exercise > p")).to_contain_text("Visited stops 4 / 4")
         expect(page.locator("#time")).to_have_count(0)
+        summary = page.locator("#exercise details").last
+        summary.locator("summary").click()
+        speak(page, "tr")
+        expect(summary).to_have_attribute("open", "")
+        speak(page, "en")
         page.get_by_role("button", name="10 min", exact=True).click()
         expect(page.locator("#exercise > p")).to_have_text("Stop 1 / 7")
         page.locator("#stats summary").last.click()
@@ -214,6 +219,7 @@ class AcademySmoke(unittest.TestCase):
         lessons = page.evaluate("async () => (await import('./curriculum.js')).lessons")
         self.assertEqual(len({lesson["id"] for lesson in lessons}), 13)
         for lesson in lessons:
+            english = [set() for _ in range(3)]  # One for each level.
             for task in ("practice", "challenge"):
                 self.assertIn(lesson["en"][task][4], range(3))
                 for lang in LANGUAGES:
@@ -228,7 +234,7 @@ class AcademySmoke(unittest.TestCase):
                 for level in range(page.locator("#levels button").count()):
                     page.locator("#levels button").nth(level).click()
                     with self.subTest(lesson=lesson["id"], lang=lang, level=level):
-                        self.assertEqual(page.evaluate(STILL_ENGLISH), [])
+                        self.assertEqual(untranslated(page, english[level]), [])
                 page.locator("#levels button").nth(1).click()
 
     def test_sql_grain_comparison(self):

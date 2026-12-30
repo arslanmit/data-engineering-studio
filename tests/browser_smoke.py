@@ -9,7 +9,7 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 from tests.design_smoke import EVERY_STATE, LOOK_AT, STRETCH
-from tests.language_support import LANGUAGES, STILL_ENGLISH, speak
+from tests.language_support import LANGUAGES, speak, untranslated
 from web.server import MISSIONS, PUBLIC, GuestHandler, Handler, Studio
 
 ROUTES = tuple(MISSIONS.values())
@@ -214,7 +214,7 @@ class BrowserSmoke(unittest.TestCase):
 
     def test_six_missions_ask_first_in_each_language_at_four_widths(self):
         """The same rules as for the stops of the public site. The choices and the report wait for the guess as well."""
-        page = self.page
+        page, english = self.page, set()
         page.emulate_media(reduced_motion="reduce")
         for route in ROUTES:
             self.open(route)
@@ -229,7 +229,7 @@ class BrowserSmoke(unittest.TestCase):
                     with self.subTest(route=route, state=state, language=language):
                         expect(page.locator("html")).to_have_attribute("lang", language)
                         self.assertEqual(page.locator("[data-copy]").evaluate_all("nodes => nodes.filter(node => !node.textContent.trim()).length"), 0)
-                        self.assertEqual(page.evaluate(STILL_ENGLISH), [])
+                        self.assertEqual(untranslated(page, english), [])
                         for part in ("main form", "main .report", ".st-idea"):
                             self.assertEqual(page.locator(part).is_visible(), opened, part)
                         self.assertEqual(page.locator("#covered").is_visible(), not opened)

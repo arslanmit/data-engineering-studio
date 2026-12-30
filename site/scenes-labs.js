@@ -454,7 +454,7 @@ const signals = {
   choices: [t('Yes, nothing is waiting', 'Ja, nichts wartet', 'Evet, bekleyen yok'), t('Not certain, the data may be getting old', 'Nicht sicher, die Daten könnten veralten', 'Belli değil, veri eskiyor olabilir'), t('Yes, the consumer is fast enough', 'Ja, der Consumer ist schnell genug', 'Evet, tüketici yeterince hızlı')], right: 1,
   covered: t('No event waits in any of the 8 seconds. The age of the data and the arriving events are covered.', 'In keiner der 8 Sekunden wartet ein Event. Das Alter der Daten und die neuen Events sind noch verdeckt.', '8 saniyenin hiçbirinde bekleyen olay yok. Verinin yaşı ve gelen olaylar henüz kapalı.'),
   start: {scenario: 'stale_source', second: 5}, lab: {scenario: '#scenario', second: '#time-step'}, play: {key: 'second', from: 0, to: 5, pace: 620},
-  controls: [{kind: 'pick', key: 'scenario', label: t('Incident', 'Störung', 'Olay'), options: SIGNALS}, {kind: 'slide', key: 'second', label: t('Second', 'Sekunde', 'Saniye'), min: 0, max: 7}],
+  controls: [{kind: 'pick', key: 'scenario', label: t('Incident', 'Störung', 'Arıza'), options: SIGNALS}, {kind: 'slide', key: 'second', label: t('Second', 'Sekunde', 'Saniye'), min: 0, max: 7}],
   draw({scenario, second}, {small, width, data, open}) {
     const {timeline} = data.simulations[scenario], limits = data.thresholds, left = small ? 0 : 150, cell = (width - left - (small ? 0 : 66)) / timeline.length;
     const tracks = [['lag', t('Waiting events', 'Wartende Events', 'Bekleyen olay'), limits.lag, 12], ['freshness_s', t('Age of the data', 'Alter der Daten', 'Verinin yaşı'), limits.freshness_s, 6], ['arrivals', t('Arriving events', 'Neue Events', 'Gelen olay'), null, 6]];

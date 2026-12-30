@@ -50,7 +50,7 @@ const copy = {
     mode: 'Bölüm ve işleyici simülasyonu', controls: 'Müdahaleyi seç',
     settings: 'Dört bölüm · İşleyici başına saniyede 90 olay',
     workers: 'İşleyici', routing: 'Dağılım', skewed: 'Dengesiz, %75’i bölüm 0’a', balanced: 'Dengeli dağılım', run: 'Simülasyonu çalıştır',
-    results: 'Kurtarma raporu', peak: 'En yüksek gecikme', remaining: 'Kalan kayıt', drain: 'Kuyruk boşaldı',
+    results: 'Kurtarma raporu', peak: 'En yüksek gecikme', remaining: 'Kalan kayıt', drain: 'Kuyruğun boşalması',
     cost: 'Maliyet birimi', balance: 'Gelen / işlenen', unaccounted: 'Mutabakat farkı',
     lagTitle: 'Saniyeye göre bekleyen olaylar',
     lagHelp: 'Bir saniye seç, resim o andaki kuyrukları göstersin. Dolu bir sütun 900 olay demektir.',

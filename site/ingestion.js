@@ -88,9 +88,8 @@ function result(){
     t(` You predicted: ${OUTCOMES[guess].en.toLowerCase()}.`,` Dein Tipp war: „${OUTCOMES[guess].de}“.`,` Tahminin şuydu: ${OUTCOMES[guess].tr.toLocaleLowerCase('tr')}.`);
   judged=glue(sign+' ',OUTCOMES[found],'.',compared);
   tell('verdict',judged);
-  const gone=(inside,never)=>missing.map(id=>`${id} (${kept.has(id)?inside:never})`).join(', ');
   table('totals',[t('Measure','Kennzahl','Ölçü'),t('Expected','Erwartet','Beklenen'),t('Database','Datenbank','Veritabanı')],[...Object.entries(MEASURES).map(([name,label])=>[label,expected[name],observed[name]]),
-    [t('missing','fehlt','eksik'),NONE,missing.length?every(code=>gone(t('in the raw pages','in den Rohseiten','ham sayfalarda var')[code],t('never saved','nie gespeichert','hiç kaydedilmedi')[code])):NONE],
+    [t('missing','fehlt','eksik'),NONE,missing.length?glue(...missing.flatMap((id,at)=>[`${at?', ':''}${id} (`,kept.has(id)?t('in the raw pages','in den Rohseiten','ham sayfalarda var'):t('never saved','nie gespeichert','hiç kaydedilmedi'),')'])):NONE],
     [t('counted more than once','mehrfach gezählt','birden çok kez sayılan'),NONE,list(duplicated,NONE)],[t('stored with other values','mit anderen Werten gespeichert','başka değerle saklanan'),NONE,list(wrong,NONE)],
     ...(found==='wrong'?[[t('tables that differ','abweichende Tabellen','farklı çıkan tablolar'),NONE,every(code=>list(different.map(name=>TABLES[name]?.[code]??name))[code])]]:[])]);
   const fits=original(run,page.evidence.matrix[0]);

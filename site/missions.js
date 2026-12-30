@@ -77,7 +77,7 @@ const COPY = {en: {
   },
 }, tr: {
   text: {
-    title: 'Görev Laboratuvarı', intro: 'Bir oyun stüdyosunda altı olay. Önce tahmin et, sonra Python veri hattının gerçekte ne yaptığını gör.',
+    title: 'Görev Laboratuvarı', intro: 'Bir oyun stüdyosunda altı arıza. Önce tahmin et, sonra Python veri hattının gerçekte ne yaptığını gör.',
     choose: 'Bütün durumları karşılaştır', mission: 'Görev', case: 'Senaryo', source: 'Python kaynak kodunu incele',
     covered: 'Önce tahmin et. Senaryolar ve sonuç resimle birlikte açılır.', result: 'Sonuç', inspect: 'Veri hattı çıktısını incele (JSON)', noscript: 'Senaryoları karşılaştırmak için JavaScript’i etkinleştir.',
   },

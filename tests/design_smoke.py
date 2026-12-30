@@ -10,7 +10,7 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 from scripts.build_site import build
-from tests.language_support import LANGUAGES, STILL_ENGLISH, read, speak
+from tests.language_support import LANGUAGES, read, speak, untranslated
 from tests.site_smoke import SLUG, QuietHandler, Server
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,6 +31,8 @@ LOOK_AT = """open => {
   // The open list of languages takes its colours from here, and some pages have white words in their own lists.
   const list = document.querySelector('.st-language select'), colours = part => { const {color, backgroundColor} = getComputedStyle(part); return color + backgroundColor; };
   say('another list of languages', box(list).height < 43.5 || [list, ...list.options].some(part => colours(part) !== colours(document.querySelector('.st-bar'))));
+  const row = part => { const {top, bottom} = document.querySelector(part).getBoundingClientRect(); return (top + bottom) / 2; };
+  say('the languages stand in a row of their own', Math.abs(row('.st-language') - row('.st-name')) > 12);
   say('no place on the map', box(document.querySelector('.st-strip .st-title')).height < 10);
   say('no way to the next stop', !document.querySelector('#studio-next a[href]'));
   say('the page is wider than the window', document.documentElement.scrollWidth > innerWidth);
@@ -142,7 +144,7 @@ class DesignSmoke(unittest.TestCase):
 
     def every_stop(self, widths):
         """Look at each stop before and after the guess, in each language and at each width."""
-        page = self.visitor(viewport={"width": widths[0], "height": 900}, reduced_motion="reduce")
+        page, english = self.visitor(viewport={"width": widths[0], "height": 900}, reduced_motion="reduce"), set()
         for stop in self.stops:
             if stop["id"] == "mission-purchase":
                 continue  # It lives on the homepage, which has a test of its own.
@@ -162,7 +164,7 @@ class DesignSmoke(unittest.TestCase):
                             self.assertEqual(page.evaluate(LOOK_AT, opened), [])
                     with self.subTest(stop=stop["id"], language=language, opened=opened):
                         self.assertEqual(page.evaluate(SPEAKS), [language] * 3)  # A screen reader takes its voice from there.
-                        self.assertEqual(page.evaluate(STILL_ENGLISH), [])
+                        self.assertEqual(untranslated(page, english), [])
                         self.assertEqual(page.locator(".st-title").inner_text(), stop[language])
                         if not opened:
                             self.assertNotIn(stop["idea"][language], page.locator("body").inner_text())
@@ -194,7 +196,7 @@ class DesignSmoke(unittest.TestCase):
 
     def test_the_way_through_the_studio(self):
         """Language, guesses and progress follow the learner from the map to the labs and back."""
-        page = self.visitor(viewport={"width": 1100, "height": 900}, reduced_motion="reduce")
+        page, english = self.visitor(viewport={"width": 1100, "height": 900}, reduced_motion="reduce"), set()
         page.goto(self.url)
         expect(page.locator("#units a.stop")).to_have_count(len(self.stops))
         page.evaluate(STRETCH)
@@ -204,7 +206,7 @@ class DesignSmoke(unittest.TestCase):
         for language in LANGUAGES:
             speak(page, language)
             expect(page.locator("html")).to_have_attribute("lang", language)
-            self.assertEqual(page.evaluate(STILL_ENGLISH), [])
+            self.assertEqual(untranslated(page, english), [])
             for width in (1280, 1100, 390, 320):
                 page.set_viewport_size({"width": width, "height": 900})
                 self.assertEqual(page.evaluate(CUT), [], f"{language} {width}")

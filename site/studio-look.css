@@ -248,9 +248,13 @@ html.studio main { box-sizing: border-box; width: min(1180px, calc(100% - 32px))
 
 /* ---------- Small screens, print ---------- */
 
-@media (max-width: 760px) {
-  .studio .st-bar { gap: 2px 8px; padding-block: 8px; }
+/* On a tablet the bar still has one row. */
+@media (max-width: 860px) {
+  .studio .st-bar { column-gap: 8px; }
   .st-bar .st-count i { width: 44px; }
+}
+@media (max-width: 760px) {
+  .studio .st-bar { row-gap: 2px; padding-block: 8px; }
   .studio .st-bar .st-links { flex-basis: 100%; justify-content: space-between; order: 3; }
   .studio .st-bar .st-links a { padding: 4px 8px; }
   .studio .st-strip { min-height: 0; flex-wrap: wrap; }

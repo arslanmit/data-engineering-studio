@@ -17,7 +17,7 @@ from ingestion.acceptance import CHECKS as INGESTION_CHECKS
 from release.acceptance import CHECKS as RELEASE_CHECKS
 from scripts.build_site import build
 from scripts.site_look import LOOK
-from tests.language_support import STILL_ENGLISH, speak
+from tests.language_support import speak, untranslated
 from tests.workspace_support import ROOT, WIDE_TEXT
 from warehouse.acceptance import CHECKS as WAREHOUSE_CHECKS
 from warehouse.lab import questions
@@ -1207,11 +1207,13 @@ class SiteSmoke(unittest.TestCase):
         expect(page.locator("#verified")).to_have_text("$9.98")
         expect(page.locator("#sales")).to_have_text("2")
         self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+        english = set()
+        untranslated(page, english)
         speak(page, "de")
         expect(page.locator("html")).to_have_attribute("lang", "de")
         expect(page.get_by_role("status")).to_contain_text("Richtig")
         expect(page.locator("#verified")).to_contain_text("9,98")
-        self.assertEqual(page.evaluate(STILL_ENGLISH), [])
+        self.assertEqual(untranslated(page, english), [])
         self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
         self.assertEqual(errors, [])
         self.assertCountEqual(requests, [self.url, *(self.url + name for name in (

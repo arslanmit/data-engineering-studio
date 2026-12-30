@@ -3,7 +3,7 @@ import {renderLab} from './labs.js';
 import {show} from './scene-kit.js';
 import {scenes} from './scenes-learn.js';
 import {t as text} from './languages.js';
-import {language, say, share} from './studio-state.js';
+import {language, say, sayAll, share} from './studio-state.js';
 import {arrive} from './studio-shell.js';
 import {station, stops} from './stops.js';
 
@@ -21,7 +21,7 @@ try {
   persistent = false;
 }
 const t = (...words) => say(text(...words));
-const content = () => say(lesson);
+const content = () => sayAll(lesson);
 let lesson = byId.get(params.get('lesson')) ?? lessons[0];
 let mode = 'learn';
 let level = 0;

@@ -209,7 +209,7 @@ export function crashMap({matrix,maps},{save_cursor:chosen,dedupe_key:key,crash}
   const cell=(ids,base)=>{
     const seen=times(ids), total=ids.reduce((sum,id)=>sum+points[id],0), lost=Object.keys(points).filter(id=>!seen[id]);
     const gone=list(lost), wrong=[...(lost.length?[t('no '+gone.en,gone.de+(gone.de.includes(' und ')?' fehlen':' fehlt'),gone.tr+' yok')]:[]),...Object.keys(seen).filter(id=>seen[id]>1).map(id=>every(()=>`${id} ×${seen[id]}`))];
-    const text=language=>total+(wrong.length?': '+wrong.map(words=>words[language]).join(', '):' ✓');
+    const text=language=>total+(wrong.length?': '+wrong.map(words=>words[language]??words.en).join(', '):' ✓');
     return {ids:ids.join(),text:every(text),state:!wrong.length?'exact':base&&base.ids!==ids.join()?'changed':''};
   };
   const never=orders.map(order=>cell(matrix.find(({request:r})=>r.save_cursor===order&&r.dedupe_key===key&&!r.crash&&!r.repeated_page&&!r.rate_limit).datasets.awards.map(row=>row.event_id)));

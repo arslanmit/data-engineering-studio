@@ -34,7 +34,7 @@
         </div>
         <button class="primary" id="run-measurement" type="button" disabled data-de="Isoliert messen" data-tr="Ayrı ortamda ölç">Run isolated measurement</button>
       </div>
-      <p id="measurement-status" role="status" data-de="Starte das Labor. Es misst eine Wegwerf-Pipeline und lädt die Störungen." data-tr="Geçici bir veri hattını ölçmek ve olay senaryolarını yüklemek için laboratuvarı çalıştır.">Run the lab to measure a disposable pipeline and load the incident scenarios.</p>
+      <p id="measurement-status" role="status" data-de="Starte das Labor. Es misst eine Wegwerf-Pipeline und lädt die Störungen." data-tr="Geçici bir veri hattını ölçmek ve arıza senaryolarını yüklemek için laboratuvarı çalıştır.">Run the lab to measure a disposable pipeline and load the incident scenarios.</p>
       <dl id="measured-metrics" class="metrics" hidden>
         <div><dt data-de="Zustand der Pipeline" data-tr="Veri hattının sağlığı">Pipeline health</dt><dd id="measured-health"></dd><dd id="measured-alerts" hidden></dd></div>
         <div><dt data-de="Aktualität der Daten" data-tr="Verinin tazeliği">Data freshness</dt><dd id="measured-freshness"></dd></div>
@@ -56,7 +56,7 @@
       <details>
         <summary data-de="So werden die Metriken gemessen" data-tr="Ölçümler nasıl alınıyor?">How the metrics are measured</summary>
         <p data-de="Die Aktualität ist das Alter des zuletzt committeten Events am Ende des Laufs. Der Rückstand ist der Abstand zwischen dem letzten Offset der Quelle und dem committeten Checkpoint. Der Durchsatz ist die Zahl der Commits im Ziel, geteilt durch die Zeit zum Abarbeiten. Die Zeit in der Queue enthält die Transaktion des Producers und das Warten bis zum Lesen. Die Verarbeitung endet, wenn der Consumer seinen Checkpoint committet. Die Latenz von Ende zu Ende umfasst beide Abschnitte. P95 ist der kleinste Wert, den mindestens 95&nbsp;% der Messwerte nicht überschreiten. Bei 48 Events ist P99 das Maximum." data-tr="Tazelik, koşu bittiğinde commit edilmiş son olayın yaşıdır. Gecikme (lag), kaynağın son offset’i ile kontrol noktası arasındaki farktır. Verim, hedefe yazılanların boşaltma süresine bölümüdür. Kuyruk süresi, üreticinin işlemini ve okunmadan önceki beklemeyi içerir. İşleme, tüketici kontrol noktasını yazınca biter. Uçtan uca gecikme ikisini de kapsar. P95, örneklerin en az %95’inin altında ya da eşit kaldığı değerdir. 48 olayda P99 en büyük değerdir.">Freshness is the age of the latest committed event when the run ends. Lag is the difference between the latest source offset and the committed checkpoint. Throughput is the number of sink commits divided by drain time. Queue time includes the producer transaction and the wait before consumption. Processing ends when the consumer commits its checkpoint. End-to-end latency covers both stages. P95 is the value at or below which at least 95% of the samples fall. With 48 events, P99 is the maximum.</p>
-        <p data-de="Diese Zeiten gelten für die synthetischen Testdaten und den Rechner, auf dem gemessen wurde. An der Störung weiter unten siehst du, wie sich die Signale mit der Zeit ändern." data-tr="Bu süreler uydurma veriyi ve çalıştığı makineyi anlatır. Sinyallerin zamanla nasıl değiştiğini aşağıdaki olayda izle.">These timings describe the synthetic fixture and its host. Use the incident below to reason about changes in signals over time.</p>
+        <p data-de="Diese Zeiten gelten für die synthetischen Testdaten und den Rechner, auf dem gemessen wurde. An der Störung weiter unten siehst du, wie sich die Signale mit der Zeit ändern." data-tr="Bu süreler uydurma veriyi ve çalıştığı makineyi anlatır. Sinyallerin zamanla nasıl değiştiğini aşağıdaki arızada izle.">These timings describe the synthetic fixture and its host. Use the incident below to reason about changes in signals over time.</p>
       </details>
     </section>
 
@@ -64,9 +64,9 @@
       <div class="section-heading">
         <div>
           <p class="origin" data-de="Simulation · Lehrbeispiel, läuft jedes Mal gleich ab" data-tr="Simülasyon · Her seferinde aynı olan öğretici kayıt">Simulation · Deterministic teaching trace</p>
-          <h2 id="simulation-heading" data-de="Zeitleiste der Störung" data-tr="Olayın zaman çizgisi">Incident timeline</h2>
+          <h2 id="simulation-heading" data-de="Zeitleiste der Störung" data-tr="Arızanın zaman çizgisi">Incident timeline</h2>
         </div>
-        <label class="scenario-label" for="scenario"><span data-de="Störung" data-tr="Olay senaryosu">Incident scenario</span>
+        <label class="scenario-label" for="scenario"><span data-de="Störung" data-tr="Arıza senaryosu">Incident scenario</span>
           <select id="scenario"></select>
         </label>
       </div>
@@ -100,7 +100,7 @@
           <div><h4 data-de="Internes SLO" data-tr="Ekibin kendi SLO’su">Internal SLO</h4><p id="slo"></p></div>
           <div><h4 data-de="Beispiel-SLA" data-tr="Örnek SLA">Example SLA</h4><p id="sla"></p></div>
         </div>
-        <p class="muted" data-de="Die Ergebnisse für SLO und SLA fassen die ganze simulierte Störung zusammen. Die Ziele sind Beispiele für dieses Labor." data-tr="SLO ve SLA sonuçları simüle edilen olayın tamamını özetler. Hedefler bu laboratuvar için örnektir.">SLO and SLA results summarize the complete simulated incident window. The targets are examples for this lab.</p>
+        <p class="muted" data-de="Die Ergebnisse für SLO und SLA fassen die ganze simulierte Störung zusammen. Die Ziele sind Beispiele für dieses Labor." data-tr="SLO ve SLA sonuçları simüle edilen arızanın tamamını özetler. Hedefler bu laboratuvar için örnektir.">SLO and SLA results summarize the complete simulated incident window. The targets are examples for this lab.</p>
       </section>
       <details id="diagnosis">
         <summary data-de="Ursache aufdecken" data-tr="Kök nedeni göster">Reveal root-cause analysis</summary>

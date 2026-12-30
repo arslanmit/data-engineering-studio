@@ -103,7 +103,7 @@ After a change to one of these pages run `python -m unittest discover -s tests -
 
 ## What the checks cannot see
 
-They know whether a picture is there, fits the screen, speaks each language, gives its words room and draws the recorded numbers. They find an English word on a German page, but not a clumsy or wrong translation.
+They know whether a picture is there, fits the screen, speaks each language, gives its words room and draws the recorded numbers. They find an English word in a German lab and an English sentence on any other German page, but not a clumsy or wrong translation.
 They do not know whether a picture is clear, whether a colour or a shape already hints at the answer, or whether the question is worth asking. That stays the job of whoever changes the page.
 
 ## Why it works this way
