@@ -30,6 +30,8 @@ LANGUAGES = read("languages.js", "OFFERED")  # What the list in the bar offers, 
 
 def speak(page, language):
     """Choose a language in the bar. The bar is drawn again, but the list keeps the focus, so that somebody with a keyboard can go on from there."""
-    page.locator(".st-language select").select_option(language)
+    choice = page.locator(".st-language select")
+    choice.focus()
+    choice.select_option(language)
     expect(page.locator(".st-bar")).to_have_attribute("lang", language)
-    expect(page.locator(".st-language select")).to_be_focused()
+    expect(choice).to_be_focused()
