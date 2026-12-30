@@ -1,8 +1,14 @@
 import {studio} from './session.js';
 import {execute} from './duck-engine.js';
+import {fault,reason,report,t,write} from './lab-words.js';
+import {explained,reported} from './runner-words.js';
 
 const el=id=>document.getElementById(id);
-const node=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
+const node=(tag,words)=>write(document.createElement(tag),words);
+const tell=(id,words)=>write(el(id),words);
+/** A number in both languages: 1,277.5 in English is 1.277,5 in Turkish. */
+const number=n=>t(n.toLocaleString('en-US'),n.toLocaleString('tr-TR'));
+const LANGUAGES={duck:'DuckDB SQL',sql:'Spark SQL',pyspark:'PySpark',scala:'Scala'};
 const sample={
   duck:'SELECT id % 3 AS team, SUM(id) AS points\nFROM range(12) AS t(id) GROUP BY team ORDER BY team',
   sql:'SELECT SUM(id) AS total FROM range(5)',
@@ -13,14 +19,20 @@ let local=false;
 if(location.hostname==='127.0.0.1' && location.pathname==='/notebook.html'){
   try {local=(await (await fetch('/api/runtime')).json()).spark===true;} catch { /* static preview */ }
 }
-el('runtime').textContent=local?'Local runner · Spark + DuckDB':'Browser · DuckDB only';
-el('scope').textContent=local?
-  'Run cell and Run all use independent containers. Use Run selected together for shared state.':
-  'Run DuckDB here. Spark SQL, PySpark and Scala remain editable examples until opened with the local runner. Save explicitly to keep code in this browser.';
-async function post(path,language,code){
-  const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({language,code})});
-  const data=await r.json();
-  if(!r.ok||data.error) throw Error([data.error||'Runner failed',data.output].filter(Boolean).join('\n'));
+tell('runtime',local?t('Local runner · Spark + DuckDB','Yerel ortam · Spark + DuckDB'):t('Browser · DuckDB only','Tarayıcı · yalnızca DuckDB'));
+tell('scope',local?
+  t('Run cell and Run all use independent containers. Use Run selected together for shared state.',
+    '“Hücreyi çalıştır” ve “Hepsini çalıştır” her hücreye ayrı bir kapsayıcı açar. Hücreler durumu (state) paylaşsın istiyorsan “Seçilenleri birlikte çalıştır” düğmesini kullan.'):
+  t('Run DuckDB here. Spark SQL, PySpark and Scala remain editable examples until opened with the local runner. Save explicitly to keep code in this browser.',
+    'DuckDB burada çalışır. Spark SQL, PySpark ve Scala hücrelerini burada yalnızca değiştirebilirsin. Çalıştırmak için sayfayı yerel ortamda aç. Kodun bu tarayıcıda kalsın istiyorsan kaydet.'));
+async function post(path,body){
+  const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+    .catch(error=>{throw fault(error.message,'Yerel ortam yanıt vermiyor.');});
+  const data=await r.json().catch(error=>{throw fault(error.message,'Yerel ortamın yanıtı okunamadı.');});
+  if(!r.ok||data.error){
+    const {en,tr}=data.error?reported(data.error):t('Runner failed','Yerel ortam hata verdi');
+    throw Object.assign(fault(en,tr),{printed:data.output});
+  }
   return data;
 }
 function ready(){
@@ -28,7 +40,7 @@ function ready(){
     const locked=!local && cell.querySelector('select').value!=='duck';
     const run=cell.querySelector('.execute');
     run.disabled=locked;
-    run.textContent=locked?'Local Spark required':'▶ Run cell';
+    write(run,locked?t('Local Spark required','Yerel Spark gerekir'):t('▶ Run cell','▶ Hücreyi çalıştır'));
     cell.querySelector('.remove').disabled=el('cells').childElementCount===1;
   }
 }
@@ -39,17 +51,22 @@ async function run(cells){
     for(const cell of cells){
       const lang=cell.querySelector('select').value, code=cell.querySelector('textarea').value;
       const out=cell.querySelector('pre');
-      if(lang!=='duck'&&!local){ out.textContent='Skipped · local Spark required';continue; }
-      out.textContent='Running '+lang+'…';
+      if(lang!=='duck'&&!local){ report(out,t('Skipped · local Spark required','Atlandı · yerel Spark gerekir'));continue; }
+      report(out,t('Running '+lang+'…',LANGUAGES[lang]+' çalışıyor…'));
       try {
         if(lang==='duck'){
           const {columns,rows,elapsedMs}=await execute('',code);
-          out.textContent='DuckDB · '+elapsedMs.toFixed(1)+' ms\n'+[columns,...rows].map(r=>r.join('    ')).join('\n');
+          const took=elapsedMs.toFixed(1);
+          report(out,t('DuckDB · '+took+' ms','DuckDB · '+took.replace('.',',')+' ms'),[columns,...rows].map(r=>r.join('    ')).join('\n'));
         } else {
-          const data=await post('cell',lang,code);
-          out.textContent='Spark · '+lang+'\n'+data.output;
+          const data=await post('cell',{language:lang,code});
+          report(out,t('Spark · '+lang,'Spark · '+LANGUAGES[lang]),data.output);
         }
-      } catch(error){out.textContent='Stopped · '+error.message;break;}
+      } catch(error){
+        const {en,tr}=reason(error);
+        report(out,t('Stopped · '+en,'Durdu · '+tr),error.printed);
+        break;
+      }
     }
   } finally {
     el('cells').inert=el('session').inert=el('io-tools').inert=false;
@@ -60,9 +77,12 @@ function add(lang){
   const cell=el('cell').content.firstElementChild.cloneNode(true);
   const select=cell.querySelector('select'), editor=cell.querySelector('textarea');
   const drafts={...sample};
+  // The template is no part of the page, so its words get their twins here.
+  for(const [place,words] of [['.language',t('Language','Dil')],['.share',t('Share','Seç')],['.remove',t('Remove','Sil')]]) write(cell.querySelector(place),words);
+  write(editor,t('Cell code','Hücrenin kodu'),'aria-label');
   select.value=lang;
   editor.value=drafts[lang];
-  editor.oninput=()=>{ drafts[select.value]=editor.value;cell.querySelector('pre').textContent=''; };
+  editor.oninput=()=>{ drafts[select.value]=editor.value;cell.querySelector('pre').replaceChildren(); };
   select.onchange=()=>{editor.value=drafts[select.value];editor.oninput();ready();};
   cell.querySelector('.execute').onclick=()=>run([cell]);
   cell.querySelector('.remove').onclick=()=>{cell.remove();ready();};
@@ -79,18 +99,18 @@ el('all').onclick=()=>run([...el('cells').children]);
 el('present').onclick=()=>el('present').setAttribute('aria-pressed',document.body.classList.toggle('show'));
 
 let deadline, timer, generation=0;
-const mode=local?'Private DuckDB tests':'Public sample only';
-el('grade').textContent=mode;
-const initialPrompt=el('prompt').textContent, initialSQL=el('example').textContent, initialReason=el('reason').textContent;
+const mode=local?t('Private DuckDB tests','Gizli DuckDB testleri'):t('Public sample only','Yalnızca açık örnek');
+tell('grade',mode);
+const initialSQL=el('example').textContent;
 const drafts={sum:el('answer').value,count:el('answer').value};
 let counting=false;
 el('question').onchange=()=>{
   drafts[counting?'count':'sum']=el('answer').value;
   counting=el('question').value==='count';
   el('answer').value=drafts[el('question').value];
-  el('prompt').textContent=counting?'Count positive awards for each player with at least one positive award. Keep repeated awards. Return player and awards in ascending player order.':initialPrompt;
+  // Both questions and both reasons stand in the page.
+  for(const part of document.querySelectorAll('[data-question]')) part.hidden=part.dataset.question!==el('question').value;
   el('example').textContent=counting?initialSQL.replace('SUM(points) AS total','COUNT(*) AS awards'):initialSQL;
-  el('reason').textContent=counting?'Filter before counting. COUNT(DISTINCT points) would merge two awards of the same value.':initialReason;
   el('start').click();
 };
 el('start').onclick=()=>{
@@ -99,72 +119,75 @@ el('start').onclick=()=>{
   deadline=Date.now()+180000;
   el('submit').disabled=false;
   el('solution').open=false;
-  el('grade').textContent=mode;
-  el('start').textContent='Restart';
+  tell('grade',mode);
+  tell('start',t('Restart','Yeniden başlat'));
   function tick(){
     const seconds=Math.max(0,Math.ceil((deadline-Date.now())/1000));
-    el('timer').textContent=seconds+' s';
+    tell('timer',t(seconds+' s',seconds+' sn'));
     if(!seconds){
       clearInterval(timer);
       el('submit').disabled=true;
-      el('grade').textContent='Time up. Review the solution or restart.';
+      tell('grade',t('Time up. Review the solution or restart.','Süre doldu. Çözüme bak ya da yeniden başlat.'));
     }
   }
   tick();
   timer=setInterval(tick,500);
 };
-el('answer').oninput=()=>{generation++;el('grade').textContent=mode;el('submit').disabled=!(deadline>Date.now());};
+el('answer').oninput=()=>{generation++;tell('grade',mode);el('submit').disabled=!(deadline>Date.now());};
 el('submit').onclick=async()=>{
   if(Date.now()>=deadline) return;
   const id=++generation, code=el('answer').value;
   el('submit').disabled=true;
-  el('grade').textContent='Checking…';
+  tell('grade',t('Checking…','Kontrol ediliyor…'));
   let msg,pass=false;
   try {
     if(local){
-      const result=await post('grade',counting?'sql-count':'sql',code);
+      const result=await post('grade',{language:counting?'sql-count':'sql',code});
       pass=result.passed;
-      msg=result.output;
+      msg=reported(result.output);
     } else {
       const r=await execute('CREATE TABLE events(player INT, points INT); INSERT INTO events VALUES (1,5),(1,5),(2,-3),(3,2)',code);
       pass=counting
         ? r.columns.join(',')==='player,awards' && JSON.stringify(r.rows)==='[[1,2],[3,1]]'
         : r.columns.join(',')==='player,total' && JSON.stringify(r.rows)==='[[1,10],[3,2]]';
-      msg=pass?'Public sample passed. Private checks require the local runner.':'Check aliases, positive points and row order.';
+      msg=pass?t('Public sample passed. Private checks require the local runner.','Açık örnek geçti. Gizli kontroller yerel ortam ister.'):
+        t('Check aliases, positive points and row order.','Sütun adlarına, pozitif puanlara ve satırların sırasına bak.');
     }
-  } catch(e){msg=e.message;}
+  } catch(e){msg=explained(e);}
   if(id!==generation||Date.now()>=deadline) return;
-  el('grade').textContent=msg;
+  tell('grade',msg);
   el('submit').disabled=pass;
   if(pass){clearInterval(timer);deadline=0;}
 };
 
 const measures=[
-  ['Execution · ms','elapsed_ms'],['Tasks','task_count'],
-  ['Task P50 · ms','task_p50_ms'],['Task P95 · ms','task_p95_ms'],['Task P99 · ms','task_p99_ms'],
-  ['Shuffle read · B','shuffle_read_bytes'],['Shuffle write · B','shuffle_write_bytes'],
-  ['Peak task memory · B','peak_task_memory_bytes'],['Memory spill · B','memory_spill_bytes'],['Disk spill · B','disk_spill_bytes']
+  [t('Execution · ms','Yürütme · ms'),'elapsed_ms'],[t('Tasks','Görev'),'task_count'],
+  [t('Task P50 · ms','Görev P50 · ms'),'task_p50_ms'],[t('Task P95 · ms','Görev P95 · ms'),'task_p95_ms'],[t('Task P99 · ms','Görev P99 · ms'),'task_p99_ms'],
+  [t('Shuffle read · B','Shuffle okuma · B'),'shuffle_read_bytes'],[t('Shuffle write · B','Shuffle yazma · B'),'shuffle_write_bytes'],
+  [t('Peak task memory · B','Bir görevin en yüksek belleği · B'),'peak_task_memory_bytes'],[t('Memory spill · B','Taşan veri, bellekteki boyu · B'),'memory_spill_bytes'],
+  [t('Disk spill · B','Taşan veri, diskteki boyu · B'),'disk_spill_bytes']
 ];
 function show(data){
   const {baseline,optimized}=data.runs;
   const pair=[baseline,optimized];
-  el('machine').textContent=data.environment+' · Spark '+data.spark+' · '+data.rows.toLocaleString('en-US')+' input rows · '+data.generated_utc+' · JVM warm-up excluded';
-  el('trial').add(new Option('Median per metric',-1));
+  const where=data.environment+' · Spark '+data.spark+' · ', rows=number(data.rows);
+  tell('machine',t(where+rows.en+' input rows · '+data.generated_utc+' · JVM warm-up excluded',where+rows.tr+' girdi satırı · '+data.generated_utc+' · JVM’in ısınması hariç'));
+  el('trial').add(write(new Option('',-1),t('Median per metric','Her ölçünün ortancası')));
   baseline.samples.forEach((_,i)=>el('trial').add(new Option(i+1,i)));
   el('trial').onchange=()=>{
-    const idx=Number(el('trial').value), t=el('comparison');
-    t.replaceChildren();
-    const row=t.insertRow();
-    for(const label of ['Metric',...pair.map(r=>r.join_operator)]) row.append(node('th',label));
+    const idx=Number(el('trial').value), table=el('comparison');
+    table.replaceChildren();
+    const row=table.insertRow();
+    for(const label of [t('Metric','Ölçü'),...pair.map(r=>r.join_operator)]) row.append(node('th',label));
     for(const [label,key] of measures){
       const vals=pair.map(r=>idx<0
         ? r.samples.map(s=>s[key]).sort((a,b)=>a-b)[Math.floor(r.samples.length/2)]
         : r.samples[idx][key]);
-      const tr=t.insertRow();
-      tr.insertCell().textContent=label;
+      const tr=table.insertRow();
+      write(tr.insertCell(),label);
       for(const v of vals){
         const td=tr.insertCell();
-        td.textContent=v.toLocaleString('en-US');
+        td.append(node('span',number(v)));
         const bar=document.createElement('i');
         bar.style.width=100*v/Math.max(1,...vals)+'%';
         td.append(bar);
@@ -174,17 +197,21 @@ function show(data){
   };
   el('trial').onchange();
   const d=data.delta_exercise;
-  el('files').textContent='Delta '+data.delta+' · OPTIMIZE compacted '+d.files_before+' files to '+d.files_after+'. Filtered rows came from '+d.files_with_partition_filter+' file(s) ('+d.rows_with_partition_filter+' of '+d.rows+' rows). Time travel points at v0: '+d.time_travel_points+' · latest: '+d.latest_points+'.';
+  tell('files',t('Delta '+data.delta+' · OPTIMIZE compacted '+d.files_before+' files to '+d.files_after+'. Filtered rows came from '+d.files_with_partition_filter+' file(s) ('+d.rows_with_partition_filter+' of '+d.rows+' rows). Time travel points at v0: '+d.time_travel_points+' · latest: '+d.latest_points+'.',
+    'Delta '+data.delta+' · OPTIMIZE '+d.files_before+' dosyayı '+d.files_after+' dosyada topladı. Filtrelenen satırlar '+d.files_with_partition_filter+' dosyadan geldi ('+d.rows+' satırın '+d.rows_with_partition_filter+' tanesi). v0’a geri bakınca '+d.time_travel_points+' puan · en son sürümde '+d.latest_points+' puan.'));
+  const operations=[t('Small files add scheduling and metadata overhead.','Çok sayıda küçük dosya, zamanlamaya ve üst veriye ek yük getirir.'),
+    t('Compaction replaces files while preserving the rows. Removed files remain available until cleanup.','OPTIMIZE küçük dosyaların yerine daha büyüklerini yazar, satırlar aynı kalır. Listeden çıkan dosyalar temizliğe kadar durur.'),
+    t('MERGE updates the matching record. Historical reads use the earlier snapshot.','MERGE eşleşen kaydı günceller. Geçmişe bakanlar önceki anlık görüntüyü okur.')];
   for(const tx of d.transactions){
     const entry=d.history.find(v=>v.version===tx.version);
     const b=node('button','v'+tx.version+' · '+entry.operation);
     b.onclick=()=>{
       for(const tab of el('versions').children) tab.setAttribute('aria-pressed',tab===b);
-      el('op').textContent=['Small files add scheduling and metadata overhead.','Compaction replaces files while preserving the rows. Removed files remain available until cleanup.','MERGE updates the matching record. Historical reads use the earlier snapshot.'][tx.version];
+      tell('op',operations[tx.version]);
       el('transaction').textContent=JSON.stringify({actions:tx.actions,metrics:entry.operation_metrics,partitionFilter:d.partition_filter_plan},null,2);
     };
     el('versions').append(b);
   }
   el('versions').firstChild.click();
 }
-fetch('./performance.json').then(r=>r.json()).then(show).catch(()=>{el('machine').textContent='Recorded evidence unavailable.';});
+fetch('./performance.json').then(r=>r.json()).then(show).catch(()=>{tell('machine',t('Recorded evidence unavailable.','Kaydedilmiş kanıta ulaşılamıyor.'));});

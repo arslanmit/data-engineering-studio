@@ -1,6 +1,10 @@
-"""Walk through every lab that speaks Turkish and look for words that stayed English. The rules are in docs/DESIGN.md."""
+"""Walk through every lab that speaks Turkish and look for words that stayed English. The rules are in docs/DESIGN.md.
+
+STUDIO_TEST_PART=2/3 walks through the second third of the labs, so that several processes can share the work.
+"""
 
 import json
+import os
 import re
 import tempfile
 import threading
@@ -14,36 +18,61 @@ from pipeline.operations import THRESHOLDS, alerts_for
 from pipeline.operations import run as measure
 from pipeline.reliability import run as recover
 from scripts.build_site import build
+from tests.ingestion_support import FEED
 from tests.browser_smoke import QuietHandler as LocalHandler
 from tests.design_smoke import STRETCH, stops
 from tests.site_smoke import SLUG, QuietHandler, Server
 from web.server import Studio
 
 ROOT = Path(__file__).resolve().parents[1]
-# Names of people and tools, commands, units and words that Turkish engineers use as they are.
+# Names of people, tools, events and consumers, commands, units and words that Turkish engineers use as they are.
 NAMES = """
-    addbatch airflow amazon apply arslan aws broker bronze cd ci cloud commit cpu databricks dataproc dau dlq duckdb emr eur executor gb gcp gib hashicorp hcl json jvm kafka
-    kappa kpi lambda manifest mb merge ms offset parquet pub python rpo rto scala sh shuffle sigkill sla slo snowflake spark sql sqlite state storage sub t
-    terraform topic ümit usd utc
+    a addbatch airflow amazon api apply aqe arslan aws b broker bronze c cd chromium ci cloud coalesce commit cpu dag darwin databricks dataproc dau dbt delta
+    dlq docker duckdb emr eur executor gb gc gcp gib gold hash hashicorp hcl http ipynb json jsonl jvm kafka kappa kpi lakehouse lambda main manifest markdown
+    mb merge mib ms null offset parquet pub push python repartition rpo rto scala sh sha shuffle sigkill silver sla slo snowflake spark sql sqlite state
+    storage sub t terraform topic ui ümit usd utc
 """
 # These words look the same in both languages. Some mean something else in Turkish: "an" is a moment and "on" is ten.
-TWINS = "an disk on test"
+TWINS = "an disk normal on plan program test"
 SAME = {word.casefold() for word in (NAMES + TWINS).split()}
 # An English term may stand in brackets behind its Turkish name. The learner will meet it again in an interview.
-TERMS = {"checksum", "driver", "failover", "idempotence", "lag", "rebalance", "spill", "state", "watermark"}
+TERMS = {"boolean", "broadcast", "channel", "checksum", "cursor", "driver", "exchange", "failover", "heap", "idempotence", "lag", "medallion", "rebalance", "spill",
+         "state", "transaction", "volume", "watermark"}
+# Names that are ordinary words as well. They count only the way they stand here.
+PHRASES = ("Data Engineering Studio", "Traffic Storm", "Pages", "Right(Event)", "Left(InvalidLevel)", "“Exchange”", "events(player, points)",
+           "SELECT", "WITH", "OPTIMIZE", "WRITE", "LIMIT", "Auto Loader", "Unity Catalog", "Lakeflow", "Jobs", "Ctrl / ⌘ + Enter", "rewards-ingestion")
+# Names inside a sentence that are code: event_id, local[2], evt-042, InvalidLevel, java.lang.String and the path of a file.
+# An ending such as in "Kafka’dan" is no word either.
+CODE = re.compile(r"[’']\w+|\w+\[\d+\]|\b\w+(?:\.\w+){2,}\b|\b[a-z]+-\d+\b|\b(?:[A-Z][a-z]+){2,}\b|[\w./-]+\.(?:py|sql|json|ipynb|txt|scala|tf|sh|yml)\b")
 
 # Everything that the lab says, also what is hidden now: the words of an element and what a screen reader says instead.
 # The frame and the picture have tests of their own. Code, and what the page itself marks as English, stays as it is.
+# A lab may speak between the lines of its code. Then the words stand in an element of their own.
 READ = """() => [document.querySelector('title'), ...document.querySelectorAll('body *')].flatMap(element => {
-  if (element.closest('script, style, noscript, code, pre, .st-bar, .st-strip, .st-scene, .st-next')) return [];
+  if (element.closest('script, style, noscript, .st-bar, .st-strip, .st-scene, .st-next')) return [];
+  if (element.closest('code, samp') || element.closest('pre:not([role=status])') && !('words' in element.dataset)) return [];
   if (document.documentElement.lang === 'tr' && element.closest('[lang]').lang === 'en') return [];
-  return [...[...element.childNodes].filter(child => child.nodeType === Node.TEXT_NODE).map(child => child.data),
+  const nodes = element.matches('textarea') ? [] : [...element.childNodes]; // Here the learner writes code.
+  return [...nodes.filter(child => child.nodeType === Node.TEXT_NODE).map(child => child.data),
     ...['aria-label', 'aria-valuetext', 'title', 'placeholder', 'data-column'].map(name => element.getAttribute(name) ?? '')].map(text => text.trim()).filter(Boolean);
 })"""
 # What somebody has set up and where a run stands.
 STATE = """() => [...document.querySelectorAll('main :is(a, button, details, input, select, textarea, [id], [class])')].filter(part => !part.closest('.st-scene'))
   .map(part => [part.tagName, part.id, part.className, part.hidden, part.open, part.disabled, part.tagName === 'OUTPUT' || part.value, part.checked, part.href,
     part.getAttribute('aria-current'), part.getAttribute('aria-pressed'), part.style.cssText, [...part.options ?? []].map(option => option.value)].join())"""
+# Where the lab says something at all. A text without a twin leaves its place empty, and a label then says "undefined".
+SPOKEN = """() => [...document.querySelectorAll('title, [data-words], [data-tr], [data-tr-aria-label], [data-tr-placeholder], [data-tr-title]')].map(part =>
+  [part.tagName, part.id, part.className, Boolean(part.textContent.trim()),
+    ...['aria-label', 'aria-valuetext', 'placeholder', 'title'].map(name => ![null, '', 'undefined'].includes(part.getAttribute(name)))].join())"""
+# A guess at the picture is no news for the lab below it. Even the same words again would make a screen reader read them once more.
+GUESS = """() => {
+  const watch = new MutationObserver(() => {});
+  watch.observe(document.querySelector('main'), {childList: true, characterData: true, subtree: true});
+  document.dispatchEvent(new CustomEvent('studio-progress'));
+  const touched = watch.takeRecords().map(record => record.target.closest ? record.target : record.target.parentElement);
+  watch.disconnect();
+  return touched.filter(part => !part.closest('.st-scene')).map(part => part.id || part.tagName);
+}"""
 # The way that another tab changes the language: no click, and the focus stays where it is.
 SPEAK = "async language => (await import(new URL('studio-state.js', document.baseURI))).setLanguage(language)"
 # Gives the focus to each part of the lab that has not had it yet, and changes the language twice.
@@ -95,9 +124,11 @@ ROOM = """() => {
 
 
 def words_of(text):
-    """The words of a text without numbers, terms in brackets, identifiers such as event_id or local[2] and endings such as in "Kafka’dan"."""
-    text = re.sub(r"\((\w+)\)", lambda found: "" if found[1] in TERMS else found[0], text.replace("Data Engineering Studio", ""))
-    return {word.casefold() for word in re.findall(r"\w+", re.sub(r"[’']\w+|\w+\[\d+\]", "", text)) if word.isalpha()}
+    """The words of a text without numbers, terms in brackets and code."""
+    for phrase in PHRASES:
+        text = text.replace(phrase, "")
+    text = re.sub(r"\((\w+)\)", lambda found: "" if found[1] in TERMS else found[0], text)
+    return {word.casefold() for word in re.findall(r"\w+", CODE.sub("", text)) if word.isalpha()}
 
 
 # ---------- The walks. Each step says its name, and the test looks at the page. ----------
@@ -109,6 +140,13 @@ def each(page, selector):
     for index in range(page.locator(selector).count()):
         page.locator(selector).nth(index).click()
         yield f"{selector} {index}"
+
+
+REAL, NOTHING = "the real answer", "no answer"
+
+
+def reply_to(route, reply):
+    route.continue_() if reply == REAL else route.abort() if reply == NOTHING else route.fulfill(**reply)
 
 
 def answer(page, pattern, press, *answers):
@@ -124,10 +162,11 @@ def answer(page, pattern, press, *answers):
         else:
             raise AssertionError(f"The lab never asked for {pattern}")
         yield name + ", on the way"
-        waiting = page.evaluate(READ)
-        held[0].fulfill(**reply)
+        for route in held:  # A pattern may stand for more than one file. Then the lab says something about each.
+            waiting = page.evaluate(READ)
+            reply_to(route, reply)
+            page.wait_for_function(f"waiting => JSON.stringify(({READ})()) !== JSON.stringify(waiting)", arg=waiting)
         page.unroute(pattern)
-        page.wait_for_function(f"waiting => JSON.stringify(({READ})()) !== JSON.stringify(waiting)", arg=waiting)
         yield name
 
 
@@ -231,17 +270,318 @@ def reliability(page, data="**/reliability.json"):
         page.check(f"[name=scenario][value={case}]")
         yield "chosen: " + case
         page.click("#reliability button[type=submit]")
-        expect(page.locator("#reliability-trace")).to_be_visible()
+        expect(page.locator("#reliability-trace")).to_be_visible(timeout=30_000)  # The local Studio really repairs an archive.
         yield "result: " + case
     failed = {**recover("late"), "blocked": False, "recovered": False, "idempotent": False}
     yield from answer(page, data, lambda: page.click("#reliability button[type=submit]"),
                       ("failed", {"json": {"late": failed} if data.endswith(".json") else failed}), WITHOUT)
 
 
+INGESTION = json.loads((ROOT / "docs/evidence/ingestion.json").read_text(encoding="utf-8"))["matrix"]
+FAULTS = ("rate_limit", "repeated_page", "crash")
+
+
+def choose(page, faults, order, key, guess):
+    for name in FAULTS:
+        page.locator(f"[name={name}]").set_checked(name in faults)
+    for name, value in (("save_cursor", order), ("dedupe_key", key), ("prediction", guess)):
+        page.select_option(f"[name={name}]", value)
+
+
+def ingestion(page):
+    expect(page.locator("#run")).to_be_enabled()
+    yield "start"
+    page.select_option("#file", "manifest")
+    yield "nothing to see yet"
+    # Three runs step by step, and the ends of the others that have more to say.
+    for whole, *choices in (
+        (True, FAULTS, "with_data", "player_points", "duplicated"), (True, FAULTS, "before_data", "none", "exact"),
+        (False, ("crash",), "before_data", "none", ""), (False, ("crash",), "before_data", "event_id", "missing"),
+        (False, (), "before_data", "event_id", "both"), (False, (), "before_data", "player_points", ""),
+        (False, ("rate_limit",), "with_data", "none", ""), (True, FAULTS, "after_data", "event_id", "exact"),
+    ):
+        choose(page, *choices)
+        page.click("#run")
+        while whole and page.locator("#next").is_enabled():
+            yield f"{choices}: {page.locator('#position').text_content()}"
+            page.click("#next")
+        if not whole:
+            page.click("#end")
+        yield f"{choices}: result"
+    merged = page.locator("#merged")
+    yield from answer(page, "**/duck-engine.js", lambda: page.click("#merge"), ("no engine file", NOTHING), ("merge", REAL))
+    page.fill("#sql", page.input_value("#sql").replace("THEN event_id", "THEN load || ':' || position"))
+    page.click("#merge")
+    expect(merged).to_contain_text("✗", timeout=30_000)
+    yield "wrong merge"
+    page.route("**/duckdb-browser-eh.worker.js", lambda route: route.abort())
+    page.click("#merge")
+    expect(merged).not_to_have_text(re.compile("…$"))
+    yield "no engine"
+    yield from answer(page, "**/ingestion.json", lambda: page.reload(wait_until="commit"), WITHOUT)
+
+
+def ingestion_runner(page):
+    """The same page on the computer of the learner, where each run starts a container. The answers of the local server are recorded runs."""
+    recorded = next(run for run in INGESTION if all(run["request"][name] for name in FAULTS))
+    manifest, calm = recorded["attempt"]["manifest"], {"current": None, "last": None, "errors": {}}
+
+    def project(changed=None, **summary):
+        """What the server says about a run that has published its rows."""
+        return {**calm, "parameters": manifest["parameters"], "current": {
+            "manifest": manifest | (changed or {}), "datasets": recorded["datasets"], "summary": {**recorded["verdict"], "feed": FEED, "files": {}, **summary}}}
+
+    def ended(status, reason=None):
+        return {"json": {"project": {**calm, "last": {"attempt": {"manifest": {"status": status}, "reason": reason, "log": ""}}}}}
+
+    def state(active=None, **changes):
+        return {"json": {"projects": [{**calm, "parameters": manifest["parameters"], **changes}], "active": active}}
+
+    expect(page.locator("#run")).to_be_enabled()  # The page has asked this server and got no answer.
+    here, reload = "**/api/ingestion", lambda: page.reload(wait_until="commit")
+    yield from answer(page, here, reload, ("not open", {"status": 503, "json": {"error": "The local workspace could not be opened. Check the runner's terminal output."}}),
+                      ("first visit", state(parameters=manifest["parameters"] | {"dedupe_key": "my_key"})))
+    page.select_option("#file", "log")
+    yield "no log"
+    page.select_option("[name=dedupe_key]", "event_id")
+    yield from answer(page, here + "/run", lambda: page.click("#run"),
+                      ("failed", ended("failed", "The program exited with status 1.")), ("too slow", ended("timed_out")), ("cancelled", ended("cancelled")),
+                      ("nothing", {"json": {"project": calm}}), ("something else", {"json": {"project": {**project(), "current": {**project()["current"], "summary": None}}}}),
+                      ("busy", {"status": 409, "json": {"error": "Wait for the active cell or workspace run to finish."}}),
+                      ("a cleanup", {"status": 409, "json": {"error": "Project rewards-ingestion is busy. Wait for its run or cleanup to finish."}}),
+                      ("no words", {"status": 500, "json": {}}), ("no answer to read", {"body": "?"}), ("no answer", NOTHING),
+                      ("another program", {"json": {"project": project({"code": {"digest": "another"}}, exactly_once=False, wrong=["A"], different=["player_totals"])}}))
+    page.click("#end")
+    yield "the result of another program"
+    # The producer sends A once more with other points. Then nobody knows which delivery is right.
+    whole = next(run for run in INGESTION if run["request"] == dict.fromkeys(FAULTS, False) | {"save_cursor": "after_data", "dedupe_key": "event_id"})
+    rows, odd = whole["datasets"], {**FEED[2], "points": 80}
+    rows = {**rows, "awards": [row for row in rows["awards"] if row["event_id"] != "A"], "quarantine": [FEED[0], odd],
+            "timeline": [{**row, "withdrawn": ["A"]} if row.get("added") == ["C"] else row for row in rows["timeline"]]}
+    contradiction = project(feed=[*FEED[:2], odd, FEED[3]], exactly_once=True, wrong=[], different=[])
+    contradiction["current"] |= {"manifest": whole["attempt"]["manifest"], "datasets": rows}
+    yield from answer(page, here + "/run", lambda: page.click("#run"), ("two versions of one event", {"json": {"project": contradiction}}))
+    page.click("#end")
+    expect(page.locator("#feed .quarantined")).to_have_count(2)
+    yield "an event in quarantine"
+    yield from answer(page, here, reload, ("the last result is something else", state(**{**project(), "current": {**project()["current"], "summary": None}})))
+    page.route(re.compile("/api/ingestion$"), lambda route: route.fulfill(**state(active={"project": "rewards-ingestion"}, **project())))
+    yield from answer(page, here + "/progress", reload, ("a run from an earlier visit", {"json": {"active": None}}))
+
+
+def simulator(page):
+    def onward(name):
+        """From here to the end, or to the question that the learner has to answer first."""
+        yield name
+        while page.locator("#next").is_enabled():
+            page.click("#next")
+            yield f"{name} {page.locator('#position').text_content()}"
+
+    yield from onward("the way of one event")
+    for topic in ("scala", "kafka", "terraform", "ci", "spark"):
+        link = page.locator(f'#topics a[href="#{topic}"]')
+        link.click()
+        expect(link).to_have_attribute("aria-current", "page")
+        for mode in ("normal", "incident"):
+            page.select_option("#mode", mode)
+            yield from onward(f"{topic} {mode}")
+    page.select_option("#mode", "interview")
+    yield from onward("question")
+    page.clock.install(time="2026-12-25T10:00:00Z")
+    page.clock.pause_at("2026-12-25T11:00:00Z")
+    page.click("#reveal")
+    yield "playing"
+    page.click("#play")
+    page.click("#present")
+    yield "a break in the presenter view"
+
+
+def execution(page):
+    expect(page.locator("#experiments button")).to_have_count(6)
+    expect(page.locator("#cases button")).to_have_count(5)
+    yield "start"
+    page.select_option("#side", "optimized")
+    for step in each(page, "#experiments button"):
+        yield step
+    page.locator("#experiments button").nth(2).click()  # This one has several jobs.
+    page.select_option("#run", "1")
+    for step in each(page, "#joblist button"):
+        page.locator("#stages button").last.click()
+        page.locator("#tasks button").first.click()
+        yield step
+    for step in each(page, "#cases button"):
+        yield step
+    yield from answer(page, re.compile(r"/(execution|incidents)\.json$"), lambda: page.reload(wait_until="commit"), WITHOUT)
+
+
+def stopped_clock(page):
+    """A query takes 0 ms now, and nobody runs out of time before the walk says so."""
+    page.clock.install(time="2026-12-25T10:00:00Z")
+    page.clock.pause_at("2026-12-25T11:00:00Z")
+
+
+def filled(page, box, text, button, answer):
+    """Give a lab a text and wait until it has said something else than that it works."""
+    page.locator(box).fill(text)
+    page.click(button)
+    expect(page.locator(answer)).not_to_have_text(re.compile("…$"), timeout=35_000)
+
+
+def notebook(page):
+    expect(page.locator("#versions button")).to_have_count(3)
+    stopped_clock(page)
+    yield "start"
+    first, cell = page.locator(".execute").first, "#cells article:first-child "
+    yield from answer(page, "**/duckdb-eh.wasm", first.click, ("a cell", REAL))
+    filled(page, cell + "textarea", "DROP TABLE players", cell + ".execute", cell + "pre")
+    yield "no query"
+    page.fill(cell + "textarea", "SELECT 1 AS one")
+    page.click("#all")
+    expect(page.locator("#cells pre").last).not_to_be_empty(timeout=35_000)
+    yield "all cells"
+    page.click("#open")
+    yield "nothing saved"
+    page.click("#save")
+    yield "saved"
+    page.click("#open")
+    yield "opened again"
+    one = {"cell_type": "code", "source": "SELECT 1"}
+    for name, content in (
+        ("no JSON", "?"), ("another version", '{"nbformat": 3}'), ("no cells", json.dumps({"nbformat": 4, "cells": []})),
+        ("no text", json.dumps({"nbformat": 4, "cells": [{**one, "source": 1}]})),
+        ("another language", json.dumps({"nbformat": 4, "cells": [{**one, "metadata": {"language": "cobol"}}]})), ("too large", " " * 1_048_577),
+    ):
+        told = page.locator("#notice").text_content()
+        page.set_input_files("#file", {"name": "book.ipynb", "mimeType": "application/json", "buffer": content.encode()})
+        expect(page.locator("#notice")).not_to_have_text(told)
+        yield "import: " + name
+    page.click("#demo")
+    yield "shared example"
+    page.click("#start")
+    yield "challenge"
+    filled(page, "#answer", "SELECT 1 AS player", "#submit", "#grade")
+    yield "wrong answer"
+    page.select_option("#question", "count")
+    yield "second question"
+    page.fill("#answer", "SELECT player, count(*) AS awards FROM events WHERE points > 0 GROUP BY player ORDER BY player")
+    yield from answer(page, "**/duckdb-eh.wasm", lambda: page.click("#submit"), ("right answer", REAL))
+    page.click("#start")
+    page.clock.fast_forward(181_000)
+    yield "no time left"
+    page.select_option("#language", "scala")
+    yield "another program"
+    page.click("#begin")
+    yield "five minutes"
+    page.fill("#fix", "def awards(events: DataFrame): DataFrame = events")
+    yield "changed"
+    page.clock.fast_forward(301_000)
+    yield "five minutes later"
+    for strategy in ("smj", "salt", "aqe", "broadcast", "cache"):
+        page.select_option("#spark-strategy", strategy)
+        yield strategy
+        page.click("#spark-step")
+        yield strategy + ", its tasks"
+    page.click("#spark-step")
+    yield "the result of the plan"
+    page.click("#spark-play")
+    yield "the plan plays"
+    page.click("#spark-play")
+    page.select_option("#trial", "1")
+    yield "second run"
+    for step in each(page, "#versions button"):
+        yield step
+    yield from answer(page, "**/performance.json", lambda: page.reload(wait_until="commit"), WITHOUT)
+
+
+FAILED = "Private checks failed. Review positive-point filtering, duplicates, aliases, and player order."
+
+
+def notebook_runner(page):
+    """The same page on the computer of the learner, where Spark runs in a container."""
+    expect(page.locator("#versions button")).to_have_count(3)
+    page.route("**/api/runtime", lambda route: route.fulfill(json={"spark": True}))
+    page.reload()
+    expect(page.locator("#versions button")).to_have_count(3)
+    stopped_clock(page)
+    yield "start"
+    printed = {"output": "+-----+\n|total|\n+-----+\n|   10|\n+-----+\n"}
+    yield from answer(page, "**/api/cell", page.locator(".execute").nth(1).click, ("a cell", {"json": printed}),
+                      ("a cell that fails", {"json": {**printed, "error": "Spark exited with status 1."}}), ("no words", {"status": 500, "json": {}}),
+                      ("no answer to read", {"body": "?"}), ("no answer", NOTHING))
+    page.click("#shared")
+    yield "nothing chosen"
+    page.click("#demo")
+    yield from answer(page, "**/api/session", lambda: page.click("#shared"), ("together", {"json": printed}),
+                      ("too slow", {"json": {"output": "", "error": "Cell timed out."}}), ("together, no words", {"status": 500, "json": {}}),
+                      ("together, no answer to read", {"body": "?"}), ("together, no answer", NOTHING))
+    page.click("#start")
+    yield "challenge"
+    yield from answer(page, "**/api/grade", lambda: page.click("#submit"),
+                      ("wrong answer", {"json": {"passed": False, "output": "Check duplicates, non-positive values, aliases and ascending order."}}),
+                      ("no query", {"status": 400, "json": {"output": "", "error": "Use one valid SELECT on events(player, points)."}}),
+                      ("no grade", NOTHING), ("right answer", {"json": {"passed": True, "output": "All three private checks passed."}}))
+    page.click("#begin")
+    yield "five minutes"
+    yield from answer(page, "**/api/grade", lambda: page.click("#check"),
+                      ("both faults are left", {"json": {"passed": False, "output": FAILED}}), ("no program", {"json": {"passed": False, "output": FAILED, "error": "Spark exited with status 1."}}),
+                      ("no verdict", NOTHING), ("repaired", {"json": {"passed": True, "output": "All three private checks passed."}}))
+
+
+def lakehouse(page):
+    expect(page.locator("#tabs button")).to_have_count(7)
+    stopped_clock(page)
+    yield "start"
+    for step in each(page, "#layers button"):
+        yield step
+    for button in ("fail", "recover", "next"):
+        page.click("#" + button)
+        yield button
+    for version in ("1", "0"):
+        page.select_option("#version", version)
+        yield "version " + version
+    for step in each(page, "#tabs button"):
+        yield step
+    page.click("#reset")
+    engine, feedback, totals = "**/duckdb-eh.wasm", page.locator("#feedback"), "SELECT player_id, sum(cents) AS revenue_cents FROM silver GROUP BY player_id ORDER BY player_id"
+    yield from answer(page, engine, lambda: page.click("#run"), ("a query", REAL))
+    filled(page, "#sql", "DROP TABLE silver", "#run", "#feedback")
+    yield "no query"
+    filled(page, "#sql", "SELECT * FROM range(1001)", "#run", "#feedback")
+    yield "too many rows"
+    page.click("#challenge")
+    yield "challenge"
+    filled(page, "#sql", "SELECT player_id FROM silver", "#run", "#feedback")
+    yield "wrong answer"
+    filled(page, "#sql", totals, "#run", "#feedback")
+    yield "right answer"
+    page.clock.fast_forward(121_000)
+    yield "no time left"
+    filled(page, "#sql", totals, "#run", "#feedback")
+    yield "too late"
+    page.click("#challenge")
+    waiting = []
+    page.route(engine, lambda route: waiting.append(route))  # The engine is on its way and never arrives.
+    for name, end in (("cancelled", lambda: page.click("#cancel")), ("no engine", lambda: page.clock.fast_forward(31_000))):
+        with page.expect_request(engine):
+            page.click("#run")
+        end()
+        expect(feedback).not_to_have_text(re.compile("…$"))
+        yield name
+    for route in waiting:
+        route.abort()
+    page.unroute(engine)
+    yield from answer(page, "**/notebooks.json", lambda: page.reload(wait_until="commit"), WITHOUT)
+
+
 # Every lab that is not on the list ENGLISH in site/stops.js.
-WALKS = {"architecture": architecture, "operations": operations, "streaming": streaming, "resilience": resilience, "reliability": reliability}
+WALKS = {"architecture": architecture, "ingestion": ingestion, "simulator": simulator, "execution": execution, "notebook": notebook, "lakehouse": lakehouse,
+         "operations": operations, "streaming": streaming, "resilience": resilience, "reliability": reliability}
 # The local Studio runs these labs itself and has other words for that. The test gives the measured answers, so that both walks see the same numbers.
 LOCAL = {"operations": partial(operations, data="**/api/operations"), "reliability": partial(reliability, data="**/api/reliability")}
+# lakehouse/runner/server.py serves the public site from the root of this computer, and these labs then ask it to run something.
+RUNNER = {"ingestion": ingestion_runner, "notebook": notebook_runner}
+# 5.2 sn and %3.1 have an English point. 1.391 ms is a thousand, and a version such as 4.0.3 is no number.
+POINT = r"(?<![\d.])\d+\.\d{1,2} (?:sn|ms|dk|GB|\$)|%\d+\.\d{1,2}\b"
 
 
 class TurkishSmoke(unittest.TestCase):
@@ -262,15 +602,16 @@ class TurkishSmoke(unittest.TestCase):
         build(root / SLUG)
         cls.url = cls.serve(Server(("127.0.0.1", 0), partial(QuietHandler, directory=root))) + SLUG + "/"
         cls.local = cls.serve(Studio(("127.0.0.1", 0), LocalHandler))
+        cls.runner = cls.serve(Server(("127.0.0.1", 0), partial(QuietHandler, directory=root / SLUG)))
         playwright = cls.enterClassContext(sync_playwright())
         cls.browser = playwright.chromium.launch()
         cls.addClassCleanup(cls.browser.close)
         cls.labs = {stop["page"]: stop for stop in stops() if stop["kind"] == "lab"}
 
-    def learner(self, language, address, width=1280, wide=False, answered=None):
+    def learner(self, language, address, wide=False, answered=None):
         """Open a lab in a new browser that remembers a language. wide: with the wide font of CI, see design_smoke.py.
         answered: the picture that this browser has answered before, so that the strip has more to say."""
-        context = self.browser.new_context(viewport={"width": width, "height": 900}, reduced_motion="reduce")
+        context = self.browser.new_context(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
         self.addCleanup(context.close)
         context.add_init_script(f"localStorage.getItem('studio-language') ?? localStorage.setItem('studio-language', '{language}')")
         if answered:
@@ -279,16 +620,20 @@ class TurkishSmoke(unittest.TestCase):
         if wide:
             context.add_init_script(f"addEventListener('DOMContentLoaded', {STRETCH})")
         page = context.new_page()
-        page.errors = []
+        page.errors, page.questions = [], []
         page.on("pageerror", lambda error: page.errors.append(str(error)))
+        page.on("dialog", lambda dialog: (page.questions.append(dialog.message), dialog.accept()))
         page.goto(address)
         return page
 
-    def walks(self):
-        for name, walk in WALKS.items():
-            yield name, f"{self.url}{name}.html", walk
-        for name, walk in LOCAL.items():
-            yield name + " in the local Studio", self.local + name, walk
+    def walks(self, studio=True):
+        """Name, address and walk of each lab that belongs to this process."""
+        labs = [(name, f"{self.url}{name}.html", walk) for name, walk in WALKS.items()]
+        labs += [(name + " with the local runner", f"{self.runner}{name}.html", walk) for name, walk in RUNNER.items()]
+        if studio:
+            labs += [(name + " in the local Studio", self.local + name, walk) for name, walk in LOCAL.items()]
+        part, parts = map(int, os.environ.get("STUDIO_TEST_PART", "1/1").split("/"))
+        return labs[part - 1::parts]
 
     def test_no_english_is_left(self):
         """The words of the English page may not stand on the Turkish one. Each step also changes the language and back."""
@@ -296,38 +641,48 @@ class TurkishSmoke(unittest.TestCase):
             with self.subTest(lab=name):
                 page, english, changed = self.learner("en", address), set(), {}
                 for step in walk(page):
-                    texts, state = page.evaluate(READ), page.evaluate(STATE)
+                    texts, state, spoken = page.evaluate(READ), page.evaluate(STATE), page.evaluate(SPOKEN)
                     english.update(*map(words_of, texts))
                     page.evaluate(SPEAK, "tr")
                     changed[step] = page.evaluate(READ)
                     self.assertEqual(page.evaluate(STATE), state, f"{step}: the lab is another one after a change of the language")
+                    self.assertEqual(page.evaluate(SPOKEN), spoken, f"{step}: a text has no Turkish twin")
                     page.evaluate(SPEAK, "en")
                     self.assertEqual(page.evaluate(READ), texts, f"{step}: the English words did not come back")
+                english.update(*map(words_of, page.questions))
                 self.assertGreater(len(english), 100)
                 self.assertEqual(page.errors, [])
+                questions = len(page.questions)
                 page, left = self.learner("tr", address), {}
                 self.assertEqual(page.locator("html").get_attribute("lang"), "tr")
                 expect(page.locator(".st-path")).not_to_contain_text("İngilizce")
                 for step in walk(page):
                     texts = page.evaluate(READ)
                     self.assertEqual(texts, changed[step], f"{step}: a change of the language gives other words than a new visit")
+                    self.assertEqual(page.evaluate(GUESS), [], f"{step}: a guess at the picture changes the lab")
                     for text in texts:
+                        self.assertNotRegex(text, POINT, step)
                         for word in words_of(text) & english - SAME:
                             left.setdefault(word, f"{step}: {text[:120]}")
+                self.assertEqual(len(page.questions), questions)
+                for text in page.questions:  # The browser asks them in a window of its own.
+                    self.assertEqual(words_of(text) & english - SAME, set(), text)
                 self.assertEqual(left, {})
                 self.assertEqual(page.errors, [])
 
     def test_turkish_words_have_room(self):
-        for name, walk in WALKS.items():
-            for width in (1280, 390, 320):
-                with self.subTest(lab=name, width=width):
-                    page, found = self.learner("tr", f"{self.url}{name}.html", width=width, wide=True, answered=self.labs[name]["scene"]), {}
-                    expect(page.locator(".st-done")).to_be_visible()
-                    for step in walk(page):
+        for name, address, walk in self.walks(studio=False):  # There the same pages say almost the same words.
+            with self.subTest(lab=name):
+                page, found = self.learner("tr", address, wide=True, answered=self.labs[name.split()[0]]["scene"]), {}
+                expect(page.locator(".st-done")).to_be_visible()
+                for step in walk(page):
+                    for width in (320, 390, 1280):
+                        page.set_viewport_size({"width": width, "height": 900})
+                        page.wait_for_function("width => innerWidth === width", arg=width)
                         for fault in page.evaluate(ROOM):
-                            found.setdefault(fault, step)
-                    self.assertEqual(found, {})
-                    self.assertEqual(page.errors, [])
+                            found.setdefault(f"{fault} at {width}", step)
+                self.assertEqual(found, {})
+                self.assertEqual(page.errors, [])
 
     def test_another_tab_changes_the_language_and_the_focus_stays(self):
         for name, address, walk in self.walks():

@@ -10,6 +10,12 @@ export const count = (value, digits = 2) => value.toLocaleString(language() === 
 /** What the words say now. They are {en, tr}, one text for both languages, or a function that returns one of these. */
 export const said = words => say(typeof words === 'function' ? words() : words);
 
+/** An error that says in both languages what went wrong. */
+export const fault = (en, tr) => Object.assign(Error(en), {words: t(en, tr)});
+
+/** What an error says, as {en, tr}. A program that knows one language says the same in both. */
+export const reason = error => error.words ?? t(error.message, error.message);
+
 const kept = new WeakMap(); // Of each element: a map from "text" or the name of an attribute to its words.
 
 function put(element, place, words) {
@@ -33,6 +39,13 @@ export function write(element, words, place = 'text') {
   return element;
 }
 
-document.addEventListener('studio-language', () => {
+/** Fills a box for the output of a program: first what the lab says, then what the program has printed. Only the words of the lab have two languages. */
+export function report(box, words, printed = '') {
+  const output = document.createElement('samp');
+  output.textContent = printed && '\n' + printed;
+  box.replaceChildren(write(document.createElement('span'), words), output);
+}
+
+globalThis.document?.addEventListener('studio-language', () => {
   for (const element of document.querySelectorAll('[data-words]')) for (const [place, words] of kept.get(element) ?? []) put(element, place, words);
 });

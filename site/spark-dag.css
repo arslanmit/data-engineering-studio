@@ -130,7 +130,7 @@
 .spark-dag .spark-row-1 .spark-card:first-child::after {
   left: 0;
 }
-.spark-dag .spark-row-2 .spark-card::after {
+.spark-dag .spark-row-2:not(:last-child) .spark-card::after {
   width: 100%;
   left: 0;
 }
@@ -195,6 +195,13 @@
 @media (max-width: 520px) {
   .spark-dag .spark-stage-details {grid-template-columns: minmax(0, 1fr)}
   .spark-dag .spark-row {font-size: .88rem}
+}
+/* On a small phone the two inputs stand below each other, because their words need the whole width. One arrow leaves both. */
+@media (max-width: 360px) {
+  .spark-dag .spark-row-0,
+  .spark-dag .spark-row-1 {grid-template-columns: minmax(0, 1fr)}
+  .spark-dag .spark-row:not(:last-child) .spark-card:first-child:not(:only-child)::after {content: none}
+  .spark-dag .spark-row .spark-card:nth-child(2)::after {left: 0; width: 100%}
 }
 @media (prefers-reduced-motion: no-preference) {
   .spark-dag .spark-current .spark-card {

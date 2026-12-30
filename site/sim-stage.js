@@ -1,9 +1,13 @@
-function element(tag, className, text) {
+import {t, write} from './lab-words.js';
+
+function element(tag, className, words) {
   const node = document.createElement(tag);
   if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
+  return words === undefined ? node : write(node, words);
 }
+
+/** The state of a lane, for a comparison. Two objects with the same words are the same state. */
+const stateOf = lane => lane?.[1].en ?? lane?.[1];
 
 function laneCard(frame, index, [label, value]) {
   const card = element('li', 'sim-stage-lane');
@@ -12,7 +16,7 @@ function laneCard(frame, index, [label, value]) {
   card.dataset.active = String(active);
   card.append(element('span', 'sim-stage-label', label), element('strong', 'sim-stage-value', value));
   if (active) {
-    card.append(element('span', 'sim-stage-indicator', frame.stop ? 'Paused here' : 'Active'));
+    card.append(element('span', 'sim-stage-indicator', frame.stop ? t('Paused here', 'Burada durdu') : t('Active', 'Etkin')));
     card.dataset.state = frame.stop ? 'stop' : 'active';
   }
   return card;
@@ -21,19 +25,19 @@ function laneCard(frame, index, [label, value]) {
 function flow(topic, frame) {
   const list = element('ol', 'sim-stage-flow');
   list.setAttribute('role', 'list');
-  list.setAttribute('aria-label', 'Execution flow');
+  write(list, t('Execution flow', 'Akışın adımları'), 'aria-label');
 
   if (topic === 'kafka' || (topic === 'ci' && frame.jobs?.length)) {
     const kafka = topic === 'kafka';
     const group = element('li', 'sim-stage-group');
     const branch = element('ul', 'sim-stage-parallel');
     branch.setAttribute('role', 'list');
-    group.append(element('span', 'sim-stage-group-label', kafka ? 'Topic partitions' : 'Parallel checks'), branch);
+    group.append(element('span', 'sim-stage-group-label', kafka ? t('Topic partitions', 'Topic’in bölümleri') : t('Parallel checks', 'Paralel kontroller')), branch);
     const lanes = kafka ? frame.lanes.slice(1, 4) : frame.jobs;
     lanes.forEach((lane, index) => {
       // The source timeline treats Airflow, Terraform, Delta, dbt and the release gate as a common stage.
       const card = laneCard(frame, Math.min(index + 1, 3), lane);
-      if (!kafka && String(lane[1]).toLowerCase() === 'failed') card.dataset.state = 'stop';
+      if (!kafka && stateOf(lane) === 'Failed') card.dataset.state = 'stop';
       branch.append(card);
     });
     list.style.setProperty('--sim-lanes', 3);
@@ -47,16 +51,18 @@ function flow(topic, frame) {
   return list;
 }
 
+const nameOf = owner => owner ? t('Consumer ' + owner, 'Tüketici ' + owner) : t('Unassigned', 'Sahipsiz');
+
 function partitionMap(ownership, previous) {
   const region = element('section', 'sim-stage-branches');
-  region.append(element('h3', '', 'Partition ownership'));
+  region.append(element('h3', '', t('Partition ownership', 'Bölümleri kim okuyor?')));
   const groups = element('ul', 'sim-stage-owners');
   groups.setAttribute('role', 'list');
   const owners = [...new Set(ownership)];
 
   for (const owner of owners) {
     const group = element('li', 'sim-stage-branch');
-    group.append(element('strong', '', owner));
+    group.append(element('strong', '', nameOf(owner)));
     const partitions = element('div', 'sim-stage-partitions');
     ownership.forEach((assigned, index) => {
       if (assigned !== owner) return;
@@ -64,9 +70,10 @@ function partitionMap(ownership, previous) {
       chip.dataset.partition = index;
       if (previous && previous[index] !== owner) {
         chip.dataset.moved = 'true';
-        chip.setAttribute('aria-label', 'Partition ' + index + ' reassigned from ' + previous[index]);
+        const before = nameOf(previous[index]);
+        write(chip, t(`Partition ${index} reassigned from ${before.en}`, `Bölüm ${index}, önceki durumu: ${before.tr}`), 'aria-label');
       } else {
-        chip.setAttribute('aria-label', 'Partition ' + index);
+        write(chip, t('Partition ' + index, 'Bölüm ' + index), 'aria-label');
       }
       partitions.append(chip);
     });
@@ -120,13 +127,13 @@ export function renderStage(root, topic, frame, previous, duration) {
   for (const card of list.querySelectorAll('[data-active="true"]')) {
     const destination = Number(card.dataset.lane);
     const value = card.querySelector('.sim-stage-value');
-    if (previous.lanes[destination]?.[1] !== frame.lanes[destination][1]) {
+    if (stateOf(previous.lanes[destination]) !== stateOf(frame.lanes[destination])) {
       value.animate([{opacity: .38}, {opacity: 1}], {duration: transitionTime});
     }
     const branch = topic === 'kafka' || topic === 'ci';
     const column = index => branch ? (index === 0 ? 0 : index === 4 ? 2 : 1) : index;
     const routeKafkaEvent = topic === 'kafka' && destination > 0 && destination < 4 &&
-      frame.active.includes(0) && previous.lanes[destination][1] !== frame.lanes[destination][1];
+      frame.active.includes(0) && stateOf(previous.lanes[destination]) !== stateOf(frame.lanes[destination]);
     if (previous.active.includes(destination) && !routeKafkaEvent) continue;
     const sources = previous.active.filter(index => Math.abs(column(index) - column(destination)) === 1);
     const source = routeKafkaEvent ? 0 : sources[0];

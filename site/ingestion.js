@@ -1,16 +1,38 @@
 import {story,decisions,crashMap,lesson,outcome,original,compare,payload,statements,cause,list,times,ORDERS,OUTCOMES} from './ingestion-story.js';
+import {fault,reason,said,t,write} from './lab-words.js';
+import {reported} from './runner-words.js';
 
 const el=id=>document.getElementById(id);
-const make=(tag,text='',name='')=>Object.assign(document.createElement(tag),{textContent:text,className:name});
-const text=(id,value)=>el(id).textContent=value;
+const make=(tag,words,name='')=>{
+  const item=Object.assign(document.createElement(tag),{className:name});
+  return words===undefined?item:write(item,words);
+};
+const tell=(id,words)=>write(el(id),words);
 const CHOICES=['rate_limit','repeated_page','crash','save_cursor','dedupe_key'];
-let page, run=null, steps=[], local=false, busy=false, merging=0, log='', loaded='';
+const NONE=t('none','yok');
+const STATES={stored:t('stored','kayıtlı'),quarantined:t('quarantined','karantinada'),missing:t('missing','eksik'),'':t('not read','sırada')};
+const MEASURES={awards:t('awards','ödül'),players:t('players','oyuncu'),points:t('points','puan')};
+const TABLES={awards:'ödüller',player_totals:'oyuncu toplamları',quarantine:'karantina'};
+// The names of the checks stand in ingestion/acceptance.py, in English only.
+const CHECKS={
+  all_faults_together_lose_nothing:'Aynı koşuda 429, tekrar gelen sayfa ve durdurulan işçi: hiçbir şey kaybolmuyor',
+  rate_limit_is_waited_out:'429’dan sonra işçi, servisin istediği süre kadar bekliyor',
+  repeated_page_is_counted_once:'İki kez gelen sayfa iki kez saklanıyor, bir kez sayılıyor',
+  crash_before_cursor_update_is_recovered:'Durdurulan işçinin yerine geçen, kayıtlı yer iminden devam ediyor',
+  every_statement_can_be_the_last:'İki güvenli tasarım da hangi SQL deyiminden önce durdurulursa durdurulsun toparlanıyor',
+  every_choice_ends_as_predicted:'72 seçimin hepsi beklendiği gibi bitiyor, güvensiz tasarımlar yakalanıyor',
+  next_sync_reads_only_what_is_new:'Sıradaki eşitleme yalnızca yeni olanı okuyor',
+  kept_pages_rebuild_the_result:'DuckDB saklanan sayfalardan aynı sonucu yeniden kuruyor',
+  larger_feed_survives_random_kills:'Daha büyük bir kaynakta da sonuç her tür hataya ve rastgele durdurmalara rağmen doğru çıkıyor',
+  failed_sync_publishes_nothing:'Pes eden bir eşitleme son anlık görüntüyü yerinde bırakıyor',
+};
+let page, run=null, steps=[], judged='', local=false, busy=false, merging=0, log='', loaded='';
 // A local project keeps its own copy of the program, which the learner may have changed.
 const file=name=>run?.files?.[name.replace('project/','')]??page.sources[name];
 el('present').onclick=()=>el('present').setAttribute('aria-pressed',document.body.classList.toggle('show'));
 
 function table(id,head,rows){
-  const cell=(tag,scope,value)=>value instanceof Node?value:Object.assign(make(tag,String(value)),scope&&{scope});
+  const cell=(tag,scope,value)=>value instanceof Node?value:Object.assign(make(tag,value),scope&&{scope});
   el(id).replaceChildren(...[head,...rows].map((values,index)=>{
     const row=make('tr');
     row.append(...values.map((value,column)=>index?cell(column?'td':'th',!column&&'row',value):cell('th','col',value)));
@@ -23,25 +45,25 @@ function show(index){
   const step=steps[index], last=index===steps.length-1;
   for(const lane of document.querySelectorAll('#flow li')){
     lane.dataset.state=lane.dataset.lane===step.lane?step.state:'';
-    lane.querySelector('span').textContent=step[lane.dataset.lane];
+    write(lane.querySelector('span'),step[lane.dataset.lane]);
   }
   feed(step);
   el('saved').replaceChildren(...Object.entries(times(step.saved)).map(([id,count])=>count>1?make('b',id+' ×'+count,'again'):make('b',id)));
-  text('told',step.told+(last?' '+el('verdict').textContent:''));
-  text('position',index+1+' / '+steps.length);
+  tell('told',last?t(step.told.en+' '+judged.en,step.told.tr+' '+judged.tr):step.told);
+  el('position').textContent=index+1+' / '+steps.length;
   el('step').value=index+1;
-  el('step').setAttribute('aria-valuetext',index+1+' of '+steps.length);
+  write(el('step'),t(`${index+1} of ${steps.length}`,`${index+1}. adım, toplam ${steps.length}`),'aria-valuetext');
   el('back').disabled=index===0;
   el('next').disabled=el('end').disabled=el('pending').hidden=last;
   el('result').hidden=el('verdict').hidden=!last;
 }
 function feed({states,place}){
   const items=(run?.feed||page.feed).map(({event_id,player,points},index)=>{
-    const state=states[index]||'', item=make('li','',state);
-    item.append(make('b',event_id),...['player '+player,points+' points',state||'not read'].map(line=>make('span',line)));
+    const state=states[index]||'', item=make('li',undefined,state);
+    item.append(make('b',event_id),...[t('player '+player,'oyuncu '+player),t(points+' points',points+' puan'),STATES[state]].map(line=>make('span',line)));
     return item;
   });
-  items.splice(place,0,Object.assign(make('li','','cursor'),{ariaLabel:'Saved cursor'}));
+  items.splice(place,0,write(make('li',undefined,'cursor'),t('Saved cursor','Kayıtlı yer imi'),'aria-label'));
   el('feed').replaceChildren(...items);
 }
 const at=()=>el('step').value-1;
@@ -62,34 +84,42 @@ document.addEventListener('keydown',event=>{
 function result(){
   const {request,verdict,datasets}=run, {expected,observed,missing,duplicated,wrong,different}=verdict, found=outcome(verdict), guess=el('controls').elements.prediction.value;
   const kept=new Set((datasets.raw_pages||[]).flatMap(({body})=>JSON.parse(body).deliveries.map(row=>row.event_id)));
-  text('verdict',(verdict.exactly_once?'✓ ':'✗ ')+OUTCOMES[found]+'.'+(!guess?'':guess===found?' You predicted this.':' You predicted: '+OUTCOMES[guess].toLowerCase()+'.'));
-  table('totals',['Measure','Expected','Database'],[...['awards','players','points'].map(name=>[name,expected[name],observed[name]]),
-    ['missing','none',missing.map(id=>id+(kept.has(id)?' (in the raw pages)':' (never saved)')).join(', ')||'none'],['counted more than once','none',list(duplicated)||'none'],['stored with other values','none',list(wrong)||'none'],
-    ...(found==='wrong'?[['tables that differ','none',list(different).replace('_',' ')]]:[])]);
+  const sign=verdict.exactly_once?'✓':'✗', compared=!guess?t('',''):guess===found?t(' You predicted this.',' Tahminin tuttu.'):
+    t(` You predicted: ${OUTCOMES[guess].en.toLowerCase()}.`,` Tahminin şuydu: ${OUTCOMES[guess].tr.toLocaleLowerCase('tr')}.`);
+  judged=t(`${sign} ${OUTCOMES[found].en}.${compared.en}`,`${sign} ${OUTCOMES[found].tr}.${compared.tr}`);
+  tell('verdict',judged);
+  const gone=(inside,never)=>missing.map(id=>`${id} (${kept.has(id)?inside:never})`).join(', ');
+  table('totals',[t('Measure','Ölçü'),t('Expected','Beklenen'),t('Database','Veritabanı')],[...Object.entries(MEASURES).map(([name,label])=>[label,expected[name],observed[name]]),
+    [t('missing','eksik'),NONE,missing.length?t(gone('in the raw pages','never saved'),gone('ham sayfalarda var','hiç kaydedilmedi')):NONE],
+    [t('counted more than once','birden çok kez sayılan'),NONE,list(duplicated,NONE)],[t('stored with other values','başka değerle saklanan'),NONE,list(wrong,NONE)],
+    ...(found==='wrong'?[[t('tables that differ','farklı çıkan tablolar'),NONE,t(list(different).en.replace('_',' '),list(different.map(name=>TABLES[name]??name)).tr)]]:[])]);
   const fits=original(run,page.evidence.matrix[0]);
   el('changed').hidden=fits;
   el('explained').hidden=!fits;
   if(!fits)return;
   el('decision').replaceChildren(...decisions(run).map(([choice,consequence])=>{
     const item=make('li');
-    item.append(make('strong',choice+'. '),consequence);
+    item.append(make('strong',t(choice.en+'. ',choice.tr+'. ')),make('span',consequence));
     return item;
   }));
   const map=crashMap(page.evidence,request,page.feed), orders=Object.keys(ORDERS);
-  text('lesson',lesson(map,request.dedupe_key));
-  table('map',['The worker dies',...Object.values(ORDERS)],map.rows.map(({label,cells})=>[label,...cells.map(({text,state,kills,now},index)=>
-    make('td',text+(kills?` (${kills} kills)`:'')+(now?' · killed here':''),[state,orders[index]===request.save_cursor&&'chosen',now&&'now'].filter(Boolean).join(' ')))]));
+  tell('lesson',lesson(map,request.dedupe_key));
+  table('map',[t('The worker dies','İşçinin öldüğü an'),...Object.values(ORDERS)],map.rows.map(({label,cells})=>[label,...cells.map(({text,state,kills,now},index)=>
+    make('td',t(text.en+(kills?` (${kills} kills)`:'')+(now?' · killed here':''),text.tr+(kills?` (${kills} durdurma)`:'')+(now?' · burada durduruldu':'')),[state,orders[index]===request.save_cursor&&'chosen',now&&'now'].filter(Boolean).join(' ')))]));
 }
 function open(record){
   run=record;
   if(el('sql').value===loaded)reset();
   steps=story(run,run.feed||page.feed);
+  // The lists hold the words of both choices, so they are asked again after each change of the language.
   const {request:r}=run, chosen=name=>[...el('controls').elements[name].options].find(({value})=>value===r[name])?.text??r[name];
-  text('shown',['Cursor: '+chosen('save_cursor'),'Key: '+chosen('dedupe_key'),r.rate_limit&&'429',r.repeated_page&&'repeated page',r.crash&&'kill'].filter(Boolean).join(' · '));
+  tell('shown',()=>[said(t('Cursor: ','Yer imi: '))+chosen('save_cursor'),said(t('Key: ','Anahtar: '))+chosen('dedupe_key'),
+    r.rate_limit&&'429',r.repeated_page&&said(t('repeated page','tekrar gelen sayfa')),r.crash&&said(t('kill','durdurma'))].filter(Boolean).join(' · '));
   Object.assign(el('step'),{max:steps.length,disabled:false});
   el('merge').disabled=false;
   merging++; // Drop the answer of a merge that still uses the pages of another run.
-  text('merged','The run above kept '+run.datasets.raw_pages.length+' pages.');
+  const {length}=run.datasets.raw_pages;
+  tell('merged',t(`The run above kept ${length} pages.`,`Yukarıdaki koşu ${length} sayfa sakladı.`));
   result();
   source();
   show(0);
@@ -117,57 +147,71 @@ el('merge').onclick=async()=>{
     const values={load,dedupe_key:literal(key)};
     script.push(...statements(el('sql').value.replace(/\$(load|dedupe_key)\b/g,(_,name)=>values[name])));
   }
-  text('merged','Loading DuckDB and merging…');
+  tell('merged',t('Loading DuckDB and merging…','DuckDB yükleniyor ve sayfalar birleştiriliyor…'));
   let told;
   try{
-    const {execute}=await import('./duck-engine.js');
+    const {execute}=await import('./duck-engine.js').catch(error=>{throw fault(error.message,'Tarayıcı, DuckDB’yi başlatan dosyayı yükleyemedi.');});
     const {columns,rows}=await execute(script,RESULT,false,20000), part=name=>rows.filter(([table])=>table===name).map(row=>
       Object.fromEntries(columns.map((column,index)=>[column,row[index]]).filter(([column,value])=>column!=='from_table'&&value!==null)));
     const {right,told:found}=compare({awards:part('award'),totals:part('player_total'),quarantine:part('quarantine')},run.feed||page.feed);
-    told=`${right?'✓':'✗'} ${raw_pages.length} pages gave ${found}`;
-  }catch(error){told='DuckDB stopped: '+error.message;}
-  if(turn===merging)text('merged',told);
+    const sign=right?'✓':'✗';
+    told=t(`${sign} ${raw_pages.length} pages gave ${found.en}`,`${sign} ${raw_pages.length} sayfadan çıkan: ${found.tr}`);
+  }catch(error){
+    const {en,tr}=reason(error);
+    told=t('DuckDB stopped: '+en,'DuckDB durdu: '+tr);
+  }
+  if(turn===merging)tell('merged',told);
 };
 
 /* Runs */
 function source(){
-  const name=el('file').value;
-  text('source',file(name)??(name==='log'?log||'No log is available. The local runner keeps the log of the last run until it stops.':
-    !run?'Run once to see this.':name==='rows'?run.datasets.timeline.map(row=>JSON.stringify(row)).join('\n'):JSON.stringify(run.attempt.manifest,null,2)));
+  const name=el('file').value, code=file(name)??(name==='log'?log||null:!run?null:
+    name==='rows'?run.datasets.timeline.map(row=>JSON.stringify(row)).join('\n'):JSON.stringify(run.attempt.manifest,null,2));
+  el('source').replaceChildren(code??make('span',name==='log'?t('No log is available. The local runner keeps the log of the last run until it stops.','Günlük yok. Yerel ortam, son koşunun günlüğünü kapanana kadar saklar.'):
+    t('Run once to see this.','Bunu görmek için bir kez çalıştır.')));
 }
 el('file').onchange=source;
+const told=(message,rest='')=>{
+  const {en,tr}=typeof message==='string'?reported(message):message;
+  return fault(`${en} ${rest}`.trim(),`${tr} ${rest}`.trim());
+};
 async function api(path,body){
-  const response=await fetch('/api/ingestion'+path,body&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).catch(()=>{throw Error('The local runner does not answer.');});
+  const response=await fetch('/api/ingestion'+path,body&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).catch(()=>{throw fault('The local runner does not answer.','Yerel ortam yanıt vermiyor.');});
   if(response.status===404&&!path)return null; // This server does not offer the exercise.
-  const data=await response.json().catch(()=>({error:'The local runner gave no readable answer.'}));
-  if(!response.ok||data.error)throw Error(data.error||'The local runner failed.');
+  const data=await response.json().catch(()=>{throw fault('The local runner gave no readable answer.','Yerel ortamın yanıtı okunamadı.');});
+  if(data.error)throw told(data.error);
+  if(!response.ok)throw fault('The local runner failed.','Yerel ortam hata verdi.');
   return data;
 }
 function published({current,last,errors}){
   const attempt=last?.attempt;
   log=attempt?.log||'';
-  if(attempt&&attempt.manifest.status!=='succeeded')throw Error([attempt.reason||(
-    attempt.manifest.status==='timed_out'?'The run exceeded its time limit.':'The run was cancelled.'),cause(log)].join(' ').trim());
-  if(!current)throw Error(errors.snapshot||'Nothing is published yet.');
-  if(!current.summary||!current.datasets.timeline||!current.datasets.raw_pages)throw Error(errors.snapshot||'This program publishes something else.');
+  if(attempt&&attempt.manifest.status!=='succeeded')throw told(attempt.reason||
+    (attempt.manifest.status==='timed_out'?t('The run exceeded its time limit.','Koşu süre sınırını aştı.'):t('The run was cancelled.','Koşu iptal edildi.')),cause(log));
+  if(!current)throw errors.snapshot?told(errors.snapshot):fault('Nothing is published yet.','Henüz yayımlanan bir şey yok.');
+  if(!current.summary||!current.datasets.timeline||!current.datasets.raw_pages)throw errors.snapshot?told(errors.snapshot):fault('This program publishes something else.','Bu program başka bir şey yayımlıyor.');
   const {manifest,summary,datasets}=current;
   return {request:manifest.parameters,attempt:{manifest},datasets,verdict:summary,feed:summary.feed,files:summary.files};
 }
 async function present(note,result){
   busy=true;
-  text('told',note);
+  tell('told',note);
   try{
     open(await result());
     el('story').scrollIntoView({block:'nearest'});
     el('step').focus({preventScroll:true});
-  }catch(error){text('told','There is no new result. '+error.message);source();}
+  }catch(error){
+    const {en,tr}=reason(error);
+    tell('told',t('There is no new result. '+en,'Yeni bir sonuç yok. '+tr));
+    source();
+  }
   finally{busy=false;}
 }
 el('controls').onsubmit=event=>{
   event.preventDefault();
   if(busy)return;
   const {elements}=el('controls'), request=Object.fromEntries(CHOICES.map(name=>[name,elements[name].type==='checkbox'?elements[name].checked:elements[name].value]));
-  present(local?'Running in a new container. This takes a few seconds.':'',async()=>
+  present(local?t('Running in a new container. This takes a few seconds.','Yeni bir kapsayıcıda çalışıyor. Bu birkaç saniye sürer.'):'',async()=>
     local?published((await api('/run',{project:'rewards-ingestion',cancel_after_rows:0,...request})).project):
       page.evidence.matrix.find(({request:r})=>CHOICES.every(name=>r[name]===request[name])));
 };
@@ -180,38 +224,46 @@ async function resumed(){
 async function start(){
   page=await(await fetch('./ingestion.json')).json();
   const {evidence,checks,sources}=page, day=evidence.generated_utc.slice(0,10), {dependencies:needs,limits}=evidence.matrix[0].attempt.manifest;
-  text('recorded',`Recorded on ${day} on a local Docker engine · Python ${needs.python} · ${needs.machine} · ${limits.memory_mb} MB and ${limits.cpu_percent}% of one CPU per choice`);
-  text('map-origin',`Recorded on ${day}. Each kill had a new database and a successor that finished the feed. No other fault was on.`);
-  el('checklist').replaceChildren(...Object.values(checks).map(label=>make('li','✓ '+label)));
+  tell('recorded',t(`Recorded on ${day} on a local Docker engine · Python ${needs.python} · ${needs.machine} · ${limits.memory_mb} MB and ${limits.cpu_percent}% of one CPU per choice`,
+    `${day} tarihinde yerel bir Docker’da kaydedildi · Python ${needs.python} · ${needs.machine} · her seçim için ${limits.memory_mb} MB bellek ve tek CPU’dan %${limits.cpu_percent} pay`));
+  tell('map-origin',t(`Recorded on ${day}. Each kill had a new database and a successor that finished the feed. No other fault was on.`,
+    `${day} tarihinde kaydedildi. Her durdurma yeni bir veritabanıyla denendi ve durdurulan işçinin yerine geçen işçi kaynağı sonuna kadar okudu. Başka hiçbir hata eklenmedi.`));
+  el('checklist').replaceChildren(...Object.entries(checks).map(([name,label])=>make('li',t('✓ '+label,'✓ '+(CHECKS[name]??label)))));
   el('reset').onclick();
   // Only a server without this API means a recorded page. Any other failure must stay visible.
   const state=location.hostname==='127.0.0.1'&&location.pathname==='/ingestion.html'?await api(''):null;
   local=state!==null;
-  text('mode',local?'Local runner · every run starts a real container and measures its own times':'Recorded runs · this page replays captured results and starts no container');
-  el('file').replaceChildren(...Object.entries({rows:'Rows of this run',manifest:'Run manifest',...(local&&{log:'Program log'})}).map(([value,label])=>new Option(label,value)),
+  tell('mode',local?t('Local runner · every run starts a real container and measures its own times','Yerel ortam · her koşu gerçek bir kapsayıcı başlatır ve kendi sürelerini ölçer'):
+    t('Recorded runs · this page replays captured results and starts no container','Kaydedilmiş koşular · bu sayfa saklanan sonuçları gösterir, kapsayıcı başlatmaz'));
+  const shown={rows:t('Rows of this run','Bu koşunun satırları'),manifest:t('Run manifest','Koşunun manifest’i'),...(local&&{log:t('Program log','Programın günlüğü')})};
+  el('file').replaceChildren(...Object.entries(shown).map(([value,label])=>write(new Option('',value),label)),
     ...Object.keys(sources).map(name=>new Option(name,name)));
   feed({states:[],place:0});
   source();
   el('run').disabled=false;
   if(local)restore(state.projects[0]);
-  if(state?.active)present('A run is still active. Its result will appear here.',resumed);
+  if(state?.active)present(t('A run is still active. Its result will appear here.','Bir koşu hâlâ sürüyor. Sonucu burada görünecek.'),resumed);
 }
 function restore(project){
   // A value that was edited by hand gets its own option, so running does not replace it unnoticed.
   for(const name of project.parameters?CHOICES:[]){
     const control=el('controls').elements[name], value=project.parameters[name];
     if(control.type==='checkbox'){control.checked=value===true;continue;}
-    if(![...control.options].some(option=>option.value===value))control.append(new Option(value+' (stored)',value));
+    if(![...control.options].some(option=>option.value===value))control.append(write(new Option('',value),t(value+' (stored)',value+' (kayıtlı)')));
     control.value=value;
   }
   if(!project.current&&!project.errors.snapshot)return;
   // The last run may have failed. The result before it is still published.
   try{open(published({...project,last:null}));}
-  catch(error){text('told','The last local result cannot be shown. '+error.message);}
+  catch(error){
+    const {en,tr}=reason(error);
+    tell('told',t('The last local result cannot be shown. '+en,'Son yerel sonuç gösterilemiyor. '+tr));
+  }
   log=project.last?.attempt.log||'';
   source();
 }
 start().catch(error=>{
-  text('mode',page?'The local runner is unavailable. '+error.message:'The recorded runs are unavailable.');
-  text('told','Nothing can be run.');
+  const {en,tr}=reason(error);
+  tell('mode',page?t('The local runner is unavailable. '+en,'Yerel ortam kullanılamıyor. '+tr):t('The recorded runs are unavailable.','Kaydedilmiş koşulara ulaşılamıyor.'));
+  tell('told',t('Nothing can be run.','Şu an hiçbir şey çalıştırılamıyor.'));
 });

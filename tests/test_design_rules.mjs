@@ -118,6 +118,19 @@ test('fixed headings of a lab have a Turkish twin', () => {
   }
 });
 
+test('the Turkish twins of the local server belong to messages that it can say', async () => {
+  const {TWINS, reported} = await load('runner-words.js');
+  // A long text goes over several lines of the program, and a changing part has a name there.
+  const said = ['lakehouse/runner/server.py', 'lakehouse/runner/programs.py', 'lakehouse/grading.py', 'workspace_runner/runs.py', 'workspace_runner/store.py', 'workspace_runner/lab.py', 'ingestion/lab.py']
+    .map(read).join('\n').replace(/"\s*\n\s*f?"/g, '');
+  for (const [english, turkish] of Object.entries(TWINS)) {
+    for (const part of english.split('{}')) assert.ok(said.includes(part), `nobody says "${english}" any more`);
+    assert.equal(count(turkish, /\{\}/g), count(english, /\{\}/g), `"${turkish}" loses a part`);
+    assert.deepEqual(reported(english.replaceAll('{}', '7')), {en: english.replaceAll('{}', '7'), tr: turkish.replaceAll('{}', '7')});
+  }
+  assert.deepEqual(reported('Something new.'), {en: 'Something new.', tr: 'Something new.'});
+});
+
 test('nothing on a page comes from another server', () => {
   const files = ['site', 'web'].flatMap(folder => readdirSync(join(root, folder)).filter(name => /\.(css|js)$/.test(name)).map(name => [name, read(`${folder}/${name}`)]));
   for (const [name, html] of everyPage) {

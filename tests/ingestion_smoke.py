@@ -240,10 +240,11 @@ class IngestionPage(LocalCase):
         expect(page.locator("#verdict")).to_have_text("✓ Every award exactly once.")
 
     def test_a_runner_that_stops_answering(self):
-        self.runner = lambda *arguments: container.Outcome("timed_out")
+        fault = 'sqlite3.OperationalError: near "MERGE": syntax error'
+        self.runner = lambda *arguments: container.Outcome("timed_out", log=f"Traceback (most recent call last):\n{fault}\n")
         self.open()
         self.page.click("#run")
-        expect(self.page.locator("#told")).to_have_text("There is no new result. The run exceeded its time limit.")
+        expect(self.page.locator("#told")).to_have_text(f"There is no new result. The run exceeded its time limit. {fault}")
         self.server.shutdown()
         self.server.server_close()
         self.page.click("#run")

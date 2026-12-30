@@ -1,100 +1,100 @@
+// The frame of this section stands in notebook.html. This script fills it with one join in five strategies, in English and Turkish.
+import {t, write} from './lab-words.js';
+
+const HASH = t('Hash shuffle on player_id', 'player_id üzerinden hash shuffle');
 const scenarios = {
   smj: {
-    title: 'Sort-merge join',
+    title: t('Sort-merge join', 'Sıralayarak birleştirme'),
     join: 'SortMergeJoin',
-    exchange: 'Hash shuffle on player_id',
-    right: 'Hash shuffle on player_id',
+    exchange: HASH,
+    right: HASH,
     partitions: [68, 8, 8, 8, 8],
-    lesson: 'Spark repartitions both inputs by join key, then sorts matching partitions. A hot key concentrates rows in one partition and can leave one task running after the other tasks finish.',
-    check: 'Inspect Exchange and SortMergeJoin in the physical plan. Compare the largest task with the median.',
+    lesson: t('Spark repartitions both inputs by join key, then sorts matching partitions. A hot key concentrates rows in one partition and can leave one task running after the other tasks finish.',
+      'Spark iki girdiyi de birleştirme anahtarına göre yeniden bölümlere dağıtır, sonra eşleşen bölümleri sıralar. Yoğun bir anahtar satırları tek bölümde toplar. O zaman diğer görevler biterken bir görev hâlâ çalışabilir.'),
+    check: t('Inspect Exchange and SortMergeJoin in the physical plan. Compare the largest task with the median.',
+      'Fiziksel planda “Exchange” ve SortMergeJoin adımlarına bak. En büyük görevi ortancayla karşılaştır.'),
   },
   salt: {
-    title: 'Salt the hot key',
-    join: 'SortMergeJoin on (player_id, salt)',
-    exchange: 'Hash shuffle on player_id + salt',
-    right: 'Replicate the hot dimension row for each salt',
+    title: t('Salt the hot key', 'Yoğun anahtarı tuzla'),
+    join: t('SortMergeJoin on (player_id, salt)', 'SortMergeJoin, player_id ve tuz ile'),
+    exchange: t('Hash shuffle on player_id + salt', 'player_id + tuz üzerinden hash shuffle'),
+    right: t('Replicate the hot dimension row for each salt', 'Yoğun anahtarın boyut satırını her tuz için çoğalt'),
     partitions: [25, 25, 25, 25],
-    lesson: 'Assign hot-key fact rows a deterministic salt and copy the matching dimension row to every salt. Each fact row still matches once for a unique dimension key. The fact data is redistributed before the join.',
-    check: 'Compare row counts and matched IDs with the baseline. Check the cost of replicating the dimension rows.',
+    lesson: t('Assign hot-key fact rows a deterministic salt and copy the matching dimension row to every salt. Each fact row still matches once for a unique dimension key. The fact data is redistributed before the join.',
+      'Yoğun anahtarlı olgu satırlarına belirli bir kurala göre tuz ekle ve eşleşen boyut satırını her tuz için kopyala. Boyut anahtarı tekil olduğu sürece her olgu satırı yine bir kez eşleşir. Olgu verisi birleştirmeden önce yeniden dağıtılır.'),
+    check: t('Compare row counts and matched IDs with the baseline. Check the cost of replicating the dimension rows.',
+      'Satır sayılarını ve eşleşen kimlikleri ilk planla karşılaştır. Boyut satırlarını çoğaltmanın bedeline de bak.'),
   },
   aqe: {
-    title: 'Adaptive Query Execution',
-    join: 'SortMergeJoin with split reads',
-    exchange: 'Run the original shuffle, then inspect partition sizes',
-    right: 'Reuse matching dimension data for the split reads',
+    title: t('Adaptive Query Execution', 'AQE · uyarlanan plan'),
+    join: t('SortMergeJoin with split reads', 'SortMergeJoin, bölünmüş okumalarla'),
+    exchange: t('Run the original shuffle, then inspect partition sizes', 'İlk plandaki shuffle’ı çalıştır, sonra bölümlerin boyuna bak'),
+    right: t('Reuse matching dimension data for the split reads', 'Bölünmüş okumalarda eşleşen boyut verisini yeniden kullan'),
     partitions: [23, 23, 22, 8, 8, 8, 8],
-    lesson: 'AQE uses runtime shuffle statistics. When an eligible sort-merge join partition exceeds both skew thresholds, Spark can split its read and replicate corresponding data from the other side.',
-    check: 'Inspect the final adaptive plan and compare heavy task durations. The initial plan can differ from the final plan.',
+    lesson: t('AQE uses runtime shuffle statistics. When an eligible sort-merge join partition exceeds both skew thresholds, Spark can split its read and replicate corresponding data from the other side.',
+      'AQE, koşu sırasında shuffle’dan topladığı istatistikleri kullanır. Birleştirmenin uygun bir bölümü iki dengesizlik eşiğini de aşarsa Spark onu parça parça okuyabilir ve öbür tarafta ona karşılık gelen veriyi çoğaltabilir.'),
+    check: t('Inspect the final adaptive plan and compare heavy task durations. The initial plan can differ from the final plan.',
+      'Uyarlanmış son plana bak ve ağır görevlerin sürelerini karşılaştır. İlk plan son plandan farklı olabilir.'),
     split: true,
   },
   broadcast: {
-    title: 'Broadcast hash join',
+    title: t('Broadcast hash join', 'Herkese dağıt (broadcast)'),
     join: 'BroadcastHashJoin',
-    exchange: 'Keep fact scan partitions',
-    right: 'Broadcast the small build side to executors',
+    exchange: t('Keep fact scan partitions', 'Olgu taramasının bölümlerini koru'),
+    right: t('Broadcast the small build side to executors', 'Küçük tarafı bütün executor’lara dağıt (broadcast)'),
     partitions: [25, 25, 25, 25],
-    lesson: 'Spark builds a hash table from the small dimension and shares it with executors. Fact partitions can probe it locally. This removes the fact-side join shuffle in this example.',
-    check: 'Inspect BroadcastExchange and BroadcastHashJoin. Check whether the build side fits in executor memory and compare shuffle bytes.',
+    lesson: t('Spark builds a hash table from the small dimension and shares it with executors. Fact partitions can probe it locally. This removes the fact-side join shuffle in this example.',
+      'Spark küçük boyut tablosundan bir hash tablosu kurar ve onu executor’larla paylaşır. Olgu bölümleri bu tabloya kendi yerlerinde bakar. Böylece bu örnekte olgu tarafının birleştirme için shuffle yapması gerekmez.'),
+    check: t('Inspect BroadcastExchange and BroadcastHashJoin. Check whether the build side fits in executor memory and compare shuffle bytes.',
+      'BroadcastExchange ve BroadcastHashJoin adımlarına bak. Küçük taraf executor belleğine sığıyor mu, kontrol et ve shuffle baytlarını karşılaştır.'),
   },
   cache: {
-    title: 'Cache a reused result',
-    join: 'InMemoryTableScan on the next action',
-    exchange: 'Materialize the joined result on the first action',
-    right: 'Read the small dimension while filling the cache',
+    title: t('Cache a reused result', 'Sonucu önbelleğe al'),
+    join: t('InMemoryTableScan on the next action', 'Sonraki işlemde InMemoryTableScan'),
+    exchange: t('Materialize the joined result on the first action', 'Birleştirmenin sonucunu ilk işlemde sakla'),
+    right: t('Read the small dimension while filling the cache', 'Önbelleği doldururken küçük boyut tablosunu oku'),
     partitions: [25, 25, 25, 25],
-    lesson: 'The first action fills the cache. The diagram shows the later action reusing the materialized partitions. Persisting an intermediate result trades memory for avoided recomputation.',
-    check: 'Compare first-action and repeated-action costs separately. Unpersist cached data when the workload no longer needs it.',
+    lesson: t('The first action fills the cache. The diagram shows the later action reusing the materialized partitions. Persisting an intermediate result trades memory for avoided recomputation.',
+      'İlk işlem önbelleği doldurur. Diyagram, sonraki işlemin saklanan bölümleri yeniden kullandığını gösteriyor. Ara sonucu saklayınca bellek harcarsın ama aynı şeyi yeniden hesaplamazsın.'),
+    check: t('Compare first-action and repeated-action costs separately. Unpersist cached data when the workload no longer needs it.',
+      'İlk işlemin ve tekrarlanan işlemin maliyetini ayrı ayrı karşılaştır. İş yükünün artık ihtiyacı kalmayınca önbelleği boşalt.'),
   },
 };
 
 const mount = document.getElementById('dag');
 if (mount) {
-  mount.classList.add('spark-dag');
-  mount.innerHTML = `
-    <header class="spark-dag-head">
-      <div><h2>Spark execution DAG</h2><p>Follow a join from two inputs to scheduled tasks.</p></div>
-      <span class="spark-simulation">Simulation · 100 fact rows</span>
-    </header>
-    <div class="spark-controls">
-      <label for="spark-strategy">Execution strategy
-        <select id="spark-strategy"></select>
-      </label>
-      <div class="spark-buttons">
-        <button type="button" id="spark-step">Next step</button>
-        <button type="button" id="spark-play" aria-pressed="false">Play</button>
-        <button type="button" id="spark-reset">Reset</button>
-      </div>
-    </div>
-    <ol id="spark-phases" aria-label="Execution phases"></ol>
-    <div id="spark-graph" aria-label="Execution plan"></div>
-    <div id="spark-stage" role="status" aria-live="polite"></div>
-    <p id="spark-explanation"></p>
-    <p id="spark-check"></p>
-    <p><a href="https://spark.apache.org/docs/latest/sql-performance-tuning.html">Spark SQL performance tuning guide</a></p>`;
-
   const byId = id => mount.querySelector('#' + id);
   const strategy = byId('spark-strategy');
   const stepButton = byId('spark-step');
   const playButton = byId('spark-play');
   const phaseNav = byId('spark-phases');
-  const phases = ['Scan', 'Exchange', 'Join', 'Result'];
+  const phases = [t('Scan', 'Tarama'), t('Exchange', 'Dağıtım'), t('Join', 'Birleştirme'), t('Result', 'Sonuç')];
   const phaseDescriptions = [
-    'The scan reads the fact and dimension inputs. Each scan partition can be processed by its own task.',
-    'The exchange determines where rows move. A shuffle creates a stage boundary. A local read can retain the current partitioning.',
-    'A task processes one partition or adaptive partition split. This model shows two executors, each with two task slots.',
-    'The logical join result is the same for equivalent plans. Compare the work required to arrive here.',
+    t('The scan reads the fact and dimension inputs. Each scan partition can be processed by its own task.',
+      'Tarama, olgu ve boyut girdilerini okur. Her tarama bölümünü ayrı bir görev işleyebilir.'),
+    t('The exchange determines where rows move. A shuffle creates a stage boundary. A local read can retain the current partitioning.',
+      'Dağıtım (exchange), satırların nereye gideceğini belirler. Shuffle bir aşama sınırı oluşturur. Yerel okuma ise şimdiki bölümlemeyi koruyabilir.'),
+    t('A task processes one partition or adaptive partition split. This model shows two executors, each with two task slots.',
+      'Bir görev tek bir bölümü ya da AQE’nin böldüğü bir parçayı işler. Bu modelde iki executor var, her birinde iki görev yeri.'),
+    t('The logical join result is the same for equivalent plans. Compare the work required to arrive here.',
+      'Eşdeğer planlarda birleştirmenin mantıksal sonucu aynıdır. Buraya varmak için gereken işi karşılaştır.'),
   ];
   let phase = 0;
   let timer;
 
+  function make(tag, look, words) {
+    const element = document.createElement(tag);
+    if (look) element.className = look;
+    return words === undefined ? element : write(element, words);
+  }
+
   for (const [id, scenario] of Object.entries(scenarios)) {
-    strategy.add(new Option(scenario.title, id));
+    strategy.add(write(new Option('', id), scenario.title));
   }
   phases.forEach((name, index) => {
     const item = document.createElement('li');
-    const button = document.createElement('button');
+    const button = make('button', '', name);
     button.type = 'button';
-    button.textContent = name;
     button.addEventListener('click', () => {
       stop();
       phase = index;
@@ -107,7 +107,7 @@ if (mount) {
   function stop() {
     clearInterval(timer);
     timer = undefined;
-    playButton.textContent = 'Play';
+    write(playButton, t('Play', 'Oynat'));
     playButton.setAttribute('aria-pressed', 'false');
   }
 
@@ -117,58 +117,70 @@ if (mount) {
     render();
   }
 
-  function card(label, text, modifier = '') {
-    return `<div class="spark-card ${modifier}"><span>${label}</span><strong>${text}</strong></div>`;
+  function card(label, text) {
+    const box = make('div', 'spark-card');
+    box.append(make('span', '', label), make('strong', '', text));
+    return box;
   }
 
-  function partitionCards(values) {
-    return values.map((rows, index) => {
-      const hot = rows > 45;
-      const bar = Math.round(rows / Math.max(...values) * 100);
-      const label = `P${index + 1} · ${rows} rows${hot ? ' · hot' : ''}`;
-      return `<li class="${hot ? 'spark-hot' : ''}" style="--fill:${bar}%"><span>${label}</span></li>`;
-    }).join('');
+  const rowsOf = rows => t(`${rows} rows`, `${rows} satır`);
+
+  function partitionList(values) {
+    const list = make('ul', 'spark-partitions');
+    list.append(...values.map((rows, index) => {
+      const hot = rows > 45, item = make('li', hot ? 'spark-hot' : ''), {en, tr} = rowsOf(rows);
+      item.style.setProperty('--fill', `${Math.round(rows / Math.max(...values) * 100)}%`);
+      item.append(make('span', '', t(`P${index + 1} · ${en}${hot ? ' · hot' : ''}`, `P${index + 1} · ${tr}${hot ? ' · yoğun' : ''}`)));
+      return item;
+    }));
+    return list;
   }
 
-  function executorCards(values) {
-    const workers = [[], []];
-    values.forEach((rows, index) => {
-      const executor = Math.floor((index % 4) / 2);
-      const wave = Math.floor(index / 4) + 1;
-      workers[executor].push(`<li class="${rows > 45 ? 'spark-hot' : ''}">T${index + 1} → P${index + 1}<small>${rows} rows · wave ${wave}</small></li>`);
+  function executorList(values) {
+    const place = make('div', 'spark-workers');
+    const lists = [0, 1].map(index => {
+      const worker = make('div', 'spark-worker'), tasks = make('ul');
+      worker.append(make('strong', '', `Executor ${index + 1}`), make('span', '', t('2 task slots', '2 görev yeri')), tasks);
+      place.append(worker);
+      return tasks;
     });
-    return workers.map((tasks, index) =>
-      `<div class="spark-worker"><strong>Executor ${index + 1}</strong><span>2 task slots</span><ul>${tasks.join('')}</ul></div>`
-    ).join('');
+    values.forEach((rows, index) => {
+      const executor = Math.floor((index % 4) / 2), wave = Math.floor(index / 4) + 1, {en, tr} = rowsOf(rows);
+      const task = make('li', rows > 45 ? 'spark-hot' : '');
+      task.append(`T${index + 1} → P${index + 1}`, make('small', '', t(`${en} · wave ${wave}`, `${tr} · ${wave}. tur`)));
+      lists[executor].append(task);
+    });
+    return place;
   }
 
   function render() {
     const scenario = scenarios[strategy.value];
     const cachedRead = strategy.value === 'cache';
-    const showExecutors = phase === 2;
-    const current = phases[phase];
-    const partLabel = scenario.split ? 'Join-stage partition reads' : 'Join-stage fact partitions';
-    const top = cachedRead
-      ? card('First action', 'Materialize the join') + card('Storage', 'Persist result partitions')
-      : card('Fact input', 'Game events') + card('Build input', 'Player dimension');
+    const FIRST = t('First action', 'İlk işlem');
     const states = [
-      top,
-      card(cachedRead ? 'First action' : 'Fact path', scenario.exchange) +
-        card(cachedRead ? 'First action' : 'Dimension path', scenario.right),
-      card(cachedRead ? 'Repeated action' : 'Join stage', scenario.join),
-      card('Result', 'Joined game events'),
+      cachedRead ? [card(FIRST, t('Materialize the join', 'Birleştirmeyi sakla')), card(t('Storage', 'Saklama'), t('Persist result partitions', 'Sonucun bölümlerini tut'))]
+        : [card(t('Fact input', 'Olgu girdisi'), t('Game events', 'Oyun olayları')), card(t('Build input', 'Küçük girdi'), t('Player dimension', 'Oyuncu tablosu (boyut)'))],
+      [card(cachedRead ? FIRST : t('Fact path', 'Olgu tablosunun yolu'), scenario.exchange), card(cachedRead ? FIRST : t('Dimension path', 'Boyut tablosunun yolu'), scenario.right)],
+      [card(cachedRead ? t('Repeated action', 'Tekrarlanan işlem') : t('Join stage', 'Birleştirme aşaması'), scenario.join)],
+      [card(t('Result', 'Sonuç'), t('Joined game events', 'Birleştirilmiş oyun olayları'))],
     ];
-    byId('spark-graph').innerHTML = states.map((cards, index) =>
-      `<div class="spark-row spark-row-${index} ${phase === index ? 'spark-current' : ''}">${cards}</div>`
-    ).join('');
-    const status = byId('spark-stage');
-    const graph = `<h3>${current} phase</h3><p>${phaseDescriptions[phase]}</p>`;
-    const details = showExecutors
-      ? `<div class="spark-stage-details"><div><h4>${partLabel}</h4><ul class="spark-partitions">${partitionCards(scenario.partitions)}</ul></div><div><h4>Example task placement</h4><div class="spark-workers">${executorCards(scenario.partitions)}</div></div></div>`
-      : '';
-    status.innerHTML = graph + details;
-    byId('spark-explanation').textContent = scenario.lesson;
-    byId('spark-check').textContent = scenario.check;
+    byId('spark-graph').replaceChildren(...states.map((cards, index) => {
+      const row = make('div', `spark-row spark-row-${index}${phase === index ? ' spark-current' : ''}`);
+      row.append(...cards);
+      return row;
+    }));
+    const now = phases[phase];
+    const status = [make('h3', '', t(`${now.en} phase`, `Evre: ${now.tr.toLocaleLowerCase('tr')}`)), make('p', '', phaseDescriptions[phase])];
+    if (phase === 2) {
+      const details = make('div', 'spark-stage-details'), left = make('div'), right = make('div');
+      left.append(make('h4', '', scenario.split ? t('Join-stage partition reads', 'Birleştirme aşamasında okunan parçalar') : t('Join-stage fact partitions', 'Birleştirme aşamasının olgu bölümleri')), partitionList(scenario.partitions));
+      right.append(make('h4', '', t('Example task placement', 'Örnek görev dağılımı')), executorList(scenario.partitions));
+      details.append(left, right);
+      status.push(details);
+    }
+    byId('spark-stage').replaceChildren(...status);
+    write(byId('spark-explanation'), scenario.lesson);
+    write(byId('spark-check'), scenario.check);
     [...phaseNav.querySelectorAll('button')].forEach((button, index) => {
       button.setAttribute('aria-current', phase === index ? 'step' : 'false');
     });
@@ -190,7 +202,7 @@ if (mount) {
       return;
     }
     if (phase === phases.length - 1) phase = 0;
-    playButton.textContent = 'Pause';
+    write(playButton, t('Pause', 'Duraklat'));
     playButton.setAttribute('aria-pressed', 'true');
     render();
     timer = setInterval(step, 1900);
@@ -200,5 +212,6 @@ if (mount) {
     phase = 0;
     render();
   });
+  stop();
   render();
 }

@@ -67,6 +67,7 @@ After a change to one of these pages run `python -m unittest discover -s tests -
 - Speak to the learner. Short sentences, everyday words, one new term at a time.
 - Everything is in English and Turkish: the frame, the pictures, and also the buttons, lists, results and labels of a lab. Names of tools, code, identifiers and the values behind a choice stay as they are.
 - Fixed words of a lab carry their Turkish twin in `data-tr`, and an attribute has it beside it, as in `data-tr-aria-label`. A lab writes all other words with `write()` from [`lab-words.js`](../site/lab-words.js), which keeps both texts. A change of the language then swaps the words and nothing else: what somebody has set up, the step of a run and the focus stay.
+- What a program prints is no word of the lab. `report()` keeps the two apart, an error gets both languages from `fault()`, and [`runner-words.js`](../site/runner-words.js) has the twins of what the local server says. A table of data with English names says so with `lang="en"`.
 - An English term may stand in brackets behind its Turkish name, as in "gecikme (lag)", because the learner will meet it in an interview.
 - The list `ENGLISH` in [`stops.js`](../site/stops.js) names the labs that still speak English only. It may only get shorter.
 - `evt-042`, the yellow bead, is curious before the guess, happy about a right one and surprised by a wrong one. It is the only mascot.
