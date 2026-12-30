@@ -28,9 +28,9 @@ function count({rule, step, own}) {
 const receipts = {
   id: 'receipts', source: 'simulation',
   ask: t(`Two players bought the same game for ${'$4.99'}. One confirmation arrived twice. How much did the studio really earn?`,
-    'Zwei Spieler haben dasselbe Spiel für 4,99 $ gekauft. Eine Bestätigung kam zweimal an. Wie viel hat das Studio wirklich verdient?',
-    'İki oyuncu aynı oyunu 4,99 $’a aldı. Onaylardan biri iki kez ulaştı. Stüdyo gerçekte kaç dolar kazandı?'),
-  choices: [t('$14.97', '14,97 $', '14,97 $'), t('$9.98', '9,98 $', '9,98 $'), t('$4.99', '4,99 $', '4,99 $')], right: 1,
+    'Zwei Spieler haben dasselbe Spiel für 4,99\u00a0$ gekauft. Eine Bestätigung kam zweimal an. Wie viel hat das Studio wirklich verdient?',
+    'İki oyuncu aynı oyunu 4,99\u00a0$’a aldı. Onaylardan biri iki kez ulaştı. Stüdyo gerçekte kaç dolar kazandı?'),
+  choices: [t('$14.97', '14,97\u00a0$', '14,97\u00a0$'), t('$9.98', '9,98\u00a0$', '9,98\u00a0$'), t('$4.99', '4,99\u00a0$', '4,99\u00a0$')], right: 1,
   covered: t('Three deliveries wait in front of the report.', 'Drei Zustellungen warten vor dem Bericht.', 'Üç teslimat raporun önünde bekliyor.'),
   start: {rule: 'id', step: 0}, after: {rule: 'id'}, play: {key: 'step', from: 0, to: deliveries.length, pace: 850},
   controls: [

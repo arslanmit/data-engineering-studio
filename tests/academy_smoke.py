@@ -198,6 +198,12 @@ class AcademySmoke(unittest.TestCase):
             "buffer": b'{"version":1,"checks":{"scala":true,"terraform":true,"sql":false}}',
         })
         expect(page.locator("#stats")).to_contain_text("sql ×")
+        page.locator('input[type=file]').set_input_files({"name": "broken.json", "mimeType": "application/json", "buffer": b"{}"})
+        expect(page.locator("#stats")).to_contain_text("Invalid result file.")
+        speak(page, "de")  # What somebody has opened stays open, and only the words change.
+        expect(page.locator("#stats details").last).to_have_attribute("open", "")
+        expect(page.locator("#stats")).to_contain_text("Ungültige Ergebnisdatei.")
+        speak(page, "en")
         expect(page.locator("#progress")).to_have_js_property("value", 0)
 
     def test_lesson_contract_and_layout(self):

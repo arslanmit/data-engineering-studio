@@ -5,7 +5,7 @@
 export const LANGUAGES = {
   en: {name: 'English', locale: 'en-US', point: '.', dollars: value => `$${value}`, percent: value => `${value}%`},
   de: {name: 'Deutsch', locale: 'de-DE', point: ',', dollars: value => `${value}\u00a0$`, percent: value => `${value}\u00a0%`},
-  tr: {name: 'Türkçe', locale: 'tr-TR', point: ',', dollars: value => `${value} $`, percent: value => `%${value}`},
+  tr: {name: 'Türkçe', locale: 'tr-TR', point: ',', dollars: value => `${value}\u00a0$`, percent: value => `%${value}`},
 };
 
 /** The languages that a learner can choose in the bar, English first. A new one stays out of this list until its texts are ready. */

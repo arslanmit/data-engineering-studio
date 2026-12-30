@@ -685,7 +685,7 @@ const teams = {
 /* ---------- Release: the moment of the switch ---------- */
 
 const SWITCH = [['copy', t('One table after another', 'Tabelle für Tabelle', 'Tablolar art arda')], ['pointer', t('One pointer', 'Ein Zeiger', 'Tek işaretçi')]];
-const TABLES = [t('days', 'Tage', 'günler'), t('players', 'Spieler', 'oyuncular'), t('awards', 'Belohnung', 'ödüller'), t('set aside', 'beiseite', 'ayrılanlar'), t('points', 'Punkte', 'puanlar')];
+const TABLES = [t('days', 'Tage', 'günler'), t('players', 'Spieler', 'oyuncular'), t('awards', 'Prämien', 'ödüller'), t('set aside', 'beiseite', 'ayrılanlar'), t('points', 'Punkte', 'puanlar')];
 /** What the readers find after the chosen kill. */
 function chosenKill(points, kill) {
   const at = Math.min(kill, points.length), {view, tables} = points[at - 1], cut = tables.indexOf('cut'), fresh = tables.filter(state => state === 'new').length;
@@ -795,8 +795,8 @@ export const numbers = data => [
 ];
 const kinds = {
   id: 'kinds', recorded: true, source: 'recorded', note: t('Only the numbers on the first shelf', 'Nur die Zahlen im ersten Regal', 'Yalnızca ilk raftaki sayılar'),
-  ask: t('This portfolio shows 600 events in the sink, a peak of 41,667 events per second and $9.98 of revenue. Which number was measured in a real run?', 'Dieses Portfolio zeigt 600 Events im Ziel (Sink), eine Spitze von 41.667 Events pro Sekunde und 9,98 $ Umsatz. Welche Zahl wurde in einem echten Lauf gemessen?', 'Bu portföyde hedefe ulaşan 600 olay, saniyede 41.667 olaylık bir tepe ve 9,98 $ gelir var. Hangi sayı gerçek bir koşuda ölçüldü?'),
-  choices: [t('600 events', '600 Events', '600 olay'), t('41,667 per second', '41.667 pro Sekunde', 'saniyede 41.667'), t('$9.98', '9,98 $', '9,98 $')], right: 0,
+  ask: t('This portfolio shows 600 events in the sink, a peak of 41,667 events per second and $9.98 of revenue. Which number was measured in a real run?', 'Dieses Portfolio zeigt 600 Events im Ziel (Sink), eine Spitze von 41.667 Events pro Sekunde und 9,98\u00a0$ Umsatz. Welche Zahl wurde in einem echten Lauf gemessen?', 'Bu portföyde hedefe ulaşan 600 olay, saniyede 41.667 olaylık bir tepe ve 9,98\u00a0$ gelir var. Hangi sayı gerçek bir koşuda ölçüldü?'),
+  choices: [t('600 events', '600 Events', '600 olay'), t('41,667 per second', '41.667 pro Sekunde', 'saniyede 41.667'), t('$9.98', '9,98\u00a0$', '9,98\u00a0$')], right: 0,
   start: {shown: 3},
   controls: [{kind: 'slide', key: 'shown', label: t('Numbers of the studio', 'Zahlen des Studios', 'Stüdyodaki sayılar'), min: 3, max: 9}],
   draw({shown}, {small, width, data, open}) {

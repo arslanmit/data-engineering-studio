@@ -28,7 +28,7 @@ const copy = {
     brief: 'Eine Kampagne treibt den Traffic sechs Sekunden lang auf 240 Events pro Sekunde. Leere die Queue bis Sekunde 10, mit höchstens 36 Kosteneinheiten.',
     mode: 'Simulation mit Partitionen und Workern', controls: 'Wähle eine Reaktion',
     settings: 'Vier Partitionen · 90 Events pro Worker und Sekunde',
-    workers: 'Worker', routing: 'Verteilung', skewed: 'Ungleich, 75 % auf Partition 0', balanced: 'Gleichmäßig verteilt', run: 'Simulation starten',
+    workers: 'Worker', routing: 'Verteilung', skewed: 'Ungleich, 75\u00a0% auf Partition 0', balanced: 'Gleichmäßig verteilt', run: 'Simulation starten',
     results: 'Bericht zum Lauf', peak: 'Höchster Rückstand', remaining: 'Rückstand am Ende', drain: 'Queue leer',
     cost: 'Kosteneinheiten', balance: 'Angekommen / verarbeitet', unaccounted: 'Ungeklärte Events',
     lagTitle: 'Wartende Events je Sekunde',

@@ -30,7 +30,7 @@ LOOK_AT = """open => {
   say('no bar', box(document.querySelector('.st-bar .st-links')).height < 40);
   // The open list of languages takes its colours from here, and some pages have white words in their own lists.
   const list = document.querySelector('.st-language select'), colours = part => { const {color, backgroundColor} = getComputedStyle(part); return color + backgroundColor; };
-  say('another list of languages', box(list).height < 40 || [list, ...list.options].some(part => colours(part) !== colours(document.querySelector('.st-bar'))));
+  say('another list of languages', box(list).height < 43.5 || [list, ...list.options].some(part => colours(part) !== colours(document.querySelector('.st-bar'))));
   say('no place on the map', box(document.querySelector('.st-strip .st-title')).height < 10);
   say('no way to the next stop', !document.querySelector('#studio-next a[href]'));
   say('the page is wider than the window', document.documentElement.scrollWidth > innerWidth);
@@ -199,6 +199,8 @@ class DesignSmoke(unittest.TestCase):
         expect(page.locator("#units a.stop")).to_have_count(len(self.stops))
         page.evaluate(STRETCH)
         self.assertEqual(page.locator(".st-language option").evaluate_all("options => options.map(option => option.value)"), LANGUAGES)
+        # The sign over the list is for the eye. A screen reader gets the present language from the list alone.
+        self.assertRegex(page.locator(".st-bar").aria_snapshot(), r'text: 0 / \d+\n +- combobox "Language":\n +- option "English" \[selected\]')
         for language in LANGUAGES:
             speak(page, language)
             expect(page.locator("html")).to_have_attribute("lang", language)

@@ -410,7 +410,7 @@ test('a browser may remember a language that nobody offers any more', () => {
   assert.equal(state.say(t('Map', 'Karte', 'Harita')), 'Karte');
   assert.equal(state.say({en: 'Map'}), 'Map', 'a text without a twin shows the English words');
   assert.equal(state.say(glue(t('Map', 'Karte'), ' · ', {en: 'evt-042'})), 'Karte · evt-042');
-  for (const [code, look] of [['de', ['1.391,25', '4,99\u00a0$', '12,5\u00a0%']], ['tr', ['1.391,25', '4,99 $', '%12,5']], ['en', ['1,391.25', '$4.99', '12.5%']]]) {
+  for (const [code, look] of [['de', ['1.391,25', '4,99\u00a0$', '12,5\u00a0%']], ['tr', ['1.391,25', '4,99\u00a0$', '%12,5']], ['en', ['1,391.25', '$4.99', '12.5%']]]) {
     state.setLanguage(code);
     assert.deepEqual([state.count(1391.25), state.money(499), state.share(12.5, 1)], look, code);
   }

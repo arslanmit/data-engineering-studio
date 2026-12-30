@@ -39,9 +39,10 @@ const page = () => location.pathname.split('/').pop().replace(/\.html$/, '');
 
 /** The list of the languages. It lies invisible over a sign with the present one, because their names need more room than a phone has. */
 function languages() {
-  const box = make('div', 'st-language'), list = make('select');
-  box.dataset.code = language().toUpperCase();
-  box.dataset.name = LANGUAGES[language()].name;
+  const box = make('div', 'st-language'), sign = make('span'), list = make('select');
+  sign.setAttribute('aria-hidden', 'true');
+  sign.dataset.code = language().toUpperCase();
+  sign.dataset.name = LANGUAGES[language()].name;
   list.setAttribute('aria-label', say(TEXTS.language));
   for (const code of OFFERED) {
     const option = new Option(LANGUAGES[code].name, code, false, code === language());
@@ -49,7 +50,7 @@ function languages() {
     list.append(option);
   }
   list.onchange = () => setLanguage(list.value); // draw() gives the focus to the new list.
-  box.append(list);
+  box.append(sign, list);
   return box;
 }
 

@@ -220,7 +220,7 @@ async function start(){
   page=await(await fetch('./ingestion.json')).json();
   const {evidence,checks,sources}=page, day=evidence.generated_utc.slice(0,10), {dependencies:needs,limits}=evidence.matrix[0].attempt.manifest;
   tell('recorded',t(`Recorded on ${day} on a local Docker engine · Python ${needs.python} · ${needs.machine} · ${limits.memory_mb} MB and ${limits.cpu_percent}% of one CPU per choice`,
-    `Aufgezeichnet am ${day} mit einer lokalen Docker Engine · Python ${needs.python} · ${needs.machine} · ${limits.memory_mb} MB und ${limits.cpu_percent} % einer CPU je Kombination`,
+    `Aufgezeichnet am ${day} mit einer lokalen Docker Engine · Python ${needs.python} · ${needs.machine} · ${limits.memory_mb} MB und ${limits.cpu_percent}\u00a0% einer CPU je Kombination`,
     `${day} tarihinde yerel bir Docker’da kaydedildi · Python ${needs.python} · ${needs.machine} · her seçim için ${limits.memory_mb} MB bellek ve tek CPU’dan %${limits.cpu_percent} pay`));
   tell('map-origin',t(`Recorded on ${day}. Each kill had a new database and a successor that finished the feed. No other fault was on.`,
     `Aufgezeichnet am ${day}. Zu jedem harten Stopp gehörten eine neue Datenbank und ein Nachfolger, der den Feed zu Ende las. Andere Fehler waren ausgeschaltet.`,

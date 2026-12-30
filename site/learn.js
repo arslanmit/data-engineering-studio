@@ -36,6 +36,7 @@ const visitedStops = new Set();
 let presentationResult = null;
 let presenterOutlineOpen = false;
 let labState = {};
+let refused = false; // The last imported file held no results.
 let picture = null;
 let pictured = null;
 // The lessons in the order of the map.
@@ -88,6 +89,7 @@ function openLesson(id) {
   }
   level = 0;
   labState = {};
+  refused = false;
   pictured = null;
   resetAttempt();
   history.replaceState(null, '', '?lesson=' + id);
@@ -159,7 +161,7 @@ function dashboard() {
   const message = node(details, 'p', '');
   function describeChecks() {
     const keys = ['scala', 'terraform', 'sql'];
-    message.textContent = saved.checks
+    message.textContent = refused ? t('Invalid result file.', 'Ungültige Ergebnisdatei.', 'Geçersiz sonuç dosyası.') : saved.checks
       ? t('Self-reported', 'Eigene Angabe', 'Kişisel kayıt') + ' · ' + keys.map(key => key + (saved.checks[key] ? ' ✓' : ' ×')).join(', ')
       : 'demo-output/academy-checks.json';
   }
@@ -173,11 +175,12 @@ function dashboard() {
       const {scala, terraform, sql} = data.checks;
       if (data.version !== 1 || [scala, terraform, sql].some(val => typeof val !== 'boolean')) throw new Error();
       saved.checks = {scala, terraform, sql};
+      refused = false;
       save();
-      describeChecks();
     } catch {
-      message.textContent = t('Invalid result file.', 'Ungültige Ergebnisdatei.', 'Geçersiz sonuç dosyası.');
+      refused = true;
     }
+    describeChecks();
   };
 }
 
@@ -481,7 +484,12 @@ function drawPicture() {
   panel.oninput = follow;
 }
 
-document.addEventListener('studio-language', render);
+// Another language changes the words and nothing else, so a list that somebody has opened stays open.
+document.addEventListener('studio-language', () => {
+  const lists = () => [...document.querySelectorAll('main details')], open = lists().map(list => list.open);
+  render();
+  lists().forEach((list, index) => { list.open = open[index]; });
+});
 el('map').onclick = () => { el('architecture').hidden = !el('architecture').hidden; architecture(); };
 render();
 setInterval(tick, 500);

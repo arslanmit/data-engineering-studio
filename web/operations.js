@@ -75,7 +75,7 @@ function showMeasurement(measured) {
   write(feedback, glue(capture, ` · ${captured} · `, t(`${measured.events} events committed.`, `${measured.events} Events committet.`, `${measured.events} olay commit edildi.`)));
   element('measured-metrics').hidden = false;
   set('measured-samples', () => t(`${measured.samples} latency samples · ${measured.attempts} attempts · ${count(measured.error_rate * 100, 3)} % errors.`,
-    `${measured.samples} Latenz-Messwerte · ${measured.attempts} Versuche · ${count(measured.error_rate * 100, 3)} % Fehler.`,
+    `${measured.samples} Latenz-Messwerte · ${measured.attempts} Versuche · ${count(measured.error_rate * 100, 3)}\u00a0% Fehler.`,
     `${measured.samples} süre örneği · ${measured.attempts} deneme · %${count(measured.error_rate * 100, 3)} hata.`));
   const rows = [[t('Queue', 'Queue', 'Kuyruk'), measured.stages_ms.queue], [t('Processing', 'Verarbeitung', 'İşleme'), measured.stages_ms.processing]];
   element('measured-stages').replaceChildren(...rows.map(([name, latencies]) => {
@@ -116,7 +116,7 @@ function showWindow(index) {
 
 const targetSummary = ({met, good, eligible, percent, target}) => () => t(
   `${met ? 'Met' : 'Missed'} · ${good}/${eligible} good windows · ${percent}% vs. ${target}% target`,
-  `${met ? 'Erreicht' : 'Verfehlt'} · ${good}/${eligible} gute Fenster · ${count(percent)} %, Ziel ${count(target)} %`,
+  `${met ? 'Erreicht' : 'Verfehlt'} · ${good}/${eligible} gute Fenster · ${count(percent)}\u00a0%, Ziel ${count(target)}\u00a0%`,
   `${met ? 'Tutturuldu' : 'Kaçırıldı'} · ${good}/${eligible} iyi pencere · %${count(percent)}, hedef %${count(target)}`);
 
 function showScenario() {

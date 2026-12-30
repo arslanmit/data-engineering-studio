@@ -21,7 +21,7 @@ function number(value, unit = '') {
   return Number.isFinite(value) ? `${count(value, 3)}${unit ? ` ${said(unit)}` : ''}` : '—';
 }
 
-const percent = value => said(t(`${number(value)} %`, `${number(value)} %`, `%${number(value)}`));
+const percent = value => said(t(`${number(value)} %`, `${number(value)}\u00a0%`, `%${number(value)}`));
 
 function isCount(value) {
   return Number.isSafeInteger(value) && value >= 0;
@@ -167,7 +167,7 @@ function showScenario() {
   const delta = (a, b) => {
     if (!a) return t('no relative comparison', 'nicht berechenbar', 'oran hesaplanamaz');
     const pct = 100 * (b / a - 1), size = Math.abs(pct).toFixed(1);
-    return pct === 0 ? t('unchanged', 'unverändert', 'aynı') : t(`${size}% ${pct > 0 ? 'higher' : 'lower'}`, `${size.replace('.', ',')} % ${pct > 0 ? 'höher' : 'niedriger'}`, `%${size.replace('.', ',')} daha ${pct > 0 ? 'yüksek' : 'düşük'}`);
+    return pct === 0 ? t('unchanged', 'unverändert', 'aynı') : t(`${size}% ${pct > 0 ? 'higher' : 'lower'}`, `${size.replace('.', ',')}\u00a0% ${pct > 0 ? 'höher' : 'niedriger'}`, `%${size.replace('.', ',')} daha ${pct > 0 ? 'yüksek' : 'düşük'}`);
   };
   const speed = delta(baseline.throughput_eps, optimized.throughput_eps);
   const tail = delta(baseline.stages_ms.end_to_end.p95, optimized.stages_ms.end_to_end.p95);

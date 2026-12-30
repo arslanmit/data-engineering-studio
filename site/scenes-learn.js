@@ -37,7 +37,7 @@ function queues(report, second, {small}) {
     }
     svg += box(x, y - 21, place.room, 42, 'card', 9) + text(x + 9, y - 4, t(`Worker ${worker + 1}`, `Worker ${worker + 1}`, `İşleyici ${worker + 1}`), 'b') +
       box(x + 9, y + 6, place.bar, 8, 'rest', 4) + box(x + 9, y + 6, Math.max(3, load * place.bar / 100), 8, 'ok', 4) +
-      text(x + place.room - 7, y + 14, t(`${load}%`, `${load} %`, `%${load}`), 's', 'end');
+      text(x + place.room - 7, y + 14, t(`${load}%`, `${load}\u00a0%`, `%${load}`), 's', 'end');
   }
   const words = lags.map((lag, partition) => `${partition}: ${lag}`).join(', '), busy = loads.map(load => share(load)).join(', ');
   return {svg, height: row(3) + 32, label: t(`Second ${second}. Waiting events by partition: ${words}. Load of the workers: ${busy}.`,
@@ -299,7 +299,7 @@ const buckets = {
 
 const towers = {
   id: 'towers', source: 'example', note: t('The local side comes from the simulation, the warehouse side is made up', 'Die lokale Seite kommt aus der Simulation, die Seite des Warehouse ist erfunden', 'Yerel taraf simülasyondan, ambar tarafı uydurma'),
-  ask: t('Both sides add up to $9.98. Does that prove that they hold the same sales?', 'Jede Seite ergibt in der Summe 9,98 $. Beweist das, dass beide dieselben Verkäufe enthalten?', 'İki tarafın toplamı da 9,98 $. Bu, içlerindeki satışların aynı olduğunu kanıtlar mı?'),
+  ask: t('Both sides add up to $9.98. Does that prove that they hold the same sales?', 'Jede Seite ergibt in der Summe 9,98\u00a0$. Beweist das, dass beide dieselben Verkäufe enthalten?', 'İki tarafın toplamı da 9,98\u00a0$. Bu, içlerindeki satışların aynı olduğunu kanıtlar mı?'),
   choices: [t('Yes', 'Ja', 'Evet'), t('Yes, if the number of rows matches too', 'Ja, wenn auch die Zeilenzahl stimmt', 'Evet, satır sayısı da aynıysa'), t('No', 'Nein', 'Hayır')], right: 2,
   start: {scenario: 'identity'},
   fromLab: lab => ({scenario: lab.warehouse ?? 'identity'}),
@@ -558,7 +558,7 @@ const known = {
 const REVENUE = {raw: sum(fixtures.sql.raw.results.replay.map(([, cents]) => cents)), once: sum(fixtures.sql.transaction.results.replay.map(([, cents]) => cents))};
 const roas = {
   id: 'roas', source: 'simulation', note: t('ROAS is revenue divided by ad spend. Store fees and other costs are left out here', 'ROAS ist Umsatz geteilt durch Werbeausgaben. Store-Gebühren und andere Kosten fehlen hier', 'ROAS, gelirin reklam harcamasına oranıdır. Mağaza payı ve diğer giderler burada yok'),
-  ask: t('You spent $10 on ads. The report shows a ROAS of 149.7%, but one delivery was counted twice. Did the ads bring back more than they cost?', 'Du hast 10 $ für Werbung ausgegeben. Der Bericht zeigt einen ROAS von 149,7 %, aber eine Zustellung wurde doppelt gezählt. Hat die Werbung mehr eingebracht, als sie gekostet hat?', 'Reklama 10 $ harcadın. Rapor %149,7 ROAS gösteriyor, ama bir teslimat iki kez sayılmış. Reklam, maliyetinden fazlasını geri getirdi mi?'),
+  ask: t('You spent $10 on ads. The report shows a ROAS of 149.7%, but one delivery was counted twice. Did the ads bring back more than they cost?', 'Du hast 10\u00a0$ für Werbung ausgegeben. Der Bericht zeigt einen ROAS von 149,7\u00a0%, aber eine Zustellung wurde doppelt gezählt. Hat die Werbung mehr eingebracht, als sie gekostet hat?', 'Reklama 10\u00a0$ harcadın. Rapor %149,7 ROAS gösteriyor, ama bir teslimat iki kez sayılmış. Reklam, maliyetinden fazlasını geri getirdi mi?'),
   choices: [t('Yes, more', 'Ja, mehr', 'Evet, fazlasını'), t('No, less', 'Nein, weniger', 'Hayır, daha azını')], right: 1,
   start: {spend: 10},
   controls: [{kind: 'slide', key: 'spend', label: t('Ad spend', 'Werbeausgaben', 'Reklam harcaması'), min: 8, max: 20, show: value => money(value * 100)}],
@@ -569,7 +569,7 @@ const roas = {
     if (!spend) return {svg: box(x(0), y - 16, 200 * scale, 32, 'free', 0) + text(x(100), y + 5, t('no spend, no ROAS', 'keine Ausgaben, kein ROAS', 'harcama yok, ROAS yok'), 'b', 'middle'), height: y + 66,
       label: t('No ad spend. The scale is empty, because there is nothing to divide by.', 'Keine Werbeausgaben. Die Skala ist leer, weil es nichts gibt, wodurch man teilen könnte.', 'Reklam harcaması yok. Bölünecek bir şey olmadığı için ölçek boş.')};
     let svg = box(x(0), y - 16, 100 * scale, 32, 'late', 0) + box(x(100), y - 16, 100 * scale, 32, 'good', 0) + text(x(50), y + 38, t('less than it cost', 'unter den Kosten', 'maliyetinden az'), 's wait', 'middle') + text(x(150), y + 38, t('more than it cost', 'über den Kosten', 'maliyetinden çok'), 's ok', 'middle');
-    svg += line(`M${x(100)} ${y - (open ? 16 : 30)}V${y + 26}`, 'ink') + text(x(100), y + 56, t('100%: money back', '100 %: Kosten gedeckt', '%100: para geri döndü'), 'b', 'middle');
+    svg += line(`M${x(100)} ${y - (open ? 16 : 30)}V${y + 26}`, 'ink') + text(x(100), y + 56, t('100%: money back', '100\u00a0%: Kosten gedeckt', '%100: para geri döndü'), 'b', 'middle');
     if (open) svg += line(`M${x(once)} ${y}H${x(raw)}`, 'stop dash') + (small ? '' : text((x(once) + x(raw)) / 2, y - 24, t('one delivery, counted twice', 'eine Zustellung, doppelt gezählt', 'iki kez sayılan teslimat'), 's stop', 'middle'));
     svg += place('raw', x(raw), y, `<circle class="b-stop" r="11"/>` + text(within(x(raw), Math.max(42, 6.8 * share(raw, 1).length), width) - x(raw), -42, share(raw, 1), 'l', 'middle') + text(0, 5, '2', 'b w', 'middle'));
     if (open) svg += place('once', x(once), y, `<circle class="b-ok" r="11"/>` + text(0, -42, share(once, 1), 'l', raw - once < 10 * share(once, 1).length && small ? 'end' : 'middle') + text(0, 5, '1', 'b w', 'middle'));
@@ -578,7 +578,7 @@ const roas = {
       `${money(spend * 100)} harcamanın getirisi. Her teslimat sayılınca ${share(raw, 1)}.${open ? ` Her satış bir kez sayılınca ${share(once, 1)}.` : ''}`)};
   },
   tell({spend}) {
-    if (!spend) return t('Without ad spend there is nothing to divide by. A report has to say so. Neither 0% nor an endless number would be true.', 'Ohne Werbeausgaben gibt es nichts, wodurch man teilen könnte. Das muss ein Bericht sagen. Weder 0 % noch eine unendliche Zahl wäre wahr.', 'Reklam harcaması yoksa bölünecek bir şey de yok. Rapor bunu söylemeli. Ne %0 doğru olur ne de sonsuz bir sayı.');
+    if (!spend) return t('Without ad spend there is nothing to divide by. A report has to say so. Neither 0% nor an endless number would be true.', 'Ohne Werbeausgaben gibt es nichts, wodurch man teilen könnte. Das muss ein Bericht sagen. Weder 0\u00a0% noch eine unendliche Zahl wäre wahr.', 'Reklam harcaması yoksa bölünecek bir şey de yok. Rapor bunu söylemeli. Ne %0 doğru olur ne de sonsuz bir sayı.');
     const raw = REVENUE.raw / spend, once = REVENUE.once / spend;
     if (raw > 100 && once < 100) return t(`Counted right, ${money(REVENUE.once)} came back for ${money(spend * 100)}. One repeated delivery made a loss look like a gain.`, `Richtig gezählt kamen für ${money(spend * 100)} nur ${money(REVENUE.once)} zurück. Eine doppelte Zustellung ließ einen Verlust wie einen Gewinn aussehen.`, `Doğru sayınca ${money(spend * 100)} karşılığında ${money(REVENUE.once)} geri gelmiş. Tekrar gelen tek teslimat, zararı kâr gibi göstermiş.`);
     return once >= 100 ? t('Here the revenue covers the ad spend either way. The mistake is just as big, but it changes no decision.', 'Hier deckt der Umsatz die Werbeausgaben so oder so. Der Fehler ist genauso groß, ändert aber keine Entscheidung.', 'Burada gelir iki durumda da reklam harcamasını karşılıyor. Hata aynı büyüklükte, ama kararı değiştirmiyor.')

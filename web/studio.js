@@ -23,7 +23,7 @@ const copy = {
   },
   de: {
     headline: 'Drei Zustellungen. Wie viele Verkäufe?',
-    intro: 'Zwei erfundene Kunden haben je 4,99 $ bezahlt. Die erste Bestätigung kam noch einmal an. Was muss der Bericht zählen?',
+    intro: 'Zwei erfundene Kunden haben je 4,99\u00a0$ bezahlt. Die erste Bestätigung kam noch einmal an. Was muss der Bericht zählen?',
     deliveries: 'Jetzt wähle selbst', select: 'In den Bericht aufnehmen',
     first: 'Erste Zustellung', replay: 'Wiederholung', run: 'Mit SQL prüfen',
     source: 'Synthetische Daten · Lokales DuckDB', report: 'Umsatzbericht',
@@ -40,7 +40,7 @@ const copy = {
   },
   tr: {
     headline: 'Üç teslimat. Kaç satış?',
-    intro: 'İki kurgusal oyuncu 4,99 $ ödedi. İlk ödeme bildirimi yeniden geldi. Rapor neyi saymalı?',
+    intro: 'İki kurgusal oyuncu 4,99\u00a0$ ödedi. İlk ödeme bildirimi yeniden geldi. Rapor neyi saymalı?',
     deliveries: 'Şimdi kendin seç', select: 'Rapora dahil et',
     first: 'İlk teslimat', replay: 'Yeniden teslim', run: 'SQL ile kontrol et',
     source: 'Sentetik veri · Yerel DuckDB', report: 'Gelir raporu',
