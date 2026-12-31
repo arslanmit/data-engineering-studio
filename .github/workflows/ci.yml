@@ -40,7 +40,7 @@ jobs:
           python -m pip install uv
           bash analytics_dbt/check.sh
       - name: Verify page logic, planning formulas and design rules
-        run: node --test tests/test_sizing.mjs tests/test_board_review.mjs tests/test_flow_model.mjs tests/test_ingestion_story.mjs tests/test_warehouse_story.mjs tests/test_release_story.mjs tests/test_design_rules.mjs
+        run: node --test tests/test_sizing.mjs tests/test_board_review.mjs tests/test_flow_model.mjs tests/test_ingestion_story.mjs tests/test_warehouse_story.mjs tests/test_release_story.mjs tests/test_metrics_story.mjs tests/test_design_rules.mjs
       - name: Verify data pipeline and simulation
         run: python -m unittest discover -s tests -v
       - name: Rehearse a failing data check
@@ -198,6 +198,14 @@ jobs:
       - name: Verify release windows, digests, crash recovery and restore
         if: matrix.part == 'acceptance'
         run: python -m release.acceptance --output "$RUNNER_TEMP/release.json"
+      - name: Verify cohort totals in SQL and in the export, late refunds and UTC days
+        if: matrix.part == 'acceptance'
+        run: python -m metrics.acceptance --output "$RUNNER_TEMP/metrics.json"
+      - name: Verify that the metrics checks notice broken projects
+        if: matrix.part == 'acceptance'
+        env:
+          STUDIO_TEST_METRICS: "1"
+        run: python -m unittest discover -s tests -p test_metrics_checks.py -v
       - name: Verify that the checks notice broken models
         if: matrix.part != 'acceptance'
         env:
@@ -229,6 +237,8 @@ jobs:
         run: python -m playwright install --with-deps chromium
       - name: Verify the local release page in Chromium
         run: python -m unittest discover -s tests -p release_smoke.py -v
+      - name: Verify the local metrics page in Chromium
+        run: python -m unittest discover -s tests -p metrics_smoke.py -v
 
   terraform:
     name: Terraform local lifecycle

@@ -38,7 +38,7 @@ Each topic has Understand, Implement and Engineer views, guided feedback and an 
 
 Goal: whoever opens the studio wants to stay, and understands more by seeing than by reading. The [design rules](DESIGN.md) are binding for every page. `tests/test_design_rules.mjs`, `tests/design_smoke.py` and `tests/languages_smoke.py` check them in the job `test`, so a broken rule blocks the release.
 
-- [x] One map with seven stations and 39 stops, one bar, one place on the map and one way to the next stop on every page.
+- [x] One map with seven stations and 40 stops, one bar, one place on the map and one way to the next stop on every page.
 - [x] A picture with a question for each lesson, mission and lab. Recorded numbers come from `scripts/pictures.py`, and a test compares the numbers in the questions with the data.
 - [x] Progress, question of the day and repeated wrong guesses, stored in the browser only.
 - [x] Charts that hid their point: routing in the Traffic Storm lesson, bars without a size in the Streaming Lab, and queues that were scaled to their own peak in the Operations Lab and on the whiteboard.
@@ -235,7 +235,9 @@ Claim a stage here before starting it. A stage passes after its reviewer reprodu
 | S2 | Passed on 2026-12-23 | Claude (AI agent) | Codex (AI agent) | [Evidence and handoff](evidence/INGESTION.md) |
 | S3 | Passed on 2026-12-24 | Claude (AI agent) | Codex (AI agent) | [Evidence and handoff](evidence/WAREHOUSE.md) |
 | S4 | Passed on 2026-12-25 | Claude (AI agent) | Codex (AI agent), closing review by other Claude agents | [Evidence and handoff](evidence/RELEASE.md) |
-| S5–S8 | Unclaimed | | | |
+| S5–S6 | Unclaimed | | | |
+| S7 | In progress | Claude (AI agent) | Codex (AI agent) | |
+| S8 | Unclaimed | | | |
 
 ### Experiment design
 
