@@ -4,11 +4,13 @@ import contextlib
 import functools
 import io
 import json
+import re
 import subprocess
 import sys
 import tempfile
 import threading
 import unittest
+from datetime import timedelta
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -392,6 +394,10 @@ class EvidenceTest(LocalCase):
                 "RuntimeError: Build 1 is not published, because the file and the SQL report differ in 2 numbers."])),
             "wrong report that readers keep": ("problem_publishes", lambda e: [
                 rows[0].update(net_points=12) for rows in kept(e, "cohort_total")]),
+            "failure of a program that somebody has killed": ("problem_publishes", lambda e: e["blocked"][0]["attempt"].update(reason="The program exited with status 137.")),
+            "other words before the sentence": ("problem_publishes", lambda e: e["blocked"][0].update(said=["All is well: " + e["blocked"][0]["said"][0]])),
+            "another build in the files of the unsafe clocks": ("days_do_not", lambda e: [
+                row.update(text=row["text"].replace(",1\n", ",0\n")) for row in e["histories"][3]["datasets"]["exports"]]),
             "failure without a failure": ("problem_publishes", lambda e: e["blocked"][0]["attempt"].update(reason="The program exited with status 0.")),
             "two reasons at once": ("problem_publishes", lambda e: e["blocked"][0]["said"].insert(0, "Build 99 failed.")),
             "differences of another file": ("every_run", lambda e: e["stories"][0]["datasets"]["differences"].pop()),
@@ -424,6 +430,18 @@ class EvidenceTest(LocalCase):
         def swap(evidence):
             first, second = evidence["designs"][:2]
             first["attempt"], second["attempt"] = second["attempt"], first["attempt"]
+
+        def exchange(evidence):
+            first, second = evidence["designs"][0]["attempt"]["manifest"], evidence["blocked"][-1]["attempt"]["manifest"]
+            first["run_id"], second["run_id"] = second["run_id"], first["run_id"]
+
+        def earlier(manifest, **span):
+            """Move a run into the past, as if it came from another recording. Its ID holds the time as well."""
+            times = manifest["timestamps"]
+            for name, text in times.items():
+                times[name] = f"{acceptance.moment(text) - timedelta(**span):%Y-%m-%dT%H:%M:%S.%fZ}"
+            _, _, end = manifest["run_id"].split("-")
+            manifest["run_id"] = f"run-{re.sub('[-:.]', '', times['created'])}-{end}"
 
         changes = {
             "missing design": lambda e: e["designs"].pop(), "missing history": lambda e: e["histories"].pop(),
@@ -458,7 +476,11 @@ class EvidenceTest(LocalCase):
             "end after the evidence was written": lambda e: e.update(generated_utc="2020-01-01T00:00:00.000000Z"),
             "evidence without a time": lambda e: e.pop("generated_utc"),
             "evidence from the future": lambda e: e.update(generated_utc="2099-01-01T00:00:00.000000Z"),
-            "run of another recording": lambda e: record(e)["timestamps"].update(created="2020-01-01T00:00:00.000000Z"),
+            "run that waited for years": lambda e: record(e)["timestamps"].update(created="2020-01-01T00:00:00.000000Z"),
+            "run of an older recording": lambda e: earlier(record(e), hours=4),
+            "run of a recording a few minutes before": lambda e: earlier(e["designs"][0]["attempt"]["manifest"], minutes=9),
+            "run that has the ID of another one": exchange,
+            "run ID of a day that does not exist": lambda e: record(e).update(run_id="run-20260230T090405123456Z-0a1b2c3d"),
             "evidence of a day that does not exist": lambda e: e.update(generated_utc="2026-13-45T28:63:92.000000Z"),
             "time in another form": lambda e: e.update(generated_utc="2099-1-1T0:0:0.0Z"),
             "run on a day that does not exist": lambda e: record(e)["timestamps"].update(created="2026-02-30T00:00:00.000000Z"),

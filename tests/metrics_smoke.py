@@ -129,6 +129,19 @@ class MetricsPage(LocalCase):
         expect(page.locator("#told")).to_contain_text("The file has the same days, but SQL reports other totals for 2 cohorts.")
         expect(page.locator("#answers .bad")).to_have_text("✗ The same on every day, but the totals of 2 cohorts differ")
 
+    def test_a_total_that_sql_reports_twice(self):
+        """A changed model can give a cohort two totals. The table shows both, and not only the first one."""
+        def twice(settings):
+            datasets = story_of(settings)
+            reports = [{**report, "cohort_total": [*report["cohort_total"], *report["cohort_total"][:1]]} for report in datasets["reports"]]
+            return {**datasets, "reports": reports}
+
+        self.open()
+        with patch("tests.metrics_support.story_of", twice):
+            self.run_to_the_end()
+        expect(self.page.locator("#verdict")).to_have_text("✗ Only the file is right.")
+        expect(self.page.locator("#totals tr").nth(1).locator("td").nth(1)).to_have_text("✗ 8 points + 8 pointsin 2 rows")
+
     def test_a_failed_run_keeps_the_last_story(self):
         page = self.page
         self.open()

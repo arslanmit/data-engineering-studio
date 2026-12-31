@@ -85,9 +85,9 @@ With `session` or `append` alone, only the file is wrong, and the reconciliation
 
 ## The file
 
-The job writes a CSV file in UTF-8 without a byte order mark. Its first line names the columns `cohort_day`, `day_number`, `players`, `awards`, `gross_points`, `refunded_points`, `net_points` and `build`. The columns and the rows may come in any order, values may stand in quotes, and all lines end in LF or all in CRLF. Days are written as `2026-01-04`. All numbers are whole numbers in plain digits, with a minus sign if they are negative, and without a plus sign, a decimal point or a separator. No value and no line is empty. No day of a cohort is there twice, not even in two rows that add up to it.
+The job writes a CSV file in UTF-8 without a byte order mark. Its first line names the columns `cohort_day`, `day_number`, `players`, `awards`, `gross_points`, `refunded_points`, `net_points` and `build`. The columns and the rows may come in any order, values may stand in quotes, and all lines end in LF or all in CRLF. Only the last line may stand without an end. Days are written as `2026-01-04`. All numbers are whole numbers in plain digits, with a minus sign if they are negative, and without a plus sign, a decimal point or a separator. No value and no line is empty. No day of a cohort is there twice, not even in two rows that add up to it.
 
-The [supervisor](project/main.py) compares every line of the file with these rules before DuckDB reads it. Otherwise DuckDB would turn 0.4 into 0 and an empty value into nothing, and overlook a second column with the same name. A file in another form ends the run, even without the gate below. The acceptance check reads each file again with a reader of its own.
+The [supervisor](project/main.py) compares the form of every line with these rules before DuckDB reads it. Otherwise DuckDB would turn 0.4 into 0 and an empty value into nothing, and overlook a second column with the same name. DuckDB itself then refuses a day that does not exist and a day that is there twice. Such a file ends the run, even without the gate below. The acceptance check reads each file again with a reader of its own.
 
 `build` is the number of the build after which a row was computed. A row that nobody has written again shows its age this way, and the reconciliation does not compare it. Compare a file only with an SQL report of the same build.
 
@@ -101,17 +101,17 @@ The file holds neither the totals nor the ratio. Whoever needs them adds up the 
 - A refund keeps its ID, and a repeated delivery changes only `ingested_at`. If an ID arrives with two contents, none of them counts. A refund without an award that counts waits, and starts to count when the award does. [`refund`](project/models/metrics/refund.sql) shows the state of each one.
 - Each refund that counts takes at least one point back, and those of one award never add up to more than its points. Otherwise the test `refunds_fit_their_awards` fails.
 - The job starts after a build has ended, and the next build waits for it.
-- Every time in the raw rows is a UTC time that ends in `Z`.
+- Every time in the raw rows is a UTC time in whole seconds and looks like `2026-01-04T23:59:30Z`. Another form ends the run.
 
 ## What a run publishes
 
 | Dataset | Content |
 | --- | --- |
-| `builds`, `reports`, `exports` | The loads and the test results of each build, the raw rows of all loads that lay ready for it, the SQL report after it, which refunds it counts, and each exported file byte for byte with its differences |
+| `builds`, `reports`, `exports` | The loads and the test results of each build, the load and a short digest of each raw row that lay ready for it, the SQL report after it, which refunds it counts, and each exported file byte for byte with its differences |
 | `cohort_day`, `cohort_total`, `refund` | The SQL report after the last build. Only a run of one story has these three and the next one, and the page starts such runs |
 | `differences` | What the reconciliation says about the last file. No row means that both reports agree on every day and in every total. The points per player are not compared, because the file does not hold them. The test `ratios_come_from_the_totals` watches them |
 
-Nothing in them depends on the clock of your computer, so two runs with the same choices publish the same digest. The tests of the project only warn, because the exercise wants to show wrong results. Set `stop_on_failed_test` in `parameters.json`, and a run that fails a test or whose reports differ publishes nothing. Its log then ends with one of the first two sentences. The third one comes with every setting, if a file breaks the rules above. The first one names all tests that have failed, in alphabetical order. A program that reads the log can rely on these sentences:
+Nothing in them depends on the clock of your computer, so two runs with the same choices publish the same digest. The tests of the project only warn, because the exercise wants to show wrong results. Set `stop_on_failed_test` in `parameters.json`, and a run that fails a test or whose reports differ publishes nothing. Its program then exits with status 1, and its log ends with one of the first two sentences, behind the name of the error. The third one comes with every setting, if a file breaks the rules above. The first one names all tests that have failed, in alphabetical order. A program that reads the log can rely on these sentences:
 
 ```text
 Build 4 is not published, because it failed refunds_stay_on_the_day_of_their_award.

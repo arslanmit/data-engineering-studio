@@ -124,7 +124,7 @@ class ExportTest(unittest.TestCase):
     def test_every_form_that_the_readme_allows_says_the_same(self):
         later = {**ROW, "day_number": 2}
         for name, text in {"plain": file_of(ROW, later), "other order": file_of(later, ROW, names=COLUMNS[::-1]),
-                           "CRLF": file_of(ROW, later, end="\r\n"), "no end": file_of(ROW, later)[:-1],
+                           "CRLF": file_of(ROW, later, end="\r\n"), "no end": file_of(ROW, later)[:-1], "CRLF without an end": file_of(ROW, later, end="\r\n")[:-2],
                            "quotes": file_of(ROW, later).replace("2026-01-04", '"2026-01-04"')}.items():
             with self.subTest(form=name):
                 self.assertCountEqual(read_export(text), [ROW, later])
@@ -231,6 +231,8 @@ class LargerFeedTest(unittest.TestCase):
             totals, days = right["cohort_total"], {(row["cohort_day"], row["day_number"]) for row in right["cohort_day"]}
             cases = {
                 "a refund before its award": any(arrival[name] < loads[row["event_id"]] for name, row in known.items()),
+                "a refund that arrives a year after it happened": any(
+                    int(row["ingested_at"][:4]) - int(row["refunded_at"][:4]) > 1 for row in refunds),
                 "a refund long after its award": any(arrival[name] > loads[row["event_id"]] + 5 for name, row in known.items()),
                 "a refund that was sent twice": any(len(contents[name]) > 1 for name in known),
                 "a refund with other points": ("points",) in different,

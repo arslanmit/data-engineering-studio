@@ -15,7 +15,8 @@ from workspace_runner.manifest import canonical
 
 # Pairs of awards, one second apart, with their player and the points of each award. Between them, a new day begins in UTC, or on
 # one of the clocks of the export jobs. The last two pairs lie at the end of a leap year and at the end of a February with 29 days.
-# Player 700 earns awards for more than a year and ends below zero. Refunds take all points back from player 706.
+# Player 700 earns awards for more than a year and ends below zero. Refunds take all points back from player 706. They happened
+# in March 2024, and nobody delivers them before January 2026.
 BORDERS = {"2026-01-06T00:00:00Z": (700, 10), "2026-01-06T21:00:00Z": (701, 11), "2026-01-07T10:00:00Z": (702, 12),
            "2026-01-07T18:30:00Z": (703, 13), "2026-01-08T11:00:00Z": (704, 14), "2025-01-01T00:00:00Z": (700, -15),
            "2024-03-01T00:00:00Z": (706, 16)}
@@ -60,6 +61,8 @@ def larger_refunds(chance, pages):
     for number, (event_id, (load, award)) in enumerate(awards.items()):
         # Neighbours differ only in the case of a letter.
         name, points, late, moment = f"{'Rr'[number % 2]}{number // 2:03}", award["points"], chance.randint(1, 15), 4 * load + 1
+        if event_id in NOTHING_LEFT:
+            moment = -674 * 24  # hours before the feed begins
         if points < 2:
             continue  # Nothing can be taken back in two parts.
         part, kind = chance.randint(1, points - 1), 1 if event_id in NOTHING_LEFT else number % 9

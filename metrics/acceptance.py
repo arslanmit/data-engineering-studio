@@ -239,6 +239,11 @@ def same(rows, others):
     return lines(rows, ("build",)) == lines(others, ("build",))
 
 
+def stamped(rows, right, build):
+    """Say whether rows are right and name the build that has computed them."""
+    return lines(rows) == lines({**row, "build": build["build"]} for row in right)
+
+
 def rows_in(file):
     """Return the rows of an exported file, or a sentence about a file that nobody can read."""
     try:
@@ -375,8 +380,9 @@ def days_do_not_follow_the_clock(evidence):
     for name, settings, story in every_story(evidence, "histories"):
         for build, report, files, *seen in story:
             about, contents = f"{name}, build {build['build']}", {canonical(lines(rows_in(file)[0])) for file in files.values()}
-            if any(not same(report[table], rows) for table, rows in expected(*seen).items()):  # The warehouse itself is in UTC.
-                yield f"{about}: SQL does not show the days of UTC."
+            right = expected(*seen)
+            if not stamped(report["cohort_day"], right["cohort_day"], build) or any(not same(report[table], right[table]) for table in TABLES[1:]):
+                yield f"{about}: SQL does not show the days of UTC."  # The warehouse itself is in UTC.
             if is_safe(settings):
                 if len(contents) != 1:
                     yield f"{about}: the clock of a computer changed what its file says."
@@ -384,7 +390,7 @@ def days_do_not_follow_the_clock(evidence):
             unsafe.append(len(contents))
             for (clock, _), file in files.items():
                 rows, problem = rows_in(file)
-                if problem or not same(rows, expected(*seen, AHEAD[clock])["cohort_day"]):
+                if problem or not stamped(rows, expected(*seen, AHEAD[clock])["cohort_day"], build):
                     yield f"{about}: {problem or f'the file of {clock} does not show the days of its own clock.'}"
     if unsafe and max(unsafe) < len(AHEAD):
         yield "No build shows that all clocks differ."
@@ -562,8 +568,9 @@ def problem_publishes_nothing(evidence):
     right = expected(*raw_rows(project_files(), CASES[0]))
     for run, sentence in zip(evidence["blocked"], SENTENCES):
         name, left = named(run["request"]), {**dict.fromkeys((*TABLES, "differences"), ()), **run["datasets"]}
-        stopped = re.fullmatch(r"The program exited with status [1-9]\d*\.", run["attempt"]["reason"] or "")
-        if not stopped or len(run["said"]) != 1 or not run["said"][0].endswith(sentence):
+        # Python puts the name of the error in front.
+        said = len(run["said"]) == 1 and re.fullmatch(r"(\w+: )?" + re.escape(sentence), run["said"][0])
+        if run["attempt"]["reason"] != "The program exited with status 1." or not said:
             yield f"{name}: the run did not stop at the problem: {run['attempt']['reason']} {run['said']}"
         if run["after"] != run["before"]["manifest"]["run_id"]:
             yield f"{name}: readers saw another snapshot after the failed run."
@@ -620,7 +627,7 @@ def validate_evidence(evidence):
     if canonical(sealed(pack(evidence))) != canonical(recorded):
         raise ValueError("The metrics evidence holds rows that no run refers to, or refers to them in another way")
     data, code = source_digests(project_files())
-    run_ids, projects, places = set(), set(), set()
+    run_ids, projects, places, spans = set(), set(), set(), []
     try:
         now = moment(evidence.get("generated_utc"))
     except ValueError:
@@ -644,8 +651,10 @@ def validate_evidence(evidence):
                         or manifest["status"] != status or (attempt["reason"] is None) != (status == "succeeded")):
                     raise ValueError(f"A manifest does not belong to its request: {request}")
                 created, started, finished = (moment(manifest["timestamps"][name]) for name in ("created", "started", "finished"))
-                if not now - timedelta(days=1) < created <= started <= finished <= now <= datetime.now(UTC).replace(tzinfo=None):
-                    raise ValueError(f"The times of a recorded run do not fit one recording: {request}")
+                named = moment(manifest["run_id"].split("-")[1], "%Y%m%dT%H%M%S%fZ")  # The ID carries the time as well.
+                if not named <= created <= named + timedelta(seconds=5) or not created <= started <= finished:
+                    raise ValueError(f"The times of a recorded run do not fit together: {request}")
+                spans.append((created, finished))
                 run_ids.add(manifest["run_id"])
                 projects.add(manifest["project_id"])
                 places.add(canonical([manifest["code"], manifest["dependencies"], manifest["limits"]]))
@@ -654,6 +663,13 @@ def validate_evidence(evidence):
                      for dataset, rows in run["datasets"].items()}
             if manifest["output"] != {"digest": rows_digest(run["datasets"]), "files": files}:
                 raise ValueError(f"Recorded rows were changed: {run['request']}")
+    busy = min(spans)[0]
+    for created, finished in [*sorted(spans), (now, now)]:  # The runs of one recording follow each other without a pause.
+        if created > busy + timedelta(minutes=1) or finished > now:
+            raise ValueError("The recorded metrics runs do not come from one recording")
+        busy = max(busy, finished)
+    if now > datetime.now(UTC).replace(tzinfo=None):
+        raise ValueError("The metrics evidence comes from the future")
     if len(run_ids) != CONTAINERS or projects != {f"metrics-{number}" for number in range(sum(map(len, PLAN.values())))}:
         raise ValueError("One recorded run stands for several requests")
     image = re.escape(container.RUNTIMES["dbt"].image) + "@sha256:[0-9a-f]{64}"

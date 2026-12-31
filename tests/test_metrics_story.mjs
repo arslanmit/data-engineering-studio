@@ -190,6 +190,8 @@ test('changed programs are told as well',()=>{
   assert.equal(lesson(shifted),'Only another test of the project finds a problem: each_day_shows_its_awards.');
   const again=change(all=>{all[3].sql=structuredClone(all[2].sql);});
   assert.match(told(again.steps,3),/SQL shows the same days as before\./);
+  const lostDay=change(all=>{all[3].sql.shift();});
+  assert.match(told(lostDay.steps,3),/SQL no longer shows 4 January in the cohort of 4 January\./);
   const nothing=change(all=>{all[3].sql=structuredClone(all[2].sql);all[3].sql[0].awards++;});
   assert.match(told(nothing.steps,3),/SQL changes a day that it has shown before: 4 January in the cohort of 4 January\. The points that are left stay the same\./);
   const both=change(all=>{all.at(-1).file.rows=null;all.at(-1).sql=[];});
