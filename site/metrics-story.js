@@ -52,7 +52,17 @@ export function steps({builds,reports,exports},judged){
 export const original=({attempt:{manifest:{code,input}}},{manifest})=>code.digest===manifest.code.digest&&input.digest===manifest.input.digest;
 
 const place=({cohort_day,day_number})=>`${cohort_day}/${day_number}`;
-const byPlace=rows=>new Map((rows||[]).map(row=>[place(row),row]));
+/** The rows of a report by their names. A row whose name is there already gets a number, so that nobody overlooks it. */
+const named=(rows,name)=>{
+  const found=new Map();
+  for(const row of rows||[]){
+    let key=name(row);
+    for(let count=2;found.has(key);count++)key=`${name(row)} (${count})`;
+    found.set(key,row);
+  }
+  return found;
+};
+const byPlace=rows=>named(rows,place);
 const same=(one,other)=>METRICS.every(name=>one?.[name]===other?.[name]);
 /** The days on which two reports say something else. */
 export const apart=(one,other)=>{
@@ -70,7 +80,7 @@ export function totals(rows){
   }
   return [...found.values()].map(total=>({...total,net_points_per_player:total.players?total.net_points/total.players:null})).sort((a,b)=>a.cohort_day<b.cohort_day?-1:1);
 }
-const byCohort=rows=>new Map((rows||[]).map(row=>[row.cohort_day,row]));
+const byCohort=rows=>named(rows,row=>row.cohort_day);
 // Each side divides for itself, so the last digit of a ratio may differ.
 const near=(one,other)=>one===other||typeof one==='number'&&typeof other==='number'&&Math.abs(one-other)<1e-9*Math.max(1,Math.abs(one));
 /** The cohorts whose totals differ. SQL reports its totals itself, so they can be wrong although every day is right. */
@@ -145,10 +155,11 @@ function changed(all,index){
     `SQL ändert einen Tag, den es schon gezeigt hat: Der Kohorte vom ${cohort.de} bleiben vom ${date.de} noch ${left} statt ${row.net_points} Punkte.`,
     `SQL daha önce gösterdiği bir günü değiştiriyor: ${cohort.tr} kohortunun ${date.tr} gününden kalan puanı ${row.net_points} değil, ${left}.`);
 }
-function compared({sql,file}){
+function compared({sql,total,file}){
   if(!file.rows)return t('Nobody can read the file.','Die Datei kann niemand lesen.','Dosyayı kimse okuyamıyor.');
-  const count=apart(sql,file.rows).length;
-  return !count?t('The file says the same.','Die Datei sagt dasselbe.','Dosya da aynısını söylüyor.'):
+  const count=apart(sql,file.rows).length, sums=unlike(total,totals(file.rows)).length;
+  return !count?sums?t(`The file has the same days, but SQL reports other totals for ${sums} ${sums===1?'cohort':'cohorts'}.`,`Die Datei hat dieselben Tage, aber SQL meldet für ${sums} ${sums===1?'Kohorte':'Kohorten'} andere Summen.`,`Dosyada günler aynı, ama SQL ${sums} kohort için başka toplam veriyor.`):
+    t('The file says the same.','Die Datei sagt dasselbe.','Dosya da aynısını söylüyor.'):
     t(`The file differs from SQL on ${count} ${count===1?'day':'days'}.`,`Die Datei weicht an ${count} ${count===1?'Tag':'Tagen'} von SQL ab.`,`Dosya ${count} günde SQL’den farklı.`);
 }
 /** One step in a few sentences: what the build reads, what it changes in SQL, and whether the file says the same. */
@@ -194,20 +205,21 @@ export function lesson(run){
 
 /** What each decision has cost, or why nobody has noticed it yet. Only for the original exercise. */
 export function decisions({request:{day:zone,refunds,export:mode,clock,split_refund:split,late_refund:late}}){
-  const away=clock==='istanbul';
+  // The day of award D in the file.
+  const away=clock==='istanbul', old=zone==='session'&&away?5:4;
   return [
-    zone==='utc'?[t('UTC day','UTC-Tag','UTC günü'),t('The day of an award does not depend on the computer that asks. Award D from 23:59:30 stays on 4 January.','Der Tag einer Belohnung hängt nicht vom Computer ab, der fragt. Belohnung D von 23:59:30 bleibt am 4. Januar.','Ödülün günü, soran bilgisayara bağlı değil. 23:59:30’daki D ödülü 4 Ocak’ta kalıyor.')]:
-      [t('Day of the session','Tag der Session','Oturumun günü'),away?t('The expression names UTC, but the cast asks the computer for its own day. In Istanbul it is already 02:59:30 on 5 January. So award D changes its day in the file, and player 5 changes the cohort.','Der Ausdruck nennt UTC, aber der Cast fragt den Computer nach seinem eigenen Tag. In Istanbul ist es schon der 5. Januar, 02:59:30. Darum wechselt Belohnung D in der Datei den Tag und Spieler 5 die Kohorte.','İfadede UTC yazıyor, ama tarihe çevirme işlemi bilgisayara kendi gününü soruyor. İstanbul’da saat artık 5 Ocak 02:59:30. Bu yüzden dosyada D ödülünün günü, 5 numaralı oyuncunun da kohortu değişiyor.'):
+    zone==='utc'?[t('UTC day','UTC-Tag','UTC günü'),t('The day of an award does not depend on the computer that asks. Award D from 23:59:30 belongs to 4 January.','Der Tag einer Belohnung hängt nicht vom Computer ab, der fragt. Belohnung D von 23:59:30 gehört zum 4. Januar.','Ödülün günü, soran bilgisayara bağlı değil. 23:59:30’daki D ödülü 4 Ocak’a ait.')]:
+      [t('Day of the session','Tag der Session','Oturumun günü'),away?t('The expression names UTC, but the cast asks the computer for its own day. In Istanbul it is already 02:59:30 on 5 January. So as long as award D counts, the file gives it another day than SQL, and player 5 another cohort.','Der Ausdruck nennt UTC, aber der Cast fragt den Computer nach seinem eigenen Tag. In Istanbul ist es schon der 5. Januar, 02:59:30. Solange Belohnung D zählt, steht sie darum in der Datei an einem anderen Tag als in SQL, und Spieler 5 in einer anderen Kohorte.','İfadede UTC yazıyor, ama tarihe çevirme işlemi bilgisayara kendi gününü soruyor. İstanbul’da saat artık 5 Ocak 02:59:30. Bu yüzden D ödülü sayıldığı sürece dosyada SQL’dekinden başka bir günde, 5 numaralı oyuncu da başka bir kohortta.'):
         t('The expression gives the day of the computer that asks. Today this computer runs on UTC, so nobody notices.','Der Ausdruck liefert den Tag des Computers, der fragt. Heute läuft dieser Computer mit UTC, darum bemerkt es niemand.','İfade, soran bilgisayarın gününü veriyor. Bugün o bilgisayar UTC ile çalıştığı için kimse fark etmiyor.')],
     {
-      award_day:[t('Refund on the day of its award','Erstattung am Tag der Belohnung','İade ödülünün gününde'),late?t('The refund of award D arrives four days late and still lowers 4 January. An old report has to change.','Die Erstattung von Belohnung D kommt vier Tage zu spät und senkt trotzdem den 4. Januar. Ein alter Bericht muss sich ändern.','D ödülünün iadesi dört gün geç geliyor ve yine de 4 Ocak’ı düşürüyor. Eski bir raporun değişmesi gerekiyor.'):t('Every refund lowers the day on which its award was earned.','Jede Erstattung senkt den Tag, an dem ihre Belohnung verdient wurde.','Her iade, ödülünün kazanıldığı günü düşürüyor.')],
-      arrival_day:[t('Refund on the day it arrives','Erstattung am Tag der Ankunft','İade geldiği günde'),late?t('The total of the cohort is still right. But 4 January keeps 4 points that nobody has any more, and 8 January loses points that it never had.','Die Summe der Kohorte stimmt noch. Aber der 4. Januar behält 4 Punkte, die niemand mehr hat, und der 8. Januar verliert Punkte, die er nie hatte.','Kohortun toplamı hâlâ doğru. Ama 4 Ocak artık kimsede olmayan 4 puanı koruyor, 8 Ocak ise hiç sahip olmadığı puanları kaybediyor.'):t('Every refund has arrived on the day of its award, so nobody notices.','Jede Erstattung kam am Tag ihrer Belohnung an, darum bemerkt es niemand.','Her iade ödülüyle aynı gün geldiği için kimse fark etmiyor.')],
+      award_day:[t('Refund on the day of its award','Erstattung am Tag der Belohnung','İade ödülünün gününde'),late?t('The refund of award D arrives four days late and still lowers the day of its award. An old report has to change.','Die Erstattung von Belohnung D kommt vier Tage zu spät und senkt trotzdem den Tag ihrer Belohnung. Ein alter Bericht muss sich ändern.','D ödülünün iadesi dört gün geç geliyor ve yine de ödülünün gününü düşürüyor. Eski bir raporun değişmesi gerekiyor.'):t('Every refund lowers the day on which its award was earned.','Jede Erstattung senkt den Tag, an dem ihre Belohnung verdient wurde.','Her iade, ödülünün kazanıldığı günü düşürüyor.')],
+      arrival_day:[t('Refund on the day it arrives','Erstattung am Tag der Ankunft','İade geldiği günde'),late?t('In SQL the total of the cohort is still right. But 4 January keeps 4 points that nobody has any more, and 8 January loses points that it never had.','In SQL stimmt die Summe der Kohorte noch. Aber der 4. Januar behält 4 Punkte, die niemand mehr hat, und der 8. Januar verliert Punkte, die er nie hatte.','SQL’de kohortun toplamı hâlâ doğru. Ama 4 Ocak artık kimsede olmayan 4 puanı koruyor, 8 Ocak ise hiç sahip olmadığı puanları kaybediyor.'):t('Every refund has arrived on the day of its award, so nobody notices.','Jede Erstattung kam am Tag ihrer Belohnung an, darum bemerkt es niemand.','Her iade ödülüyle aynı gün geldiği için kimse fark etmiyor.')],
       join_first:[t('Join every part','Jeden Teil verknüpfen','Her parçayı bağla'),split?t('Award H meets two refunds in the join and counts twice, so its cohort shows 10 points too many. Add up the parts before the join.','Belohnung H trifft im Join auf zwei Erstattungen und zählt doppelt. Ihre Kohorte zeigt darum 10 Punkte zu viel. Zähle die Teile vor dem Join zusammen.','H ödülü birleştirmede iki iadeyle eşleşiyor ve iki kez sayılıyor. Kohortu bu yüzden 10 puan fazla gösteriyor. Parçaları birleştirmeden önce topla.'):t('Every award has one refund at most, so the join repeats nothing and nobody notices.','Zu jeder Belohnung gibt es höchstens eine Erstattung. Der Join wiederholt darum nichts, und niemand bemerkt es.','Her ödülün en fazla bir iadesi var. Birleştirme bu yüzden hiçbir şeyi tekrarlamıyor ve kimse fark etmiyor.')],
-      drop_award:[t('Leave out refunded awards','Erstattete Belohnungen weglassen','İade edilen ödülü at'),late?t('Award D is gone as if it had never happened. For SQL, player 5 now starts on 6 January, and the cohort of 4 January is empty.','Belohnung D ist weg, als hätte es sie nie gegeben. Für SQL fängt Spieler 5 jetzt am 6. Januar an, und die Kohorte vom 4. Januar ist leer.','D ödülü hiç olmamış gibi siliniyor. SQL’e göre 5 numaralı oyuncu artık 6 Ocak’ta başlıyor ve 4 Ocak kohortu boş kalıyor.'):t('No award was taken back completely, so nobody notices.','Keine Belohnung wurde ganz erstattet, darum bemerkt es niemand.','Hiçbir ödül tamamen iade edilmediği için kimse fark etmiyor.')],
+      drop_award:[t('Leave out refunded awards','Erstattete Belohnungen weglassen','İade edilen ödülü at'),late?t('Award D is gone as if it had never happened. For SQL, player 5 now starts on 6 January, and the cohort of 4 January disappears.','Belohnung D ist weg, als hätte es sie nie gegeben. Für SQL fängt Spieler 5 jetzt am 6. Januar an, und die Kohorte vom 4. Januar verschwindet.','D ödülü hiç olmamış gibi siliniyor. SQL’e göre 5 numaralı oyuncu artık 6 Ocak’ta başlıyor ve 4 Ocak kohortu kayboluyor.'):t('No award was taken back completely, so nobody notices.','Keine Belohnung wurde ganz erstattet, darum bemerkt es niemand.','Hiçbir ödül tamamen iade edilmediği için kimse fark etmiyor.')],
     }[refunds]??[every(()=>String(refunds)),NOTHING],
     mode==='replace'?[t('Write every row again','Jede Zeile neu schreiben','Her satırı yeniden yaz'),zone==='session'&&away?t('The file holds every row of this build, but with the days of its own computer.','Die Datei enthält jede Zeile dieses Builds, aber mit den Tagen ihres eigenen Computers.','Dosyada bu derlemenin bütün satırları var, ama kendi bilgisayarının günleriyle.'):
       t('No row of the file is older than this build.','Keine Zeile der Datei ist älter als dieser Build.','Dosyadaki hiçbir satır bu derlemeden eski değil.')]:
-      [t('Add only new days','Nur neue Tage anhängen','Yalnızca yeni günleri ekle'),late&&refunds!=='arrival_day'?t('4 January is long written, so the late refund never reaches the file. The number of the build beside the row shows how old it is.','Der 4. Januar steht längst in der Datei, darum erreicht die späte Erstattung sie nie. Die Nummer des Builds neben der Zeile zeigt, wie alt sie ist.','4 Ocak çoktan yazıldı, bu yüzden geç iade dosyaya hiç ulaşmıyor. Satırın yanındaki derleme numarası ne kadar eski olduğunu gösteriyor.'):
+      [t('Add only new days','Nur neue Tage anhängen','Yalnızca yeni günleri ekle'),late&&refunds!=='arrival_day'?t(`${old} January is long written, so the late refund never reaches the file. The number of the build beside the row shows how old it is.`,`Der ${old}. Januar steht längst in der Datei, darum erreicht die späte Erstattung sie nie. Die Nummer des Builds neben der Zeile zeigt, wie alt sie ist.`,`${old} Ocak çoktan yazıldı, bu yüzden geç iade dosyaya hiç ulaşmıyor. Satırın yanındaki derleme numarası ne kadar eski olduğunu gösteriyor.`):
         t('No day changes after it was written, so nobody notices.','Kein Tag ändert sich, nachdem er geschrieben wurde, darum bemerkt es niemand.','Yazıldıktan sonra hiçbir gün değişmediği için kimse fark etmiyor.')],
   ];
 }
@@ -244,8 +256,9 @@ export function tables({fct_award,refund}){
 export function check({columns,rows},right){
   const missing=['cohort_day','day_number',...METRICS].filter(name=>!columns.includes(name));
   if(missing.length)return {ok:false,text:t(`These columns are missing: ${missing.join(', ')}.`,`Diese Spalten fehlen: ${missing.join(', ')}.`,`Şu sütunlar eksik: ${missing.join(', ')}.`)};
-  const found=rows.map(row=>Object.fromEntries(columns.map((name,index)=>[name,['cohort_day'].includes(name)?String(row[index]):Number(row[index])])));
-  const wrong=apart(found,right).length||Number(found.length!==new Set(found.map(place)).size);
+  // An empty value is no zero.
+  const found=rows.map(row=>Object.fromEntries(columns.map((name,index)=>[name,row[index]===null?null:name==='cohort_day'?String(row[index]):Number(row[index])])));
+  const wrong=apart(found,right).length;
   return wrong?{ok:false,text:t(`${wrong} ${wrong===1?'day is':'days are'} not right yet.`,`${wrong} ${wrong===1?'Tag stimmt':'Tage stimmen'} noch nicht.`,`${wrong} gün henüz doğru değil.`)}:
     {ok:true,text:t(`Every one of the ${right.length} days is right.`,`Jeder der ${right.length} Tage stimmt.`,`${right.length} günün hepsi doğru.`)};
 }

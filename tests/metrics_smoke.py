@@ -115,6 +115,7 @@ class MetricsPage(LocalCase):
         expect(page.locator("#verdict")).to_have_text("✗ Only the file is right.")
         expect(page.locator("#totals tr").nth(1)).to_have_text("4 January8 points8 per player✗ 13 points8 per player8 points8 per player")
         expect(page.locator("#cells")).to_contain_text("But SQL reports wrong totals for 2 cohorts.")
+        expect(page.locator("#told")).to_contain_text("The file has the same days, but SQL reports other totals for 2 cohorts.")
         expect(page.locator("#answers .bad")).to_have_text("✗ The same on every day, but the totals of 2 cohorts differ")
 
     def test_a_failed_run_keeps_the_last_story(self):

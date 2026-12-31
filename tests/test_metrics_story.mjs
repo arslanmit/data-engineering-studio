@@ -70,11 +70,16 @@ test('SQL can report a wrong total although each of its days is right',()=>{
     const last=wrong(run.steps.at(-1),change);
     assert.equal(outcome(last),'sql',JSON.stringify(change));
     assert.equal(answers(last)[0][1].text,'The same on every day, but the totals of 1 cohort differ');
-    assert.match(lesson({...run,steps:[...run.steps.slice(0,3),last]}),/this time SQL is wrong and not the file/);
+    const all=[...run.steps.slice(0,3),last];
+    assert.match(lesson({...run,steps:all}),/this time SQL is wrong and not the file/);
+    assert.match(told(all,3),/The file has the same days, but SQL reports other totals for 1 cohort\.$/);
   }
   const {steps:late}=at({refunds:'arrival_day'});
   assert.deepEqual([outcome(late.at(-1)),outcome(wrong(late.at(-1),{net_points:13}))],['both','apart']);
   assert.equal(outcome({...run.steps.at(-1),total:[]}),'sql');
+  // A second row for the same cohort is wrong, whatever the first one says.
+  const {total}=run.steps.at(-1), twice=[{...total[0],net_points:12},...total];
+  assert.deepEqual([outcome({...run.steps.at(-1),total:twice}),outcome({...run.steps.at(-1),total:[...total,total[0]]})],['sql','sql']);
   // Two sides that divide for themselves may differ in the last digit of a ratio, and in nothing else.
   const third=[{cohort_day:'2026-01-04',players:3,awards:3,gross_points:10,refunded_points:0,net_points:10,net_points_per_player:10/3}];
   assert.deepEqual([unlike(third,[{...third[0],net_points_per_player:3.3333333333333335+4e-16}]),unlike(third,[{...third[0],net_points_per_player:3.33}])],[[],['2026-01-04']]);
@@ -90,6 +95,9 @@ test('unsafe choices are blamed for what they do, and only then',()=>{
     assert.match(said({...change,...surprise}),/nobody notices/);
   }
   assert.match(said({refunds:'arrival_day'}),/Comparing the two reports finds nothing/);
+  // On the clock of Istanbul, award D stands on 5 January in the file.
+  assert.match(said({day:'session',export:'append'}),/5 January is long written/);
+  assert.match(said({export:'append'}),/4 January is long written/);
   // On the clock of Istanbul the file is complete, and still not what SQL shows.
   assert.match(said({day:'session'}),/but with the days of its own computer/);
   assert.match(said({day:'session',clock:'utc'}),/No row of the file is older than this build/);
@@ -207,6 +215,7 @@ test('an own query is judged by its rows',()=>{
   assert.deepEqual(say({columns,rows:rows.slice(1)}),{ok:false,text:'1 day is not right yet.'});
   assert.equal(say({columns,rows:[...rows,rows[0]]}).ok,false);
   assert.equal(say({columns,rows:[]}).text,'7 days are not right yet.');
+  assert.equal(say({columns,rows:rows.map(row=>row.map(value=>value==='0'?null:value))}).ok,false,'an empty value is no zero');
   assert.match(say({columns:columns.slice(2),rows:[]}).text,/These columns are missing: cohort_day, day_number\./);
 });
 

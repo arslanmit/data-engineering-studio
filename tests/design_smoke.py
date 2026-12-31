@@ -448,7 +448,9 @@ class DesignSmoke(unittest.TestCase):
                 page.wait_for_timeout(50)
                 self.assertEqual(label(), closed, "the closed picture stays with its question")
                 page.locator(".sc-choice").first.click()
-                self.assertEqual(page.evaluate(chosen, place), asked)
+                # The metrics lab keeps its last choice. The picture explains its own example then, until somebody chooses again.
+                self.assertEqual(page.evaluate(chosen, place), other if name == "metrics" else asked)
+                in_lab(asked)
                 before = label()
                 in_lab(other)
                 expect(page.locator(".sc-tools").get_by_role("button", name=choice, exact=True)).to_have_attribute("aria-pressed", "true")

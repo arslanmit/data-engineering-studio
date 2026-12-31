@@ -18,7 +18,8 @@ async function recorded(name) {
  * Some labs offer the same choice as their picture. Then a choice in one of them is a choice in both.
  * lab: a key of the scene and its control in the lab, which is a list, a slider or a group of buttons with a value.
  * knows: the values that the picture can draw, if the lab offers more. With another one in the lab, both stay as they are until the next choice.
- * joins: the lab brings its last choice back by itself, so on a new visit the picture joins the lab and not the other way round.
+ * joins: the lab keeps its last choice by itself. So on a new visit the picture joins the lab, and an answer explains its own example and leaves
+ * the lab alone. The next choice in one of them brings both together.
  * keep: what somebody can set up in the lab and another choice would overwrite.
  * form: the numbers of the lab that the picture draws. place: its element, drawn(state): what the picture shows, take(state, numbers): the new state.
  */
@@ -58,7 +59,7 @@ function together(mount, picture, {lab: links, knows = {}, joins, keep, form}) {
     if (!picture.open || picture.playing) return;
     const before = standing();
     // An answer must not throw away what somebody has set up in the lab. A choice in the picture may.
-    if (owed || setUp() === given) {
+    if (owed || !joins && setUp() === given) {
       telling = true;
       owed = keys.map(choose).includes(false);
       telling = false;
