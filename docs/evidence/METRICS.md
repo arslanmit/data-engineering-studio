@@ -10,21 +10,21 @@ Status: built, and its review is pending. All 12 checks pass here in real contai
 .venv/bin/python -m metrics.acceptance
 ```
 
-[Install the requirements and build the image](../../metrics/README.md#run-it) first. The command starts 23 containers with original synthetic data and a temporary directory. It took between 131 and 194 seconds here. The runs used dbt 1.11.7 and DuckDB 1.5.1 on a local arm64 Docker engine with 512 MB of memory and one CPU per run.
+[Install the requirements and build the image](../../metrics/README.md#run-it) first. The command starts 27 containers with original synthetic data and a temporary directory. It took between 131 and 194 seconds here. The runs used dbt 1.11.7 and DuckDB 1.5.1 on a local arm64 Docker engine with 512 MB of memory and one CPU per run.
 
 | Requirement | How it is tested | Observed |
 | --- | --- | --- |
-| Cohort totals in SQL and in the export | Build loads 1 to 8, then 9, 10 and 11. After each build, a job of its own process writes the cohorts into a CSV file. Read each value as text before it counts, and compare every day and every total with the SQL report. Read each file with a second reader as well | The safe design: equal after each build, for all four combinations of refunds and on both computers. With all refunds, the cohort of 4 January had 8 points left at the end, that of 5 January 30 and that of 7 January 7 |
+| Cohort totals in SQL and in the export | Build loads 1 to 8, then 9, 10 and 11. After each build, a job of its own process writes the cohorts into a CSV file. Compare the form of every line with the rules for the file, then every day and every total with the SQL report. Read each file with a second reader as well | The safe design: equal after each build, for all four combinations of refunds and on both computers. With all refunds, the cohort of 4 January had 8 points left at the end, that of 5 January 30 and that of 7 January 7 |
 | Right numbers | Work out the cohorts from the raw pages and refunds in plain Python, without SQL and without a library that knows time zones | The safe design: both reports were right after each of these builds, and after the 27 builds of the larger feeds |
 | Late refunds | Compare the story with the one in which the refund of award D never came | Only the cohort of 4 January changed, and only on the day of the award: the report of 8 January lowered it from 4 points to 0, and the total from 12 to 8. A refund in two parts ended like a refund in one |
-| UTC boundaries | Put awards into the last and into the first second of a day, in UTC and on four other clocks, and also at the end of a leap year and after a 29 February. Export the same cohorts on computers with these five clocks, from 11 hours behind UTC to 14 hours ahead | The five files were equal byte for byte after all 27 builds. With a definition that asks the computer, five different files came out, and each showed the days of its own clock |
+| UTC boundaries | Put awards into the last and into the first second of a day, in UTC and on four other clocks, and also at the end of a leap year and after a 29 February. Export the same cohorts on computers with these five clocks, from 11 hours behind UTC to 14 hours ahead | The five files held the same rows after all 27 builds. With a definition that asks the computer, five different files came out, and each showed the days of its own clock |
 | Unsafe designs | Run all 128 combinations of three surprises and 16 designs. Compare each day and each total of SQL, each row of the file with its whole date, and the build that wrote it, with a prediction on paper, after every build | 51 ended right and 77 wrong, each in the predicted way. Only the safe design was right with every surprise |
-| Reconciliation | Compare what `reconcile.sql` says about each of the 524 exported files with a second comparison in Python. Both take the totals of SQL from its own table | The same answers. 108 files differed from SQL, in 3,260 numbers |
+| Reconciliation | Compare what `reconcile.sql` says about each of the 532 exported files with a second comparison in Python. Both take the totals of SQL from its own table | The same answers. 108 files differed from SQL, in 3,310 numbers |
 | Tests of the dbt project | Work out after each build which of the tests must fail | Exactly those failed. 16 of the 128 SQL reports in the stories were wrong, and at least one test noticed each of them |
 | Totals of the source | The [ingestion stage](INGESTION.md) counts awards and points with its own SQL, from the same pages | Equal after every build of the safe design |
-| Larger feeds | Three feeds with up to 128 deliveries of 98 awards and up to 100 deliveries of 80 refunds. Nine builds each: they skip loads, come back for them, repeat others, and start again in an empty warehouse | The safe design was right after all 27 builds. In each feed, more than 50 refunds counted. More than 20 did not, because they contradicted themselves or their award was not there |
-| Order and repetition | Fill the raw tables in another order, and start each job twice | The same rows and the same files, byte for byte |
-| Problem | Publish the right reports through a gate that stops failed tests and differences. Then let four problems meet it: a file that differs from SQL, a failed test, an SQL report with wrong totals over right days, and a file with a day in two rows that add up to it. The first one comes from computers with five clocks at once | The right reports passed. The four other runs failed, and their logs named the build and the problem. Readers still saw the snapshot of the run before, and all of its reports and files were right |
+| Larger feeds | Three feeds with up to 128 deliveries of 98 awards and up to 100 deliveries of 80 refunds. Nine builds each: they skip loads, come back for them, repeat others, and start again in an empty warehouse | The safe design was right after all 27 builds. In each feed, more than 50 refunds counted. At least 19 did not, because they contradicted themselves or their award was not there |
+| Order and repetition | Fill the raw tables in another order, and start each job twice | The same rows in every report and in every file |
+| Problem | Publish the right reports through a gate that stops failed tests and differences. Then let six problems meet it: files of five computers that differ from SQL, tests that fail after build 3 and after build 4, an SQL report with wrong totals over right days, a file with a day in two rows that add up to it, and a file with fractions | The right reports passed. The six other runs failed, and their logs named the build and the problem. Readers still saw the snapshot of the run before, and all of its reports and files were right |
 | Nothing left out | Compare the builds, files and tables of each run with its plan, and the raw rows that each build has found with the whole text of the input, before anybody judges them | Every run held all of them once, and the tables of the single stories were those of their last build |
 
 The checks never ask the project whether a report is right. [How the check judges](../../metrics/README.md#how-the-check-judges) lists the witnesses.
@@ -38,8 +38,8 @@ Both reports read one definition. If the job is safe, they make every mistake of
 | Take the day from the session | right | wrong in Istanbul | names each number that differs | none |
 | Append only days after the newest one | right | wrong after a late refund | names each number that differs | none |
 | Book a refund on the day on which it arrives | wrong after a late refund | wrong | finds nothing | `refunds_stay_on_the_day_of_their_award` |
-| Join each part of a refund | wrong after a refund in two parts | wrong | finds nothing | `cohorts_add_up` |
-| Leave out awards that were taken back completely | wrong after a late refund | wrong | finds nothing | `cohorts_add_up`, `cohorts_start_with_the_first_award` and `refunds_stay_on_the_day_of_their_award` |
+| Join each part of a refund | wrong after a refund in two parts | wrong | finds nothing | `cohorts_add_up` and `each_day_shows_its_awards` |
+| Leave out awards that were taken back completely | wrong after a late refund | wrong | finds nothing | `cohorts_add_up`, `cohorts_start_with_the_first_award`, `each_day_shows_its_awards` and `refunds_stay_on_the_day_of_their_award` |
 
 In 19 combinations an unsafe definition meets an unsafe job, and both reports are wrong and differ. A comparison therefore belongs together with questions about the source. The [warehouse stage](WAREHOUSE.md#when-both-builds-agree-and-are-wrong) had found the same about two builds.
 
@@ -84,17 +84,34 @@ The third review ended before a verdict, but the scripts for its experiments lay
 - Six more edits of the evidence were accepted, for example a date that does not exist, a failure with status 0, and runs without a commit.
 - On a phone, only the colour marked the two wrong days in the picture. In the SQL box, an empty text counted as zero. A sentence said that nobody notices one mistake, while another one was noticed. The table showed only the first of two rows for a day.
 
+### Closing review
+
+On 2026-12-31, the owner of the repository decided not to wait for Codex, as in [stage S2](INGESTION.md#closing-review) and [stage S4](RELEASE.md#closing-review). Two Claude agents got the task of the third review for `5025b3a`, which holds the program and the checks of `c55f98b`: one for the acceptance text and the gate, and one for the checks, the evidence, the page and the documents. Neither of them had written any of the code. They belong to the same model family as the owner, so they do not replace Codex.
+
+The first agent passed its half. All twelve checks passed in real containers, and all 23 runs gave the recorded output. With code of its own, the agent worked out the recorded reports of the safe design and 34 runs with feeds of its own. These had 269 builds and 1,345 files. 18 of the runs used the locked dbt outside Docker, and three used real containers. SQL, each file and its own numbers agreed after every build.
+
+The second agent failed the stage. One finding blocked it: two checks compared files byte for byte, although the README lets the rows stand in any order. So they blamed a correct job that writes its rows from the last to the first. The tests had judged such projects with a part of the plan only. The checks compare rows now, and the tests judge every correct project with the whole plan, as the command does. Two kinds of right projects are still blamed, and the README names them.
+
+The other findings of both agents did not block the stage:
+
+- The gate published a day that begins one second late, because no test of the project looked at the awards of each day. `each_day_shows_its_awards` does. A refund that never got into the warehouse still passes the gate, and only the acceptance check notices it.
+- The gate published a file that names `net_points` twice, with other numbers in the second column. It also accepted a blank before each quote and names of columns in capitals. The supervisor compares every line with the rules for the file now, before DuckDB reads it.
+- Broken programs passed every check: one test that only warned, a supervisor that stopped for failed tests of the last build only, a reader that took 0.4 for 0 again, and a report that ended after 30 days. The plan holds a case for each of them now. An export that ends after 100 rows still passes, and so does a supervisor that goes on after a failed job, because it compares the older file with SQL.
+- The page said for 8 of the 128 combinations that a late refund never reaches the file, although it had changed a new row, and it called a cohort absent beside its own points. For 32 combinations it said that both reports show the same cohorts. For changed programs it overlooked a failed test, a fault that was set by hand, and a day whose points stay the same. These sentences are corrected in all three languages.
+- Evidence from the year 2099 and a run from another recording were accepted. They are refused now. The commit that all runs name is still not looked up, and neither are words before a promised sentence.
+- Six sentences in the README and in this record were wrong, for example the number of refunds that do not count and the list of changed files.
+
 ### Experiments of the owner
 
-A script changed one place of the project at a time: names, numbers, conditions, joins, aggregates and whole lines of the SQL, and conditions, operators, constants and statements of the two programs. It gave 923 projects with another model, program or comparison, and 219 with another dbt test. 79 of them still pass. Each one was read, and none of them changes a report of these runs. They change names of folders and files that nobody else reads, words of an error or a comment, what happens after a job has failed, whether a job opens the database for writing, how a staging table keeps a load that comes twice, a time that only an unsafe design uses, or a sum over a single row. Eight of them change the calendar of the warehouse. The stand-in for dbt has none, but a real container notices when it is missing.
+A script changed one place of the project at a time: names, numbers, conditions, joins, aggregates and whole lines of the SQL, and conditions, operators, constants and statements of the two programs. It gave 923 projects with another model, program or comparison, and 219 with another dbt test. 79 of them still pass. Each one was read, and none of them changes a report of these runs. The numbers belong to `c55f98b`, the version before the closing review. The variants change names of folders and files that nobody else reads, words of an error or a comment, what happens after a job has failed, whether a job opens the database for writing, how a staging table keeps a load that comes twice, a time that only an unsafe design uses, or a sum over a single row. Eight of them change the calendar of the warehouse. The stand-in for dbt has none, but a real container notices when it is missing.
 
-`tests/test_metrics_checks.py` breaks the project in 91 ways, and the check that is meant to notice did so each time. A run that breaks off does not count as noticed. Eleven more programs write a file that a careless reader would accept, or numbers that nobody can publish, and their runs have to end there. Seventeen projects that build the same reports in another way pass every check, for example one that keeps the cohorts in a table, one that finds the first award with a window, one that writes the columns and rows of the file in reverse order, and one that lets DuckDB write the file.
+`tests/test_metrics_checks.py` breaks the project in 93 ways, and the check that is meant to notice did so each time. A run that breaks off does not count as noticed. Sixteen more programs write a file that a careless reader would accept, or numbers that nobody can publish, and their runs have to end there. Fifteen projects that build the same reports in another way pass every check of the whole plan, for example one that finds the first award with a window, one that writes the columns and rows of the file in reverse order, and one that lets DuckDB write the file.
 
 A second generator and a second judge, written apart from the first ones, tried 200 random histories with 753 builds, and five clocks exported each of them. The histories held awards in the first and last second of a day, awards with no points and with more than eight billion, refunds that came long before their award, refunds with two contents, and loads that were read again or left behind by a full refresh. No report was wrong. These runs used the stand-in for dbt. The first try lost some refunds, because their ID belonged to a surprise of the exercise. The README names these IDs now.
 
 The unfinished review led to the question which cases no run holds at all. Programs that somebody might really write answered it:
 
-- All awards of the larger feeds had been earned between 5 and 8 January 2026. A definition that subtracts the days of two months passed, and so did one that leaves out older awards. Two pairs of awards lie at the end of a leap year and after a 29 February now. The supervisor gives the warehouse a longer calendar for them.
+- All awards of the larger feeds had been earned in January 2026. A definition that subtracts the days of two months passed, and so did one that leaves out older awards. Two pairs of awards lie at the end of a leap year and at the end of a February with 29 days now. The supervisor gives the warehouse a longer calendar for them.
 - No cohort had ended below zero, so a ratio that stops at zero passed.
 - The gate could look at the last of several files only. One of the stopped runs exports on five clocks now.
 - No test of the dbt project said that a cohort has one row for each day. A definition with two equal rows would have passed the gate, because the file repeats them. `each_day_has_one_row` says it now.
@@ -114,7 +131,7 @@ These experiments had changed the check, the feeds and the project before the fi
 | Stage, owner and reviewer | S7. Owner: Claude (AI agent). Reviewer: Codex (AI agent) |
 | Branch and base revision | `claude/zen-moser-3dd845`, based on `7f2d9a5` |
 | New files | `metrics/`, `site/metrics*`, `tests/test_metrics_*`, `tests/metrics_*.py`, `docs/evidence/metrics.json` and this record |
-| Changed files | `lakehouse/runner/server.py`, `scripts/build_site.py`, `scripts/pictures.py`, `.github/workflows/ci.yml`, `site/stops.js`, `site/scenes-labs.js`, `tests/site_smoke.py`, `tests/languages_smoke.py`, `tests/language_support.py`, `tests/browser_smoke.py`, `tests/design_smoke.py`, `tests/test_missions.py`, `site/lab-scene.js`, two README files and the build plan |
+| Changed files | `lakehouse/runner/server.py`, `scripts/build_site.py`, `scripts/pictures.py`, `.github/workflows/ci.yml`, `site/stops.js`, `site/scenes-labs.js`, `tests/site_smoke.py`, `tests/languages_smoke.py`, `tests/language_support.py`, `tests/browser_smoke.py`, `tests/design_smoke.py`, `tests/test_missions.py`, `site/lab-scene.js`, `site/delivery-nodes.js`, two README files, the design rules in `docs/DESIGN.md` and the build plan |
 | Interfaces affected | The local runner gains `/api/metrics` routes. The map gains a stop after the lesson about growth, and that lesson now leads to it. The warehouse job of the CI also runs the acceptance check of this stage and its broken projects, and the gate job tests its local page. Two machines share the largest job now, because it had come close to its time limit. A picture can follow a lab that offers more choices than it can draw. No program of an earlier stage has changed, so its evidence stays valid |
 | Reproduction | The command above. [Setup and environment](../../metrics/README.md#run-it) |
 | Expected and observed results | The table above. [Recorded manifests](metrics.json) hold the code, input and output digests |
@@ -127,9 +144,9 @@ These results belong to the final code of this change. The Python suite and the 
 
 | Check | Result |
 | --- | --- |
-| `python -m metrics.acceptance`, from a clean clone of `c55f98b` with its own environment | 12 of 12 passed, 23 runs recorded |
-| `STUDIO_TEST_METRICS=1 python -m unittest discover -s tests -p 'test_metrics_*.py'` | 42 passed, with 91 broken projects, 11 whose runs have to end, and 17 harmless changes |
-| `python -m unittest discover -s tests` | 394 tests without a failure. 39 of them were skipped, because they need Docker or dbt or belong to the slow tests above |
+| `python -m metrics.acceptance`, from a clean clone of `6054495` with its own environment | 12 of 12 passed, 27 runs recorded |
+| `STUDIO_TEST_METRICS=1 python -m unittest discover -s tests -p 'test_metrics_*.py'` | 43 passed, with 93 broken projects, 16 whose runs have to end, and 15 harmless changes |
+| `python -m unittest discover -s tests` | 396 tests without a failure. 40 of them were skipped, because they need Docker or dbt or belong to the slow tests above |
 | `site_smoke.py`, the public pages in Chromium | 33 passed |
 | `metrics_smoke.py`, `release_smoke.py`, `warehouse_smoke.py`, `ingestion_smoke.py` and `workspace_smoke.py`, the local pages in Chromium | 16, 12, 10, 13 and 11 passed |
 | `browser_smoke.py`, `academy_smoke.py` and `consent_smoke.py` | 34, 13 and 1 passed |
@@ -140,12 +157,12 @@ These results belong to the final code of this change. The Python suite and the 
 
 ## Open gaps
 
-- Codex has not yet given a verdict on the version after its second review.
+- Codex has not seen the final code. It failed two earlier versions, and its third review ended without a verdict. The closing review was done by Claude agents, which belong to the same model family as the owner.
 - No check kills a job or a build here. The [warehouse stage](WAREHOUSE.md) kills builds, and the [release stage](RELEASE.md) shows how files reach their readers without a part of them.
 - The refunds are a third synthetic source. No earlier stage ingests them, so nothing checks their way into the warehouse.
 - Reports in local days are not covered. They need a definition of their own, and in many places a day with 23 or 25 hours.
 - The definition is a dbt view. The semantic layer of dbt, MetricFlow, is not part of the locked image.
-- The larger feeds hold awards of eight days, at most six cohorts in one report and 14 rows. The check says that a report is right, not that it is cheap.
+- The larger feeds hold awards of ten days, at most six cohorts in one report and 16 rows. The check says that a report is right, not that it is cheap.
 - The tests against broken projects replace dbt by a stand-in. It gave the output digests of the recorded containers, but it knows only the parts of dbt that this project uses.
 - The checks notice only what their cases show. A new variant of a broken project may pass.
 - Outside GitHub Actions, the acceptance check has only run on macOS with Docker Desktop.
