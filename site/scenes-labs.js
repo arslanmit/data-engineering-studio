@@ -1,7 +1,7 @@
 // The pictures of the labs. Recorded numbers come from pictures.json, which scripts/pictures.py builds from the evidence.
 import {createFlow, capacity} from './flow-model.js';
 import {batches} from './lakehouse-batches.js';
-import {glue, LANGUAGES, t} from './languages.js';
+import {every, glue, LANGUAGES, t} from './languages.js';
 import {amount, arrow, bead, box, flag, lamp, line, lines, money, place, text, within} from './scene-kit.js';
 import {calculate, presets} from './sizing.js';
 import {count as exact, language} from './studio-state.js';
@@ -736,6 +736,65 @@ const swap = {
   },
 };
 
+/* ---------- Metrics: where does a late refund count? ---------- */
+
+const date = (iso, month = 'long') => every(code => {
+  const moment = new Date(iso + 'T00:00:00Z');
+  return `${moment.getUTCDate()}${code === 'de' ? '.' : ''} ${moment.toLocaleDateString(LANGUAGES[code].locale, {month, timeZone: 'UTC'})}`;
+});
+const BOOKED = [['award_day', t('on the day of its award', 'am Tag der Belohnung', 'ödülünün gününde')], ['arrival_day', t('on the day it arrives', 'am Tag der Ankunft', 'geldiği gün')]];
+const minus = value => String(value).replace('-', '−');
+/** The day of the newest award that a build has read. In the evening of this day, somebody looks at the report. */
+const evening = (data, build) => data.award_day[build - 1].map(([, day]) => day).sort().at(-1);
+const cohorts = {
+  id: 'cohorts', recorded: true, source: 'recorded', note: t('Each number is what a cohort has left of the points of one day', 'Jede Zahl ist, was einer Kohorte von den Punkten eines Tages bleibt', 'Her sayı, bir kohortun bir günkü puanından kalandır'),
+  ask: t('On 4 January, a player earns 4 points. On 8 January, they are taken back. The report shows how much of each day’s points is left. Which day loses the 4 points?',
+    'Am 4. Januar verdient ein Spieler 4 Punkte. Am 8. Januar werden sie erstattet. Der Bericht zeigt, was von den Punkten jedes Tages übrig ist. Welcher Tag verliert die 4 Punkte?',
+    'Bir oyuncu 4 Ocak’ta 4 puan kazanıyor. Puanlar 8 Ocak’ta geri alınıyor. Rapor, her günün puanından ne kaldığını gösteriyor. 4 puanı hangi gün kaybeder?'),
+  choices: [t('4 January', '4. Januar', '4 Ocak'), t('8 January', '8. Januar', '8 Ocak'), t('None, 4 January is closed', 'Keiner, der 4. Januar ist abgeschlossen', 'Hiçbiri, 4 Ocak kapandı')], right: 0,
+  covered: t('Three cohorts with the points of each day on the evening of 7 January. A refund of 4 points waits beside them.', 'Drei Kohorten mit den Punkten jedes Tages am Abend des 7. Januar. Daneben wartet eine Erstattung von 4 Punkten.', '7 Ocak akşamı üç kohort ve her günün puanı. Yanlarında 4 puanlık bir iade bekliyor.'),
+  start: {build: 3, booked: 'award_day'}, after: {build: 4}, play: {key: 'build', from: 3, to: 4, pace: 1100},
+  lab: {booked: '#controls [name=refunds]'}, knows: {booked: BOOKED.map(([value]) => value)}, joins: true,
+  controls: (state, {data}) => [
+    {kind: 'pick', key: 'booked', label: t('The refund counts', 'Die Erstattung zählt', 'İade sayılır'), options: BOOKED, replay: false},
+    {kind: 'slide', key: 'build', label: t('Evening of', 'Abend am', 'Akşam'), min: 1, max: data.award_day.length, show: build => date(evening(data, build), 'short')},
+  ],
+  draw({build, booked}, {small, width, data, open}) {
+    const end = data.award_day.at(-1), rows = [...new Set(end.map(([cohort]) => cohort))], days = [];
+    for (let day = rows[0]; day <= data.arrived; day = new Date(Date.parse(day) + 864e5).toISOString().slice(0, 10)) days.push(day);
+    const left = small ? 62 : 128, room = (width - left) / days.length, top = 74, step = 50, x = day => left + days.indexOf(day) * room, y = cohort => top + rows.indexOf(cohort) * step;
+    const now = data[booked][build - 1], here = build === data.award_day.length && open, goal = booked === 'award_day' ? data.earned : data.arrived;
+    let svg = text(0, top - 12, t('Cohort', 'Kohorte', 'Kohort'), 's');
+    days.forEach(day => { svg += text(x(day) + room / 2, top - 12, date(day, 'short'), 's', 'middle'); });
+    rows.forEach(cohort => { svg += text(0, y(cohort) + 27, date(cohort, small ? 'short' : 'long'), 'b') + line(`M0 ${y(cohort) + step - 3}H${width}`, 'hair'); });
+    for (const [cohort, day, points] of now) {
+      const wrong = here && booked === 'arrival_day' && cohort === data.earned && [data.earned, data.arrived].includes(day), right = here && booked === 'award_day' && cohort === data.earned && day === data.earned;
+      svg += box(x(day) + 2, y(cohort) + 4, room - 4, step - 12, wrong ? 'bad' : right ? 'good' : 'card', 7) + text(x(day) + room / 2 - (wrong ? 8 : 0), y(cohort) + 28, minus(points), wrong ? 'b stop' : 'b', 'middle');
+      if (wrong) svg += line(`M${x(day) + room / 2 + (small ? 5 : 8)} ${y(cohort) + (small ? 21 : 18)}l8 8m0-8l-8 8`, 'stop');
+    }
+    const wait = [x(data.arrived) + room / 2, 24], spot = [x(goal) + room - (small ? 9 : 14), y(data.earned) + 8];
+    svg += here ? '' : text(wait[0] - 24, 21, t('Refund', 'Erstattung', 'İade'), 'b', 'end') + text(wait[0] - 24, 37, date(data.arrived), 's', 'end');
+    svg += bead('refund', ...(here ? spot : wait), '−' + data.points, here ? (booked === 'award_day' ? 'ok' : 'stop') : 'wait', {r: small && here ? 11 : 14});
+    const said = code => now.map(([cohort, day, points]) => `${date(cohort)[code]}, ${date(day)[code]}: ${minus(points)}`).join('. ');
+    return {svg, height: top + rows.length * step + 4, label: t(`Points left, by cohort and day, on the evening of ${date(evening(data, build)).en}. ${said('en')}.`,
+      `Übrige Punkte je Kohorte und Tag am Abend des ${date(evening(data, build)).de}. ${said('de')}.`, `${date(evening(data, build)).tr} akşamı, kohortlara ve günlere göre kalan puanlar. ${said('tr')}.`)};
+  },
+  tell({build, booked}, {data}) {
+    const last = build === data.award_day.length, first = date(data.earned), late = date(data.arrived), {points} = data;
+    if (!last) return t(`On the evening of ${date(evening(data, build)).en}, the refund has not arrived. The ${points} points of ${first.en} are still there, and the report is right for what is known.`,
+      `Am Abend des ${date(evening(data, build)).de} ist die Erstattung noch nicht da. Die ${points} Punkte vom ${first.de} stehen noch im Bericht, und nach allem, was bekannt ist, stimmt er.`,
+      `${date(evening(data, build)).tr} akşamı iade henüz gelmedi. ${first.tr} gününün ${points} puanı duruyor ve rapor bilinenlere göre doğru.`);
+    const rest = minus(data.award_day.at(-1).find(([cohort, day]) => cohort === data.earned && day === data.earned)[2]);
+    if (booked === 'award_day') return t(`The refund belongs to its award, so the report of ${late.en} lowers ${first.en} to ${rest}. No other day of the older reports changes.`,
+      `Die Erstattung gehört zu ihrer Belohnung. Darum senkt der Bericht vom ${late.de} den ${first.de} auf ${rest}. Kein anderer Tag der älteren Berichte ändert sich.`,
+      `İade, ödülüne aittir. Bu yüzden ${late.tr} raporu ${first.tr} gününü ${rest} puana düşürüyor. Eski raporlardaki başka hiçbir gün değişmiyor.`);
+    const shown = data.arrival_day.at(-1).find(([cohort, day]) => cohort === data.earned && day === data.arrived)[2], total = sum(data.arrival_day.at(-1).filter(([cohort]) => cohort === data.earned).map(([, , left]) => left));
+    return t(`${first.en} keeps ${points} points that nobody has any more. ${late.en} shows ${minus(shown)}, although the player earned ${shown + points} points that day. The total of ${total} is still right, so it hides both.`,
+      `Der ${first.de} behält ${points} Punkte, die niemand mehr hat. Der ${late.de} zeigt ${minus(shown)}, obwohl der Spieler an dem Tag ${shown + points} Punkte verdient hat. Die Summe von ${total} stimmt trotzdem und verdeckt beides.`,
+      `${first.tr} artık kimsede olmayan ${points} puanı koruyor. ${late.tr}, oyuncu o gün ${shown + points} puan kazandığı hâlde ${minus(shown)} gösteriyor. ${total} puanlık toplam yine de doğru ve ikisini de gizliyor.`);
+  },
+};
+
 /* ---------- Technical diagrams: the rule at the door ---------- */
 
 /** The rule of infra/modules/traffic/main.tf. tests/test_design_rules.mjs compares both. */
@@ -817,4 +876,4 @@ const kinds = {
     'Ölçülen sayıyı, çalışıp onu kaydeden bir program verir. Hesaplanan sayı, varsayımları kadar iyidir. Uydurma girdi mantığın doğru olduğunu gösterir, işin büyük olduğunu değil. Sorulmadan önce hangisi olduğunu söyle.'),
 };
 
-export const scenes = {kills, offsets, bookmark, watermark, runs, delta, late, layers, pointer, actives, versions, teams, drift, swap, gate, signals, outage, backlog, topics, kinds};
+export const scenes = {kills, offsets, bookmark, watermark, runs, delta, late, layers, pointer, actives, versions, teams, drift, swap, cohorts, gate, signals, outage, backlog, topics, kinds};

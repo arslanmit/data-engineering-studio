@@ -99,6 +99,7 @@ fi`,
         edge: 'Workflow run and commit',
         detail: 'Python and Chromium, Airflow Bronze scheduling, Scala contract and replay, Terraform lifecycle, isolated Spark/Delta replay, the dbt warehouse backfill and the release gate each report a result. The shown Python command is one check within the full suite.',
         code: `      - name: Verify data pipeline and simulation
+        if: matrix.part == 'python'
         run: python -m unittest discover -s tests -v`,
         file: '.github/workflows/ci.yml',
         evidence: {en: 'All four gates passed on the recorded normal push. In the rehearsal, the Python assertion failed when only two of seven packets qualified.', de: 'Beim aufgezeichneten normalen Push waren alle vier Gates erfolgreich. In der Probe schlug die Python-Assertion fehl, weil nur zwei von sieben Paketen gültig waren.', tr: 'Kaydedilen normal push’ta dört kapının hepsi geçti. Provada yedi veri paketinden yalnızca ikisi uygun çıkınca Python kontrolü başarısız oldu.'},

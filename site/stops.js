@@ -144,7 +144,11 @@ export const stops = [
   lesson('growth', 'decide', 'roas', t('Gaming analytics', 'Gaming Analytics', 'Oyun analitiği'), {
     en: 'One repeated delivery can turn a loss into a gain on paper.',
     de: 'Eine doppelte Zustellung kann auf dem Papier aus Verlust Gewinn machen.',
-    tr: 'Tekrar gelen tek teslimat, zararı kâğıt üzerinde kâra çevirebilir.'}, 'analytics'),
+    tr: 'Tekrar gelen tek teslimat, zararı kâğıt üzerinde kâra çevirebilir.'}, 'metrics'),
+  lab('metrics', 'decide', 'cohorts', t('Cohort Metrics', 'Kohorten-Kennzahlen', 'Kohort Metrikleri'), {
+    en: 'A refund belongs to the day of its award, however late it arrives.',
+    de: 'Eine Erstattung gehört zum Tag ihrer Belohnung, egal wie spät sie ankommt.',
+    tr: 'İade, ne kadar geç gelirse gelsin, ödülünün gününe aittir.'}),
   lesson('ai', 'decide', 'doors', t('AI · MCP · Governance', 'KI · MCP · Governance', 'Yapay zekâ · MCP · Yönetişim'), {
     en: 'An approval opens a draft, never a forbidden table.',
     de: 'Eine Freigabe öffnet einen Entwurf, nie eine verbotene Tabelle.',

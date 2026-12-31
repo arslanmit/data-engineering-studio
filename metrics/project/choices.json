@@ -1,0 +1,24 @@
+{
+  "surprises": {
+    "split_refund": {"true": ["R2", "R3"], "false": ["R4"]},
+    "late_refund": {"true": ["R5"], "false": []}
+  },
+  "clock": ["utc", "istanbul"],
+  "day": {
+    "utc": {},
+    "session": {"macros/day_of.sql": "designs/session_day.sql"}
+  },
+  "refunds": {
+    "award_day": {},
+    "arrival_day": {"models/metrics/cohort_day.sql": "designs/arrival_day.sql"},
+    "join_first": {"models/metrics/cohort_day.sql": "designs/join_first.sql"},
+    "drop_award": {"models/metrics/cohort_day.sql": "designs/drop_award.sql"}
+  },
+  "export": ["replace", "append"],
+  "fault": {
+    "none": {},
+    "gross_total": {"models/metrics/cohort_total.sql": "designs/gross_total.sql"},
+    "split_row": {"export.py": "designs/split_row.py"},
+    "half_point": {"export.py": "designs/half_point.py"}
+  }
+}

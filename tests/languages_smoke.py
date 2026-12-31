@@ -15,6 +15,8 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+from metrics.lab import MetricsLab
+from metrics.lab import project_files as metrics_files
 from pipeline.operations import THRESHOLDS, alerts_for
 from pipeline.operations import run as measure
 from pipeline.reliability import run as recover
@@ -23,6 +25,8 @@ from tests.ingestion_support import FEED
 from tests.browser_smoke import QuietHandler as LocalHandler
 from tests.design_smoke import STRETCH, stops
 from tests.language_support import LANGUAGES
+from tests.metrics_support import evidence as metrics_evidence
+from tests.metrics_support import story_of
 from tests.site_smoke import SLUG, QuietHandler, Server
 from web.server import Studio
 
@@ -32,7 +36,7 @@ OTHERS = LANGUAGES[1:]  # The page of each of them is compared with the English 
 NAMES = """
     a addbatch airflow amazon api apply aqe arslan aws b broker bronze c cd chromium ci cloud coalesce commit cpu dag darwin databricks dataproc dau dbt delta
     dlq docker duckdb emr eur executor gb gc gcp gib gold hash hashicorp hcl http ipynb json jsonl jvm kafka kappa kpi lakehouse lambda main manifest markdown
-    mb merge mib ms null offset parquet pub push python repartition rpo rto scala sh sha shuffle sigkill silver sla slo snowflake spark sql sqlite state
+    d e f g h i j csv mb merge mib ms null offset parquet pub push python repartition rpo rto scala sh sha shuffle sigkill silver sla slo snowflake spark sql sqlite state
     storage sub t terraform topic ui ümit usd utc
 """
 # Words that look the same in English and in another language, and English words that its engineers use. Some mean something else there:
@@ -40,11 +44,11 @@ NAMES = """
 TWINS = {
     "de": """
         adaptive aggregation alternative an analytics app assertion atlas audit backfill backfills backpressure balanced batch batches benchmark
-        benchmarks block broadcast browser buckets budget build bytes cache cents channel checkpoint checkpoints child client clients code commits
-        consumer container credits cursor dashboard dashboards data dbus dead debugging deployment destroy diagnose die dimension disk driver engine
-        engineering event events evolution exactly exchange execution executors exit explorer failover feed fetch filter funnel gaming gate gates heap
-        hot id idempotent ids in ingestion interview job join key keys kill kpis lag lake launch leader left letter letters level live log maximum
-        medallion median micro migration min module modulo nearest negative normal notebook notebooks observability off offline offs offsets once
+        benchmarks block broadcast browser buckets budget build builds bytes cache cast cents channel checkpoint checkpoints child client clients code commits
+        computer consumer container credits cursor dashboard dashboards data dbus dead debugging definition deployment destroy diagnose die dimension disk driver engine
+        engineering event events evolution exactly exchange execution executors exit explorer export failover feed feeds fetch filter funnel gaming gate gates heap
+        hot id idempotent ids in ingestion interview istanbul jan job join key keys kill kpis lag lake launch leader left letter letters level live load loads log london maximum
+        medallion median micro migration min minus module modulo nearest negative normal notebook notebooks observability off offline offs offsets once
         operations parallel parser partition pause payload payloads per performance phase pipeline plan plans portfolio position positive producer
         profile pruning pseudocode publish quality query queue rank rate reader rebalance region release reliability repository resilience restore
         retention retries revision right root run runner s sales salt salting scan scheduler schema server session signal simulation sink skew sleep
@@ -52,7 +56,7 @@ TWINS = {
         team terminal test tests tier time timeout trade traffic travel trigger tuning unpersist update validator variable version volume warehouse
         was watermark watermarks whiteboard worker workers workflow workspace
     """,
-    "tr": "an disk normal on plan program test",
+    "tr": "an at disk normal on plan program test",
 }
 SAME = {language: {word.casefold() for word in (NAMES + words).split()} for language, words in TWINS.items()}
 # How the strip of a lab says that its buttons are still in English.
@@ -62,7 +66,7 @@ TERMS = {"boolean", "broadcast", "channel", "checksum", "cursor", "driver", "exc
          "state", "transaction", "volume", "watermark"}
 # Names that are ordinary words as well. They count only the way they stand here.
 PHRASES = ("Data Engineering Studio", "Traffic Storm", "Pages", "Right(Event)", "Left(InvalidLevel)", "“Exchange”", "events(player, points)",
-           "SELECT", "WITH", "OPTIMIZE", "WRITE", "LIMIT", "Auto Loader", "Unity Catalog", "Lakeflow", "Jobs", "Ctrl / ⌘ + Enter", "rewards-ingestion")
+           "SELECT", "WITH", "OPTIMIZE", "WRITE", "LIMIT", "Auto Loader", "Unity Catalog", "Lakeflow", "Jobs", "Ctrl / ⌘ + Enter", "rewards-ingestion", "players, awards, gross_points")
 # Names inside a sentence that are code: event_id, local[2], evt-042, InvalidLevel, java.lang.String and the path of a file.
 # An ending such as in "Kafka’dan" is no word either.
 CODE = re.compile(r"[’']\w+|\w+\[\d+\]|\b\w+(?:\.\w+){2,}\b|\b[a-z]+-\d+\b|\b(?:[A-Z][a-z]+){2,}\b|[\w./-]+\.(?:py|sql|json|ipynb|txt|scala|tf|sh|yml)\b")
@@ -394,6 +398,91 @@ def ingestion_runner(page):
     yield from answer(page, here + "/progress", reload, ("a run from an earlier visit", {"json": {"active": None}}))
 
 
+def set_metrics(page, clock, split, late, day, refunds, export, guess=""):
+    for name, value in (("clock", clock), ("day", day), ("refunds", refunds), ("export", export), ("prediction", guess)):
+        page.select_option(f"[name={name}]", value)
+    for name, value in (("split_refund", split), ("late_refund", late)):
+        page.locator(f"[name={name}]").set_checked(value)
+
+
+def metrics(page):
+    expect(page.locator("#run")).to_be_enabled()
+    yield "start"
+    page.select_option("#file", "csv")
+    yield "nothing to see yet"
+    # Two runs step by step, and the ends of the others that have more to say.
+    for whole, *choices in (
+        (True, "istanbul", True, True, "utc", "award_day", "replace", "right"), (True, "istanbul", True, True, "session", "drop_award", "append", "both"),
+        (False, "istanbul", False, True, "utc", "arrival_day", "append", "apart"), (False, "utc", True, False, "session", "join_first", "replace", "file"),
+        (False, "istanbul", True, True, "utc", "join_first", "append", "right"), (False, "istanbul", False, False, "session", "award_day", "append"),
+        (False, "utc", False, False, "utc", "drop_award", "append"), (False, "utc", False, False, "utc", "arrival_day", "replace", "file"),
+        (False, "utc", False, False, "utc", "join_first", "replace", "both"), (False, "istanbul", True, True, "utc", "drop_award", "replace"),
+    ):
+        set_metrics(page, *choices)
+        page.click("#run")
+        while whole and page.locator("#next").is_enabled():
+            yield f"{choices}: {page.locator('#position').text_content()}"
+            page.click("#next")
+        if not whole:
+            page.click("#end")
+        yield f"{choices}: result"
+    answered = page.locator("#answered")
+    yield from answer(page, "**/duck-engine.js", lambda: page.click("#ask"), ("no engine file", NOTHING), ("own definition", REAL))
+    page.fill("#sql", "SELECT 1 AS cohort_day")
+    page.click("#ask")
+    expect(answered).to_contain_text("✗", timeout=30_000)
+    yield "missing columns"
+    page.fill("#sql", "SELECT * FROM (SELECT cohort_day, 0 AS day_number, 1 AS players, 1 AS awards, 1 AS gross_points, 0 AS refunded_points, 1 AS net_points "
+              "FROM (SELECT DATE '2026-01-04' AS cohort_day))")
+    page.click("#ask")
+    expect(answered).to_contain_text("7", timeout=30_000)
+    yield "wrong days"
+    page.click("#reset")
+    yield "the definition again"
+
+
+def metrics_runner(page):
+    """The same page on the computer of the learner, where each run starts dbt. The answers of the local server are recorded runs."""
+    request = {"seed": 42, "mode": "story", "clock": "istanbul", "split_refund": True, "late_refund": True, "day": "utc", "refunds": "award_day", "export": "append"}
+    datasets, files = story_of(request), metrics_files()
+    manifest = {**metrics_evidence()["designs"][0]["attempt"]["manifest"], "parameters": request}
+    judged, calm = MetricsLab.summary(None, files | {"parameters.json": json.dumps(request).encode()}, datasets), {"current": None, "last": None, "errors": {}}
+
+    def project(changed=None, rows=None, **summary):
+        """What the server says about a run that has published its rows."""
+        return {**calm, "parameters": request, "current": {"manifest": manifest | (changed or {}), "datasets": rows or datasets, "summary": {**judged, **summary}}}
+
+    def ended(status, reason=None):
+        return {"json": {"project": {**calm, "last": {"attempt": {"manifest": {"status": status}, "reason": reason, "log": ""}}}}}
+
+    def state(active=None, **changes):
+        return {"json": {"projects": [{**calm, "parameters": request, **changes}], "active": active}}
+
+    expect(page.locator("#run")).to_be_enabled()  # The page has asked this server and got no answer.
+    here, reload = "**/api/metrics", lambda: page.reload(wait_until="commit")
+    yield from answer(page, here, reload, ("not open", {"status": 503, "json": {"error": "The local workspace could not be opened. Check the runner's terminal output."}}),
+                      ("first visit", state(parameters=request | {"refunds": "own_1"})))
+    page.select_option("#file", "log")
+    yield "no log"
+    page.select_option("[name=refunds]", "award_day")
+    unread = [{**file, "text": "?"} for file in datasets["exports"]]
+    unjudged = [{**build, "files": [{"clock": "istanbul", "export": "append", "rows": None, "problem": "Its columns are ?."}]} for build in judged["builds"]]
+    yield from answer(page, here + "/run", lambda: page.click("#run"),
+                      ("failed", ended("failed", "The program exited with status 1.")), ("too slow", ended("timed_out")), ("cancelled", ended("cancelled")),
+                      ("nothing", {"json": {"project": calm}}), ("something else", {"json": {"project": {**project(), "current": {**project()["current"], "summary": None}}}}),
+                      ("busy", {"status": 409, "json": {"error": "Wait for the active cell or workspace run to finish."}}),
+                      ("no words", {"status": 500, "json": {}}), ("no answer to read", {"body": "?"}), ("no answer", NOTHING),
+                      ("another program", {"json": {"project": project({"code": {"digest": "another"}})}}),
+                      ("a file that nobody can read", {"json": {"project": project(rows={**datasets, "exports": unread}, builds=unjudged)}}))
+    page.click("#end")
+    yield "the result without a file"
+    failed = ended("failed", "The program exited with status 1.")["json"]["project"]["last"]
+    yield from answer(page, here, reload, ("the last result is something else", state(**{**project(), "current": {**project()["current"], "summary": None}})),
+                      ("a failed run after a good one", state(**{**project(), "last": failed})))
+    page.route(re.compile("/api/metrics$"), lambda route: route.fulfill(**state(active={"project": "rewards-metrics"}, **project())))
+    yield from answer(page, here + "/progress", reload, ("a run from an earlier visit", {"json": {"active": None}}))
+
+
 def simulator(page):
     def onward(name):
         """From here to the end, or to the question that the learner has to answer first."""
@@ -599,12 +688,12 @@ def lakehouse(page):
 
 
 # Every lab that is not on the list ENGLISH in site/stops.js.
-WALKS = {"architecture": architecture, "ingestion": ingestion, "simulator": simulator, "execution": execution, "notebook": notebook, "lakehouse": lakehouse,
+WALKS = {"architecture": architecture, "ingestion": ingestion, "metrics": metrics, "simulator": simulator, "execution": execution, "notebook": notebook, "lakehouse": lakehouse,
          "operations": operations, "streaming": streaming, "resilience": resilience, "reliability": reliability}
 # The local Studio runs these labs itself and has other words for that. The test gives the measured answers, so that both walks see the same numbers.
 LOCAL = {"operations": partial(operations, data="**/api/operations"), "reliability": partial(reliability, data="**/api/reliability")}
 # lakehouse/runner/server.py serves the public site from the root of this computer, and these labs then ask it to run something.
-RUNNER = {"ingestion": ingestion_runner, "notebook": notebook_runner}
+RUNNER = {"ingestion": ingestion_runner, "metrics": metrics_runner, "notebook": notebook_runner}
 # 5.2 s and 3.1 % have an English point. 1.391 ms is a thousand, and a version such as 4.0.3 is no number.
 POINT = {"de": r"(?<![\d.])\d+\.\d{1,2}\s?(?:s|ms|min|GB|MB|%|\$)(?!\w)", "tr": r"(?<![\d.])\d+\.\d{1,2} (?:sn|ms|dk|GB|\$)|%\d+\.\d{1,2}\b"}
 

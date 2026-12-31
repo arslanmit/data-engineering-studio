@@ -20,6 +20,7 @@ FILES = (
     "ingestion.html", "ingestion.js", "ingestion-story.js", "ingestion.css",
     "warehouse.html", "warehouse.js", "warehouse-story.js", "warehouse.css",
     "release.html", "release.js", "release-story.js", "release-digest.js", "release.css",
+    "metrics.html", "metrics.js", "metrics-story.js", "metrics.css",
     "runner-words.js", "session.js", "execution.html", "execution.js", "execution.css",
     "notebook.html", "notebook.js", "notebook.css", "spark-dag.js", "spark-dag.css",
     "lakehouse.html", "lakehouse.css", "lakehouse.js",
@@ -94,6 +95,29 @@ def release_page():
     }
 
 
+def metrics_page():
+    """Collect what the metrics page shows. The host says what both reports had to show, so the page never has to work it out."""
+    from metrics import acceptance, lab, reconcile
+
+    recorded = acceptance.validate_evidence(json.loads((ROOT / "docs/evidence/metrics.json").read_text(encoding="utf-8")))
+    runs, files = acceptance.unpack(recorded), lab.project_files()
+    cases = [reconcile.judge(story, *lab.raw_rows(files, chosen)) for chosen, story in acceptance.told(runs["designs"][0])]
+    for case in cases:
+        case["builds"] = [{name: build[name] for name in ("cohort_day", "cohort_total")} for build in case["builds"]]
+    texts = {export["text"] for run in recorded["designs"] for export in run["datasets"]["exports"]}
+    names = sorted((name for name in files if not name.startswith("input/")), key=lambda name: (
+        "metrics/" not in name, "designs/" not in name, name))
+    own = {path.relative_to(lab.OWN).as_posix() for path in lab.OWN.rglob("*") if path.is_file()}
+    return {
+        # The evidence stores equal rows once. "read" names an exported file by its place there.
+        "evidence": recorded, "checks": {check.__name__: label for check, label in acceptance.CHECKS.items()},
+        "choices": lab.DECISIONS, "cases": cases, "outcomes": acceptance.outcome_table(runs),
+        "read": {number: {"rows": reconcile.read_export(recorded["pool"][number])} for number in sorted(texts)},
+        "sources": {**{f"project/{name}": files[name].decode("utf-8") for name in names if name in own and not name.endswith(".json")},
+                    **{name: (ROOT / "metrics" / name).read_text(encoding="utf-8") for name in ("reconcile.py", "acceptance.py")}},
+    }
+
+
 def modules(every_choice=False):
     """Return the modules that pages import and that no source file has: the missions and the purchase fixture."""
     from scripts.public_missions import build_missions
@@ -154,6 +178,7 @@ def build(output):
     }), encoding="utf-8")
     (output / "warehouse.json").write_text(json.dumps(warehouse_page()), encoding="utf-8")
     (output / "release.json").write_text(json.dumps(release_page(), separators=(",", ":")), encoding="utf-8")
+    (output / "metrics.json").write_text(json.dumps(metrics_page(), separators=(",", ":")), encoding="utf-8")
     from scripts.analytics_assets import ASSETS, payload
     (output / "vendor").mkdir()
     (output / "analytics.json").write_bytes(payload())

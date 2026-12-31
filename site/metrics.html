@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en" class="studio"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title data-de="Kohorten-Kennzahlen · Ümit Arslan" data-tr="Kohort Metrikleri · Ümit Arslan">Cohort Metrics · Ümit Arslan</title>
+<link rel="stylesheet" href="./lakehouse.css"><link rel="stylesheet" href="./execution.css"><link rel="stylesheet" href="./workspace.css"><link rel="stylesheet" href="./ingestion.css"><link rel="stylesheet" href="./metrics.css">
+<link rel="stylesheet" href="./studio-look.css">
+<script type="module" src="./studio-shell.js"></script><script type="module" src="./lab-scene.js"></script>
+<script type="module" src="./metrics.js"></script>
+<header class="st-bar" id="studio-bar"><a class="st-name" href="./"><strong>Ümit Arslan</strong></a></header>
+<nav class="st-strip" id="studio-strip"></nav>
+<main>
+<div class="st-tools"><a href="./ingestion.html" data-de="Ingestion" data-tr="Veri alımı">Ingestion</a><a href="./warehouse.html" data-de="Warehouse" data-tr="Veri ambarı">Warehouse</a><a href="./release.html" data-de="Release" data-tr="Yayın kapısı">Release</a><a href="./analytics.html" data-de="SQL-Aufgaben" data-tr="SQL alıştırmaları">SQL exercises</a><a href="#checks" data-de="Abnahme" data-tr="Kabul kaydı">Acceptance</a><button id="present" aria-pressed="false" data-de="Präsentation" data-tr="Sunum görünümü">Presenter view</button></div>
+<small data-de="KENNZAHLEN / KOHORTEN, ERSTATTUNGEN UND UTC" data-tr="METRİKLER / KOHORTLAR, İADELER VE UTC">METRICS / COHORTS, REFUNDS AND UTC</small>
+<h1 data-de="Zwei Berichte, eine Definition. Stimmen sie?" data-tr="İki rapor, tek tanım. Peki doğrular mı?">Two reports, one definition. Are they right?</h1>
+<p id="mode" role="status" data-de="Lädt …" data-tr="Yükleniyor…">Loading…</p>
+<div class="st-scene"></div>
+<section aria-labelledby="run-title">
+<h2 id="run-title" data-de="01 / Wähle, tippe, starte" data-tr="01 / Seç, tahmin et, çalıştır">01 / Choose, predict and run</h2>
+<p data-de="Eine Kohorte sind alle Spieler, die ihre erste Belohnung am selben Tag bekommen haben. Wie viele Punkte hat jede Kohorte noch? Ein Team liest das mit SQL im {0:Warehouse}. Ein anderes Team bekommt eine CSV-Datei, die ein Job nach jedem Build schreibt. Beide lesen dieselbe Definition." data-tr="Kohort, ilk ödülünü aynı gün kazanan oyunculardır. Her kohortun kaç puanı kaldı? Bir ekip bunu SQL ile {0:veri ambarından} okuyor. Başka bir ekip, her derlemeden sonra bir işin yazdığı CSV dosyasını alıyor. İkisi de aynı tanımı kullanıyor.">A cohort is all players who earned their first award on the same day. How many points does each cohort have left? One team reads this with SQL from the <a href="./warehouse.html">warehouse</a>. Another team gets a CSV file, which a job writes after every build. Both read the same definition.</p>
+<form id="controls">
+<fieldset><legend data-de="Was passiert" data-tr="Neler oluyor?">What happens</legend>
+<label><span data-de="Der Export läuft auf einem Computer in" data-tr="Dosyayı yazan bilgisayar">The export runs on a computer in</span> <select name="clock"><option value="istanbul" data-de="Istanbul, UTC+3" data-tr="İstanbul’da, UTC+3">Istanbul, UTC+3</option><option value="utc" data-de="London, UTC" data-tr="Londra’da, UTC">London, UTC</option></select></label>
+<label><input type="checkbox" name="split_refund" checked> <span data-de="Belohnung H wird in zwei Teilen erstattet" data-tr="H ödülü iki parçada iade edilsin">Award H is refunded in two parts</span></label>
+<label><input type="checkbox" name="late_refund" checked> <span data-de="Belohnung D wird erst vier Tage später erstattet" data-tr="D ödülü ancak dört gün sonra iade edilsin">Award D is refunded four days late</span></label>
+</fieldset>
+<fieldset><legend data-de="Deine Definition und dein Job" data-tr="Senin tanımın ve işin">Your definition and your job</legend>
+<label><span data-de="Der Tag einer Belohnung ist" data-tr="Ödülün günü">The day of an award is</span> <select name="day"><option value="utc" data-de="der UTC-Tag" data-tr="UTC günüdür">the UTC day</option><option value="session" data-de="der Tag der Session" data-tr="oturumun günüdür">the day of the session</option></select></label>
+<label><span data-de="So zählt eine Erstattung" data-tr="İade nasıl sayılır">How a refund counts</span> <select name="refunds"><option value="award_day" data-de="am Belohnungstag" data-tr="ödülünün gününde">on its award’s day</option><option value="arrival_day" data-de="am Ankunftstag" data-tr="geldiği gün">on its arrival day</option><option value="join_first" data-de="einzeln verknüpft" data-tr="parça parça bağlı">joined part by part</option><option value="drop_award" data-de="löscht die Belohnung" data-tr="ödülünü tümden siler">removes its award</option></select></label>
+<label><span data-de="Der Job schreibt" data-tr="İş şunu yazar">The job writes</span> <select name="export"><option value="replace" data-de="jede Zeile neu" data-tr="her satırı yeniden">every row again</option><option value="append" data-de="nur neue Tage" data-tr="sadece yeni günleri">only new days</option></select></label>
+<label><span data-de="Dein Tipp" data-tr="Tahminin">Your prediction</span> <select name="prediction"><option value="" data-de="Noch unsicher" data-tr="Henüz emin değilim">Not sure yet</option><option value="right" data-de="Beide stimmen" data-tr="İkisi de doğru">Both are right</option><option value="file" data-de="Nur SQL stimmt" data-tr="Yalnızca SQL doğru">Only SQL is right</option><option value="both" data-de="Falsch, aber gleich" data-tr="İkisi yanlış ama aynı">Wrong, but the same</option><option value="apart" data-de="Falsch und verschieden" data-tr="İkisi yanlış ve farklı">Wrong and different</option></select></label>
+</fieldset>
+<button id="run" disabled data-de="Ausführen" data-tr="Çalıştır">Run</button>
+</form>
+<p id="running" hidden></p>
+</section>
+<section id="story" aria-labelledby="story-title">
+<header><h2 id="story-title" data-de="02 / Vergleiche die Berichte nach jedem Build" data-tr="02 / Her derlemeden sonra raporları karşılaştır">02 / Compare the reports after every build</h2><span id="shown"></span></header>
+<ul id="arrived" aria-label="What has arrived" data-de-aria-label="Was angekommen ist" data-tr-aria-label="Yeni gelenler"></ul>
+<div id="reports">
+<div><h3 data-de="SQL im Warehouse" data-tr="Ambardaki SQL">SQL in the warehouse</h3><div class="wide" tabindex="0" role="region" aria-label="SQL report" data-de-aria-label="SQL-Bericht" data-tr-aria-label="SQL raporu"><table id="sql-report"></table></div></div>
+<div><h3 data-de="Die Datei" data-tr="Dosya">The file</h3><div class="wide" tabindex="0" role="region" aria-label="Exported file" data-de-aria-label="Exportierte Datei" data-tr-aria-label="Dışa aktarılan dosya"><table id="file-report"></table></div></div>
+</div>
+<ul id="legend" aria-label="Legend" data-de-aria-label="Legende" data-tr-aria-label="İşaretler"></ul>
+<div id="stepper">
+<div class="rail"><button id="back" type="button" disabled data-de="Zurück" data-tr="Geri">Back</button><input id="step" type="range" min="1" max="1" value="1" aria-label="Build" data-de-aria-label="Build" data-tr-aria-label="Derleme" disabled><button id="next" type="button" disabled data-de="Weiter" data-tr="İleri">Next</button><button id="end" type="button" disabled data-de="Ergebnis" data-tr="Sonuç">Result</button><output id="position" for="step"></output></div>
+<p id="told" role="status" data-de="Tippe zuerst, dann starte den Lauf." data-tr="Önce sonucu tahmin et, sonra çalıştır.">Predict the result, then run.</p>
+</div>
+</section>
+<section aria-labelledby="result-title">
+<header><h2 id="result-title" data-de="03 / Frag die Rohdaten" data-tr="03 / Ham satırlara sor">03 / Ask the raw rows</h2><span id="verdict"></span></header>
+<p id="pending" data-de="Der Vergleich erscheint beim letzten Build." data-tr="Karşılaştırma son derlemede açılır.">The comparison appears at the last build.</p>
+<div id="result" hidden>
+<h3 data-de="Was hat jede Kohorte noch?" data-tr="Her kohortun nesi kaldı?">What does each cohort have left?</h3>
+<p data-de="Die erste Spalte ist in Python aus den rohen Belohnungen und Erstattungen berechnet. Sie nutzt kein SQL aus dem Projekt." data-tr="İlk sütun, ham ödül ve iade satırlarından Python ile hesaplanır. Projenin SQL’ini kullanmaz.">The first column is worked out in Python from the raw awards and refunds. It uses no SQL of the project.</p>
+<div class="wide"><table id="totals"></table></div>
+<p id="cells"></p>
+<h3 data-de="Hättest du es bemerkt?" data-tr="Fark eder miydin?">Would you have noticed?</h3>
+<p data-de="Außerhalb einer Übung reicht dir niemand die richtigen Zahlen. Die erste Frage vergleicht die beiden Berichte. Die anderen drei sind Tests im dbt-Projekt und vergleichen SQL mit dem Sternschema." data-tr="Gerçek hayatta doğru sayıları sana kimse vermez. İlk soru iki raporu karşılaştırır. Diğer üçü dbt projesindeki testlerdir ve SQL’i yıldız şemayla karşılaştırır.">Outside an exercise, nobody hands you the right numbers. The first question compares the two reports. The other three are tests of the dbt project, and compare SQL with the star schema.</p>
+<div class="wide"><table id="answers"></table></div>
+<p id="lesson"></p>
+<p id="changed" data-de="Bei diesem Lauf war das Projekt oder die Eingabe geändert. Der Vergleich oben stimmt trotzdem, aber die Erklärungen der Übung passen nicht dazu." data-tr="Bu koşuda proje ya da girdi değiştirilmişti. Yukarıdaki karşılaştırma yine geçerli, ama alıştırmanın açıklamaları bu koşuya uymuyor.">This run used a changed project or other input. The comparison above still holds, but the explanations of the exercise do not apply.</p>
+<div id="explained">
+<ul id="decision" aria-label="What this means for the design" data-de-aria-label="Was das für den Entwurf bedeutet" data-tr-aria-label="Bunun tasarım için anlamı"></ul>
+<h3 data-de="Alle Entwürfe mit denselben Ereignissen" data-tr="Aynı olaylarda bütün tasarımlar">Every design with the same events</h3>
+<p id="overview"></p>
+<div class="wide"><table id="map"></table></div>
+</div>
+</div>
+</section>
+<section aria-labelledby="ask-title">
+<header><h2 id="ask-title" data-de="04 / Schreib die Definition selbst" data-tr="04 / Tanımı kendin yaz">04 / Write the definition yourself</h2><span data-de="DuckDB in diesem Browser" data-tr="Bu tarayıcıdaki DuckDB">DuckDB in this browser</span></header>
+<p data-de="Hier steht die Definition des Laufs oben, ohne dbt. Sie liest die Tabellen {0} und {1} nach dem letzten Build. Ändere sie, bis jeder Tag stimmt, oder schreib deine eigene. Nichts verlässt deinen Browser." data-tr="Burada yukarıdaki koşunun tanımı dbt’siz hâliyle duruyor. Son derlemeden sonraki {0} ve {1} tablolarını okuyor. Her gün doğru çıkana kadar değiştir ya da kendininkini yaz. Tarayıcından hiçbir şey çıkmaz.">This is the definition of the run above, without dbt. It reads the tables <code>fct_award</code> and <code>refund</code> after the last build. Change it until every day is right, or write your own. Nothing leaves your browser.</p>
+<p id="zones" data-de="Die Datenbank im Browser kennt keine Zeitzonen. Darum steht hier der UTC-Tag, auch wenn du oben den Tag der Session gewählt hast." data-tr="Tarayıcıdaki veritabanı saat dilimlerini bilmez. Bu yüzden yukarıda oturumun gününü seçsen de burada UTC günü yazıyor." hidden>The database of the browser knows no time zones. So the UTC day stands here, although you have chosen the day of the session above.</p>
+<textarea id="sql" aria-label="Definition" data-de-aria-label="Definition" data-tr-aria-label="Tanım" spellcheck="false" rows="16"></textarea>
+<div class="rail"><button id="ask" type="button" disabled data-de="Prüfen" data-tr="Denetle">Check</button><button id="reset" type="button" data-de="Zurücksetzen" data-tr="Sıfırla">Reset</button></div>
+<p id="answered" role="status" data-de="Starte zuerst einen Lauf, er liefert die Tabellen." data-tr="Tablolar için önce bir kez çalıştır.">Run once to get tables.</p>
+<div class="wide"><table id="found" lang="en"></table></div>
+</section>
+<section id="checks" aria-labelledby="checks-title">
+<header><h2 id="checks-title" data-de="Abnahmeprotokoll" data-tr="Kabul kaydı">Acceptance record</h2><a href="./metrics.json" data-de="Nachweis ↗" data-tr="Kanıt ↗">Evidence ↗</a></header>
+<p id="recorded"></p>
+<ul id="checklist"></ul>
+<p data-de="Die Prüfungen fragen nie das Projekt, ob ein Bericht stimmt. Sie prüfen jeweils nur einen Job in einem Container. Ein Job, der mitten im Schreiben stirbt, und Berichte in Ortszeit gehören nicht zu diesem Protokoll." data-tr="Kontroller, bir raporun doğru olup olmadığını projeye hiç sormaz. Her seferinde tek bir kapsayıcıda tek bir işi denerler. Yazarken ölen bir iş ve yerel saatle hazırlanan raporlar bu kaydın dışındadır.">The checks never ask the project whether a report is right. They try only one job at a time, in one container. A job that dies while it writes, and reports in local time, are outside this record.</p>
+</section>
+<section id="code" aria-labelledby="code-title">
+<header><h2 id="code-title" data-de="Quellcode und Zeilen" data-tr="Kod ve satırlar">Source and rows</h2><label><span data-de="Anzeigen" data-tr="Göster">Show</span> <select id="file"></select></label></header>
+<pre id="source" tabindex="0"></pre>
+<p><a href="https://github.com/arslanmit/data-engineering-studio/tree/main/metrics" data-de="Lauf nachstellen ↗" data-tr="Bu koşuyu kendin yap ↗">Reproduce this run ↗</a></p>
+</section>
+</main>
+<div class="st-next" id="studio-next" role="navigation"></div>
+</html>

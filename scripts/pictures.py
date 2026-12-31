@@ -163,6 +163,25 @@ def swap():
     return found
 
 
+def cohorts():
+    """The points that each day of each cohort has left after each build, for two ways to book the late refund."""
+    from metrics import acceptance, lab
+    runs = {run["request"]["refunds"]: run for run in acceptance.unpack(read(EVIDENCE / "metrics.json"))["designs"]
+            if run["request"]["day"] == "utc"}
+    chosen = {"split_refund": False, "late_refund": True}
+    pages, refunds = lab.raw_rows(lab.project_files(), chosen)
+    award = next(row for page in pages for row in json.loads(page["body"])["deliveries"] if row["event_id"] == "D")
+    refund = next(row for row in refunds if row["event_id"] == "D")
+
+    def left(run):
+        story = next(story for case, story in acceptance.told(run) if case == chosen)
+        return [[[row["cohort_day"], str(date.fromisoformat(row["cohort_day"]) + timedelta(row["day_number"])), row["net_points"]]
+                 for row in report["cohort_day"]] for _, report, _ in story]
+
+    return {"points": refund["points"], "earned": award["event_time"][:10], "arrived": refund["ingested_at"][:10],
+            **{name: left(runs[name]) for name in ("award_day", "arrival_day")}}
+
+
 def kinds():
     """The measured numbers of the atlas picture, and the players of the invented game."""
     lost = [names for names in kills()["before_data"]["lost"]]
@@ -180,7 +199,7 @@ def signals():
 
 
 def pictures(reports=None):
-    scenes = {make.__name__: make() for make in (kills, offsets, watermark, runs, delta, pointer, actives, teams, drift, swap, signals, kinds)}
+    scenes = {make.__name__: make() for make in (kills, offsets, watermark, runs, delta, pointer, actives, teams, drift, swap, cohorts, signals, kinds)}
     return {**scenes, "late": late(reports)}
 
 

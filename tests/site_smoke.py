@@ -19,6 +19,7 @@ from scripts.build_site import build
 from scripts.site_look import LOOK
 from tests.language_support import speak, untranslated
 from tests.workspace_support import ROOT, WIDE_TEXT
+from metrics.acceptance import CHECKS as METRICS_CHECKS
 from warehouse.acceptance import CHECKS as WAREHOUSE_CHECKS
 from warehouse.lab import questions
 from workspace_runner.acceptance import CHECKS
@@ -470,6 +471,97 @@ class SiteSmoke(unittest.TestCase):
         page.wait_for_timeout(1500)
         expect(answered).to_have_text("The tables of the run above are ready.")
         expect(found.locator("tr")).to_have_count(0)
+
+    def test_metrics_replay(self):
+        page = self.browser.new_page(viewport={"width": 390, "height": 844})
+        self.addCleanup(page.close)
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(self.url + "metrics.html")
+        expect(page.locator("#mode")).to_contain_text("starts no container")
+        expect(page.locator("#checklist li")).to_have_count(len(METRICS_CHECKS))
+        expect(page.locator("#ask")).to_be_disabled()
+        page.select_option("[name=prediction]", "right")
+        page.press("#run", "Enter")
+        told, step = page.locator("#told"), page.locator("#step")
+        expect(told).to_contain_text("Build 1 reads loads 1 to 8.")
+        expect(step).to_be_focused()
+        expect(page.locator("#arrived li")).to_have_count(4)
+        for key in ("ArrowRight", "ArrowRight", "ArrowLeft"):
+            page.keyboard.press(key)
+        expect(told).to_contain_text("In SQL, only new days are added.")
+        expect(page.locator("#arrived .refund-in")).to_have_text("Refund R1takes 1 point back from award F")
+        page.evaluate("document.activeElement.blur()")
+        page.keyboard.press("ArrowRight")
+        page.keyboard.press("ArrowRight")
+        expect(told).to_contain_text("the cohort of 4 January has 0 instead of 4 points left from 4 January")
+        expect(page.locator("#verdict")).to_have_text("✓ Both reports are right. You predicted this.")
+        expect(page.locator("#totals tr").nth(1)).to_have_text("4 January" + "8 points8 per player" * 3)
+        expect(page.locator("#sql-report .fresh i")).to_have_text(["new", "new"])  # A colour alone would not say it.
+        expect(page.locator("#reports .differs, #reports .wrong")).to_have_count(0)
+        expect(page.locator("#changed")).to_be_hidden()
+        for day, refunds, export, verdict, sql, file, shown in (
+                ("session", "award_day", "replace", "Only SQL is right", 0, 6, "designs/session_day.sql"),
+                ("utc", "award_day", "append", "Only SQL is right", 0, 1, "models/metrics/cohort_day.sql"),
+                ("utc", "arrival_day", "append", "Both are wrong, and they agree", 2, 2, "designs/arrival_day.sql"),
+                ("utc", "join_first", "replace", "Both are wrong, and they agree", 1, 1, "designs/join_first.sql"),
+                ("utc", "drop_award", "append", "Both are wrong, and they differ", 5, 3, "designs/drop_award.sql")):
+            page.select_option("[name=day]", day)
+            page.select_option("[name=refunds]", refunds)
+            page.select_option("[name=export]", export)
+            page.click("#run")
+            expect(page.locator("#file")).to_have_value("project/" + shown)
+            page.click("#end")
+            expect(page.locator("#verdict")).to_contain_text("✗ " + verdict)
+            expect(page.locator("#sql-report .wrong")).to_have_count(sql)
+            expect(page.locator("#file-report .wrong")).to_have_count(file)
+            expect(page.locator("#answers .bad").first).to_be_visible()
+            expect(page.locator("#map .now")).to_have_count(1)
+            for _, truth, *reports in (row.locator("th, td").all_text_contents() for row in page.locator("#totals tr").all()[1:]):
+                self.assertNotIn("not there" if truth != "not there" else "✗ not there", reports)
+        page.add_style_tag(content=WIDE_TEXT)
+        for width in (320, 390, 768, 1366):
+            page.set_viewport_size({"width": width, "height": 900})
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width)
+        self.assertEqual(errors, [])
+
+    def test_an_own_definition_runs_in_the_browser(self):
+        page = self.browser.new_page()
+        self.addCleanup(page.close)
+        page.goto(self.url + "metrics.html")
+        page.select_option("[name=refunds]", "join_first")
+        page.click("#run")
+        ask, answered, found = page.locator("#ask"), page.locator("#answered"), page.locator("#found")
+        ask.click()
+        expect(answered).to_have_text("✗ 1 row is not right yet.", timeout=30_000)
+        expect(found.locator("tr")).to_have_count(8)
+        # The learner adds the parts up before the join.
+        definition = page.input_value("#sql").replace("select event_id, points\n    from refund\n    where state = 'counts'\n)",
+                                                      "select event_id, sum(points) as points from refund where state = 'counts' group by event_id)")
+        page.fill("#sql", definition + ";")
+        ask.focus()
+        page.keyboard.press("Enter")
+        expect(answered).to_have_text("✓ Every one of the 7 rows is right.", timeout=30_000)
+        expect(ask).to_be_focused()
+        # Another run gives the box its own tables, but it keeps what somebody has written.
+        page.uncheck("[name=late_refund]")
+        page.select_option("[name=day]", "session")
+        page.click("#run")
+        expect(answered).to_have_text("The tables of the run above are ready.")
+        expect(found.locator("tr")).to_have_count(0)
+        self.assertEqual(page.input_value("#sql"), definition + ";")
+        ask.click()
+        expect(answered).to_have_text("✓ Every one of the 7 rows is right.", timeout=30_000)
+        for query, answer in (("-- mine\nSELECT cohort_day FROM cohort", 'Table with name cohort does not exist'),
+                              ("SELECT 1 AS cohort_day, 0 AS day_number", "✗ These columns are missing: players, awards, gross_points, refunded_points, net_points."),
+                              ("DROP TABLE refund", "DuckDB stopped")):
+            page.fill("#sql", query)
+            ask.click()
+            expect(answered).to_contain_text(answer, timeout=30_000)
+        page.click("#reset")
+        self.assertIn("select event_id, points\n", page.input_value("#sql"))
+        self.assertNotIn("time zone", page.input_value("#sql"))
+        expect(page.locator("#zones")).to_be_visible()
 
     def release_page(self, width):
         page = self.browser.new_page(viewport={"width": width, "height": 844})
