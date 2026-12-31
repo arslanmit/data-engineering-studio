@@ -46,10 +46,10 @@ Each story builds production first. Its worker takes two deliveries and then wai
 | `state` Somebody builds staging | `state` Where does Terraform keep its list? | `own_state`: a folder, a state and a key for each environment | `workspaces`: one folder with a workspace for each environment. It works until somebody forgets to switch. Then Terraform finds production in the list and staging in the code. It removes production with its ledger and builds staging instead |
 | | | | `one_state`: one folder and one state. The same happens without any mistake |
 | `theft` A stranger runs code inside the worker of staging | `rights` What may the worker do in the cluster? | `none`: it gets no key at all, because it needs none | `edit`: the stranger reads the password of staging, starts a program there and stops the worker |
-| | | | `cluster_admin`: the stranger opens all nine doors and deletes production with its ledger |
+| | | | `cluster_admin`: the stranger opens all nine doors and deletes the worker and the ledger of production |
 | `restart` The worker of staging stops after two awards | `ledger` Where does it write? | `volume`: on a disk that belongs to the environment | `empty_dir`: in a folder that belongs to the pod |
 | | | | `container`: in the file system of the container |
-| `teardown` Staging is not needed any more | `teardown` How does it go? | `destroy`: `terraform destroy` with its state | `by_hand`: somebody deletes the deployment. The password, the claim and the data stay |
+| `teardown` Staging is not needed any more | `teardown` How does it go? | `destroy`: `terraform destroy` with its state | `by_hand`: somebody deletes the deployment. The program, the password, the claim and the data stay |
 | | | | `empty_state`: `terraform destroy` on a new computer without the setting of the state. It reports success, removes nothing, and the worker goes on |
 
 `slip` belongs to `state`: the operator means staging, but the hands are still in the place of production. With `own_state` this is the folder of production, and the key of staging does not open its state. Terraform ends with an error, and staging is not built. With `workspaces` it is the workspace of production. With `one_state` there is no other place, so the slip changes nothing.
@@ -95,7 +95,7 @@ The state has a room of its own because Terraform asks for the list of all secre
 | --- | --- |
 | `steps` | Who did what: the folder, the workspace, how many objects Terraform wanted to add, change and destroy, how many it reports, its exit status and its last or first wrong sentence |
 | `seen` | What the cluster shows of each environment after every step: its objects, the worker, the awards as the worker sees them, the folder on the disk, and how many deliveries the source still has. A number behind an object says whether it is the same one as before |
-| `states` | Each state after every step, and the objects in it. `passwords` names the environments whose password stands in it |
+| `states` | Each state after every step, and the objects in it. `version` counts the versions that were found there, because Terraform saves a state in between when its work takes long. `passwords` names the environments whose password stands in it in plain text |
 | `doors` | What the thief tried, and in a `day` what every key was refused |
 | `rights` | Only in a `day`: each right that a key has or has used |
 | `rest` | Only in a `day`: which objects the cluster has at the end that it did not have at the beginning, and the other way round |
@@ -108,13 +108,13 @@ Nothing in them depends on chance or on the clock, so two runs with the same cho
 The check never asks Terraform whether something worked. It has other witnesses:
 
 - The API of the cluster lists every object of every kind after each step.
-- [`paper.py`](paper.py) says what each step of each story must show. It is written from the tables above and asks no program.
+- [`paper.py`](paper.py) says what each step of each story must show. It is written from the tables above and from a few numbers that follow from the project: the platform has 18 objects, 14 if both environments share a deployer, and two more if the worker gets rights. An environment has four, and a new program with a new password changes three of them. When its rooms close, eight objects of the platform go, because the disk has gone with its claim. A worker that lost its computer reports the exit status 255. With workspaces, Terraform also keeps an empty state that nobody uses.
 - The ledger is read twice: through the worker, and in the folder on the disk.
 - The audit log of the API names every request of a deployer or a worker. The director's own questions do not count.
 - Every key tries 14 doors that it must not open, among them the state, the password and the ledger of the other environment, and more power at home. The administrator tries the same doors and must get through, so a refusal is no accident of a wrong address. Whatever would change something is a rehearsal (`dryRun`). Nobody, not even the administrator, may start a pod as root or with a folder of the computer in a room of the workers.
 - Docker lists its containers, networks and disks after each cluster.
 
-`tests/test_cluster_projects.py` breaks the project in real clusters and requires the matching check to notice. It also builds the same environments in other correct ways, and every check must still pass.
+The tests break the project in real clusters, and the matching check has to notice. They also build the same environments in other correct ways, and every check must still pass. Without Docker, they break the recorded rows and play the stories in a pretended cluster.
 
 ## Change it
 
@@ -131,6 +131,14 @@ The page shows its evidence beside this source, so a test and the site build rej
 | [`story.py`](story.py) | Directs a story and writes down what the cluster shows |
 | [`runner.py`](runner.py) | Performs one run for the [workspace](../workspace_runner/README.md), which keeps the results |
 | [`judge.py`](judge.py) | Names the end of a story for the page |
+
+| Tests | Cover |
+| --- | --- |
+| `tests/test_cluster_projects.py` | Broken and harmless projects in real clusters. Set `STUDIO_TEST_CLUSTER=1`. With `STUDIO_TEST_PART=1/2` they judge only one half |
+| `tests/test_cluster_checks.py` | The checks against broken recordings, field by field, and the tables of this README against the paper. No Docker |
+| `tests/test_cluster_lab.py` | The exercise, the runner, the removal of clusters with a scripted Docker, and the recorded evidence. No Docker |
+| `tests/test_cluster_story.mjs` | What the page says about each recorded story and about changed projects, in each language |
+| `tests/cluster_smoke.py` | The local page in Chromium. Build the browser bundle first |
 
 ## Limits
 

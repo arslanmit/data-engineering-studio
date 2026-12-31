@@ -625,7 +625,7 @@ const doors = {
 
 /** The lesson shows the line of the real workflow. The picture reads the jobs from it, so that both always agree. */
 export const JOBS = lessons.find(entry => entry.id === 'ci').code.match(/needs: \[([^\]]+)\]/)[1].split(', ');
-export const JOB_NAMES = {test: 'Python + Chromium', airflow: 'Airflow', scala: 'Scala', terraform: 'Terraform', delta: 'Spark + Delta', warehouse: 'dbt', gate: t('Release tests', 'Release-Tests', 'Yayın testleri')};
+export const JOB_NAMES = {test: 'Python + Chromium', airflow: 'Airflow', scala: 'Scala', terraform: 'Terraform', delta: 'Spark + Delta', warehouse: 'dbt', gate: t('Release tests', 'Release-Tests', 'Yayın testleri'), cluster: 'Kubernetes'};
 const inWords = (words, language) => typeof words === 'string' ? words : words[language];
 
 const jobs = {

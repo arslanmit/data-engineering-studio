@@ -71,7 +71,7 @@ bash scala/demo.sh replay`,
   },
   {
     id: 'ci', title: 'CI/CD', mission: 'incident', source: '.github/workflows/ci.yml',
-    code: "needs: [test, airflow, scala, terraform, delta, warehouse, gate]\nif: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'\nuses: ./.github/workflows/pages.yml",
+    code: "needs: [test, airflow, scala, terraform, delta, warehouse, gate, cluster]\nif: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'\nuses: ./.github/workflows/pages.yml",
     en: {
       goal: 'Should this revision go live?',
       concept: 'Continuous integration checks a change before release. Each required job protects a different failure mode. Toggle a failing check and inspect whether the release can proceed.',
