@@ -72,7 +72,7 @@ function arrived(index){
 }
 function picture({name,cohorts},days,last){
   const target=el(name+'-report'), row=make('tr'), body=document.createElement('tbody'), top=document.createElement('thead');
-  if(name==='file'&&!run.steps[el('step').value-1]?.file.rows&&!cohorts.some(({cells})=>cells.some(cell=>cell?.row))){
+  if(name==='file'&&!run.steps[el('step').value-1]?.file.rows&&!cohorts.some(({cells})=>cells.some(cell=>cell?.rows.length))){
     const problem=make('td',t('This file cannot be read.','Diese Datei ist nicht lesbar.','Bu dosya okunamıyor.'),'bad');
     row.append(problem);
     target.replaceChildren(row);
@@ -86,9 +86,9 @@ function picture({name,cohorts},days,last){
     head.append(make('span',day(cohort)),make('small',players===undefined?t('not here','nicht hier','burada yok'):t(`${players} ${players===1?'player':'players'}`,`${players} ${players===1?'Spieler':'Spieler'}`,`${players} oyuncu`)));
     line.append(head,...cells.map(cell=>{
       if(!cell)return make('td');
-      const {row:found,fresh,differs,wrong}=cell, item=make('td',undefined,[found?'':'none',fresh?'fresh':'',differs?'differs':'',last&&wrong?'wrong':''].filter(Boolean).join(' '));
-      item.append(make('b',found?String(found.net_points).replace('-','−'):'–'));
-      if(found?.refunded_points)item.append(make('small',`${found.gross_points} − ${found.refunded_points}`));
+      const {rows:[found,...more],fresh,differs,wrong}=cell, item=make('td',undefined,[found?'':'none',fresh?'fresh':'',differs?'differs':'',last&&wrong?'wrong':''].filter(Boolean).join(' '));
+      item.append(make('b',found?[found,...more].map(row=>String(row.net_points).replace('-','−')).join(' + '):'–'));
+      if(found?.refunded_points&&!more.length)item.append(make('small',`${found.gross_points} − ${found.refunded_points}`));
       if(last&&wrong)item.append(make('i',t('✗ wrong','✗ falsch','✗ yanlış')));
       else if(differs)item.append(make('i',t('≠ differs','≠ anders','≠ farklı')));
       else if(fresh&&!last)item.append(make('i',t('new','neu','yeni')));

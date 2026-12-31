@@ -769,8 +769,8 @@ const cohorts = {
     rows.forEach(cohort => { svg += text(0, y(cohort) + 27, date(cohort, small ? 'short' : 'long'), 'b') + line(`M0 ${y(cohort) + step - 3}H${width}`, 'hair'); });
     for (const [cohort, day, points] of now) {
       const wrong = here && booked === 'arrival_day' && cohort === data.earned && [data.earned, data.arrived].includes(day), right = here && booked === 'award_day' && cohort === data.earned && day === data.earned;
-      svg += box(x(day) + 2, y(cohort) + 4, room - 4, step - 12, wrong ? 'bad' : right ? 'good' : 'card', 7) + text(x(day) + room / 2 - (wrong && !small ? 8 : 0), y(cohort) + 28, minus(points), wrong ? 'b stop' : 'b', 'middle');
-      if (wrong && !small) svg += line(`M${x(day) + room / 2 + 8} ${y(cohort) + 18}l8 8m0-8l-8 8`, 'stop');
+      svg += box(x(day) + 2, y(cohort) + 4, room - 4, step - 12, wrong ? 'bad' : right ? 'good' : 'card', 7) + text(x(day) + room / 2 - (wrong ? 8 : 0), y(cohort) + 28, minus(points), wrong ? 'b stop' : 'b', 'middle');
+      if (wrong) svg += line(`M${x(day) + room / 2 + (small ? 5 : 8)} ${y(cohort) + (small ? 21 : 18)}l8 8m0-8l-8 8`, 'stop');
     }
     const wait = [x(data.arrived) + room / 2, 24], spot = [x(goal) + room - (small ? 9 : 14), y(data.earned) + 8];
     svg += here ? '' : text(wait[0] - 24, 21, t('Refund', 'Erstattung', 'İade'), 'b', 'end') + text(wait[0] - 24, 37, date(data.arrived), 's', 'end');

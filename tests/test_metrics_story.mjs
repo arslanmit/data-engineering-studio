@@ -92,9 +92,11 @@ test('unsafe choices are blamed for what they do, and only then',()=>{
     [{refunds:'join_first'},/Award H meets two refunds/,{split_refund:false}],[{refunds:'drop_award'},/player 5 now starts on 6 January/,{late_refund:false}],[{export:'append'},/the late refund never reaches the file/,{late_refund:false}]]){
     assert.match(said(change),words);
     assert.doesNotMatch(said({...change,...surprise}),words);
-    assert.match(said({...change,...surprise}),/nobody notices/);
+    assert.match(said({...change,...surprise}),/this mistake does not show/);
   }
   assert.match(said({refunds:'arrival_day'}),/Comparing the two reports finds nothing/);
+  // One mistake can stay hidden while another one shows, so no sentence about one choice speaks for the whole report.
+  for(const request of requests)assert.doesNotMatch(decisions(recorded(page,request)).map(([,text])=>text).join(' '),/nobody notices/);
   // On the clock of Istanbul, award D stands on 5 January in the file.
   assert.match(said({day:'session',export:'append'}),/5 January is long written/);
   assert.match(said({export:'append'}),/4 January is long written/);
@@ -120,14 +122,14 @@ test('both tables keep their rows and columns, and mark what is new, different a
     for(let index=0;index<all.length;index++){
       assert.equal(shape(index),shape(0));
       const {reports}=grids(all,index), [sql,file]=reports.map(({cohorts})=>cohorts.flatMap(({cohort,cells})=>cells.map((cell,column)=>[`${cohort} ${column}`,cell])).filter(([,cell])=>cell));
-      assert.equal(sql.filter(([,cell])=>cell.row).length,all[index].sql.length);
-      assert.equal(file.filter(([,cell])=>cell.row).length,all[index].file.rows.length);
+      assert.equal(sql.filter(([,cell])=>cell.rows.length===1).length,all[index].sql.length);
+      assert.equal(file.filter(([,cell])=>cell.rows.length===1).length,all[index].file.rows.length);
       assert.equal(sql.filter(([,cell])=>cell.differs).length,apart(all[index].sql,all[index].file.rows).length);
       assert.equal(sql.filter(([,cell])=>cell.wrong).length,apart(all[index].sql,all[index].right.cohort_day).length);
     }
   }
   const [{cohorts}]=grids(at({}).steps,3).reports, row=cohorts[0];
-  assert.deepEqual(row.cells.map(cell=>cell&&[cell.number,cell.row.net_points,cell.fresh]),[[0,0,true],null,[2,6,false],null,[4,2,true]]);
+  assert.deepEqual(row.cells.map(cell=>cell&&[cell.number,cell.rows[0].net_points,cell.fresh]),[[0,0,true],null,[2,6,false],null,[4,2,true]]);
 });
 
 test('each build shows the awards and refunds of its loads',()=>{
@@ -185,6 +187,8 @@ test('changed programs are told as well',()=>{
   const hollow=change(all=>{all.at(-1).sql[0].net_points=null;});
   assert.equal(outcome(hollow.steps.at(-1)),'sql');
   assert.doesNotMatch(told(hollow.steps,3),ODD);
+  const twice=change(all=>{all.at(-1).sql.push({...all.at(-1).sql[0],net_points:99});}), [first]=grids(twice.steps,3).reports[0].cohorts;
+  assert.deepEqual([first.cells[0].rows.map(row=>row.net_points),first.cells[0].wrong,first.cells[0].differs,first.cells[2].wrong],[[0,99],true,true,false]);
   const odd=change(all=>{all.at(-1).sql.push({cohort_day:'soon',day_number:1,players:1,awards:1,gross_points:1,refunded_points:0,net_points:1,build:4});});
   assert.ok(grids(odd.steps,3).reports[0].cohorts.some(({cohort})=>cohort==='soon'));
   assert.deepEqual([day('soon').en,later('soon',3),later('2026-01-31',1),ratio(undefined).en,ratio(40/3).de,points(1).en,points(1).de],['soon','soon','2026-02-01','–','13,33','1 point','1 Punkt']);
@@ -215,7 +219,8 @@ test('an own query is judged by its rows',()=>{
   assert.deepEqual(say({columns,rows:rows.slice(1)}),{ok:false,text:'1 day is not right yet.'});
   assert.equal(say({columns,rows:[...rows,rows[0]]}).ok,false);
   assert.equal(say({columns,rows:[]}).text,'7 days are not right yet.');
-  assert.equal(say({columns,rows:rows.map(row=>row.map(value=>value==='0'?null:value))}).ok,false,'an empty value is no zero');
+  for(const nothing of [null,'','  ','0x0','false'])assert.equal(say({columns,rows:rows.map(row=>row.map(value=>value==='0'?nothing:value))}).ok,false,`${nothing} is no zero`);
+  assert.equal(say({columns,rows:rows.map(row=>row.map((value,index)=>index?value+'.00':value))}).ok,true,'DuckDB writes decimals this way');
   assert.match(say({columns:columns.slice(2),rows:[]}).text,/These columns are missing: cohort_day, day_number\./);
 });
 
