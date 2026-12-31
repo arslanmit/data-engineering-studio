@@ -190,6 +190,7 @@ These results belong to the final code of this change. The Python suite and the 
 ## Open gaps
 
 - Codex has not passed the final code. It failed three earlier versions, the last one was `ce9813a`, and two more of its reviews ended at its usage limit without a verdict. Claude agents did the closing reviews. They belong to the same model family as the owner.
+- No stage reviewer has read the corrections after `dbf33ae`. Most of them are the fixes that the third agent had tried. Two more agents had begun to check them, and reached the usage limit of Claude. On GitHub, Codex read `83dd904` with all of these corrections and had no finding, but there it only reads and runs nothing.
 - No check kills a job or a build here. The [warehouse stage](WAREHOUSE.md) kills builds, and the [release stage](RELEASE.md) shows how files reach their readers without a part of them.
 - The refunds are a third synthetic source. No earlier stage ingests them, so nothing checks their way into the warehouse.
 - Reports in local days are not covered. They need a definition of their own, and in many places a day with 23 or 25 hours.
