@@ -19,7 +19,7 @@ const BELOW = {
   lamps: ['quarantine · committed', 'discard · committed', 'quarantine · optimistic'].map(name => ({case: '2 workers · balanced · ' + name})),
   towers: ['identity', 'cutoff', 'matched'].map(scenario => ({scenario})),
   tags: ['tag', 'digest'].flatMap(image => ['v1', 'v2'].map(schema => ({image, schema}))),
-  jobs: [[], ['scala', 'gate'], ['test', 'airflow', 'scala', 'terraform', 'delta', 'warehouse', 'gate']].map(failed => ({failed})),
+  jobs: [[], ['scala', 'gate'], ['test', 'airflow', 'scala', 'terraform', 'delta', 'warehouse', 'gate', 'cluster']].map(failed => ({failed})),
   circuit: [[], ['ai'], ['invalid'], ['kpi'], ['cost', 'ai'], ['invalid', 'duplicate', 'lag', 'missing', 'cost', 'ci', 'kpi', 'ai']].map(off => ({off})),
   contract: ['', '{"a": 1}', '123456789012345', '<b>', 'true'].map(token => ({token})),
   roas: [{spend: 0}],

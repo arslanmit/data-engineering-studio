@@ -28,7 +28,7 @@ The [Academy](https://arslanmit.github.io/data-engineering-studio/learn.html) co
 | --- | --- | --- |
 | P0 | Scala and data contracts | Compile and test on Java 17, match all seven Python decisions, recover a lost acknowledgment without duplicate revenue. |
 | P0 | Terraform and resource planning | Validate typed inputs, show a local create and update, feed outputs to Traffic Storm, reach a no-change plan and destroy the fixture. |
-| P0 | CI/CD and release safety | Gate Pages on seven jobs, show a failed data check blocking release, then verify the public SHA and browser behavior. |
+| P0 | CI/CD and release safety | Gate Pages on eight jobs, show a failed data check blocking release, then verify the public SHA and browser behavior. |
 | P1 | Transformation and operations | Practice Python/SQL/dbt, streaming, Airflow, warehouse reconciliation and quality using existing synthetic missions. |
 | P1 | Design and decisions | Explain feature freshness, governed AI, game metrics and image provenance. Combine eight decisions in the revenue incident. |
 
@@ -38,7 +38,7 @@ Each topic has Understand, Implement and Engineer views, guided feedback and an 
 
 Goal: whoever opens the studio wants to stay, and understands more by seeing than by reading. The [design rules](DESIGN.md) are binding for every page. `tests/test_design_rules.mjs`, `tests/design_smoke.py` and `tests/languages_smoke.py` check them in the job `test`, so a broken rule blocks the release.
 
-- [x] One map with seven stations and 40 stops, one bar, one place on the map and one way to the next stop on every page.
+- [x] One map with seven stations and 41 stops, one bar, one place on the map and one way to the next stop on every page.
 - [x] A picture with a question for each lesson, mission and lab. Recorded numbers come from `scripts/pictures.py`, and a test compares the numbers in the questions with the data.
 - [x] Progress, question of the day and repeated wrong guesses, stored in the browser only.
 - [x] Charts that hid their point: routing in the Traffic Storm lesson, bars without a size in the Streaming Lab, and queues that were scaled to their own peak in the Operations Lab and on the whiteboard.
