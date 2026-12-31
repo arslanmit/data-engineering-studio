@@ -589,7 +589,7 @@ def validate_evidence(evidence):
         raise ValueError(f"Older checks judged the metrics evidence. Record it again: {RECORD}")
     recorded, evidence = evidence, unpack(evidence)
     data, _ = source_digests(project_files())
-    run_ids, images = set(), set()
+    run_ids, places = set(), set()
     for name in PLAN:
         for run in evidence[name]:
             performed = [(run["attempt"], run["request"], "succeeded")] if name != "blocked" else [
@@ -605,7 +605,7 @@ def validate_evidence(evidence):
                 if {"seed": manifest["seed"], **manifest["parameters"]} != settings_of(request) or manifest["status"] != status:
                     raise ValueError(f"A manifest does not belong to its request: {request}")
                 run_ids.add(manifest["run_id"])
-                images.add(manifest["dependencies"]["image"])
+                places.add(canonical([*(manifest["code"][name] for name in ("revision", "dirty")), manifest["dependencies"], manifest["limits"]]))
             # The last one of these runs has published the rows, one file for each dataset.
             files = {f"{dataset}/part-00000.jsonl": {"rows": len(rows), "sha256": digest(feed_file(rows))}
                      for dataset, rows in run["datasets"].items()}
@@ -613,8 +613,13 @@ def validate_evidence(evidence):
                 raise ValueError(f"Recorded rows were changed: {run['request']}")
     if len(run_ids) != CONTAINERS:
         raise ValueError("One recorded run stands for several requests")
-    if len(images) != 1 or not re.fullmatch(re.escape(container.RUNTIMES["dbt"].image) + "@sha256:[0-9a-f]{64}", *images):
-        raise ValueError("The recorded metrics runs did not share the image of dbt")
+    image = re.escape(container.RUNTIMES["dbt"].image) + "@sha256:[0-9a-f]{64}"
+    if len(places) != 1 or not re.fullmatch(image, manifest["dependencies"]["image"]) or manifest["limits"] != LIMITS:
+        raise ValueError("The recorded metrics runs did not share one commit, one computer, the image of dbt and its limits")
+    for run in evidence["blocked"]:
+        first, second = (run[name]["manifest"] for name in ("before", "attempt"))
+        if first["project_id"] != second["project_id"] or first["timestamps"]["finished"] > second["timestamps"]["created"]:
+            raise ValueError(f"The stopped run did not follow the right report of its project: {run['request']}")
     for name, problems in assess(evidence).items():
         if problems:
             raise ValueError(f"Metrics evidence fails {name}: {problems[0]}")

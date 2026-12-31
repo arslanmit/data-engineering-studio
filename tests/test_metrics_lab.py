@@ -276,6 +276,8 @@ class EvidenceTest(LocalCase):
         self.assertEqual(len(acceptance.outcome_table(acceptance.unpack(self.evidence))), 128)
         self.assertEqual(set(CHOICES), {*SURPRISES, "clock", "day", "refunds", "export"})
         self.assertNotRegex(json.dumps(self.evidence), r"/Users/|/home/|/Volumes/|/private/|/var/|/tmp/")
+        # What is published comes from a commit that everybody can look at.
+        self.assertIs(self.evidence["designs"][0]["attempt"]["manifest"]["code"]["dirty"], False)
 
     def test_the_stand_in_for_dbt_gives_the_recorded_output(self):
         """The tests of the checks replace dbt. These runs show that the replacement publishes what the containers have published."""
@@ -407,7 +409,12 @@ class EvidenceTest(LocalCase):
             "additional row": lambda e: e["histories"][1]["datasets"]["builds"].append({"step": 99}),
             "changed row that readers keep": lambda e: e["blocked"][0]["datasets"]["cohort_day"][0].update(net_points=9),
             "no list of files": lambda e: record(e)["output"]["files"].clear(),
-            "another image": lambda e: record(e)["dependencies"].update(image="wrong@sha256:"),
+            "another image": lambda e: [run["attempt"]["manifest"]["dependencies"].update(image="wrong@sha256:") for part in acceptance.PLAN for run in e[part]],
+            "run of another commit": lambda e: record(e)["code"].update(revision="0" * 40),
+            "run on another computer": lambda e: record(e)["dependencies"].update(machine="another"),
+            "run with more memory": lambda e: record(e)["limits"].update(memory_mb=1024),
+            "failure in another project": lambda e: e["blocked"][0]["attempt"]["manifest"].update(project_id="another"),
+            "failure before the right report": lambda e: e["blocked"][1]["attempt"]["manifest"]["timestamps"].update(created="2020-01-01T00:00:00.000000Z"),
             "failure without its edited model": lambda e: e["blocked"][2]["attempt"]["manifest"]["code"].update(digest=e["blocked"][1]["attempt"]["manifest"]["code"]["digest"]),
             "unsafe run before the failure": lambda e: e["blocked"][0]["before"]["manifest"]["parameters"].update(export="append"),
             "leftover before the failure": lambda e: e["blocked"][1]["before"]["cleanup"].update(container_removed=False),
