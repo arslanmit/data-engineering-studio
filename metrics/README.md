@@ -81,7 +81,7 @@ Without the late refund, the cohort of 4 January would show 4 points on day 0, a
 
 The table says what each unsafe choice does alone. Together these are 16 designs and 8 combinations of surprises. 51 of the 128 combinations end right, and only the safe design does so with every surprise.
 
-With `session` or `append` alone, only the file is wrong, and the reconciliation notices it. It says nothing about the three unsafe ways to count a refund: both reports read the same definition, so they make the same mistake and agree. That is so in 29 of the 77 wrong combinations. In 19 others an unsafe definition meets an unsafe job, so both reports are wrong and differ. Four [tests of the dbt project](project/tests/) notice each wrong SQL report of these combinations, because they compare the cohorts with the star schema. They take the table `refund` as given, so they cannot see a refund that is missing there or judged wrongly. Only the acceptance check does.
+With `session` or `append` alone, only the file is wrong, and the reconciliation notices it. It says nothing about the three unsafe ways to count a refund: both reports read the same definition, so they make the same mistake and agree. That is so in 29 of the 77 wrong combinations. In 19 others an unsafe definition meets an unsafe job, so both reports are wrong and differ. Four [tests of the dbt project](project/tests/) notice each wrong SQL report of these combinations, because they compare the cohorts with the star schema. They take the table `refund` as given, so they do not notice a refund that is missing there, and not every refund that is judged wrongly. The acceptance check does.
 
 ## The file
 
@@ -101,7 +101,7 @@ The file holds neither the totals nor the ratio. Whoever needs them adds up the 
 - A refund keeps its ID, and a repeated delivery changes only `ingested_at`. If an ID arrives with two contents, none of them counts. A refund without an award that counts waits, and starts to count when the award does. [`refund`](project/models/metrics/refund.sql) shows the state of each one.
 - Each refund that counts takes at least one point back, and those of one award never add up to more than its points. Otherwise the test `refunds_fit_their_awards` fails.
 - The job starts after a build has ended, and the next build waits for it.
-- Every time in the raw rows is a UTC time in whole seconds and looks like `2026-01-04T23:59:30Z`. A fraction of a second in `event_time` or `refunded_at` ends the run. Nobody checks the other details of this form.
+- Every time in the raw rows is a UTC time in whole seconds and looks like `2026-01-04T23:59:30Z`. In `event_time`, `refunded_at` and the `ingested_at` of a refund, a fraction of a second, an offset like `+03:00` or a missing `Z` ends the run. Nobody checks each detail of this form, so a month without its leading zero passes.
 
 ## What a run publishes
 
@@ -109,7 +109,7 @@ The file holds neither the totals nor the ratio. Whoever needs them adds up the 
 | --- | --- |
 | `builds`, `reports`, `exports` | The loads and the test results of each build, the load and a short digest of each raw row that lay ready for it, the SQL report after it, which refunds it counts, and each exported file byte for byte with its differences |
 | `cohort_day`, `cohort_total`, `refund` | The SQL report after the last build. Only a run of one story has these three and the next one, and the page starts such runs |
-| `differences` | What the reconciliation says about the last file. No row means that both reports agree on every day and in every total. The points per player are not compared, because the file does not hold them. The test `ratios_come_from_the_totals` watches them. A total that SQL reports twice is no difference either, and the test `unique` finds it |
+| `differences` | What the reconciliation says about the last file. No row means that both reports agree on every day and in every total. The points per player are not compared, because the file does not hold them. The test `ratios_come_from_the_totals` watches them. The comparison goes number by number, so a total that SQL reports twice is no difference, and a row of SQL without any number is none either. The test `unique` finds the first one, and the tests of the days and the ratios find the second one |
 
 Nothing in them depends on the clock of your computer, so two runs with the same choices publish the same digest. The tests of the project only warn, because the exercise wants to show wrong results. Set `stop_on_failed_test` in `parameters.json`, and a run that fails a test or whose reports differ publishes nothing. Its program then exits with status 1, and its log ends with one of the first two sentences, behind the name of the error. The third one comes with every setting, if a file breaks the rules above. The first one names all tests that have failed, in alphabetical order. If several files differ, the second one adds up their numbers. A program that reads the log can rely on these sentences:
 

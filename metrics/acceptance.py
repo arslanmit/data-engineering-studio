@@ -346,8 +346,9 @@ def both_reports_match_the_raw_rows(evidence):
             for problem in problems_of(*step):
                 yield f"{name}, build {step[0]['build']}: {problem}"
         if "split_refund=True, late_refund=True" in name:
-            left = {cohort: {row["day_number"]: row["net_points"] for row in rows} for cohort, rows in itertools.groupby(
-                sorted(step[1]["cohort_day"], key=lambda row: row["cohort_day"]), key=lambda row: row["cohort_day"])}
+            left = {}
+            for row in step[1]["cohort_day"]:
+                left.setdefault(row["cohort_day"], {})[row["day_number"]] = row["net_points"]
             if left != LEFT:
                 yield f"{name}: the cohorts keep other points than on paper: {left}."
 
@@ -361,10 +362,10 @@ def late_refund_changes_only_the_day_of_its_award(evidence):
         numbers = {way: numbers_of(end["cohort_day"], end["cohort_total"]) for way, end in ends.items()}
         for split in (True, False):
             never, late = numbers[split, False], numbers[split, True]
-            changed = sorted((cohort, str(day), metric, never.get((cohort, day, metric)), late.get((cohort, day, metric)))
-                             for cohort, day, metric in never.keys() | late.keys()
-                             if never.get((cohort, day, metric)) != late.get((cohort, day, metric)))
-            wanted = sorted(("2026-01-04", day, metric, [before], [after]) for day, metric, before, after in (
+            changed = in_order((cohort, str(day), metric, never.get((cohort, day, metric)), late.get((cohort, day, metric)))
+                               for cohort, day, metric in never.keys() | late.keys()
+                               if never.get((cohort, day, metric)) != late.get((cohort, day, metric)))
+            wanted = in_order(("2026-01-04", day, metric, [before], [after]) for day, metric, before, after in (
                 ("0", "refunded_points", 0, 4), ("0", "net_points", 4, 0),
                 ("None", "refunded_points", 1, 5), ("None", "net_points", 12, 8)))
             if changed != wanted:
@@ -446,14 +447,19 @@ def predicted_files(clock, export, settings):
     return files
 
 
+def in_order(rows):
+    """Sort rows by their text. A changed project can report an empty value, and Python does not compare that with a number."""
+    return sorted(rows, key=repr)
+
+
 def dated(cells):
     """Name the days on paper as the reports do: by the whole date of the cohort and the number of the day."""
-    return sorted(((f"2026-01-{cohort:02}", day - cohort), tuple(numbers)) for (cohort, day), numbers in cells.items())
+    return in_order(((f"2026-01-{cohort:02}", day - cohort), tuple(numbers)) for (cohort, day), numbers in cells.items())
 
 
 def as_on_paper(rows):
     """Bring the rows of a report into the form of the prediction. A row that is there twice stays there twice."""
-    return sorted(((row["cohort_day"], row["day_number"]), (*(row[name] for name in NUMBERS), row["build"])) for row in rows)
+    return in_order(((row["cohort_day"], row["day_number"]), (*(row[name] for name in NUMBERS), row["build"])) for row in rows)
 
 
 def outcomes(evidence):
@@ -485,8 +491,8 @@ def every_design_ends_as_predicted(evidence):
             about, paper = f"{name}, build {build['build']}", on_paper(last, "utc", settings)
             if as_on_paper(report["cohort_day"]) != dated({day: (*row, build["build"]) for day, row in paper.items()}):
                 yield f"{about}: the days of SQL are not as predicted."
-            if sorted((row["cohort_day"], (*(row[metric] for metric in NUMBERS), row["net_points_per_player"]))
-                      for row in report["cohort_total"]) != sorted(totals_on_paper(paper).items()):
+            if in_order((row["cohort_day"], (*(row[metric] for metric in NUMBERS), row["net_points_per_player"]))
+                        for row in report["cohort_total"]) != in_order(totals_on_paper(paper).items()):
                 yield f"{about}: the totals of SQL are not as predicted."
             if not same(report["refund"], expected(*seen)["refund"]):  # No design of the exercise changes them.
                 yield f"{about}: SQL counts other refunds than the raw rows."
@@ -542,7 +548,7 @@ def points_match_the_ingestion(evidence):
     for name, story in safe_stories(evidence):
         for build, report, _, pages, _ in story:
             counted = [sum(found) for found in zip((0, 0), *replayed(tuple(page["body"] for page in pages)).values())]
-            reported = [sum(row[metric] for row in report["cohort_total"]) for metric in ("awards", "gross_points")]
+            reported = [sum(row[metric] or 0 for row in report["cohort_total"]) for metric in ("awards", "gross_points")]
             if counted != reported:
                 yield f"{name}, build {build['build']}: the cohorts hold {reported} awards and points instead of {counted}."
 
@@ -568,8 +574,8 @@ def problem_publishes_nothing(evidence):
     right = expected(*raw_rows(project_files(), CASES[0]))
     for run, sentence in zip(evidence["blocked"], SENTENCES):
         name, left = named(run["request"]), {**dict.fromkeys((*TABLES, "differences"), ()), **run["datasets"]}
-        # Python puts the name of the error in front.
-        said = len(run["said"]) == 1 and re.fullmatch(r"(\w+: )?" + re.escape(sentence), run["said"][0])
+        # Python puts the name of the error in front, with the module that defines it.
+        said = len(run["said"]) == 1 and re.fullmatch(r"([\w.]+: )?" + re.escape(sentence), run["said"][0])
         if run["attempt"]["reason"] != "The program exited with status 1." or not said:
             yield f"{name}: the run did not stop at the problem: {run['attempt']['reason']} {run['said']}"
         if run["after"] != run["before"]["manifest"]["run_id"]:
@@ -703,7 +709,7 @@ def main():
             validate_evidence(evidence)
     except (RuntimeError, ValueError) as error:
         sys.exit(f"The check could not finish. {error}")
-    except (LookupError, TypeError) as error:
+    except (LookupError, TypeError, ArithmeticError) as error:
         sys.exit(f"The check could not finish, because a run published something else. {type(error).__name__}: {error}")
     for name, found in problems.items():
         print(f"{'FAIL' if found else 'PASS'}  {name}", flush=True)

@@ -178,30 +178,37 @@ def differences(report, file):
 
 
 def failing_tests(report, right):
-    """Name the tests of the project that must find a problem in an SQL report. Most of them compare it with the star schema."""
+    """Name the tests of the project that must find a problem in an SQL report. Most of them compare it with the star schema.
+
+    A changed project can report empty values. As in SQL, a result that needs one of them is empty as well.
+    """
     def total(rows, metric):
         return sum(row[metric] or 0 for row in rows)
 
-    def started(rows):
-        return {row["cohort_day"]: row["players"] for row in rows if row["day_number"] == 0}
+    def left(row):
+        return None if None in (row["gross_points"], row["refunded_points"]) else row["gross_points"] - row["refunded_points"]
+
+    def each(row):
+        return whole(row["net_points"] / row["players"]) if row["players"] and row["net_points"] is not None else None
 
     def place(row):
         return row["cohort_day"], row["day_number"]
 
-    def differ(numbers, nothing=None):
-        """Compare the numbers of each day. A day that only one side has shows `nothing` on the other one."""
-        shown, wanted = [(place(row), numbers(row)) for row in days], {place(row): numbers(row) for row in right}
+    def differ(numbers, nothing=None, only=None):
+        """Compare the numbers of each day, or only those of one day number. A day that one side does not have shows `nothing` there."""
+        shown, wanted = ([(place(row), numbers(row)) for row in rows if only in (None, row["day_number"])] for rows in (days, right))
+        wanted = dict(wanted)
         return any(found != wanted.get(name, nothing) for name, found in shown) or any(
             wanted[name] != nothing for name in wanted.keys() - {name for name, _ in shown})
 
     days, right = report["cohort_day"], right["cohort_day"]
     return [name for name, failed in {
         "cohorts_add_up": any(total(days, metric) != total(right, metric) for metric in NUMBERS[1:]),
-        "cohorts_start_with_the_first_award": started(days) != started(right),
+        "cohorts_start_with_the_first_award": differ(lambda row: row["players"], only=0),
         "each_day_has_one_row": len({place(row) for row in days}) < len(days),
         "each_day_shows_its_awards": differ(lambda row: [row[metric] for metric in NUMBERS[:3]]),
         "ratios_come_from_the_totals": any(
-            row["net_points_per_player"] != whole(row["net_points"] / row["players"]) for row in report["cohort_total"]),
+            row["net_points_per_player"] is None or row["net_points_per_player"] != each(row) for row in report["cohort_total"]),
         "refunds_stay_on_the_day_of_their_award": differ(lambda row: row["refunded_points"] or 0, 0) or any(
-            row["net_points"] != row["gross_points"] - row["refunded_points"] for row in days),
+            row["net_points"] != left(row) for row in days),
     }.items() if failed]

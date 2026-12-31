@@ -10,7 +10,7 @@ import sys
 import tempfile
 import threading
 import unittest
-from datetime import timedelta
+from datetime import date, timedelta
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -21,6 +21,7 @@ import duckdb
 from lakehouse.runner.server import LABS, NotebookHandler, open_lab
 from metrics import acceptance
 from metrics.lab import CHOICES, OWN, REFUNDS, SUPERVISOR, SURPRISES, MetricsLab, project_files, read_lines
+from metrics.reconcile import failing_tests
 from tests.metrics_builds import render
 from tests.metrics_support import LocalCase, local, recorded, story_of
 from tests.warehouse_support import file_of
@@ -112,6 +113,10 @@ MISTAKES = {
     "a point that moved to the next day": (
         small(cohort_day={2: ("2026-01-05", 0, 2, 2, 10, 2, 8), 3: ("2026-01-05", 1, 1, 1, 4, 0, 4)}), [SHOWS]),
     "a row for a day without awards": (small(cohort_day={"more": [("2026-01-04", 2, 0, 0, 0, 0, 0)]}), [SHOWS]),
+    "a row without numbers for a day without awards": (small(cohort_day={"more": [("2026-01-04", 2, *[None] * 5)]}), [SHOWS]),
+    "a first day without numbers for a cohort that nobody has started": (small(cohort_day={"more": [("2026-01-06", 0, *[None] * 5)]}), [SHOWS]),
+    "a day without its players": (small(cohort_day={2: ("2026-01-05", 0, None, 2, 11, 2, 9)}), [STARTED, SHOWS]),
+    "a day without its refunded points": (small(cohort_day={3: ("2026-01-05", 1, 1, 1, 3, None, 3)}), [STAY]),
     "a cohort that nobody has started": (small(cohort_day={"more": [("2026-01-06", 0, 1, 0, 0, 0, 0)]}), [STARTED, SHOWS]),
     "two players in the cohort of the day before": (
         small(cohort_day={1: ("2026-01-04", 1, 3, 3, 16, 7, 9), 2: None, 3: ("2026-01-04", 2, 1, 1, 3, 0, 3)}), [STARTED, SHOWS, STAY]),
@@ -120,6 +125,11 @@ MISTAKES = {
     "a day in two equal rows": (small(cohort_day={"more": [("2026-01-05", 1, 1, 1, 3, 0, 3)]}), [ADD_UP, ONCE]),
     "an average of ratios": (small(cohort_total={1: ("2026-01-05", 2, 3, 14, 2, 12, 3.75)}), [RATIO]),
     "a total without its ratio": (small(cohort_total={1: ("2026-01-05", 2, 3, 14, 2, 12, None)}), [RATIO]),
+    "a total without any number for a cohort that does not exist": (small(cohort_total={"more": [("2026-01-06", *[None] * 6)]}), [RATIO]),
+    "a cohort without its size": (small(cohort_total={1: ("2026-01-05", None, 3, 14, 2, 12, None)}), [RATIO]),
+    "a ratio for a cohort without its size": (small(cohort_total={1: ("2026-01-05", None, 3, 14, 2, 12, 6.0)}), [RATIO]),
+    "a ratio for a cohort without players": (small(cohort_total={1: ("2026-01-05", 0, 3, 14, 2, 12, 6.0)}), [RATIO]),
+    "a ratio without points": (small(cohort_total={1: ("2026-01-05", 2, 3, 14, 2, None, 6.0)}), [RATIO]),
     "a refund that is larger than its award": (
         small(refund={0: ("R1", "A", 11, "counts")}, cohort_day={0: ("2026-01-04", 0, 1, 1, 10, 11, -1)}), [FIT]),
     "two refunds that are together larger than their award": (
@@ -142,6 +152,29 @@ def complaints(tables, tests):
                 if db.execute(render(text, {"ref": lambda name: f"rewards.{name}"})).fetchall()]
 
 
+def rows_of(name, tables):
+    columns = [column.split()[0] for column in COLUMNS[name].split(", ")]
+    return [dict(zip(columns, row, strict=True)) for row in tables[name]]
+
+
+def worked_out(tables):
+    """The cohorts of small tables, from their awards and refunds."""
+    awards, first, days = rows_of("fct_award", tables), {}, {}
+    for award in awards:
+        first[award["player"]] = min(award["date_key"], first.get(award["player"], award["date_key"]))
+    for award in awards:
+        cohort = first[award["player"]]
+        row = days.setdefault((cohort, award["date_key"]), {
+            "cohort_day": cohort, "day_number": (date.fromisoformat(award["date_key"]) - date.fromisoformat(cohort)).days,
+            "players": set(), "awards": 0, "gross_points": 0, "refunded_points": 0})
+        row["players"].add(award["player"])
+        row["awards"] += 1
+        row["gross_points"] += award["points"]
+        row["refunded_points"] += sum(refund["points"] for refund in rows_of("refund", tables)
+                                      if refund["event_id"] == award["event_id"] and refund["state"] == "counts")
+    return [{**row, "players": len(row["players"]), "net_points": row["gross_points"] - row["refunded_points"]} for row in days.values()]
+
+
 class DbtTestsTest(unittest.TestCase):
     def test_each_test_of_the_project_finds_its_own_mistakes_and_no_others(self):
         tests = {name: project_files()[f"tests/{name}.sql"].decode() for name in OWN_TESTS}
@@ -152,6 +185,9 @@ class DbtTestsTest(unittest.TestCase):
         for name, (tables, wanted) in MISTAKES.items():
             with self.subTest(mistake=name):
                 self.assertEqual(complaints(tables, tests), wanted)
+                # The acceptance check asks the same questions in Python. It sees no refunds, so it cannot ask whether they fit.
+                report = {table: rows_of(table, tables) for table in ("cohort_day", "cohort_total")}
+                self.assertEqual(failing_tests(report, {"cohort_day": worked_out(tables)}), [test for test in wanted if test != FIT])
 
 
 class LabCase(LocalCase):
@@ -314,6 +350,19 @@ class EvidenceTest(LocalCase):
         evidence = acceptance.unpack(json.loads(json.dumps(self.evidence)))
         change(evidence)
         return acceptance.sealed(acceptance.pack(json.loads(json.dumps({name: value for name, value in evidence.items() if name != "digest"}))))
+
+    def test_an_empty_value_is_a_problem_and_breaks_nothing_off(self):
+        """A changed project can report a row without numbers or without a day. The check has to name it like any other mistake."""
+        evidence = acceptance.unpack(load_evidence())
+        for part in ("designs", "histories"):
+            report = evidence[part][0]["datasets"]["reports"][3]
+            for table in ("cohort_day", "cohort_total"):
+                row = report[table][0]
+                nothing = {name: value if name in ("cohort_day", "day_number", "build") else None for name, value in row.items()}
+                report[table] += [nothing, {**row, "cohort_day": None}]
+        found = {name for name, problems in acceptance.assess(evidence).items() if problems}
+        self.assertLessEqual({"both_reports_match_the_raw_rows", "late_refund_changes_only_the_day_of_its_award", "every_design_ends_as_predicted",
+                              "every_wrong_report_is_noticed", "larger_feeds_are_right_after_every_build", "points_match_the_ingestion"}, found)
 
     def test_each_observation_matters_to_a_check(self):
         def build(e, step, part="designs", number=0):

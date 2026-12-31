@@ -19,6 +19,7 @@ earned as (
 select cohort_day, day_number
 from earned
 full join {{ ref('cohort_day') }} as reported using (cohort_day, day_number)
-where earned.players is distinct from reported.players
+where earned.awards is null
+    or earned.players is distinct from reported.players
     or earned.awards is distinct from reported.awards
     or earned.gross_points is distinct from reported.gross_points

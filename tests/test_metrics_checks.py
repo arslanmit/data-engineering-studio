@@ -15,8 +15,9 @@ from tests.metrics_support import LocalCase, local, slow
 DAY, TOTAL, REFUND = "models/metrics/cohort_day.sql", "models/metrics/cohort_total.sql", "models/metrics/refund.sql"
 STAGING, DAY_OF, EXPORT = "models/metrics/stg_refund.sql", "macros/day_of.sql", "export.py"
 RECONCILE, MAIN = "reconcile.sql", "main.py"
-ADD_UP, STARTED, SHOWS, STAY = (f"tests/{name}.sql" for name in (
-    "cohorts_add_up", "cohorts_start_with_the_first_award", "each_day_shows_its_awards", "refunds_stay_on_the_day_of_their_award"))
+ADD_UP, STARTED, SHOWS, RATIOS, STAY = (f"tests/{name}.sql" for name in (
+    "cohorts_add_up", "cohorts_start_with_the_first_award", "each_day_shows_its_awards", "ratios_come_from_the_totals",
+    "refunds_stay_on_the_day_of_their_award"))
 
 DESIGN = {"designs": [{"mode": "every_refund", **checks.SAFE}]}
 HISTORY = {"histories": [{"mode": "story", "seed": 2}]}  # One clock is enough to show a mistake in SQL.
@@ -77,6 +78,15 @@ JOBS = "        starts = self.export(jobs)\n"
 DAY_NUMBER = "cast(award.award_day - cohort.cohort_day as integer) as day_number"
 RATIO = "sum(net_points) / sum(players) filter (where day_number = 0) as net_points_per_player"
 WRITE = "        writer.writerows(rows)\n"
+NO_COHORT = (TOTAL, "group by cohort_day\n", """group by cohort_day
+union all
+select date '2026-01-06', null, null, null, null, null, null
+where not exists (select 1 from {{ ref('cohort_day') }} where cohort_day = date '2026-01-06')
+""")
+NO_AWARD = [(DAY, "group by cohort.cohort_day, award.award_day\n", """group by cohort.cohort_day, award.award_day
+union all
+select date '2026-01-04', 1, null, null, null, null, null, {{ var('build') }}
+"""), (EXPORT, "FROM rewards.cohort_day ORDER BY", "FROM rewards.cohort_day WHERE awards > 0 ORDER BY")]
 
 # Each entry: what the project does wrong, the edits, the part of the plan that shows it and the check that must notice.
 BROKEN = {
@@ -150,6 +160,11 @@ BROKEN = {
         [(TOTAL, "    cast(sum(players) filter (where day_number = 0) as bigint) as players,", "    cast(sum(players) as bigint) as players,")], DESIGN, RIGHT),
     "averages the ratios of the days": (
         [(TOTAL, "sum(net_points) / sum(players) filter (where day_number = 0) as", "avg(net_points / players) as")], DESIGN, RIGHT),
+    "reports a cohort that does not exist, without a number": ([NO_COHORT], DESIGN, RIGHT),
+    "overlooks a cohort without a number": ([NO_COHORT, (RATIOS, "net_points_per_player is null\n    or ", "")], DESIGN, NOTICED),
+    "reports a day without awards, without a number": (NO_AWARD, DESIGN, RIGHT),
+    "overlooks a day without a number": ([*NO_AWARD, (SHOWS, "earned.awards is null\n    or ", "")], DESIGN, NOTICED),
+    "counts the days from 1": ([(DAY, DAY_NUMBER, "cast(award.award_day - cohort.cohort_day + 1 as integer) as day_number")], DESIGN, RIGHT),
     "stops a ratio at zero": ([(TOTAL, RATIO, RATIO.replace("sum(net_points)", "greatest(sum(net_points), 0)"))], HISTORY, LARGER),
     "has no ratio for a cohort that has nothing left": ([(TOTAL, RATIO, RATIO.replace("sum(net_points)", "nullif(sum(net_points), 0)"))], HISTORY, LARGER),
     "reports other totals than its days": (
@@ -348,6 +363,12 @@ HARMLESS = {
         (RECONCILE, "FULL JOIN (SELECT * FROM number WHERE report = 'file') AS file\n", "FULL JOIN (SELECT * FROM number WHERE report <> 'sql') AS file\n"),
          (RECONCILE, BOTH_DAYS, "    AND coalesce(sql.day_number, -1) = coalesce(file.day_number, -1)\n")],
 }
+
+
+# The gate says the same sentences, but its error has a file of its own.
+HARMLESS["keeps its error in another file"] = [
+    ("gate.py", "", "class NotPublished(RuntimeError):\n    pass\n"), (MAIN, "import warehouse_builds as warehouse\n", "import gate\nimport warehouse_builds as warehouse\n"),
+    (MAIN, 'raise RuntimeError(f"{name} is not published, because', 'raise gate.NotPublished(f"{name} is not published, because')]
 
 
 def edited(edits):
