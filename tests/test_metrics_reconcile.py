@@ -11,7 +11,7 @@ from ingestion.reconcile import deliveries
 from metrics import acceptance, lab
 from metrics.larger_feed import BORDERS, EMPTY, larger_history, larger_input
 from metrics.reconcile import (
-    COLUMNS, NUMBERS, accepted, day_of, differences, expected, failing_tests, judged_refunds, read_export, whole)
+    COLUMNS, NUMBERS, accepted, day_of, differences, expected, failing_tests, judge, judged_refunds, read_export, whole)
 from warehouse.reconcile import variants
 from workspace_runner.manifest import canonical
 
@@ -150,6 +150,10 @@ class ExportTest(unittest.TestCase):
         self.assertCountEqual([(row["day_number"], row["metric"], row["in_sql"], row["in_file"]) for row in differences(report_of(later), [])], [
             (day, metric, later[metric], None) for day in (2, None) for metric in COLUMNS[2:7] if (day, metric) != (None, "players")])
         self.assertTrue(differences(report_of(ROW), [ROW, ROW]))
+        # Two rows that add up to a day are still not this day.
+        nothing = dict.fromkeys(NUMBERS, 0)
+        halves = [{**ROW, "gross_points": 0, "refunded_points": 0, "net_points": 0}, {**ROW, **nothing, "gross_points": 9, "refunded_points": 4, "net_points": 5}]
+        self.assertEqual({row["day_number"] for row in differences(report_of(ROW), halves)}, {0})
         # SQL reports its totals itself, so they can be wrong although every day is right.
         self.assertEqual(differences(report_of(ROW, later, net_points=18), [ROW, later]), [
             {"cohort_day": "2026-01-04", "day_number": None, "metric": "net_points", "in_sql": 18, "in_file": 10}])
@@ -160,6 +164,7 @@ class ExportTest(unittest.TestCase):
         for number, (report, file) in enumerate((
                 (report_of(ROW, later), [later, {**ROW, "build": 9}]), (report_of(ROW, later), [{**ROW, "net_points": 9}, later]),
                 (report_of(later), []), (report_of(), [ROW]), (report_of(ROW), [ROW, ROW]), (report_of(ROW, empty), [ROW]),
+                (report_of(ROW), [{**ROW, "gross_points": 0, "net_points": 0}, {**ROW, "players": 0, "awards": 0, "refunded_points": 0}]),
                 (report_of(ROW, empty, net_points=None), [{**empty, "net_points": 5}, {**ROW, "players": 3}]),
                 (report_of(ROW, later, net_points=18), [ROW, later]), (report_of(ROW, later, players=2), [ROW, later]),
                 ({**report_of(ROW, later), "cohort_total": []}, [ROW, later]))):
@@ -183,6 +188,14 @@ class ExportTest(unittest.TestCase):
                               ([{**right[0], "players": 2}, right[1]], ["cohorts_start_with_the_first_award"])):
             self.assertEqual(failing_tests(report_of(*report), report_of(*right)), tests)
         self.assertEqual(failing_tests(report_of(*right, net_points_per_player=7), report_of(*right)), ["ratios_come_from_the_totals"])
+
+
+class FirstArrivalTest(unittest.TestCase):
+    def test_the_first_load_of_an_award_does_not_depend_on_the_order_of_the_pages(self):
+        twice = [*pages(award("A", 1, "2026-01-04T09:00:00Z", load=2)), *pages(award("A", 1, "2026-01-04T09:00:00Z", load=1))]
+        build = {"first_load": 1, "last_load": 2, "full_refresh": False}
+        for raw in (twice, twice[::-1]):
+            self.assertEqual([row["load"] for row in judge([(build, {}, {})], raw, [])["fct_award"]], [1])
 
 
 class LargerFeedTest(unittest.TestCase):

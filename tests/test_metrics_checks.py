@@ -62,7 +62,9 @@ LOCAL_DAY = """    from datetime import UTC, datetime
     rows = [{**row, "cohort_day": datetime(*row["cohort_day"].timetuple()[:3], tzinfo=UTC).astimezone().date()} for row in rows]
 """
 BOTH_DAYS = "    AND sql.day_number IS NOT DISTINCT FROM file.day_number\n"
-SETS = "GROUP BY GROUPING SETS ((cohort_day, day_number), (cohort_day))"
+FILE_DAYS = """    SELECT 'file', cohort_day, day_number, players, awards, gross_points, refunded_points, net_points
+    FROM exported
+"""
 SQL_TOTALS = """    SELECT 'sql', cohort_day, NULL, players, awards, gross_points, refunded_points, net_points
     FROM rewards.cohort_total
 
@@ -162,14 +164,15 @@ BROKEN = {
                                           (MAIN, "delim = ',', types = {", "delim = ',', columns = {")], HISTORY, LARGER),
     "does not write again while a file is there": ([(EXPORT, "    path, rows = Path(path),", "    if Path(path).exists():\n        return\n    path, rows = Path(path),")],
                                                    DESIGN, AGREE),
+    "writes the wrong month when it appends": (
+        [(EXPORT, APPENDED, APPENDED + '        rows = [{**row, "cohort_day": str(row["cohort_day"]).replace("-01-", "-02-")} for row in rows]\n')], DESIGN, PREDICTED),
     "never appends anything": ([(EXPORT, APPENDED, "        rows = old\n")], DESIGN, PREDICTED),
     "appends the newest day again at every start": ([(EXPORT, "day_of(row) > newest", "day_of(row) >= newest")], REPEAT, PREDICTED),
     "says for old rows that they are from this build": (
         [(EXPORT, APPENDED, APPENDED + '        rows = [{**row, "build": found[0][-1]} for row in rows]\n')], DESIGN, PREDICTED),
 
     "compares only the totals": ([(RECONCILE, "WHERE sql.value IS DISTINCT FROM file.value", "WHERE sql.value IS DISTINCT FROM file.value AND coalesce(sql.day_number, file.day_number) IS NULL")], DESIGN, NAMES),
-    "compares only the days": ([(RECONCILE, SQL_TOTALS, ""), (RECONCILE, SETS, "GROUP BY cohort_day, day_number"),
-                                (RECONCILE, "CASE WHEN grouping(day_number) = 1 THEN sum(players) FILTER (WHERE day_number = 0) ELSE sum(players) END", "sum(players)")], DESIGN, NAMES),
+    "compares only the days": ([(RECONCILE, "WHERE sql.value IS DISTINCT FROM file.value", "WHERE sql.value IS DISTINCT FROM file.value AND coalesce(sql.day_number, file.day_number) IS NOT NULL")], DESIGN, NAMES),
     "forgets the totals of SQL": ([(RECONCILE, SQL_TOTALS, "")], DESIGN, NAMES),
     "compares only the points that are left": (
         [(RECONCILE, "metric IN (players, awards, gross_points, refunded_points, net_points)", "metric IN (net_points)")], DESIGN, NAMES),
@@ -178,8 +181,7 @@ BROKEN = {
     "never compares totals, because they have no day": ([(RECONCILE, BOTH_DAYS, "    AND sql.day_number = file.day_number\n")], DESIGN, NAMES),
     "accepts small differences": ([(RECONCILE, "WHERE sql.value IS DISTINCT FROM file.value", "WHERE abs(coalesce(sql.value, 0) - coalesce(file.value, 0)) > 4")], DESIGN, NAMES),
     "overlooks a number that is missing": ([(RECONCILE, "WHERE sql.value IS DISTINCT FROM file.value", "WHERE sql.value <> file.value")], SESSION, NAMES),
-    "adds up players of several days in the comparison": (
-        [(RECONCILE, "CASE WHEN grouping(day_number) = 1 THEN sum(players) FILTER (WHERE day_number = 0) ELSE sum(players) END", "sum(players)")], SESSION, NAMES),
+    "adds up players of several days in the comparison": ([(RECONCILE, "sum(players) FILTER (WHERE day_number = 0)", "sum(players)")], SESSION, NAMES),
 
     "tests only the number of awards": (
         [(ADD_UP, "where reported.awards <> earned.awards\n", "where false\n"), (ADD_UP, "    or reported.gross_points <> earned.points\n", ""),
@@ -199,8 +201,14 @@ BROKEN = {
     "shows the file of another job": ([(MAIN, '"text": self.file((clock, export)).read_bytes()', '"text": self.file((clock, "replace")).read_bytes()')], DESIGN, NAMES),
     "lets every refund arrive, whatever was chosen": ([(MAIN, 'if row["refund_id"] not in never]', "if row]")], DESIGN, RIGHT),
     "keeps the raw rows in one order": (
-        [(MAIN, "OFFERED = {**warehouse.OFFERED", "warehouse.seed = 42\nOFFERED = {**warehouse.OFFERED")], REPEAT, ORDER),
+        [(MAIN, "OFFERED = {", "warehouse.seed = 42\nOFFERED = {")], REPEAT, ORDER),
     "does not start a job twice": ([(MAIN, 'range(1 + parameters["start_twice"])', "range(1)")], REPEAT, COMPLETE),
+    "shows the first file again when it tells one story": (
+        [(MAIN, '        yield {}, place.build(number, [(parameters["clock"], parameters["export"])], **build)\n', """        said = place.build(number, [(parameters["clock"], parameters["export"])], **build)
+        first = said[2][0]["text"] if number == 1 else first
+        said[2][0]["text"] = first
+        yield {}, said
+""")], BLOCKED, AGREE),
     "shows only what one computer has exported": ([(MAIN, "        exports += [{\"step\": step, **file} for file in files]\n", "        exports += [{\"step\": step, **file} for file in files[:2]]\n")], ARRIVAL, COMPLETE),
     "starts again in an empty warehouse": ([(MAIN, '"full_refresh": full_refresh}\n', '"full_refresh": True}\n')], DROPPED, COMPLETE),
     "publishes the reports of the first build": ([(MAIN, "reports[-1][name]", "reports[0][name]")], BLOCKED, STOPPED),
@@ -214,6 +222,13 @@ BROKEN = {
 
     UNION ALL
 """)], BLOCKED, STOPPED),
+    "adds up the rows of a day before it compares them": (
+        [(RECONCILE, FILE_DAYS, """    SELECT 'file', cohort_day, day_number, sum(players), sum(awards), sum(gross_points), sum(refunded_points), sum(net_points)
+    FROM exported
+    GROUP BY cohort_day, day_number
+""")], BLOCKED, STOPPED),
+    "looks at the last build only before it publishes": (
+        [(MAIN, 'if parameters["stop_on_failed_test"] and (wrong :=', 'if number == 4 and parameters["stop_on_failed_test"] and (wrong :=')], BLOCKED, STOPPED),
     "publishes although a test has failed": ([("warehouse_builds.py", 'if failed := sorted(name for name, result, _ in results if result == "fail"):',
                                                'if failed := sorted(name for name, result, _ in results if result == "never"):')], BLOCKED, STOPPED),
 }
@@ -254,7 +269,6 @@ HARMLESS = {
          (EXPORT, "        writer.writerows(rows)\n", "        writer.writerows(rows[::-1])\n")], DESIGN),
     "lets DuckDB write the file": ([(EXPORT, "def write(database, path, export):\n", COPY)], DESIGN),
     "writes in the place of the file": ([(EXPORT, "    os.replace(unfinished, path)\n", "    path.write_bytes(unfinished.read_bytes())\n")], REPEAT),
-    "stops with other words": ([(MAIN, "because the file and the SQL report differ in {wrong} number{'s' * (wrong > 1)}", "{wrong} of the values in the CSV are not those of SQL")], BLOCKED),
     "compares in another order": ([(RECONCILE, "ORDER BY ALL\n", "ORDER BY metric DESC, cohort_day DESC\n")], SESSION),
     "compares missing days as well": (
         [(RECONCILE, "FULL JOIN (SELECT * FROM number WHERE report = 'file') AS file\n", "FULL JOIN (SELECT * FROM number WHERE report <> 'sql') AS file\n"),

@@ -14,5 +14,10 @@
     "join_first": {"models/metrics/cohort_day.sql": "designs/join_first.sql"},
     "drop_award": {"models/metrics/cohort_day.sql": "designs/drop_award.sql"}
   },
-  "export": ["replace", "append"]
+  "export": ["replace", "append"],
+  "fault": {
+    "none": {},
+    "gross_total": {"models/metrics/cohort_total.sql": "designs/gross_total.sql"},
+    "split_row": {"export.py": "designs/split_row.py"}
+  }
 }

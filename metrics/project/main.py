@@ -43,8 +43,9 @@ JOB = "import json, sys, export\nfor arguments in json.loads(sys.argv[1]):\n    
 
 warehouse.RAW["raw_refunds"] = ("load INTEGER, refund_id VARCHAR, event_id VARCHAR, points BIGINT, refunded_at VARCHAR, "
                                 "ingested_at VARCHAR")
-# What identifies a raw row.
-OFFERED = {**warehouse.OFFERED, "refunds": "concat_ws(' ', refund_id, event_id, points)"}
+# The whole text of a raw row. Its load stands beside it.
+OFFERED = {"pages": "concat_ws(' ', cursor, body)", "moves": "concat_ws(' ', move_id, player, team, moved_at, ingested_at)",
+           "refunds": "concat_ws(' ', refund_id, event_id, points, refunded_at, ingested_at)"}
 
 
 def read(say, database, files):
@@ -157,7 +158,7 @@ def every_refund(plan, project):
 
 
 def main():
-    for choice in ("day", "refunds"):
+    for choice in ("day", "refunds", "fault"):
         for target, source in CHOICES[choice][parameters[choice]].items():
             shutil.copy(source, target)
     play = {"story": story, "every_refund": every_refund, "every_clock": every_clock}[parameters["mode"]]

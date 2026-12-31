@@ -13,7 +13,7 @@ docker build --tag studio-dbt:1.11.7 workspace_runner/images/dbt
 .venv/bin/python -m metrics.acceptance
 ```
 
-The last command starts 19 containers, prints 12 checks and exits with status 1 if one of them fails. It took about three minutes here, and up to three containers with 512 MB each run at the same time. Add `--output <file>` to keep the evidence.
+The last command starts 21 containers, prints 12 checks and exits with status 1 if one of them fails. If a run is not complete, it names only that, because nobody can judge the rest. It took about three minutes here, and up to three containers with 512 MB each run at the same time. Add `--output <file>` to keep the evidence.
 
 To choose surprises and designs yourself, build the site, start the [local runner](../lakehouse/runner/README.md) and open `/metrics.html`. The [public page](https://arslanmit.github.io/data-engineering-studio/metrics.html) replays the same choices from recorded runs.
 
@@ -85,7 +85,7 @@ With `session` or `append` alone, only the file is wrong, and the reconciliation
 
 ## The file
 
-`cohorts` is a CSV file in UTF-8 without a byte order mark. Its first line names the columns `cohort_day`, `day_number`, `players`, `awards`, `gross_points`, `refunded_points`, `net_points` and `build`. The columns and the rows may come in any order, values may stand in quotes, and lines may end in LF or CRLF. Days are written as `2026-01-04`, and all numbers are whole numbers without a decimal point. No day of a cohort is there twice.
+`cohorts` is a CSV file in UTF-8 without a byte order mark. Its first line names the columns `cohort_day`, `day_number`, `players`, `awards`, `gross_points`, `refunded_points`, `net_points` and `build`. The columns and the rows may come in any order, values may stand in quotes, and lines may end in LF or CRLF. Days are written as `2026-01-04`. All numbers are whole numbers in plain digits, with a minus sign if they are negative, and without a plus sign, a decimal point or a separator. No day of a cohort is there twice, not even in two rows that add up to it. The reconciliation compares values, so it forgives a plus sign, a decimal point with nothing behind it but zeros, a byte order mark and one more column. The acceptance check reads the file itself and refuses any other form.
 
 `build` is the number of the build after which a row was computed. A row that nobody has written again shows its age this way. Compare a file only with an SQL report of the same build.
 
@@ -105,9 +105,14 @@ The file holds neither the totals nor the ratio. Whoever needs them adds up the 
 | --- | --- |
 | `builds`, `reports`, `exports` | What each build has read, the SQL report after it, which refunds it counts, and each exported file byte for byte with its differences |
 | `cohort_day`, `cohort_total`, `refund` | The SQL report after the last build. Only a run of one story has these three and the next one, and the page starts such runs |
-| `differences` | What the reconciliation says about the last file. No row means that both reports agree on every day and in every total. The points per player are not compared, because the file does not hold them. The test `ratios_come_from_the_totals` watches them |
+| `differences` | What the reconciliation says about the last file. It compares each row of the file for itself. No row means that both reports agree on every day and in every total. The points per player are not compared, because the file does not hold them. The test `ratios_come_from_the_totals` watches them |
 
-Nothing in them depends on the clock of your computer, so two runs with the same choices publish the same digest. The tests of the project only warn, because the exercise wants to show wrong results. Set `stop_on_failed_test` in `parameters.json`, and a run that fails a test or whose reports differ publishes nothing. The last line of its log then names the build and the failed test, or the build and in how many numbers the reports differ.
+Nothing in them depends on the clock of your computer, so two runs with the same choices publish the same digest. The tests of the project only warn, because the exercise wants to show wrong results. Set `stop_on_failed_test` in `parameters.json`, and a run that fails a test or whose reports differ publishes nothing. Its log then ends with one of these sentences, and a program that reads the log can rely on them:
+
+```text
+Build 4 is not published, because it failed refunds_stay_on_the_day_of_their_award.
+Build 4 is not published, because the file and the SQL report differ in 4 numbers.
+```
 
 ## How the check judges
 
@@ -118,10 +123,10 @@ The check never asks the project whether a report is right. First it makes sure 
 - The [supervisor](project/main.py) publishes every exported file as it is, and the host reads it with a CSV reader of its own.
 - `on_paper()` in [`acceptance.py`](acceptance.py) says what SQL and the file must show after each build in each of the 128 combinations, day by day and in total. It is written from the tables above.
 - [Larger feeds](larger_feed.py) bring more than 50 refunds that count and more than 20 that do not, in nine builds that skip loads, come back for them, repeat others and start again. Awards stand in the last and in the first second of a day, in UTC and on four other clocks.
-- One run has an edited model that reports wrong totals over right days. `stop_on_failed_test` must keep it from being published, like a file or a test that shows a problem.
+- Two faults that no choice of the exercise has go through `stop_on_failed_test` as well: [a model](project/designs/gross_total.sql) that reports wrong totals over right days, and [a job](project/designs/split_row.py) that writes a day in two rows. Neither may be published.
 - The unsafe definition runs on five clocks as well. Each file then shows the days of its own computer, so the clocks really differ, and the safe files are equal in spite of them.
 
-`tests/test_metrics_checks.py` breaks the project in many ways and requires the matching check to notice. It also builds the same reports in other correct ways, and every check must still pass then. These tests replace dbt by a [small stand-in](../tests/metrics_builds.py). `tests/test_metrics_lab.py` compares its output with the recorded containers, and asks each test of the dbt project about small tables that are wrong in one way only.
+`tests/test_metrics_checks.py` breaks the project in many ways and requires the matching check to notice. It also builds the same reports in other correct ways, and every check must still pass then. These tests replace dbt by a [small stand-in](../tests/metrics_builds.py). `tests/test_metrics_lab.py` compares its output with the recorded containers, and asks each of the five SQL tests of this stage about small tables that are wrong in one way only.
 
 ## Change it
 
@@ -136,7 +141,7 @@ The page shows its evidence beside this source, so a test and the site build rej
 | `tests/test_metrics_reconcile.py` | The calculation, the CSV reader, the comparison of the project, and the difficult cases in the larger feeds |
 | `tests/test_metrics_checks.py` | The acceptance checks against broken and harmless projects, without Docker and dbt. Set `STUDIO_TEST_METRICS=1` |
 | `tests/test_metrics_lab.py` | The exercise, its API, the tests of the dbt project and the recorded evidence |
-| `tests/test_metrics_story.mjs` | Every sentence that the page can say, in each language |
+| `tests/test_metrics_story.mjs` | What the page says about each recorded choice and about changed programs, in each language |
 | `tests/metrics_smoke.py` | The local page in Chromium. Build the browser bundle first |
 
 ## Limits

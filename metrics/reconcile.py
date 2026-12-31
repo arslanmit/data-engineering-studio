@@ -99,8 +99,9 @@ def judge(steps, pages, refunds):
         right = expected(*seen)
         builds.append({"cohort_day": right["cohort_day"], "cohort_total": right["cohort_total"], "files": found})
     awards, first = accepted(seen[0]), {}
-    for page in reversed(seen[0]):
-        first.update({row["event_id"]: page["load"] for row in deliveries([page])})
+    for page in seen[0]:
+        for row in deliveries([page]):
+            first[row["event_id"]] = min(page["load"], first.get(row["event_id"], page["load"]))
 
     def arrival(refund):
         """Say when a refund came for the first time."""
@@ -139,31 +140,32 @@ def read_export(text):
 
 
 def numbers_of(days, totals=None):
-    """Name every number of a report by its cohort, its day and its metric. The total of a cohort has no day.
+    """List the numbers of a report by their cohort, their day and their metric. The total of a cohort has no day.
 
     SQL reports its totals itself. A file holds none, so its readers add up the days. An empty value is no number, so the
-    other report has one more.
+    other report has one more. A day that stands in two rows has two numbers.
     """
-    found = Counter()
+    found, sums = defaultdict(list), Counter()
     for row in days:
         for metric in NUMBERS:
             if row[metric] is None:
                 continue
-            found[row["cohort_day"], row["day_number"], metric] += row[metric]
+            found[row["cohort_day"], row["day_number"], metric].append(row[metric])
             if totals is None and (metric != "players" or row["day_number"] == 0):  # Players of several days must not be added up.
-                found[row["cohort_day"], None, metric] += row[metric]
+                sums[row["cohort_day"], None, metric] += row[metric]
     for row in totals or ():
         for metric in NUMBERS:
             if row[metric] is not None:
-                found[row["cohort_day"], None, metric] += row[metric]
-    return dict(found)
+                found[row["cohort_day"], None, metric].append(row[metric])
+    return {**found, **{key: [value] for key, value in sums.items()}}
 
 
 def differences(report, file):
     """Name every number in which the SQL report and the rows of a file differ, as reconcile.sql of the project must do."""
     report, file = numbers_of(report["cohort_day"], report["cohort_total"]), numbers_of(file)
-    return [{"cohort_day": key[0], "day_number": key[1], "metric": key[2], "in_sql": report.get(key), "in_file": file.get(key)}
-            for key in report.keys() | file.keys() if report.get(key) != file.get(key)]
+    return [{"cohort_day": cohort, "day_number": day, "metric": metric, "in_sql": one, "in_file": other}
+            for cohort, day, metric in report.keys() | file.keys()
+            for one in report.get((cohort, day, metric), [None]) for other in file.get((cohort, day, metric), [None]) if one != other]
 
 
 def failing_tests(report, right):

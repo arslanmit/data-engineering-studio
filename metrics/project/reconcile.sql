@@ -12,19 +12,25 @@ WITH reported AS (
 
     UNION ALL
 
+    -- Each row of the file counts for itself. A day that stands in two rows is not what SQL says, even if they add up to it.
+    SELECT 'file', cohort_day, day_number, players, awards, gross_points, refunded_points, net_points
+    FROM exported
+
+    UNION ALL
+
     -- The file holds no totals, so its readers add up the days. The players of a cohort are those of day 0, because players
     -- of several days must not be added up.
     SELECT
         'file',
         cohort_day,
-        day_number,
-        CASE WHEN grouping(day_number) = 1 THEN sum(players) FILTER (WHERE day_number = 0) ELSE sum(players) END,
+        NULL,
+        sum(players) FILTER (WHERE day_number = 0),
         sum(awards),
         sum(gross_points),
         sum(refunded_points),
         sum(net_points)
     FROM exported
-    GROUP BY GROUPING SETS ((cohort_day, day_number), (cohort_day))
+    GROUP BY cohort_day
 ),
 
 number AS (

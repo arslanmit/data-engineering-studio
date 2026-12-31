@@ -23,7 +23,7 @@ def project_files():
 
 
 DECISIONS = json.loads(project_files()["choices.json"])
-SURPRISES = DECISIONS.pop("surprises")
+SURPRISES, FAULTS = DECISIONS.pop("surprises"), DECISIONS.pop("fault")  # Only the acceptance check asks for a fault.
 CHOICES = {**dict.fromkeys(SURPRISES, (True, False)), **{name: tuple(options) for name, options in DECISIONS.items()}}
 
 

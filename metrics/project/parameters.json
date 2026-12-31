@@ -7,6 +7,7 @@
   "day": "utc",
   "refunds": "award_day",
   "export": "replace",
+  "fault": "none",
   "start_twice": false,
   "stop_on_failed_test": false
 }

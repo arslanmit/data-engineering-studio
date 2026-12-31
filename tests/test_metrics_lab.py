@@ -311,6 +311,9 @@ class EvidenceTest(LocalCase):
 
         late, line = 3, "2026-01-04,0,1,1,4,4,0,4\n"
         changes = {
+            "older file in the story that readers keep": ("both_reports_agree", lambda e: file(e, late, "istanbul", part="blocked").update(
+                text=file(e, 0, "istanbul", part="blocked")["text"])),
+            "failed test in the story that readers keep": ("every_wrong", lambda e: build(e, 1, "blocked", 2)["failed_tests"].append("cohorts_add_up")),
             "file with other points": ("both_reports_agree", lambda e: rewrite(file(e, late), line, "2026-01-04,0,1,1,4,0,4,4\n")),
             "difference that nobody can see": ("both_reports_agree", lambda e: file(e, late)["differences"].append(
                 {"cohort_day": "2026-01-04", "day_number": 0, "metric": "awards", "in_sql": 1, "in_file": 2})),
@@ -332,12 +335,18 @@ class EvidenceTest(LocalCase):
             "refund that counts more in two parts": ("late_refund", lambda e: report(e, 7)["cohort_day"][4].update(refunded_points=6)),
             "clock that changes a file": ("days_do_not", lambda e: file(e, 5, "kolkata", part="histories").update(text="other")),
             "clock that changes SQL": ("days_do_not", lambda e: report(e, 0, "histories", 3)["cohort_day"][0].update(cohort_day="2026-01-09")),
+            "clock that changes the totals of SQL": ("days_do_not", lambda e: report(e, 0, "histories", 3)["cohort_total"].pop()),
+            "failed test on the unsafe clock": ("every_wrong", lambda e: build(e, 0, "histories", 3)["failed_tests"].append("cohorts_add_up")),
+            "refund that came one second later": ("every_run", lambda e: build(e, late, number=6)["refunds"][0].__setitem__(1, "0123456789ab")),
             "clocks that are all the same": ("days_do_not", lambda e: [
                 row.update(text=file(e, 0, "utc", part="histories", number=3)["text"]) for row in e["histories"][3]["datasets"]["exports"]]),
             "missing clock": ("every_run", lambda e: file(e, 5, "kolkata", part="histories").update(clock="utc")),
             "unsafe design that is right": ("every_design", lambda e: e["designs"][1]["datasets"].update(reports=e["designs"][0]["datasets"]["reports"])),
             "unsafe file that is right": ("every_design", lambda e: file(e, late, "istanbul", number=4).update(text=file(e, late, number=4)["text"])),
             "file that hides points below zero": ("every_design", lambda e: rewrite(file(e, late, number=1), "2026-01-04,4,1,1,2,4,-2,4", "2026-01-04,4,1,1,2,4,0,4")),
+            "file of another month": ("every_design", lambda e: file(e, late, export="append").update(
+                text=file(e, late, export="append")["text"].replace("2026-01-", "2026-02-"))),
+            "totals of another year": ("every_design", lambda e: report(e, late, number=1)["cohort_total"][0].update(cohort_day="2025-01-04")),
             "unsafe design without totals": ("every_design", lambda e: report(e, late, number=1)["cohort_total"].clear()),
             "unsafe design without refunds": ("every_design", lambda e: report(e, 2, number=1)["refund"].clear()),
             "older file that is not as on paper": ("every_design", lambda e: rewrite(file(e, 1, number=1), "2026-01-05,0,2,3,22", "2026-01-05,0,2,4,22")),
@@ -363,6 +372,8 @@ class EvidenceTest(LocalCase):
             "readers without a snapshot": ("problem_publishes", lambda e: e["blocked"][0].update(after=None)),
             "failure without a word": ("problem_publishes", lambda e: e["blocked"][1]["said"].clear()),
             "failure for another reason": ("problem_publishes", lambda e: e["blocked"][0].update(said=["KeyError: 4"])),
+            "failure at another build": ("problem_publishes", lambda e: e["blocked"][2].update(said=[
+                "RuntimeError: Build 1 is not published, because the file and the SQL report differ in 2 numbers."])),
             "wrong report that readers keep": ("problem_publishes", lambda e: e["blocked"][0]["datasets"]["cohort_total"][0].update(net_points=12)),
             "older report that readers keep": ("problem_publishes", lambda e: e["blocked"][0]["datasets"]["cohort_day"][0].update(build=999)),
             "difference that readers keep": ("problem_publishes", lambda e: e["blocked"][1]["datasets"]["differences"].append({"metric": "awards"})),
@@ -380,9 +391,8 @@ class EvidenceTest(LocalCase):
         manifest = self.evidence["designs"][0]["attempt"]["manifest"]
         self.enterContext(patch.object(runs, "RUNNER_DIGEST", manifest["code"]["runner_digest"]))
         self.enterContext(patch.object(acceptance, "HOST_DIGEST", self.evidence["host"]["code"]))
-        code, edited = manifest["code"]["digest"], self.evidence["blocked"][2]["attempt"]["manifest"]["code"]["digest"]
         self.enterContext(patch.object(acceptance, "source_digests", lambda files: (
-            manifest["input"]["files"], code if files == acceptance.project_files() else edited)))
+            manifest["input"]["files"], manifest["code"]["digest"])))
         acceptance.validate_evidence(self.evidence)
         record = lambda e: e["designs"][4]["attempt"]["manifest"]
         other = "sha256:" + "0" * 64
@@ -415,7 +425,12 @@ class EvidenceTest(LocalCase):
             "run with more memory": lambda e: record(e)["limits"].update(memory_mb=1024),
             "failure in another project": lambda e: e["blocked"][0]["attempt"]["manifest"].update(project_id="another"),
             "failure before the right report": lambda e: e["blocked"][1]["attempt"]["manifest"]["timestamps"].update(created="2020-01-01T00:00:00.000000Z"),
-            "failure without its edited model": lambda e: e["blocked"][2]["attempt"]["manifest"]["code"].update(digest=e["blocked"][1]["attempt"]["manifest"]["code"]["digest"]),
+            "end before the beginning": lambda e: record(e)["timestamps"].update(finished="2020-01-01T00:00:00.000000Z"),
+            "end after the evidence was written": lambda e: e.update(generated_utc="2020-01-01T00:00:00.000000Z"),
+            "evidence without a time": lambda e: e.pop("generated_utc"),
+            "success with a reason to fail": lambda e: e["designs"][4]["attempt"].update(reason="Something went wrong."),
+            "one instead of true": lambda e: record(e)["parameters"].update(split_refund=1),
+            "one instead of true in the cleanup": lambda e: e["designs"][4]["attempt"]["cleanup"].update(container_removed=1),
             "unsafe run before the failure": lambda e: e["blocked"][0]["before"]["manifest"]["parameters"].update(export="append"),
             "leftover before the failure": lambda e: e["blocked"][1]["before"]["cleanup"].update(container_removed=False),
             "failure that stands for the run before it": lambda e: e["blocked"][0].update(before=e["blocked"][1]["before"]),

@@ -40,7 +40,7 @@ RECORD = "python -m metrics.acceptance --output docs/evidence/metrics.json"
 SAFE = {"day": "utc", "refunds": "award_day"}
 # The predictions below rest on these settings. A new default in parameters.json must not change them.
 SETTINGS = {"seed": 42, "mode": "story", "clock": "istanbul", **dict.fromkeys(SURPRISES, True), **SAFE, "export": "replace",
-            "start_twice": False, "stop_on_failed_test": False}
+            "fault": "none", "start_twice": False, "stop_on_failed_test": False}
 GATE = {"stop_on_failed_test": True}  # With it, a run publishes nothing if a test fails or if its reports differ.
 PLAN = {
     "designs": [{"mode": "every_refund", "day": day, "refunds": refunds}
@@ -48,10 +48,14 @@ PLAN = {
     "histories": [*({"mode": "every_clock", "seed": seed} for seed in range(1, 4)),
                   {"mode": "every_clock", "seed": 1, "day": "session"}],
     "repeats": [{"mode": "every_refund", "seed": 7, "start_twice": True}],
-    "blocked": [{"export": "append", **GATE}, {"refunds": "arrival_day", **GATE}, {"totals": "gross", **GATE}],
+    "blocked": [{"export": "append", **GATE}, {"refunds": "arrival_day", **GATE}, {"fault": "gross_total", **GATE},
+                {"fault": "split_row", **GATE}],
 }
-# No choice of the exercise reports wrong totals over right days, so one run edits the model. Only the file can reveal it.
-TOTALS, WRONG_TOTALS = "models/metrics/cohort_total.sql", (b"sum(net_points)", b"sum(gross_points)")
+# How the log of each blocked run must end. The README promises these sentences to programs that read the log.
+SENTENCES = ("Build 4 is not published, because the file and the SQL report differ in 4 numbers.",
+             "Build 4 is not published, because it failed refunds_stay_on_the_day_of_their_award.",
+             "Build 2 is not published, because the file and the SQL report differ in 1 number.",
+             "Build 1 is not published, because the file and the SQL report differ in 4 numbers.")
 CONTAINERS = sum(map(len, PLAN.values())) + len(PLAN["blocked"])  # Each blocked run comes after one that may publish.
 PARALLEL = 3
 STORY = [(1, 8), (9, 9), (10, 10), (11, 11)]  # the first and the last load of each build
@@ -73,11 +77,6 @@ project_files = functools.cache(lab.project_files)  # The checks ask for it ofte
 
 def settings_of(request):
     return {**json.loads(project_files()["parameters.json"]), **SETTINGS, **request}
-
-
-def files_of(request, files):
-    """Return the project that a run performs."""
-    return {**files, TOTALS: files[TOTALS].replace(*WRONG_TOTALS)} if "totals" in request else files
 
 
 def input_of(name, request):
@@ -112,7 +111,6 @@ def record_blocked(create, name, request, runner, files):
     """Publish right reports through the gate. Then let a problem stop the next run, and read what is still there."""
     project = create(files)
     before = require(perform(project, GATE, runner))
-    project.write(TOTALS, files_of(request, files)[TOTALS])
     attempt = perform(project, request, runner)
     said = [line for line in attempt["log"].splitlines() if line.strip()][-1:]
     return {"request": request, "attempt": brief(attempt), "said": said, "before": brief(before), "after": project.current(),
@@ -197,29 +195,32 @@ def named(request):
 
 
 def is_safe(request):
+    """Whether SQL has the right definition. What a job makes of it is another question."""
     return SAFE.items() <= {**SETTINGS, **request}.items()
 
 
 def told(run):
     """Tell the stories of a run apart. All of them share the first two builds."""
     found = steps(run["datasets"])
-    if len(found) != 2 + 2 * len(CASES):
-        raise ValueError(f"{named(run['request'])}: the run performed {len(found)} builds.")
     return [(chosen, [*found[:2], *found[2 + 2 * case:4 + 2 * case]]) for case, chosen in enumerate(CASES)]
 
 
-def stories(evidence, *parts):
-    """Yield every story of the safe definition with its name, its steps and the raw rows behind each step."""
-    for part in parts:
+def every_story(evidence, *parts):
+    """Yield every story of every run: its name, its settings, and its steps with the raw rows that the warehouse has read by then."""
+    for part in parts or PLAN:
         for run in evidence[part]:
-            if not is_safe(run["request"]):
-                continue
-            if part == "histories":
-                pages, _, refunds = larger_input(run["request"]["seed"])
-                yield named(run["request"]), with_raw_rows(steps(run["datasets"]), pages, refunds)
-            else:
-                for chosen, story in told(run):
-                    yield f"{named(run['request'])}, {named(chosen)}", with_raw_rows(story, *raw_rows(project_files(), chosen))
+            # The rows of a stopped run come from the one before it.
+            request, found = GATE if part == "blocked" else run["request"], [(CASES[0], steps(run["datasets"]))]
+            if part in ("designs", "repeats"):
+                found = told(run)
+            for chosen, story in found:
+                raw = raw_rows(project_files(), chosen) if part != "histories" else larger_input(request["seed"])[::2]
+                about = {**run["request"], **(chosen if part != "histories" else {})}
+                yield f"{part}, {named(about)}", {**SETTINGS, **request, **chosen}, with_raw_rows(story, *raw)
+
+
+def safe_stories(evidence, *parts):
+    return ((name, story) for name, settings, story in every_story(evidence, *parts) if is_safe(settings))
 
 
 def same(rows, others):
@@ -237,9 +238,10 @@ def rows_in(file):
 
 def marked(pages, moves, refunds):
     """Name each raw row as the supervisor does: by its load and the beginning of a digest."""
-    texts = {"pages": [(row["load"], row["body"]) for row in pages],
-             "moves": [(row["load"], f"{row['move_id']} {row['player']} {row['team']}") for row in moves],
-             "refunds": [(row["load"], f"{row['refund_id']} {row['event_id']} {row['points']}") for row in refunds]}
+    fields = {"pages": ("cursor", "body"), "moves": ("move_id", "player", "team", "moved_at", "ingested_at"),
+              "refunds": ("refund_id", "event_id", "points", "refunded_at", "ingested_at")}
+    texts = {name: [(row["load"], " ".join(str(row[field]) for field in fields[name] if row[field] is not None)) for row in rows]
+             for name, rows in (("pages", pages), ("moves", moves), ("refunds", refunds))}
     return {name: sorted([load, digest(text.encode())[7:19]] for load, text in rows) for name, rows in texts.items()}
 
 
@@ -274,7 +276,7 @@ def every_run_is_complete(evidence):
             numbers = range(1, len(builds) + 1)
             found = [(build["step"], build["build"], build["first_load"], build["last_load"], build["full_refresh"])
                      for build in datasets["builds"]]
-            if found != [(step, *build) for step, build in zip(numbers, builds)]:
+            if canonical(found) != canonical([(step, *build) for step, build in zip(numbers, builds)]):
                 yield f"{name}: the run performed other builds: {found}."
             if [{rows: sorted(build[rows]) for rows in ("pages", "moves", "refunds")} for build in datasets["builds"]] != raw:
                 yield f"{name}: a build did not find exactly the raw rows of its input."
@@ -284,14 +286,14 @@ def every_run_is_complete(evidence):
             if Counter((file["step"], file["clock"], file["export"], file["starts"]) for file in datasets["exports"]) != Counter(
                     (step, *job, starts) for step in numbers for job in jobs):
                 yield f"{name}: other jobs have exported the cohorts, or a file is missing."
-            if jobs is JOBS and [{fact: build.get(fact) for fact in SURPRISES} for build in datasets["builds"][2:]] != [
-                    chosen for chosen in CASES for _ in STORY[2:]]:
+            if jobs is JOBS and canonical([{fact: build.get(fact) for fact in SURPRISES} for build in datasets["builds"][2:]]) != canonical(
+                    [chosen for chosen in CASES for _ in STORY[2:]]):
                 yield f"{name}: the run tells other stories."
 
 
 def both_reports_agree(evidence):
     """The gate of this stage: every day and every total of every cohort, after every build."""
-    for name, story in stories(evidence, "designs"):
+    for name, story in safe_stories(evidence):
         for build, report, files, _, _ in story:
             for (clock, export), file in files.items():
                 rows, problem = rows_in(file)
@@ -316,7 +318,7 @@ def problems_of(build, report, files, pages, refunds):
 
 
 def both_reports_match_the_raw_rows(evidence):
-    for name, story in stories(evidence, "designs"):
+    for name, story in safe_stories(evidence):
         for step in story:
             for problem in problems_of(*step):
                 yield f"{name}, build {step[0]['build']}: {problem}"
@@ -339,7 +341,7 @@ def late_refund_changes_only_the_day_of_its_award(evidence):
             changed = sorted((cohort, str(day), metric, never.get((cohort, day, metric)), late.get((cohort, day, metric)))
                              for cohort, day, metric in never.keys() | late.keys()
                              if never.get((cohort, day, metric)) != late.get((cohort, day, metric)))
-            wanted = sorted(("2026-01-04", day, metric, before, after) for day, metric, before, after in (
+            wanted = sorted(("2026-01-04", day, metric, [before], [after]) for day, metric, before, after in (
                 ("0", "refunded_points", 0, 4), ("0", "net_points", 4, 0),
                 ("None", "refunded_points", 1, 5), ("None", "net_points", 12, 8)))
             if changed != wanted:
@@ -352,22 +354,21 @@ def late_refund_changes_only_the_day_of_its_award(evidence):
 def days_do_not_follow_the_clock(evidence):
     """Export the same cohorts on five clocks. The unsafe definition shows that these clocks really differ."""
     unsafe = []
-    for run in evidence["histories"]:
-        pages, _, refunds = larger_input(run["request"]["seed"])
-        for build, report, files, *seen in with_raw_rows(steps(run["datasets"]), pages, refunds):
-            name = f"{named(run['request'])}, build {build['build']}"
-            if not same(report["cohort_day"], expected(*seen)["cohort_day"]):  # The warehouse itself is in UTC.
-                yield f"{name}: the days of SQL are not those of UTC."
-            if is_safe(run["request"]):
-                if len({file["text"] for file in files.values()}) != 1:
-                    yield f"{name}: the clock of a computer changed its file."
+    for name, settings, story in every_story(evidence, "histories"):
+        for build, report, files, *seen in story:
+            about, texts = f"{name}, build {build['build']}", {file["text"] for file in files.values()}
+            if any(not same(report[table], rows) for table, rows in expected(*seen).items()):  # The warehouse itself is in UTC.
+                yield f"{about}: SQL does not show the days of UTC."
+            if is_safe(settings):
+                if len(texts) != 1:
+                    yield f"{about}: the clock of a computer changed its file."
                 continue
+            unsafe.append(len(texts))
             for (clock, _), file in files.items():
                 rows, problem = rows_in(file)
                 if problem or not same(rows, expected(*seen, AHEAD[clock])["cohort_day"]):
-                    yield f"{name}: {problem or f'the file of {clock} does not show the days of its own clock.'}"
-            unsafe.append(len({file["text"] for file in files.values()}))
-    if evidence["histories"] and unsafe and max(unsafe) < len(AHEAD):
+                    yield f"{about}: {problem or f'the file of {clock} does not show the days of its own clock.'}"
+    if unsafe and max(unsafe) < len(AHEAD):
         yield "No build shows that all clocks differ."
 
 
@@ -404,7 +405,7 @@ def totals_on_paper(cells):
     for cohort in {cohort for cohort, _ in cells}:
         sums = [sum(numbers[place] for (other, _), numbers in cells.items() if other == cohort) for place in range(1, 5)]
         players = cells[cohort, cohort][0]
-        totals[cohort] = (players, *sums, sums[-1] / players)
+        totals[f"2026-01-{cohort:02}"] = (players, *sums, sums[-1] / players)
     return totals
 
 
@@ -421,10 +422,14 @@ def predicted_files(clock, export, settings):
     return files
 
 
+def dated(cells):
+    """Name the days on paper as the reports do: by the whole date of the cohort and the number of the day."""
+    return sorted(((f"2026-01-{cohort:02}", day - cohort), tuple(numbers)) for (cohort, day), numbers in cells.items())
+
+
 def as_on_paper(rows):
     """Bring the rows of a report into the form of the prediction. A row that is there twice stays there twice."""
-    return sorted(((int(row["cohort_day"][8:]), int(row["cohort_day"][8:]) + row["day_number"]), (
-        *(row[name] for name in NUMBERS), row["build"])) for row in rows)
+    return sorted(((row["cohort_day"], row["day_number"]), (*(row[name] for name in NUMBERS), row["build"])) for row in rows)
 
 
 def outcomes(evidence):
@@ -450,35 +455,31 @@ def outcome_table(evidence):
 
 def every_design_ends_as_predicted(evidence):
     """Unsafe designs must fail in exactly the way that theory says, build by build. Otherwise nobody could trust the comparison."""
-    for run in evidence["designs"]:
-        for chosen, story in told(run):
-            settings = {**{name: run["request"][name] for name in SAFE}, **chosen}
-            on_file = {job: predicted_files(*job, settings) for job in JOBS}
-            raw = with_raw_rows(story, *raw_rows(project_files(), chosen))
-            for place, ((_, last), (build, report, files, *seen)) in enumerate(zip(STORY, raw, strict=True)):
-                name, paper = f"{named(settings)}, build {build['build']}", on_paper(last, "utc", settings)
-                if as_on_paper(report["cohort_day"]) != sorted((day, (*row, build["build"])) for day, row in paper.items()):
-                    yield f"{name}: the days of SQL are not as predicted."
-                if sorted((int(row["cohort_day"][8:]), (*(row[metric] for metric in NUMBERS), row["net_points_per_player"]))
-                          for row in report["cohort_total"]) != sorted(totals_on_paper(paper).items()):
-                    yield f"{name}: the totals of SQL are not as predicted."
-                if not same(report["refund"], expected(*seen)["refund"]):  # No design of the exercise changes them.
-                    yield f"{name}: SQL counts other refunds than the raw rows."
-                for (clock, export), file in files.items():
-                    rows, problem = rows_in(file)
-                    if problem or as_on_paper(rows) != sorted(on_file[clock, export][place].items()):
-                        yield f"{name}: {problem or f'the file of {clock} ({export}) is not as predicted.'}"
+    for name, settings, story in every_story(evidence, "designs", "repeats"):
+        on_file = {job: predicted_files(*job, settings) for job in JOBS}
+        for place, ((_, last), (build, report, files, *seen)) in enumerate(zip(STORY, story, strict=True)):
+            about, paper = f"{name}, build {build['build']}", on_paper(last, "utc", settings)
+            if as_on_paper(report["cohort_day"]) != dated({day: (*row, build["build"]) for day, row in paper.items()}):
+                yield f"{about}: the days of SQL are not as predicted."
+            if sorted((row["cohort_day"], (*(row[metric] for metric in NUMBERS), row["net_points_per_player"]))
+                      for row in report["cohort_total"]) != sorted(totals_on_paper(paper).items()):
+                yield f"{about}: the totals of SQL are not as predicted."
+            if not same(report["refund"], expected(*seen)["refund"]):  # No design of the exercise changes them.
+                yield f"{about}: SQL counts other refunds than the raw rows."
+            for (clock, export), file in files.items():
+                rows, problem = rows_in(file)
+                if problem or as_on_paper(rows) != dated(on_file[clock, export][place]):
+                    yield f"{about}: {problem or f'the file of {clock} ({export}) is not as predicted.'}"
 
 
 def reconciliation_names_every_difference(evidence):
     """The project compares both reports itself. It must name each number that differs, and nothing else."""
     silent = Counter()
-    for part in ("designs", "histories", "repeats"):
-        for run in evidence[part]:
-            for build, report, files in steps(run["datasets"]):
-                for (clock, export), file in files.items():
-                    if lines(file["differences"]) != lines(differences(report, rows_in(file)[0])):
-                        yield f"{named(run['request'])}, step {build['step']}: it names other differences for {clock} ({export})."
+    for name, _, story in every_story(evidence):
+        for build, report, files, *_ in story:
+            for (clock, export), file in files.items():
+                if lines(file["differences"]) != lines(differences(report, rows_in(file)[0])):
+                    yield f"{name}, step {build['step']}: it names other differences for {clock} ({export})."
     for _, _, report, file, right in outcomes(evidence):
         wrong = [not same(rows, right["cohort_day"]) for rows in (report["cohort_day"], rows_in(file)[0])]
         silent[all(wrong) and not file["differences"]] += 1
@@ -488,18 +489,17 @@ def reconciliation_names_every_difference(evidence):
 
 def every_wrong_report_is_noticed(evidence):
     """The tests of the project must notice each wrong SQL report. The reconciliation then finds each wrong file."""
-    for run in evidence["designs"]:
-        for chosen, story in told(run):
-            for build, report, files, *seen in with_raw_rows(story, *raw_rows(project_files(), chosen)):
-                right, name = expected(*seen), f"{named({**run['request'], **chosen})}, build {build['build']}"
-                wrong, must_fail = not same(report["cohort_day"], right["cohort_day"]), failing_tests(report, right)
-                if build["failed_tests"] != must_fail or wrong != bool(must_fail):
-                    yield f"{name}: the tests {build['failed_tests']} failed instead of {must_fail}."
-                if build["tests"] < TESTS:
-                    yield f"{name}: dbt ran only {build['tests']} of {TESTS} tests."
-                for (clock, export), file in files.items():
-                    if not same(rows_in(file)[0], right["cohort_day"]) and not wrong and not file["differences"]:
-                        yield f"{name}: nobody notices the wrong file of {clock} ({export})."
+    for name, _, story in every_story(evidence):
+        for build, report, files, *seen in story:
+            about, right = f"{name}, build {build['build']}", expected(*seen)
+            wrong, must_fail = not same(report["cohort_day"], right["cohort_day"]), failing_tests(report, right)
+            if build["failed_tests"] != must_fail or wrong != bool(must_fail):
+                yield f"{about}: the tests {build['failed_tests']} failed instead of {must_fail}."
+            if build["tests"] < TESTS:
+                yield f"{about}: dbt ran only {build['tests']} of {TESTS} tests."
+            for (clock, export), file in files.items():
+                if not same(rows_in(file)[0], right["cohort_day"]) and not wrong and not file["differences"]:
+                    yield f"{about}: nobody notices the wrong file of {clock} ({export})."
 
 
 def larger_feeds_are_right_after_every_build(evidence):
@@ -507,17 +507,15 @@ def larger_feeds_are_right_after_every_build(evidence):
         request, manifest = run["request"], run["attempt"]["manifest"]
         if manifest["input"]["files"] != {name: digest(body) for name, body in input_of("histories", request).items()}:
             yield f"{named(request)}: the run read another input."
-    for name, story in stories(evidence, "histories"):
+    for name, story in safe_stories(evidence, "histories"):
         for step in story:
             for problem in problems_of(*step):
                 yield f"{name}, build {step[0]['build']}: {problem}"
-            if step[0]["failed_tests"] or step[0]["tests"] < TESTS:
-                yield f"{name}, build {step[0]['build']}: dbt ran {step[0]['tests']} tests, and {step[0]['failed_tests']} failed."
 
 
 def points_match_the_ingestion(evidence):
     """The ingestion stage counts awards and points with its own SQL, from the same pages."""
-    for name, story in stories(evidence, "designs", "histories"):
+    for name, story in safe_stories(evidence):
         for build, report, _, pages, _ in story:
             counted = [sum(found) for found in zip((0, 0), *replayed(tuple(page["body"] for page in pages)).values())]
             reported = [sum(row[metric] for row in report["cohort_total"]) for metric in ("awards", "gross_points")]
@@ -541,18 +539,16 @@ def order_and_repetition_change_nothing(evidence):
 
 def problem_publishes_nothing(evidence):
     """Readers must keep the report of the run before, which has passed the same gate, and it must be the right one."""
-    right = expected(*raw_rows(project_files(), dict.fromkeys(SURPRISES, True)))
-    # The log names the build, and how many numbers differ or which test has failed.
-    for run, hints in zip(evidence["blocked"], (["4", "4"], ["4", "refunds_stay_on_the_day_of_their_award"], ["2", "1"])):
-        words = re.findall(r"\w+", " ".join(run["said"]))
-        if not (run["attempt"]["reason"] or "").startswith("The program exited with status") or Counter(hints) - Counter(words):
-            yield f"{named(run['request'])}: the run did not stop at the problem: {run['attempt']['reason']} {run['said']}"
+    right = expected(*raw_rows(project_files(), CASES[0]))
+    for run, sentence in zip(evidence["blocked"], SENTENCES):
+        name, left = named(run["request"]), run["datasets"]
+        if not (run["attempt"]["reason"] or "").startswith("The program exited with status") or not "".join(run["said"]).endswith(sentence):
+            yield f"{name}: the run did not stop at the problem: {run['attempt']['reason']} {run['said']}"
         if run["after"] != run["before"]["manifest"]["run_id"]:
-            yield f"{named(run['request'])}: readers saw another snapshot after the failed run."
-        left = run["datasets"]
+            yield f"{name}: readers saw another snapshot after the failed run."
         if (left["differences"] or not all(same(left[table], rows) for table, rows in right.items())
                 or {row["build"] for row in left["cohort_day"]} != {len(STORY)}):
-            yield f"{named(run['request'])}: the report that readers still have is wrong."
+            yield f"{name}: the report that readers still have is wrong."
 
 
 CHECKS = {
@@ -588,24 +584,30 @@ def validate_evidence(evidence):
     if evidence["host"]["code"] != HOST_DIGEST:
         raise ValueError(f"Older checks judged the metrics evidence. Record it again: {RECORD}")
     recorded, evidence = evidence, unpack(evidence)
-    data, _ = source_digests(project_files())
-    run_ids, places = set(), set()
+    data, code = source_digests(project_files())
+    run_ids, places, now = set(), set(), evidence.get("generated_utc") or ""
+    if not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z", now):
+        raise ValueError("The metrics evidence does not say when it was recorded")
     for name in PLAN:
         for run in evidence[name]:
             performed = [(run["attempt"], run["request"], "succeeded")] if name != "blocked" else [
                 (run["attempt"], run["request"], "failed"), (run["before"], GATE, "succeeded")]
             for attempt, request, status in performed:
-                manifest, (_, code) = validate(attempt["manifest"]), source_digests(files_of(request, project_files()))
+                manifest = validate(attempt["manifest"])
                 if (manifest["code"]["runner_digest"] != runs.RUNNER_DIGEST or manifest["code"]["digest"] != code
                         or installed_packages(manifest) != locked_packages()
                         or name != "histories" and manifest["input"]["files"] != data):
                     raise ValueError(f"Metrics evidence describes older code, input or packages. Record it again: {RECORD}")
-                if attempt["cleanup"] != TIDY:
+                if canonical(attempt["cleanup"]) != canonical(TIDY):
                     raise ValueError("A recorded metrics run was not cleaned up")
-                if {"seed": manifest["seed"], **manifest["parameters"]} != settings_of(request) or manifest["status"] != status:
+                if (canonical({"seed": manifest["seed"], **manifest["parameters"]}) != canonical(settings_of(request))
+                        or manifest["status"] != status or (attempt["reason"] is None) != (status == "succeeded")):
                     raise ValueError(f"A manifest does not belong to its request: {request}")
+                times = manifest["timestamps"]
+                if not times["created"] <= times["started"] <= times["finished"] <= now:
+                    raise ValueError(f"The times of a recorded run do not follow each other: {request}")
                 run_ids.add(manifest["run_id"])
-                places.add(canonical([*(manifest["code"][name] for name in ("revision", "dirty")), manifest["dependencies"], manifest["limits"]]))
+                places.add(canonical([manifest["code"], manifest["dependencies"], manifest["limits"]]))
             # The last one of these runs has published the rows, one file for each dataset.
             files = {f"{dataset}/part-00000.jsonl": {"rows": len(rows), "sha256": digest(feed_file(rows))}
                      for dataset, rows in run["datasets"].items()}
