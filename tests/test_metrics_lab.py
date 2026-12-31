@@ -89,6 +89,10 @@ def small(**changes):
 MISTAKES = {
     "nothing": (small(), []),
     "an empty warehouse": (dict.fromkeys(SMALL, []), []),
+    "nothing, although one player has two awards on a day": (small(
+        fct_award={"more": [("G", 1, 2, "2026-01-05")]}, cohort_day={1: ("2026-01-04", 1, 1, 2, 7, 5, 2)},
+        cohort_total={0: ("2026-01-04", 1, 3, 17, 6, 11, 11.0)}), []),
+    "a day without its points left": (small(cohort_day={3: ("2026-01-05", 1, 1, 1, 3, 0, None)}), [ADD_UP, STAY]),
     "an award too many": (small(cohort_day={2: ("2026-01-05", 0, 2, 3, 11, 2, 9)}), [ADD_UP, SHOWS]),
     "a point too many": (small(cohort_day={2: ("2026-01-05", 0, 2, 2, 12, 2, 9)}), [ADD_UP, SHOWS, STAY]),
     "a point too few that is left": (small(cohort_day={2: ("2026-01-05", 0, 2, 2, 11, 2, 8)}), [ADD_UP, STAY]),
