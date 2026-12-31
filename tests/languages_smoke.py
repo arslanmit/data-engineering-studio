@@ -25,8 +25,8 @@ from pipeline.reliability import run as recover
 from scripts.build_site import build
 from tests.ingestion_support import FEED
 from tests.browser_smoke import QuietHandler as LocalHandler
-from tests.cluster_support import evidence as cluster_evidence
-from tests.cluster_support import story_of as cluster_story
+from tests.cluster_page_support import evidence as cluster_evidence
+from tests.cluster_page_support import story_of as cluster_story
 from tests.design_smoke import STRETCH, stops
 from tests.language_support import LANGUAGES
 from tests.metrics_support import evidence as metrics_evidence

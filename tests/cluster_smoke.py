@@ -13,7 +13,7 @@ from playwright.sync_api import expect, sync_playwright
 from cluster.lab import ClusterLab
 from lakehouse.runner.server import LocalServer, NotebookHandler
 from scripts.build_site import build
-from tests.cluster_support import LocalCase, lines_of, recorded, story_of
+from tests.cluster_page_support import LocalCase, lines_of, recorded, story_of
 from tests.workspace_support import WIDE_TEXT, complete, guest
 from workspace_runner.container import Outcome
 
