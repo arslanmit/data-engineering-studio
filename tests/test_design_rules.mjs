@@ -122,7 +122,7 @@ test('fixed headings of a lab have a twin in each language', () => {
 test('the twins of the local server belong to messages that it can say', async () => {
   const {TWINS, reported} = await load('runner-words.js');
   // A long text goes over several lines of the program, and a changing part has a name there.
-  const said = ['lakehouse/runner/server.py', 'lakehouse/runner/programs.py', 'lakehouse/grading.py', 'workspace_runner/runs.py', 'workspace_runner/store.py', 'workspace_runner/lab.py', 'ingestion/lab.py']
+  const said = ['lakehouse/runner/server.py', 'lakehouse/runner/programs.py', 'lakehouse/grading.py', 'workspace_runner/runs.py', 'workspace_runner/store.py', 'workspace_runner/lab.py', 'ingestion/lab.py', 'cluster/lab.py', 'cluster/runner.py', 'cluster/machine.py', 'cluster/story.py']
     .map(read).join('\n').replace(/"\s*\n\s*f?"/g, '');
   for (const words of TWINS) {
     for (const part of words.en.split('{}')) assert.ok(said.includes(part), `nobody says "${words.en}" any more`);
@@ -321,6 +321,9 @@ test('the numbers in the questions are the numbers of the project', async () => 
   assert.ok(pictures.swap.copy.some(({view}) => view === 'broken') && pictures.swap.pointer.every(({view}) => view !== 'broken'));
   assert.deepEqual([pictures.late.late.gate, pictures.late.missing.gate, pictures.late.corrupt.gate], ['archive', 'report', 'report']);
   assert.equal(pictures.drift.exits[2], 2);
+  const [shared, own] = [pictures.lists.one_state, pictures.lists.own_state], things = ({moments}, room) => moments.map(({rooms}) => rooms[room].things.length);
+  assert.deepEqual([things(shared, 'production'), things(shared, 'staging'), shared.planned], [[4, 0], [0, 4], [4, 0, 4]], 'lists: Terraform did not put staging in the place of production');
+  assert.deepEqual([things(own, 'production'), own.planned, own.moments.map(({states}) => states.length)], [[4, 4], [4, 0, 0], [1, 2]], 'lists: a state of its own did not keep production safe');
   assert.ok(labs.catchUp(10).length - 11 > 80 && scenes.backlog.choices[scenes.backlog.right].en === 'More than 80 seconds');
   const {inputs} = presets.liveops;
   assert.match(ask('outage'), new RegExp(`after ${inputs.restoreMinutes} minutes, and the copy was ${inputs.replicationLagMinutes} minutes behind`));

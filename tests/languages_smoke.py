@@ -15,6 +15,8 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+from cluster.lab import ClusterLab
+from cluster.lab import project_files as cluster_files
 from metrics.lab import MetricsLab
 from metrics.lab import project_files as metrics_files
 from pipeline.operations import THRESHOLDS, alerts_for
@@ -23,6 +25,8 @@ from pipeline.reliability import run as recover
 from scripts.build_site import build
 from tests.ingestion_support import FEED
 from tests.browser_smoke import QuietHandler as LocalHandler
+from tests.cluster_page_support import evidence as cluster_evidence
+from tests.cluster_page_support import story_of as cluster_story
 from tests.design_smoke import STRETCH, stops
 from tests.language_support import LANGUAGES
 from tests.metrics_support import evidence as metrics_evidence
@@ -37,39 +41,39 @@ NAMES = """
     a addbatch airflow amazon api apply aqe arslan aws b broker bronze c cd chromium ci cloud coalesce commit cpu dag darwin databricks dataproc dau dbt delta
     dlq docker duckdb emr eur executor gb gc gcp gib gold hash hashicorp hcl http ipynb json jsonl jvm kafka kappa kpi lakehouse lambda main manifest markdown
     d e f g h i j csv mb merge mib ms null offset parquet pub push python repartition rpo rto scala sh sha shuffle sigkill silver sla slo snowflake spark sql sqlite state
-    storage sub t terraform topic ui ümit usd utc
+    storage sub t terraform kubernetes pod pods topic ui ümit usd utc
 """
 # Words that look the same in English and in another language, and English words that its engineers use. Some mean something else there:
 # German "die" and "war" are "the" and "was", Turkish "an" is a moment and "on" is ten. A new language needs a list of its own.
 TWINS = {
     "de": """
-        adaptive aggregation alternative an analytics app assertion atlas audit backfill backfills backpressure balanced batch batches benchmark
-        benchmarks block broadcast browser buckets budget build builds bytes cache cast cents channel checkpoint checkpoints child client clients code commits
+        adaptive administrator aggregation alternative an analytics app assertion atlas audit backfill backfills backpressure balanced batch batches benchmark
+        benchmarks block broadcast browser buckets budget build builds bytes cache cast cents channel checkpoint checkpoints child client clients cluster clusters code commits
         computer consumer container credits cursor dashboard dashboards data dbus dead debugging definition deployment destroy diagnose die dimension disk driver engine
-        engineering event events evolution exactly exchange execution executors exit explorer export failover feed feeds fetch filter funnel gaming gate gates heap
-        hot id idempotent ids in ingestion interview istanbul jan job join key keys kill kpis lag lake launch leader left letter letters level live load loads log london maximum
-        medallion median micro migration min minus module modulo nearest negative normal notebook notebooks observability off offline offs offsets once
+        engineering event events evolution exactly exchange execution executors exit explorer export failover feed feeds fetch filter funnel gaming gate gates hand heap
+        hot id idempotent ids image images in ingestion interview istanbul jan job join key keys kill kpis lag lake launch leader left letter letters level live load loads log london maximum
+        medallion median micro migration min minus module modulo moment name nearest negative normal notebook notebooks observability off offline offs offsets once
         operations parallel parser partition pause payload payloads per performance phase pipeline plan plans portfolio position positive producer
-        profile pruning pseudocode publish quality query queue rank rate reader rebalance region release reliability repository resilience restore
+        profile pruning pseudocode publish quality query queue rank rate reader rebalance region release reliability repository resilience rest restore
         retention retries revision right root run runner s sales salt salting scan scheduler schema server session signal simulation sink skew sleep
-        slots snapshot so sort spill stage stages staging standalone standby start statement status streaming studio sync system tab tail task tasks
+        slots snapshot so sort spill stage stages staging standalone standby start statement states status streaming studio sync system tab tail task tasks
         team terminal test tests tier time timeout trade traffic travel trigger tuning unpersist update validator variable version volume warehouse
         was watermark watermarks whiteboard worker workers workflow workspace
     """,
-    "tr": "an at disk normal on plan program test",
+    "tr": "an at disk normal on plan production program staging state test",
 }
 SAME = {language: {word.casefold() for word in (NAMES + words).split()} for language, words in TWINS.items()}
 # How the strip of a lab says that its buttons are still in English.
 ENGLISH_ONLY = {"de": "auf Englisch", "tr": "İngilizce"}
 # An English term may stand in brackets behind its name, as in "gecikme (lag)". The learner will meet it again in an interview.
 TERMS = {"boolean", "broadcast", "channel", "checksum", "cursor", "driver", "exchange", "failover", "heap", "idempotence", "lag", "medallion", "rebalance", "spill",
-         "state", "transaction", "volume", "watermark"}
+         "state", "transaction", "volume", "watermark", "namespace", "namespaces", "edit", "root"}
 # Names that are ordinary words as well. They count only the way they stand here.
 PHRASES = ("Data Engineering Studio", "Traffic Storm", "Pages", "Right(Event)", "Left(InvalidLevel)", "“Exchange”", "events(player, points)",
-           "SELECT", "WITH", "OPTIMIZE", "WRITE", "LIMIT", "Auto Loader", "Unity Catalog", "Lakeflow", "Jobs", "Ctrl / ⌘ + Enter", "rewards-ingestion", "players, awards, gross_points")
+           "SELECT", "WITH", "OPTIMIZE", "WRITE", "LIMIT", "Auto Loader", "Unity Catalog", "Lakeflow", "Jobs", "Ctrl / ⌘ + Enter", "rewards-ingestion", "players, awards, gross_points", "cluster-admin", "“edit”", "„edit“", "-auto-approve", "„production“", "docker pull python")
 # Names inside a sentence that are code: event_id, local[2], evt-042, InvalidLevel, java.lang.String and the path of a file.
 # An ending such as in "Kafka’dan" is no word either.
-CODE = re.compile(r"[’']\w+|\w+\[\d+\]|\b\w+(?:\.\w+){2,}\b|\b[a-z]+-\d+\b|\b(?:[A-Z][a-z]+){2,}\b|[\w./-]+\.(?:py|sql|json|ipynb|txt|scala|tf|sh|yml)\b")
+CODE = re.compile(r"[’']\w+|\w+\[\d+\]|\b\w+(?:\.\w+){2,}\b|\b[a-z]+-\d+\b|\b(?:[A-Z][a-z]+){2,}\b|[\w./-]+\.(?:py|sql|jsonl?|ipynb|txt|scala|tf|sh|yml)\b")
 
 # Everything that the lab says, also what is hidden now: the words of an element and what a screen reader says instead.
 # The frame and the picture have tests of their own. Code, and what the page itself marks as English, stays as it is.
@@ -483,6 +487,104 @@ def metrics_runner(page):
     yield from answer(page, here + "/progress", reload, ("a run from an earlier visit", {"json": {"active": None}}))
 
 
+def set_cluster(page, incident, guess="", **choices):
+    page.select_option("[name=incident]", incident)
+    for name, value in choices.items():
+        page.locator(f"[name={name}]").set_checked(value) if name == "slip" else page.select_option(f"[name={name}]", value)
+    page.select_option("[name=prediction]", guess)
+
+
+def cluster(page):
+    expect(page.locator("#run")).to_be_enabled()
+    yield "start"
+    page.select_option("#file", "manifest")
+    yield "nothing to see yet"
+    for step in each(page, "#roles button"):
+        yield step
+    # One story of each incident step by step, and the ends of the others that have more to say.
+    for whole, incident, guess, choices in (
+        (True, "state", "both", {"state": "one_state", "slip": False}), (False, "state", "refused", {"state": "own_state", "slip": True}),
+        (False, "state", "lost", {"state": "workspaces", "slip": True}), (False, "state", "", {"state": "workspaces", "slip": False}),
+        (True, "theft", "staging", {"rights": "edit"}), (False, "theft", "nothing", {"rights": "cluster_admin"}), (False, "theft", "everything", {"rights": "none"}),
+        (True, "restart", "kept", {"ledger": "container", "restart": "computer"}), (False, "restart", "lost", {"ledger": "empty_dir", "restart": "process"}),
+        (False, "restart", "", {"ledger": "volume", "restart": "pod"}), (False, "restart", "kept", {"ledger": "empty_dir", "restart": "pod"}),
+        (True, "teardown", "clean", {"teardown": "by_hand"}), (False, "teardown", "rest", {"teardown": "empty_state"}), (False, "teardown", "all", {"teardown": "destroy"}),
+    ):
+        set_cluster(page, incident, guess, **choices)
+        page.click("#run")
+        while whole and page.locator("#next").is_enabled():
+            yield f"{incident} {choices}: {page.locator('#position').text_content()}"
+            page.click("#next")
+        if not whole:
+            page.click("#end")
+            page.click("#back")
+            yield f"{incident} {choices}: before the end"
+            page.click("#next")
+        yield f"{incident} {choices}: result"
+    page.select_option("#file", "rows/steps")
+    yield "rows"
+
+
+def cluster_runner(page):
+    """The same page on the computer of the learner, where each run builds a cluster. The answers of the local server are recorded runs."""
+    request = {"seed": 42, **cluster_evidence()["stories"][0]["attempt"]["manifest"]["parameters"], "incident": "restart", "ledger": "empty_dir", "restart": "pod"}
+    datasets, files = cluster_story(request), cluster_files()
+    manifest = {**cluster_evidence()["stories"][0]["attempt"]["manifest"], "parameters": request}
+    calm = {"current": None, "last": None, "errors": {}}
+
+    def project(changed=None, rows=None):
+        """What the server says about a run that has published its rows."""
+        rows = rows or datasets
+        summary = ClusterLab.summary(None, files | {"parameters.json": json.dumps(request).encode()}, rows)
+        return {**calm, "parameters": request, "current": {"manifest": manifest | (changed or {}), "datasets": rows, "summary": summary}}
+
+    def ended(status, reason=None, log=""):
+        return {"json": {"project": {**calm, "last": {"attempt": {"manifest": {"status": status}, "reason": reason, "log": log}}}}}
+
+    def state(active=None, **changes):
+        return {"json": {"projects": [{**calm, "parameters": request, **changes}], "active": active}}
+
+    expect(page.locator("#run")).to_be_enabled()  # The page has asked this server and got no answer.
+    here, reload = "**/api/cluster", lambda: page.reload(wait_until="commit")
+    yield from answer(page, here, reload, ("not open", {"status": 503, "json": {"error": "The local workspace could not be opened. Check the runner's terminal output."}}),
+                      ("first visit", state(parameters=request | {"ledger": "own_1"})))
+    page.select_option("#file", "log")
+    yield "no log"
+    page.select_option("[name=ledger]", "empty_dir")
+    failed = "The program exited with status 1."
+    unlike = {**datasets, "seen": [{**row, "objects": [[kind, name, number + (row["step"] > 3)] for kind, name, number in row["objects"]], "awards": row["awards"][:1]}
+                                   for row in datasets["seen"]]}
+    yield from answer(page, here + "/run", lambda: page.click("#run"),
+                      ("failed", ended("failed", failed, "$ terraform apply\n\nThe workers did not come to rest.\n")), ("too slow", ended("timed_out")),
+                      ("cancelled", ended("cancelled")), ("no image", ended("failed", "Docker is not running, or an image is missing. Get it with: docker pull python")),
+                      ("nothing", {"json": {"project": calm}}), ("something else", {"json": {"project": {**project(), "current": {**project()["current"], "summary": None}}}}),
+                      ("another story", {"json": {"project": project({"parameters": request | {"incident": "day"}})}}),
+                      ("busy", {"status": 409, "json": {"error": "Wait for the active cell or workspace run to finish."}}),
+                      ("no words", {"status": 500, "json": {}}), ("no answer to read", {"body": "?"}), ("no answer", NOTHING),
+                      ("another program", {"json": {"project": project({"code": {"digest": "another"}}, unlike)}}))
+    while page.locator("#next").is_enabled():
+        page.click("#next")
+        yield f"another program: {page.locator('#position').text_content()}"
+    broken = ended("failed", failed)["json"]["project"]["last"]
+    yield from answer(page, here, reload, ("the last result is something else", state(**{**project(), "current": {**project()["current"], "summary": None}})),
+                      ("a failed run after a good one", state(**{**project(), "last": broken})))
+    # A run that another visit has started. The page asks for its steps until it has ended.
+    going = {"active": {"project": "rewards-cluster", "progress": None}}
+    page.route(re.compile("/api/cluster$"), lambda route: route.fulfill(**state(active=going["active"], **project())))
+    page.route(here + "/progress", lambda route: route.fulfill(json=going))
+    page.reload(wait_until="commit")
+    expect(page.locator("#busy")).to_be_visible(timeout=20_000)
+    said = page.locator("#running")
+    for finished in (0, 1, 3, 9):
+        going["active"] = {"project": "rewards-cluster", "progress": {"staged_rows": finished}}
+        expect(said).to_contain_text(re.compile({0: ".", 1: "1", 3: "3", 9: "^(Every|Alle Sch|Bütün)"}[finished]), timeout=10_000)
+        yield f"{finished} finished steps"
+    page.route(here + "/cancel", lambda route: route.abort())
+    page.click("#cancel")
+    expect(page.locator("#cancel")).to_be_enabled()
+    yield "nobody has heard the cancellation"
+
+
 def simulator(page):
     def onward(name):
         """From here to the end, or to the question that the learner has to answer first."""
@@ -688,12 +790,12 @@ def lakehouse(page):
 
 
 # Every lab that is not on the list ENGLISH in site/stops.js.
-WALKS = {"architecture": architecture, "ingestion": ingestion, "metrics": metrics, "simulator": simulator, "execution": execution, "notebook": notebook, "lakehouse": lakehouse,
+WALKS = {"architecture": architecture, "ingestion": ingestion, "metrics": metrics, "cluster": cluster, "simulator": simulator, "execution": execution, "notebook": notebook, "lakehouse": lakehouse,
          "operations": operations, "streaming": streaming, "resilience": resilience, "reliability": reliability}
 # The local Studio runs these labs itself and has other words for that. The test gives the measured answers, so that both walks see the same numbers.
 LOCAL = {"operations": partial(operations, data="**/api/operations"), "reliability": partial(reliability, data="**/api/reliability")}
 # lakehouse/runner/server.py serves the public site from the root of this computer, and these labs then ask it to run something.
-RUNNER = {"ingestion": ingestion_runner, "metrics": metrics_runner, "notebook": notebook_runner}
+RUNNER = {"ingestion": ingestion_runner, "metrics": metrics_runner, "cluster": cluster_runner, "notebook": notebook_runner}
 # 5.2 s and 3.1 % have an English point. 1.391 ms is a thousand, and a version such as 4.0.3 is no number.
 POINT = {"de": r"(?<![\d.])\d+\.\d{1,2}\s?(?:s|ms|min|GB|MB|%|\$)(?!\w)", "tr": r"(?<![\d.])\d+\.\d{1,2} (?:sn|ms|dk|GB|\$)|%\d+\.\d{1,2}\b"}
 

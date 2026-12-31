@@ -182,6 +182,10 @@ export const stops = [
     en: 'Readers see one whole release, or the one before it.',
     de: 'Leser sehen ein ganzes Release oder das davor.',
     tr: 'Okuyucular ya bütün bir sürümü ya da öncekini görür.'}),
+  lab('cluster', 'ship', 'lists', t('Disposable Cluster', 'Wegwerf-Cluster', 'Tek Kullanımlık Küme'), {
+    en: 'The state is the list of what Terraform may remove. Give each environment its own.',
+    de: 'Der State ist die Liste dessen, was Terraform entfernen darf. Gib jeder Umgebung einen eigenen.',
+    tr: 'State, Terraform’un silebileceği şeylerin listesidir. Her ortama kendi state’ini ver.'}),
   lab('technical', 'ship', 'gate', t('Technical diagrams', 'Technische Diagramme', 'Teknik diyagramlar'), {
     en: 'A rule at the door stops a wrong value before anything changes.',
     de: 'Eine Regel am Eingang stoppt einen falschen Wert, bevor sich etwas ändert.',
