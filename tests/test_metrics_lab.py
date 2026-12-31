@@ -90,8 +90,12 @@ MISTAKES = {
     "nothing": (small(), []),
     "an empty warehouse": (dict.fromkeys(SMALL, []), []),
     "an award too many": (small(cohort_day={2: ("2026-01-05", 0, 2, 3, 11, 2, 9)}), [ADD_UP, SHOWS]),
-    "a point too many": (small(cohort_day={2: ("2026-01-05", 0, 2, 2, 12, 2, 9)}), [ADD_UP, SHOWS]),
-    "a point too few that is left": (small(cohort_day={2: ("2026-01-05", 0, 2, 2, 11, 2, 8)}), [ADD_UP]),
+    "a point too many": (small(cohort_day={2: ("2026-01-05", 0, 2, 2, 12, 2, 9)}), [ADD_UP, SHOWS, STAY]),
+    "a point too few that is left": (small(cohort_day={2: ("2026-01-05", 0, 2, 2, 11, 2, 8)}), [ADD_UP, STAY]),
+    "a refund that only the points left show on another day": (
+        small(cohort_day={0: ("2026-01-04", 0, 1, 1, 10, 1, 10), 1: ("2026-01-04", 1, 1, 1, 5, 5, -1)}), [STAY]),
+    "refunded points in another cohort of the same day": (
+        small(cohort_day={1: ("2026-01-04", 1, 1, 1, 5, 3, 2), 2: ("2026-01-05", 0, 2, 2, 11, 4, 7)}), [STAY]),
     "no cohorts at all": (small(cohort_day=dict.fromkeys(range(4))), [ADD_UP, STARTED, SHOWS, STAY]),
     "refunded points although no refund counts": (small(refund=dict.fromkeys(range(3))), [ADD_UP, STAY]),
     "a refunded point on a day without refunds": (small(cohort_day={3: ("2026-01-05", 1, 1, 1, 3, 1, 3)}), [ADD_UP, STAY]),
@@ -103,13 +107,13 @@ MISTAKES = {
     "an award of midnight on the day before": (small(cohort_day={2: ("2026-01-05", 0, 2, 3, 14, 2, 12), 3: None}), [SHOWS]),
     "a point that moved to the next day": (
         small(cohort_day={2: ("2026-01-05", 0, 2, 2, 10, 2, 8), 3: ("2026-01-05", 1, 1, 1, 4, 0, 4)}), [SHOWS]),
-    "a day without awards": (small(cohort_day={"more": [("2026-01-04", 2, 0, 0, 0, 0, 0)]}), []),
+    "a row for a day without awards": (small(cohort_day={"more": [("2026-01-04", 2, 0, 0, 0, 0, 0)]}), [SHOWS]),
     "a cohort that nobody has started": (small(cohort_day={"more": [("2026-01-06", 0, 1, 0, 0, 0, 0)]}), [STARTED, SHOWS]),
     "two players in the cohort of the day before": (
-        small(cohort_day={1: ("2026-01-04", 1, 3, 3, 16, 7, 9), 2: None, 3: ("2026-01-04", 2, 1, 1, 3, 0, 3)}), [STARTED, SHOWS]),
+        small(cohort_day={1: ("2026-01-04", 1, 3, 3, 16, 7, 9), 2: None, 3: ("2026-01-04", 2, 1, 1, 3, 0, 3)}), [STARTED, SHOWS, STAY]),
     "a day in two rows that add up to it": (
-        small(cohort_day={1: ("2026-01-04", 1, 1, 1, 5, 0, 5), "more": [("2026-01-04", 1, 0, 0, 0, 5, -5)]}), [ONCE, SHOWS]),
-    "a day without awards in two equal rows": (small(cohort_day={"more": [("2026-01-04", 2, 0, 0, 0, 0, 0)] * 2}), [ONCE]),
+        small(cohort_day={1: ("2026-01-04", 1, 1, 1, 5, 0, 5), "more": [("2026-01-04", 1, 0, 0, 0, 5, -5)]}), [ONCE, SHOWS, STAY]),
+    "a day in two equal rows": (small(cohort_day={"more": [("2026-01-05", 1, 1, 1, 3, 0, 3)]}), [ADD_UP, ONCE]),
     "an average of ratios": (small(cohort_total={1: ("2026-01-05", 2, 3, 14, 2, 12, 3.75)}), [RATIO]),
     "a total without its ratio": (small(cohort_total={1: ("2026-01-05", 2, 3, 14, 2, 12, None)}), [RATIO]),
     "a refund that is larger than its award": (

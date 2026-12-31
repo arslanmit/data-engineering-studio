@@ -86,9 +86,13 @@ def with_raw_rows(steps, pages, refunds):
 
 
 def judge(steps, pages, refunds):
-    """Return for each build what both reports must show and what stands in each file, and the rows that lead there at last."""
-    builds = []
+    """Return for each build what both reports must show and what stands in each file, and the rows that lead there at last.
+
+    `arrived` also holds the awards that have counted for a while, until another delivery contradicted them.
+    """
+    builds, counted = [], {}
     for _, _, files, *seen in with_raw_rows(steps, pages, refunds):
+        counted |= accepted(seen[0])
         found = []
         for (clock, export), file in files.items():
             try:
@@ -108,9 +112,11 @@ def judge(steps, pages, refunds):
         come = min((row for row in seen[1] if all(row[name] == refund[name] for name in refund)), key=lambda row: row["load"])
         return {"load": come["load"], "ingested_at": come["ingested_at"]}
 
-    return {"builds": builds, "fct_award": [
-        {**{field: award[field] for field in ("event_id", "player", "points", "event_time")}, "date_key": award["event_time"][:10],
-         "load": first[name]} for name, award in awards.items()],
+    def shown(awards):
+        return [{**{field: award[field] for field in ("event_id", "player", "points", "event_time")}, "date_key": award["event_time"][:10],
+                 "load": first[name]} for name, award in awards.items() if name in first]
+
+    return {"builds": builds, "fct_award": shown(awards), "arrived": shown(counted),
             "refund": [{**refund, **arrival({name: value for name, value in refund.items() if name != "state"})}
                        for refund in judged_refunds(seen[1], awards)]}
 
@@ -179,24 +185,23 @@ def failing_tests(report, right):
     def started(rows):
         return {row["cohort_day"]: row["players"] for row in rows if row["day_number"] == 0}
 
-    def refunded(rows):
-        found = Counter()
-        for row in rows:
-            found[date.fromisoformat(row["cohort_day"]) + timedelta(row["day_number"])] += row["refunded_points"] or 0
-        return +found
+    def place(row):
+        return row["cohort_day"], row["day_number"]
 
-    def earned(rows):
-        return {(row["cohort_day"], row["day_number"]): [row[metric] or 0 for metric in NUMBERS[:3]] for row in rows}
+    def differ(numbers, nothing=None):
+        """Compare the numbers of each day. A day that only one side has shows `nothing` on the other one."""
+        shown, wanted = [(place(row), numbers(row)) for row in days], {place(row): numbers(row) for row in right}
+        return any(found != wanted.get(name, nothing) for name, found in shown) or any(
+            wanted[name] != nothing for name in wanted.keys() - {name for name, _ in shown})
 
     days, right = report["cohort_day"], right["cohort_day"]
-    awards, missing = earned(right), earned(right).keys() - earned(days).keys()
     return [name for name, failed in {
         "cohorts_add_up": any(total(days, metric) != total(right, metric) for metric in NUMBERS[1:]),
         "cohorts_start_with_the_first_award": started(days) != started(right),
-        "each_day_has_one_row": len(earned(days)) < len(days),
-        "each_day_shows_its_awards": bool(missing) or any(
-            shown != awards.get(place, [0, 0, 0]) for row in days for place, shown in earned([row]).items()),
+        "each_day_has_one_row": len({place(row) for row in days}) < len(days),
+        "each_day_shows_its_awards": differ(lambda row: [row[metric] for metric in NUMBERS[:3]]),
         "ratios_come_from_the_totals": any(
             row["net_points_per_player"] != whole(row["net_points"] / row["players"]) for row in report["cohort_total"]),
-        "refunds_stay_on_the_day_of_their_award": refunded(days) != refunded(right),
+        "refunds_stay_on_the_day_of_their_award": differ(lambda row: row["refunded_points"] or 0, 0) or any(
+            row["net_points"] != row["gross_points"] - row["refunded_points"] for row in days),
     }.items() if failed]

@@ -86,6 +86,8 @@ BROKEN = {
     "lets a day begin one second late": ([(DAY, AWARD_DAY, "cast(event_time - interval 1 second as date) as award_day")], DESIGN, RIGHT),
     "lets a day begin one second early": ([(DAY, AWARD_DAY, "cast(event_time + interval 1 second as date) as award_day")], HISTORY, LARGER),
     "takes the day of Istanbul on every clock": ([(DAY, AWARD_DAY, "cast(event_time + interval 3 hour as date) as award_day")], DESIGN, RIGHT),
+    "takes the day of London": (
+        [(DAY, AWARD_DAY, "cast(event_time at time zone 'UTC' at time zone 'Europe/London' as date) as award_day")], HISTORY, LARGER),
     "asks the session for its day": (
         [(DAY_OF, "cast({{ moment }} as date)", "cast({{ moment }} at time zone 'UTC' as date)")], CLOCKS, UTC),
     "counts periods of 24 hours instead of days": (
@@ -203,8 +205,8 @@ BROKEN = {
           "    from (select cohort_day, unnest(range(players)) from {{ ref('cohort_day') }} where day_number = 0)\n    group by cohort_day\n")], DROPPED, NOTICED),
     "no longer tests the awards of each day": (
         [(SHOWS, "    group by cohort_day, date_key\n)\n", "    group by cohort_day, date_key\n    having false\n)\n"), (SHOWS, "full join", "join")], DROPPED, NOTICED),
-    "tests refunds only as a total": ([(STAY, "select date_key\nfrom taken_back\nfull join reported using (date_key)\nwhere coalesce(taken_back.points, 0) <> coalesce(reported.points, 0)",
-                                        "select 1 where (select sum(points) from taken_back) <> (select sum(points) from reported)")], ARRIVAL, NOTICED),
+    "tests refunds only as a total": ([(STAY, "select cohort_day, day_number\nfrom taken_back\n", "select 1 where (select sum(points) from taken_back) <> (select sum(refunded_points) from {{ ref('cohort_day') }})\n-- "),
+                                       (STAY, "full join {{ ref('cohort_day') }} as reported using (cohort_day, day_number)\nwhere coalesce(taken_back.points, 0) <> coalesce(reported.refunded_points, 0)\n    or reported.net_points", "-- reported.net_points")], ARRIVAL, NOTICED),
     "leaves out a test": ([("models/metrics/metrics.yml", "        data_tests: [unique, not_null]\n", "        data_tests: [unique]\n")], DESIGN, NOTICED),
 
     "starts every job on the clock of the warehouse": ([(MAIN, '"TZ": CLOCKS[clock]', '"TZ": "UTC"')], ZONES, UTC),
@@ -303,8 +305,10 @@ COPY = """def write(database, path, export):
 
 def write_by_hand(database, path, export):
 """
-# Projects whose cohorts are right, but no choice of the exercise can make them wrong in the predicted way. The README names them.
+# Projects whose cohorts are right, but the choice `session` can no longer make them wrong. The README names the rule.
 BLAMED = {
+    "names the zone of its session": [(EXPORT, "    with duckdb.connect(database, read_only=True) as db:\n", "    with duckdb.connect(database, read_only=True) as db:\n        db.execute(\"SET TimeZone = 'UTC'\")\n")],
+    "writes the cast itself": [(DAY, AWARD_DAY, "cast(event_time as date) as award_day")],
     "takes the day from the star schema": [(DAY, AWARD_DAY, "date_key as award_day")],
     "stores the cohorts in a table": [
         (DAY, "-- One row for each cohort and each day", "{{ config(materialized='table') }}\n-- One row for each cohort and each day"),
