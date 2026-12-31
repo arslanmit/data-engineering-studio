@@ -255,7 +255,7 @@ class LargerFeedTest(unittest.TestCase):
                 "a cohort that has nothing left": any(row["net_points"] == 0 for row in totals),
                 "a cohort that ends below zero": any(row["net_points"] < 0 for row in totals),
                 "an award more than a year after the first one": any(number > 366 for _, number in days),
-                "midnight in London in summer": ("2025-07-08", 0) in days and ("2025-07-08", 1) not in days,
+                "midnight in London in summer": ("2026-07-08", 0) in days and ("2026-07-08", 1) not in days,
                 "the end of a leap year": ("2024-12-31", 1) in days, "the end of a February with 29 days": ("2024-02-29", 1) in days,
                 "an empty page": not deliveries([page for page in raw if page["load"] == EMPTY]),
                 "refunds beside the empty page": any(row["load"] == EMPTY for row in refunds),

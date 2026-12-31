@@ -382,7 +382,7 @@ class EvidenceTest(LocalCase):
             "test that did not fail": ("every_wrong", lambda e: build(e, late, number=1)["failed_tests"].pop()),
             "test that blames a right report": ("every_wrong", lambda e: build(e, late)["failed_tests"].append("cohorts_add_up")),
             "test that did not run": ("every_wrong", lambda e: build(e, late).update(tests=26)),
-            "wrong report of a larger feed": ("larger_feeds", lambda e: report(e, 5, "histories")["cohort_day"][0].update(players=1)),
+            "wrong report of a larger feed": ("larger_feeds", lambda e: report(e, 5, "histories")["cohort_day"][0].update(players=99)),
             "wrong file of a larger feed": ("larger_feeds", lambda e: [
                 row.update(text=row["text"].replace(",1,", ",2,", 1)) for row in e["histories"][0]["datasets"]["exports"] if row["step"] == 6]),
             "another history": ("every_run", lambda e: build(e, 5, "histories").update(first_load=2)),

@@ -169,6 +169,8 @@ BROKEN = {
     "exports only days with points left": ([(EXPORT, ROWS, ROWS + '    rows = [row for row in rows if row["net_points"]]\n')], DESIGN, AGREE),
     "exports no points below zero": (
         [(EXPORT, ROWS, ROWS + '    rows = [{**row, "net_points": max(0, row["net_points"])} for row in rows]\n')], ARRIVAL, PREDICTED),
+    "exports only the days of the older calendar": (
+        [(EXPORT, "FROM rewards.cohort_day ORDER BY", "FROM rewards.cohort_day WHERE cohort_day + day_number < DATE '2026-02-01' ORDER BY")], HISTORY, AGREE),
     "loses the last row": ([(EXPORT, "        writer.writerows(rows)\n", "        writer.writerows(rows[:-1])\n")], DESIGN, AGREE),
     "swaps two columns": ([(EXPORT, ROWS, ROWS + '    rows = [{**row, "gross_points": row["net_points"], "net_points": row["gross_points"]} for row in rows]\n')],
                           DESIGN, AGREE),

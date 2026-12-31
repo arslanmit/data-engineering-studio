@@ -15,12 +15,12 @@ from workspace_runner.manifest import canonical
 
 # Pairs of awards, one second apart, with their player and the points of each award. Between them, a new day begins in UTC, or on
 # one of the clocks of the export jobs. Then come the end of a leap year, the end of a February with 29 days, and midnight in
-# London in summer. In winter, the clocks of London show UTC.
+# London in summer. In winter, the clocks of London show UTC. That summer day also lies behind the end of the older calendar.
 # Player 700 earns awards for more than a year and ends below zero. Refunds take all points back from player 706. They happened
 # in March 2024, and nobody delivers them before January 2026.
 BORDERS = {"2026-01-06T00:00:00Z": (700, 10), "2026-01-06T21:00:00Z": (701, 11), "2026-01-07T10:00:00Z": (702, 12),
            "2026-01-07T18:30:00Z": (703, 13), "2026-01-08T11:00:00Z": (704, 14), "2025-01-01T00:00:00Z": (700, -15),
-           "2024-03-01T00:00:00Z": (706, 16), "2025-07-08T23:00:00Z": (707, 17)}
+           "2024-03-01T00:00:00Z": (706, 16), "2026-07-08T23:00:00Z": (707, 17)}
 NOTHING_LEFT = ("B6a", "B6b")
 EMPTY = 6  # the load of a page without awards, in every feed of the warehouse stage
 
