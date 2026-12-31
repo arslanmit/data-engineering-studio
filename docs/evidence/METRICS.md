@@ -55,6 +55,7 @@ Codex CLI 0.172.0 with `gpt-6.3-astra` and `gpt-6.2-sol` reviewed the stage on 2
 | `9cd825a` | Fail, with five findings that block the stage and five that do not |
 | `d8f5e09` | No verdict. Codex reached its usage limit after three and a half minutes |
 | `ce9813a` | Fail, with two findings that block the stage and four that do not |
+| `59c8327` | No verdict. Codex reached its usage limit after five minutes. By then its acceptance check had passed, and all 27 runs had given the recorded output |
 
 In the first two reviews all checks passed in real containers, and the output of every run was the recorded one. Codex worked out the cohorts with code of its own, for the recorded stories and the larger feeds, and for four feeds that it had written. SQL and the files of the safe design were right each time. The findings concern the checks, the gate and the page around it.
 
@@ -107,21 +108,27 @@ The other findings of both agents did not block the stage:
 When these findings were fixed, the usage limit of Codex had ended. So it reviewed `ce9813a` after all. All checks passed in real containers, and all 27 runs gave the recorded output. In a feed of its own, 497 rows of SQL and 2,485 rows of files were right. Two sentences of the README blocked the stage. It did not say that times have whole seconds, and a time with milliseconds ended a run. It also did not say that the last line of a file may stand without an end. Four more findings did not block:
 
 - A program that lost every refund that arrives a month after it happened passed all checks. Two refunds of the larger feeds arrive almost two years late now.
-- Two IDs could change places in the evidence, a run could come from a recording of the same day, and a stopped run could end with status 137. The ID and the times of all runs have to fit one recording now, without a pause of a minute, and the status has to be 1.
+- Two IDs could change places in the evidence, a run could come from a recording of the same day, and a stopped run could end with status 137. The ID and the times of all runs have to fit one recording now, without a pause of a minute, and the status has to be 1. Only runs that began within five seconds of each other can still change their IDs.
 - On one of five clocks, nobody compared the number of the build in the files.
 - The page said that the points stay the same although the day was gone, and it showed only the first of two totals.
 
 At the same time, three more Claude agents judged `ce9813a`, one for the program, one for the checks and one for the page and the documents. A fourth one repeated their 23 findings and tried to refute them. They passed the stage. All but a few details held, and none blocked it. The most important ones are fixed:
 
 - The gate published a late refund on the day it arrives if only `net_points` had the mistake, points that were taken back from the wrong cohort of the right day, and rows for days without awards. Two tests of the project compare each cohort and day now.
-- A definition that takes the day of London passed every check, because no award lay in summer. One pair of awards does now.
+- A definition that takes the day of London passed every check, because no award lay in summer. One pair of awards lies in July 2026 now.
 - For changed programs, the page overlooked a failed test beside another problem, blamed the comparison for a wrong ratio, gave runs of several stories a verdict, and showed the later state of a refund. In the last build, two states had only a colour. The page also called cells of the table days. All sentences are corrected in three languages.
+
+Codex then began to review `59c8327` and reached its usage limit again. Claude ran the scripts that it had left. In three feeds of its own with 30 builds, 5,970 rows of files were right, and so were the 223 files of the recorded safe runs. Three things came up:
+
+- An export that left out every day after January 2026 passed all checks, because no award lay there. The pair of awards in summer lies in July 2026 now.
+- The README said that every other form of a time ends the run. Only a fraction of a second in the time of an award or of a refund does. The README says so now.
+- A project with one more test that rightly fails for the unsafe designs is blamed, because the check knows which tests must fail. The README names that.
 
 ### Experiments of the owner
 
 A script changed one place of the project at a time: names, numbers, conditions, joins, aggregates and whole lines of the SQL, and conditions, operators, constants and statements of the two programs. It gave 923 projects with another model, program or comparison, and 219 with another dbt test. 79 of them still pass. Each one was read, and none of them changes a report of these runs. The numbers belong to `c55f98b`, the version before the closing review. The variants change names of folders and files that nobody else reads, words of an error or a comment, what happens after a job has failed, whether a job opens the database for writing, how a staging table keeps a load that comes twice, a time that only an unsafe design uses, or a sum over a single row. Eight of them change the calendar of the warehouse. The stand-in for dbt has none, but a real container notices when it is missing.
 
-`tests/test_metrics_checks.py` breaks the project in 94 ways, and the check that is meant to notice did so each time. A run that breaks off does not count as noticed. Sixteen more programs write a file that a careless reader would accept, or numbers that nobody can publish, and their runs have to end there. Fifteen projects that build the same reports in another way pass every check of the whole plan, for example one that finds the first award with a window, one that writes the columns and rows of the file in reverse order, and one that lets DuckDB write the file.
+`tests/test_metrics_checks.py` breaks the project in 95 ways, and the check that is meant to notice did so each time. A run that breaks off does not count as noticed. Sixteen more programs write a file that a careless reader would accept, or numbers that nobody can publish, and their runs have to end there. Fifteen projects that build the same reports in another way pass every check of the whole plan, for example one that finds the first award with a window, one that writes the columns and rows of the file in reverse order, and one that lets DuckDB write the file.
 
 A second generator and a second judge, written apart from the first ones, tried 200 random histories with 753 builds, and five clocks exported each of them. The histories held awards in the first and last second of a day, awards with no points and with more than eight billion, refunds that came long before their award, refunds with two contents, and loads that were read again or left behind by a full refresh. No report was wrong. These runs used the stand-in for dbt. The first try lost some refunds, because their ID belonged to a surprise of the exercise. The README names these IDs now.
 
@@ -160,9 +167,9 @@ These results belong to the final code of this change. The Python suite and the 
 
 | Check | Result |
 | --- | --- |
-| `python -m metrics.acceptance`, from a clean clone of `cac2e90` with its own environment | 12 of 12 passed, 27 runs recorded |
-| `STUDIO_TEST_METRICS=1 python -m unittest discover -s tests -p 'test_metrics_*.py'` | 43 passed, with 94 broken projects, 16 whose runs have to end, and 15 harmless changes |
-| `python -m unittest discover -s tests` | 396 tests without a failure. 40 of them were skipped, because they need Docker or dbt or belong to the slow tests above |
+| `python -m metrics.acceptance`, from a clean clone of `2fcd2fd` with its own environment | 12 of 12 passed, 27 runs recorded |
+| `STUDIO_TEST_METRICS=1 python -m unittest discover -s tests -p 'test_metrics_*.py'` | 43 passed, with 95 broken projects, 16 whose runs have to end, and 15 harmless changes |
+| `python -m unittest discover -s tests` | 396 tests without a failure. 41 of them were skipped, because they need Docker or dbt or belong to the slow tests above |
 | `site_smoke.py`, the public pages in Chromium | 33 passed |
 | `metrics_smoke.py`, `release_smoke.py`, `warehouse_smoke.py`, `ingestion_smoke.py` and `workspace_smoke.py`, the local pages in Chromium | 20, 12, 10, 13 and 11 passed |
 | `browser_smoke.py`, `academy_smoke.py` and `consent_smoke.py` | 34, 13 and 1 passed |
