@@ -433,6 +433,7 @@ class DesignSmoke(unittest.TestCase):
             ("modeling", "#join", "2", "1", "today’s profile, Type 1", ("#answer", "DE")),
             ("reliability", "input[name=scenario]", "late", "corrupt", "Damaged file", ("#feedback", "Replay the selected scenario")),
             ("interview", "#times button", "30", "60", "60 min", ("#schedule", "9 topics")),
+            ("metrics", "#controls [name=refunds]", "award_day", "arrival_day", "on the day it arrives", ("#controls [name=refunds] option:checked", "arrival day")),
         ):
             with self.subTest(page=name):
                 def in_lab(value):
@@ -457,6 +458,18 @@ class DesignSmoke(unittest.TestCase):
                 page.locator(".sc-tools").get_by_role("button", name=choice, exact=True).click()
                 self.assertEqual(page.evaluate(chosen, place), other)
                 expect(page.locator(words[0])).to_contain_text(re.compile(words[1], re.I))
+        # The lab offers more than the picture can draw. The picture stays as it is then, and only a choice there takes the lab back.
+        booked = page.locator("#controls [name=refunds]")
+        booked.select_option("award_day")
+        first = page.locator(".sc-tools").get_by_role("button", name="on the day of its award", exact=True)
+        expect(first).to_have_attribute("aria-pressed", "true")
+        booked.select_option("join_first")
+        page.get_by_role("slider", name="Evening of", exact=True).fill("2")
+        page.wait_for_timeout(50)
+        expect(first).to_have_attribute("aria-pressed", "true")
+        self.assertEqual(booked.input_value(), "join_first")
+        page.locator(".sc-tools").get_by_role("button", name="on the day it arrives", exact=True).click()
+        self.assertEqual(booked.input_value(), "arrival_day")
         page.goto(self.url + "operations.html")
         page.locator("#timeline button").nth(3).click()  # A returning visitor finds the picture open.
         expect(page.locator(".sc-pic")).to_have_attribute("aria-label", re.compile("^Second 3:"))

@@ -86,6 +86,37 @@ class MetricsPage(LocalCase):
         page.click("#end")
         expect(page.locator("#verdict")).to_have_text("✗ Only SQL is right.")
 
+    def test_the_picture_joins_the_last_run(self):
+        """The page brings the choices of the last run back. The picture offers one of them too and must not take it back."""
+        page = self.page
+        self.open()
+        page.locator(".sc-choice").first.click()
+        page.select_option("[name=refunds]", "arrival_day")
+        self.run_to_the_end()
+        for change in ("arrival_day", "drop_award"):
+            page.reload()
+            expect(page.locator("#told")).to_contain_text("Build 1 reads")
+            expect(page.locator(".sc-tools").get_by_role("button", name="on the day it arrives" if change == "arrival_day" else "on the day of its award")).to_have_attribute("aria-pressed", "true")
+            expect(page.locator("[name=refunds]")).to_have_value(change)
+            page.select_option("[name=refunds]", "drop_award")
+            self.run_to_the_end()
+
+    def test_a_total_that_sql_reports_wrong(self):
+        """The days of SQL are right, and its own totals are not. The project says so, and the page as well."""
+        def broken(settings):
+            datasets = story_of(settings)
+            reports = [{**report, "cohort_total": [{**row, "net_points": row["gross_points"]} for row in report["cohort_total"]]} for report in datasets["reports"]]
+            return {**datasets, "reports": reports}
+
+        self.open()
+        with patch("tests.metrics_support.story_of", broken):
+            self.run_to_the_end()
+        page = self.page
+        expect(page.locator("#verdict")).to_have_text("✗ Only the file is right.")
+        expect(page.locator("#totals tr").nth(1)).to_have_text("4 January8 points8 per player✗ 13 points8 per player8 points8 per player")
+        expect(page.locator("#cells")).to_contain_text("But SQL reports wrong totals for 2 cohorts.")
+        expect(page.locator("#answers .bad")).to_have_text("✗ The same on every day, but the totals of 2 cohorts differ")
+
     def test_a_failed_run_keeps_the_last_story(self):
         page = self.page
         self.open()

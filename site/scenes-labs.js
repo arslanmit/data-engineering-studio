@@ -754,6 +754,7 @@ const cohorts = {
   choices: [t('4 January', '4. Januar', '4 Ocak'), t('8 January', '8. Januar', '8 Ocak'), t('None, 4 January is closed', 'Keiner, der 4. Januar ist abgeschlossen', 'Hiçbiri, 4 Ocak kapandı')], right: 0,
   covered: t('Three cohorts with the points of each day on the evening of 7 January. A refund of 4 points waits beside them.', 'Drei Kohorten mit den Punkten jedes Tages am Abend des 7. Januar. Daneben wartet eine Erstattung von 4 Punkten.', '7 Ocak akşamı üç kohort ve her günün puanı. Yanlarında 4 puanlık bir iade bekliyor.'),
   start: {build: 3, booked: 'award_day'}, after: {build: 4}, play: {key: 'build', from: 3, to: 4, pace: 1100},
+  lab: {booked: '#controls [name=refunds]'}, knows: {booked: BOOKED.map(([value]) => value)}, joins: true,
   controls: (state, {data}) => [
     {kind: 'pick', key: 'booked', label: t('The refund counts', 'Die Erstattung zählt', 'İade sayılır'), options: BOOKED, replay: false},
     {kind: 'slide', key: 'build', label: t('Evening of', 'Abend am', 'Akşam'), min: 1, max: data.award_day.length, show: build => date(evening(data, build), 'short')},
@@ -783,9 +784,9 @@ const cohorts = {
     if (!last) return t(`On the evening of ${date(evening(data, build)).en}, the refund has not arrived. The ${points} points of ${first.en} are still there, and the report is right for what is known.`,
       `Am Abend des ${date(evening(data, build)).de} ist die Erstattung noch nicht da. Die ${points} Punkte vom ${first.de} stehen noch im Bericht, und nach allem, was bekannt ist, stimmt er.`,
       `${date(evening(data, build)).tr} akşamı iade henüz gelmedi. ${first.tr} gününün ${points} puanı duruyor ve rapor bilinenlere göre doğru.`);
-    if (booked === 'award_day') return t(`The refund belongs to its award, so ${first.en} falls to 0, four days after it was first reported. No other day changes.`,
-      `Die Erstattung gehört zu ihrer Belohnung. Darum fällt der ${first.de} auf 0, vier Tage nach dem ersten Bericht. Kein anderer Tag ändert sich.`,
-      `İade, ödülüne aittir. Bu yüzden ${first.tr}, ilk rapordan dört gün sonra 0’a düşüyor. Başka hiçbir gün değişmiyor.`);
+    if (booked === 'award_day') return t(`The refund belongs to its award, so ${first.en} falls to 0, four days after it was first reported. No other day of the older reports changes.`,
+      `Die Erstattung gehört zu ihrer Belohnung. Darum fällt der ${first.de} auf 0, vier Tage nach dem ersten Bericht. Kein anderer Tag der älteren Berichte ändert sich.`,
+      `İade, ödülüne aittir. Bu yüzden ${first.tr}, ilk rapordan dört gün sonra 0’a düşüyor. Eski raporlardaki başka hiçbir gün değişmiyor.`);
     const shown = data.arrival_day.at(-1).find(([cohort, day]) => cohort === data.earned && day === data.arrived)[2], total = sum(data.arrival_day.at(-1).filter(([cohort]) => cohort === data.earned).map(([, , left]) => left));
     return t(`${first.en} keeps ${points} points that nobody has any more. ${late.en} shows ${minus(shown)}, although the player earned ${shown + points} points that day. Only the total of ${total} is still right.`,
       `Der ${first.de} behält ${points} Punkte, die niemand mehr hat. Der ${late.de} zeigt ${minus(shown)}, obwohl der Spieler an dem Tag ${shown + points} Punkte verdient hat. Nur die Summe von ${total} stimmt noch.`,

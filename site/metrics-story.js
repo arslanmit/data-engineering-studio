@@ -59,27 +59,35 @@ export const apart=(one,other)=>{
   const [first,second]=[byPlace(one),byPlace(other)];
   return [...new Set([...first.keys(),...second.keys()])].filter(name=>!same(first.get(name),second.get(name)));
 };
-export function outcome({sql,file,right:{cohort_day:right}}){
-  const wrong=[sql,file.rows].map(rows=>!rows||apart(rows,right).length>0);
-  return wrong[0]?!wrong[1]?'sql':file.rows&&!apart(sql,file.rows).length?'both':'apart':wrong[1]?'file':'right';
-}
 
-/** What a report adds up to. The players of day 0 are the size of the cohort. */
+/** What the days of a report add up to. The players of day 0 are the size of the cohort. */
 export function totals(rows){
   const found=new Map();
   for(const row of rows||[]){
-    const total=found.get(row.cohort_day)||{cohort_day:row.cohort_day,players:0,net_points:0};
-    total.net_points+=row.net_points;
-    if(row.day_number===0)total.players+=row.players;
+    const total=found.get(row.cohort_day)||{cohort_day:row.cohort_day,...Object.fromEntries(METRICS.map(name=>[name,0]))};
+    for(const name of METRICS)if(name!=='players'||row.day_number===0)total[name]+=row[name];
     found.set(row.cohort_day,total);
   }
-  return [...found.values()].sort((a,b)=>a.cohort_day<b.cohort_day?-1:1);
+  return [...found.values()].map(total=>({...total,net_points_per_player:total.players?total.net_points/total.players:null})).sort((a,b)=>a.cohort_day<b.cohort_day?-1:1);
+}
+const byCohort=rows=>new Map((rows||[]).map(row=>[row.cohort_day,row]));
+// Each side divides for itself, so the last digit of a ratio may differ.
+const near=(one,other)=>one===other||typeof one==='number'&&typeof other==='number'&&Math.abs(one-other)<1e-9*Math.max(1,Math.abs(one));
+/** The cohorts whose totals differ. SQL reports its totals itself, so they can be wrong although every day is right. */
+export const unlike=(one,other)=>{
+  const [first,second]=[byCohort(one),byCohort(other)];
+  return [...new Set([...first.keys(),...second.keys()])].filter(name=>!same(first.get(name),second.get(name))||!near(first.get(name)?.net_points_per_player,second.get(name)?.net_points_per_player));
+};
+export function outcome({sql,total,file,right}){
+  const wrong=[apart(sql,right.cohort_day).length>0||unlike(total,right.cohort_total).length>0,!file.rows||apart(file.rows,right.cohort_day).length>0];
+  const agree=file.rows&&!apart(sql,file.rows).length&&!unlike(total,totals(file.rows)).length;
+  return wrong[0]?!wrong[1]?'sql':agree?'both':'apart':wrong[1]?'file':'right';
 }
 
 /** Whether a cohort has the right total although some of its days are wrong. */
-export const hidden=({sql,file,right:{cohort_day:right}})=>[sql,file.rows].some(rows=>rows&&totals(right).some(total=>{
-  const mine=rows.filter(row=>row.cohort_day===total.cohort_day);
-  return totals(mine)[0]?.net_points===total.net_points&&apart(mine,right.filter(row=>row.cohort_day===total.cohort_day)).length>0;
+export const hidden=({sql,total,file,right})=>[[sql,total],[file.rows,totals(file.rows)]].some(([rows,sums])=>rows&&right.cohort_total.some(truth=>{
+  const its=list=>list.filter(row=>row.cohort_day===truth.cohort_day);
+  return its(sums)[0]?.net_points===truth.net_points&&apart(its(rows),its(right.cohort_day)).length>0;
 }));
 
 /* ---------- The two tables ---------- */
@@ -153,19 +161,20 @@ export function told(all,index){
 }
 
 /** Questions that a team can ask although nobody hands it the right numbers, and what they find after the last build. */
-export function answers({build:{failed_tests:failed},sql,file}){
-  const count=file.rows?apart(sql,file.rows).length:0, test=(name,fine,problem)=>failed.includes(name)?{ok:false,text:problem}:{ok:true,text:fine};
+export function answers({build:{failed_tests:failed},sql,total,file}){
+  const count=file.rows?apart(sql,file.rows).length:0, sums=file.rows?unlike(total,totals(file.rows)).length:0, test=(name,fine,problem)=>failed.includes(name)?{ok:false,text:problem}:{ok:true,text:fine};
   return [
     [t('Do SQL and the file say the same?','Sagen SQL und die Datei dasselbe?','SQL ile dosya aynı şeyi mi söylüyor?'),
       !file.rows?{ok:false,text:t('The file cannot be read','Die Datei ist nicht lesbar','Dosya okunamıyor')}:
         count?{ok:false,text:t(`They differ on ${count} ${count===1?'day':'days'}`,`Sie unterscheiden sich an ${count} ${count===1?'Tag':'Tagen'}`,`${count} günde farklılar`)}:
-          {ok:true,text:t('The same on every day','An jedem Tag dasselbe','Her gün aynı')}],
-    [t('Does SQL hold every award and every refund once?','Steht jede Belohnung und jede Erstattung genau einmal in SQL?','SQL’de her ödül ve her iade tam bir kez mi var?'),
-      test('cohorts_add_up',t('The sums fit the star schema','Die Summen passen zum Sternschema','Toplamlar yıldız şemaya uyuyor'),t('The sums do not fit the star schema','Die Summen passen nicht zum Sternschema','Toplamlar yıldız şemaya uymuyor'))],
-    [t('Does every player belong to the cohort of the first award?','Gehört jeder Spieler zur Kohorte seiner ersten Belohnung?','Her oyuncu ilk ödülünün kohortunda mı?'),
-      test('cohorts_start_with_the_first_award',t('Every player does','Ja, jeder','Evet, hepsi'),t('A cohort has other players than it should','Eine Kohorte hat andere Spieler, als sie haben sollte','Bir kohortun oyuncuları olması gerekenden farklı'))],
-    [t('Does every refund stay on the day of its award?','Bleibt jede Erstattung am Tag ihrer Belohnung?','Her iade ödülünün gününde mi?'),
-      test('refunds_stay_on_the_day_of_their_award',t('Every refund does','Ja, jede','Evet, hepsi'),t('A day has other refunds than its awards','Die Erstattungen eines Tages gehören nicht zu seinen Belohnungen','Bir günün iadeleri o günün ödüllerine ait değil'))],
+          sums?{ok:false,text:t(`The same on every day, but the totals of ${sums} ${sums===1?'cohort':'cohorts'} differ`,`An jedem Tag dasselbe, aber die Summen von ${sums} ${sums===1?'Kohorte':'Kohorten'} unterscheiden sich`,`Her gün aynı, ama ${sums} kohortun toplamı farklı`)}:
+            {ok:true,text:t('The same on every day and in every total','An jedem Tag und in jeder Summe dasselbe','Her günde ve her toplamda aynı')}],
+    [t('Do all awards and points add up to those of the star schema?','Ergeben alle Belohnungen und Punkte zusammen die des Sternschemas?','Bütün ödül ve puanların toplamı yıldız şemadakiyle aynı mı?'),
+      test('cohorts_add_up',t('The sums are the same','Die Summen sind gleich','Toplamlar aynı'),t('The sums differ','Die Summen unterscheiden sich','Toplamlar farklı'))],
+    [t('Does each cohort have as many players as started on its day?','Hat jede Kohorte so viele Spieler, wie an ihrem Tag angefangen haben?','Her kohortun oyuncu sayısı, o gün başlayanların sayısıyla aynı mı?'),
+      test('cohorts_start_with_the_first_award',t('Each cohort does','Ja, jede','Evet, hepsinde aynı'),t('A cohort has another number of players','Eine Kohorte hat eine andere Zahl von Spielern','Bir kohortun oyuncu sayısı farklı'))],
+    [t('Does each day lose what refunds have taken from its awards?','Verliert jeder Tag, was Erstattungen seinen Belohnungen genommen haben?','Her gün, kendi ödüllerinden iade edilen kadar mı puan kaybediyor?'),
+      test('refunds_stay_on_the_day_of_their_award',t('Each day does','Ja, jeder','Evet, hepsi'),t('A day loses other points than its awards','Ein Tag verliert andere Punkte als seine Belohnungen','Bir günün kaybı, ödüllerinden iade edilenden farklı'))],
   ];
 }
 /** What the four answers mean together. */
@@ -177,7 +186,8 @@ export function lesson(run){
   if(compare.ok)return t('Comparing the two reports finds nothing, because both read the same definition and make the same mistake. Only the questions about the star schema find it.',
     'Der Vergleich der beiden Berichte findet nichts, denn beide lesen dieselbe Definition und machen denselben Fehler. Nur die Fragen an das Sternschema finden ihn.',
     'İki raporu karşılaştırmak bir şey bulmuyor, çünkü ikisi de aynı tanımı okuyor ve aynı hatayı yapıyor. Hatayı yalnızca yıldız şemaya sorulan sorular buluyor.');
-  return noticed===1?t('The comparison is enough here, because only the file is wrong.','Hier reicht der Vergleich, denn nur die Datei ist falsch.','Burada karşılaştırma yetiyor, çünkü yalnızca dosya yanlış.'):
+  if(found==='sql')return t('The comparison finds a difference, and this time SQL is wrong and not the file.','Der Vergleich findet einen Unterschied, und diesmal ist SQL falsch und nicht die Datei.','Karşılaştırma bir fark buluyor ve bu kez yanlış olan dosya değil, SQL.');
+  return found==='file'?t('The comparison is enough here, because only the file is wrong.','Hier reicht der Vergleich, denn nur die Datei ist falsch.','Burada karşılaştırma yetiyor, çünkü yalnızca dosya yanlış.'):
     t('The comparison finds a difference. But both reports are wrong, so repairing the file would not be enough.','Der Vergleich findet einen Unterschied. Aber beide Berichte sind falsch, darum würde es nicht reichen, die Datei zu reparieren.',
       'Karşılaştırma bir fark buluyor. Ama iki rapor da yanlış, bu yüzden yalnızca dosyayı onarmak yetmezdi.');
 }
@@ -195,7 +205,8 @@ export function decisions({request:{day:zone,refunds,export:mode,clock,split_ref
       join_first:[t('Join every part','Jeden Teil verknüpfen','Her parçayı bağla'),split?t('Award H meets two refunds in the join and counts twice, so its cohort shows 10 points too many. Add up the parts before the join.','Belohnung H trifft im Join auf zwei Erstattungen und zählt doppelt. Ihre Kohorte zeigt darum 10 Punkte zu viel. Zähle die Teile vor dem Join zusammen.','H ödülü birleştirmede iki iadeyle eşleşiyor ve iki kez sayılıyor. Kohortu bu yüzden 10 puan fazla gösteriyor. Parçaları birleştirmeden önce topla.'):t('Every award has one refund at most, so the join repeats nothing and nobody notices.','Zu jeder Belohnung gibt es höchstens eine Erstattung. Der Join wiederholt darum nichts, und niemand bemerkt es.','Her ödülün en fazla bir iadesi var. Birleştirme bu yüzden hiçbir şeyi tekrarlamıyor ve kimse fark etmiyor.')],
       drop_award:[t('Leave out refunded awards','Erstattete Belohnungen weglassen','İade edilen ödülü at'),late?t('Award D is gone as if it had never happened. For SQL, player 5 now starts on 6 January, and the cohort of 4 January is empty.','Belohnung D ist weg, als hätte es sie nie gegeben. Für SQL fängt Spieler 5 jetzt am 6. Januar an, und die Kohorte vom 4. Januar ist leer.','D ödülü hiç olmamış gibi siliniyor. SQL’e göre 5 numaralı oyuncu artık 6 Ocak’ta başlıyor ve 4 Ocak kohortu boş kalıyor.'):t('No award was taken back completely, so nobody notices.','Keine Belohnung wurde ganz erstattet, darum bemerkt es niemand.','Hiçbir ödül tamamen iade edilmediği için kimse fark etmiyor.')],
     }[refunds]??[every(()=>String(refunds)),NOTHING],
-    mode==='replace'?[t('Write every row again','Jede Zeile neu schreiben','Her satırı yeniden yaz'),t('The file always shows what SQL shows after the same build.','Die Datei zeigt immer, was SQL nach demselben Build zeigt.','Dosya her zaman SQL’in aynı derlemeden sonra gösterdiğini gösteriyor.')]:
+    mode==='replace'?[t('Write every row again','Jede Zeile neu schreiben','Her satırı yeniden yaz'),zone==='session'&&away?t('The file holds every row of this build, but with the days of its own computer.','Die Datei enthält jede Zeile dieses Builds, aber mit den Tagen ihres eigenen Computers.','Dosyada bu derlemenin bütün satırları var, ama kendi bilgisayarının günleriyle.'):
+      t('No row of the file is older than this build.','Keine Zeile der Datei ist älter als dieser Build.','Dosyadaki hiçbir satır bu derlemeden eski değil.')]:
       [t('Add only new days','Nur neue Tage anhängen','Yalnızca yeni günleri ekle'),late&&refunds!=='arrival_day'?t('4 January is long written, so the late refund never reaches the file. The number of the build beside the row shows how old it is.','Der 4. Januar steht längst in der Datei, darum erreicht die späte Erstattung sie nie. Die Nummer des Builds neben der Zeile zeigt, wie alt sie ist.','4 Ocak çoktan yazıldı, bu yüzden geç iade dosyaya hiç ulaşmıyor. Satırın yanındaki derleme numarası ne kadar eski olduğunu gösteriyor.'):
         t('No day changes after it was written, so nobody notices.','Kein Tag ändert sich, nachdem er geschrieben wurde, darum bemerkt es niemand.','Yazıldıktan sonra hiçbir gün değişmediği için kimse fark etmiyor.')],
   ];

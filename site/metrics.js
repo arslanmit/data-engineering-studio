@@ -1,4 +1,4 @@
-import {OUTCOMES,answers,apart,arrivals,cause,check,day,decisions,designMap,grids,hidden,lesson,original,outcome,points,query,ratio,recorded,steps as judgedSteps,tables,told,totals} from './metrics-story.js';
+import {OUTCOMES,answers,apart,arrivals,cause,check,day,decisions,designMap,grids,hidden,lesson,original,outcome,points,query,ratio,recorded,steps as judgedSteps,tables,told,totals,unlike} from './metrics-story.js';
 import {fault,glue,reason,said,t,write} from './lab-words.js';
 import {reported} from './runner-words.js';
 
@@ -17,11 +17,12 @@ const SHORT={right:t('Both right','Beide richtig','İkisi de doğru'),file:t('Fi
   apart:t('Both wrong, different','Beide falsch, verschieden','İkisi yanlış, farklı'),sql:t('SQL wrong','SQL falsch','SQL yanlış')};
 // The checks have their names in metrics/acceptance.py, in English only.
 const CHECKS={
+  every_run_is_complete:{de:'Jeder Lauf enthält alle seine Builds, Berichte und Dateien',tr:'Her koşuda bütün derlemeler, raporlar ve dosyalar var'},
   both_reports_agree:{de:'SQL und die exportierte Datei stimmen an jedem Tag und in jeder Summe jeder Kohorte überein',tr:'SQL ile dışa aktarılan dosya her kohortun her gününde ve her toplamında aynı'},
   both_reports_match_the_raw_rows:{de:'Beide stimmen nach jedem Build mit einer Berechnung aus den Rohdaten überein',tr:'İkisi de her derlemeden sonra ham satırlardan yapılan hesaba uyuyor'},
   late_refund_changes_only_the_day_of_its_award:{de:'Eine späte Erstattung ändert den Tag ihrer Belohnung und sonst nichts',tr:'Geç gelen iade ödülünün gününü değiştiriyor, başka hiçbir şeyi değiştirmiyor'},
   days_do_not_follow_the_clock:{de:'Fünf Uhren exportieren dieselben Bytes, denn ein Tag ist ein UTC-Tag',tr:'Beş farklı saatteki bilgisayar aynı baytları yazıyor, çünkü gün UTC günüdür'},
-  every_design_ends_as_predicted:{de:'Alle 128 Kombinationen enden wie auf dem Papier vorhergesagt',tr:'128 birleşimin hepsi kâğıt üzerinde beklendiği gibi bitiyor'},
+  every_design_ends_as_predicted:{de:'Alle 128 Kombinationen verlaufen Build für Build wie auf dem Papier vorhergesagt',tr:'128 birleşimin hepsi her derlemede kâğıt üzerinde beklendiği gibi gidiyor'},
   reconciliation_names_every_difference:{de:'Der Abgleich nennt genau die Zahlen, die sich unterscheiden',tr:'Karşılaştırma tam olarak farklı çıkan sayıları söylüyor'},
   every_wrong_report_is_noticed:{de:'Jeder falsche Bericht fällt auf, auch wenn beide denselben Fehler machen',tr:'Her yanlış rapor fark ediliyor, ikisi aynı hatayı yapsa bile'},
   larger_feeds_are_right_after_every_build:{de:'Größere Feeds mit allen Arten von Erstattungen stimmen nach jedem Build',tr:'Her tür iadeyi içeren daha büyük kaynaklar her derlemeden sonra doğru'},
@@ -131,11 +132,12 @@ function result(guess){
   const last=run.steps.at(-1), found=outcome(last), {right:{cohort_day:right,cohort_total}}=last;
   judged=glue((found==='right'?'✓ ':'✗ '),OUTCOMES[found],'.',OUTCOME_NOTE(found,guess));
   tell('verdict',judged);
-  const reports=[totals(right),totals(last.sql),last.file.rows&&totals(last.file.rows)], cohorts=[...new Set(reports.flatMap(rows=>(rows||[]).map(row=>row.cohort_day)))].sort();
+  // SQL reports its totals itself. Whoever reads the file has to add up its days.
+  const reports=[cohort_total,last.total,last.file.rows&&totals(last.file.rows)], cohorts=[...new Set(reports.flatMap(rows=>(rows||[]).map(row=>row.cohort_day)))].sort();
   const cell=(rows,cohort,truth)=>{
     const row=rows?.find(({cohort_day})=>cohort_day===cohort);
     if(!row)return make('td',rows?t('not there','fehlt','yok'):t('not readable','nicht lesbar','okunamıyor'),truth?'bad':'');
-    const each=ratio(row.players?row.net_points/row.players:undefined), fine=!truth||truth.net_points===row.net_points&&truth.players===row.players;
+    const each=ratio(row.net_points_per_player), fine=!truth||!unlike([row],[truth]).length;
     const item=make('td',undefined,truth?fine?'good':'bad':'');
     item.append(make('span',glue(fine?'':'✗ ',points(row.net_points))),make('small',t(`${each.en} per player`,`${each.de} je Spieler`,`oyuncu başına ${each.tr}`)));
     return item;
@@ -143,10 +145,11 @@ function result(guess){
   const truth=cohort=>cohort_total.find(({cohort_day})=>cohort_day===cohort)??{};
   table('totals',[t('Cohort','Kohorte','Kohort'),t('Raw rows','Rohdaten','Ham satırlar'),'SQL',t('File','Datei','Dosya')],
     cohorts.map(cohort=>[day(cohort),cell(reports[0],cohort),cell(reports[1],cohort,truth(cohort)),cell(reports[2],cohort,truth(cohort))]));
-  const wrong=[last.sql,last.file.rows].map(rows=>rows?apart(rows,right).length:right.length), count=(number,one,many)=>number===1?one:many;
-  tell('cells',!wrong[0]&&!wrong[1]?t(`All ${right.length} days are right in both reports.`,`Alle ${right.length} Tage stimmen in beiden Berichten.`,`${right.length} günün hepsi iki raporda da doğru.`):
+  const sums=unlike(last.total,cohort_total).length, wrong=[last.sql,last.file.rows].map(rows=>rows?apart(rows,right).length:right.length), count=(number,one,many)=>number===1?one:many;
+  tell('cells',glue(!wrong[0]&&!wrong[1]?t(`All ${right.length} days are right in both reports.`,`Alle ${right.length} Tage stimmen in beiden Berichten.`,`${right.length} günün hepsi iki raporda da doğru.`):
     glue(t(`Days that are wrong: ${wrong[0]} in SQL and ${wrong[1]} in the file.`,`Falsche Tage: ${wrong[0]} in SQL und ${wrong[1]} in der Datei.`,`Yanlış gün sayısı: SQL’de ${wrong[0]}, dosyada ${wrong[1]}.`),
-      hidden(last)?t(' A total looks right here although some of its days are wrong.',' Eine Summe sieht hier richtig aus, obwohl einige ihrer Tage falsch sind.',' Burada bir toplam doğru görünüyor, ama bazı günleri yanlış.'):''));
+      hidden(last)?t(' A total looks right here although some of its days are wrong.',' Eine Summe sieht hier richtig aus, obwohl einige ihrer Tage falsch sind.',' Burada bir toplam doğru görünüyor, ama bazı günleri yanlış.'):''),
+    !wrong[0]&&sums?t(` But SQL reports wrong totals for ${sums} ${count(sums,'cohort','cohorts')}.`,` Aber SQL meldet für ${sums} ${count(sums,'Kohorte','Kohorten')} falsche Summen.`,` Ama SQL ${sums} kohort için yanlış toplam veriyor.`):''));
   table('answers',[t('Question','Frage','Soru'),t('What this run finds','Was dieser Lauf findet','Bu koşunun bulduğu')],answers(last).map(([question,{ok,text}])=>[question,make('td',glue(ok?'✓ ':'✗ ',text),ok?'good':'bad')]));
   tell('lesson',lesson(run));
   const fits=original(run,page.evidence.designs[0].attempt);
@@ -323,6 +326,7 @@ function restore(project){
     if(control.type==='checkbox'){control.checked=value===true;continue;}
     if(![...control.options].some(option=>option.value===value))control.append(write(new Option('',value),glue(value,t(' (stored)',' (gespeichert)',' (kayıtlı)'))));
     control.value=value;
+    control.dispatchEvent(new Event('change',{bubbles:true})); // The picture above offers one of these choices too.
   }
   const failed=failure(project);
   source();

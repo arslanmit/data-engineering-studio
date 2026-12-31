@@ -44,7 +44,7 @@ NAMES = """
 TWINS = {
     "de": """
         adaptive aggregation alternative an analytics app assertion atlas audit backfill backfills backpressure balanced batch batches benchmark
-        benchmarks block broadcast browser buckets budget build bytes cache cast cents channel checkpoint checkpoints child client clients code commits
+        benchmarks block broadcast browser buckets budget build builds bytes cache cast cents channel checkpoint checkpoints child client clients code commits
         computer consumer container credits cursor dashboard dashboards data dbus dead debugging definition deployment destroy diagnose die dimension disk driver engine
         engineering event events evolution exactly exchange execution executors exit explorer export failover feed feeds fetch filter funnel gaming gate gates heap
         hot id idempotent ids in ingestion interview istanbul jan job join key keys kill kpis lag lake launch leader left letter letters level live load loads log london maximum

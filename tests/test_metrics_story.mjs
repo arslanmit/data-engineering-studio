@@ -6,7 +6,7 @@ import {existsSync} from 'node:fs';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import * as story from '../site/metrics-story.js';
-import {CASES,OUTCOMES,apart,arrivals,cause,check,day,designMap,grids,hidden,later,original,outcome,points,query,ratio,recorded,steps,tables,totals} from '../site/metrics-story.js';
+import {CASES,OUTCOMES,apart,arrivals,cause,check,day,designMap,grids,hidden,later,original,outcome,points,query,ratio,recorded,steps,tables,totals,unlike} from '../site/metrics-story.js';
 import {OFFERED} from '../site/languages.js';
 
 const root=fileURLToPath(new URL('..',import.meta.url)), local=root+'.venv/bin/python';
@@ -42,6 +42,7 @@ test('every recorded choice can be told, and its verdict is the one of the host'
     });
     // The page compares the reports itself. The reconciliation of the project names the same days.
     assert.deepEqual(new Set(apart(last.sql,last.file.rows)),new Set(last.file.differences.filter(row=>row.day_number!==null).map(row=>`${row.cohort_day}/${row.day_number}`)),name);
+    assert.deepEqual(unlike(last.total,totals(last.sql)),[],name+': no design of the exercise reports other totals than its days');
     const [compare,...tests]=answers(last);
     assert.equal(compare[1].ok,!last.file.differences.length,name);
     assert.equal(tests.filter(([,{ok}])=>!ok).length,last.build.failed_tests.length,name);
@@ -59,7 +60,24 @@ test('the safe design is told build by build',()=>{
     'Build 3 reads load 10. In SQL, only new days are added. The file says the same.',
     'Build 4 reads load 11. SQL changes a day that it has shown before: the cohort of 4 January has 0 instead of 4 points left from 4 January. The file says the same.']);
   assert.match(lesson(run),/Nothing is noticed, and nothing is wrong/);
-  assert.deepEqual(totals(run.steps.at(-1).sql),[{cohort_day:'2026-01-04',players:1,net_points:8},{cohort_day:'2026-01-05',players:2,net_points:30},{cohort_day:'2026-01-07',players:1,net_points:7}]);
+  assert.deepEqual(totals(run.steps.at(-1).file.rows),run.steps.at(-1).right.cohort_total);
+  assert.deepEqual(run.steps.at(-1).total.map(row=>[row.cohort_day,row.players,row.net_points,row.net_points_per_player]),[['2026-01-04',1,8,8],['2026-01-05',2,30,15],['2026-01-07',1,7,7]]);
+});
+
+test('SQL can report a wrong total although each of its days is right',()=>{
+  const run=at({}), wrong=(last,change)=>({...last,total:last.total.map((row,index)=>index?row:{...row,...change})});
+  for(const change of [{net_points:13},{net_points_per_player:4},{players:2},{net_points_per_player:null}]){
+    const last=wrong(run.steps.at(-1),change);
+    assert.equal(outcome(last),'sql',JSON.stringify(change));
+    assert.equal(answers(last)[0][1].text,'The same on every day, but the totals of 1 cohort differ');
+    assert.match(lesson({...run,steps:[...run.steps.slice(0,3),last]}),/this time SQL is wrong and not the file/);
+  }
+  const {steps:late}=at({refunds:'arrival_day'});
+  assert.deepEqual([outcome(late.at(-1)),outcome(wrong(late.at(-1),{net_points:13}))],['both','apart']);
+  assert.equal(outcome({...run.steps.at(-1),total:[]}),'sql');
+  // Two sides that divide for themselves may differ in the last digit of a ratio, and in nothing else.
+  const third=[{cohort_day:'2026-01-04',players:3,awards:3,gross_points:10,refunded_points:0,net_points:10,net_points_per_player:10/3}];
+  assert.deepEqual([unlike(third,[{...third[0],net_points_per_player:3.3333333333333335+4e-16}]),unlike(third,[{...third[0],net_points_per_player:3.33}])],[[],['2026-01-04']]);
 });
 
 test('unsafe choices are blamed for what they do, and only then',()=>{
@@ -72,6 +90,9 @@ test('unsafe choices are blamed for what they do, and only then',()=>{
     assert.match(said({...change,...surprise}),/nobody notices/);
   }
   assert.match(said({refunds:'arrival_day'}),/Comparing the two reports finds nothing/);
+  // On the clock of Istanbul the file is complete, and still not what SQL shows.
+  assert.match(said({day:'session'}),/but with the days of its own computer/);
+  assert.match(said({day:'session',clock:'utc'}),/No row of the file is older than this build/);
   assert.match(said({export:'append'}),/The comparison is enough here/);
   assert.match(said({export:'append',refunds:'drop_award'}),/repairing the file would not be enough/);
   // Both write the refund on 8 January, so a job that only adds new days misses nothing.
@@ -80,7 +101,7 @@ test('unsafe choices are blamed for what they do, and only then',()=>{
 
 test('a total can hide wrong days',()=>{
   const last=at({refunds:'arrival_day'}).steps.at(-1);
-  assert.deepEqual(totals(last.sql),totals(last.right.cohort_day));
+  assert.deepEqual(last.total.map(row=>row.net_points),last.right.cohort_total.map(row=>row.net_points));
   assert.deepEqual(apart(last.sql,last.right.cohort_day).sort(),['2026-01-04/0','2026-01-04/4']);
   assert.ok(hidden(last)&&!hidden(at({}).steps.at(-1))&&!hidden(at({refunds:'join_first'}).steps.at(-1)));
 });
