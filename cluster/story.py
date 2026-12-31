@@ -9,6 +9,7 @@ import base64
 import json
 import re
 import secrets
+import time
 
 from cluster.machine import WORKER_NAME, Broken
 
@@ -26,7 +27,7 @@ READ = """
 read_folder() {
   [ -d "$3" ] || return 0
   echo "$1 $2 -"
-  for file in "$3"/*.json; do [ -f "$file" ] && echo "$1 $2 $(cat "$file")"; done
+  for file in "$3"/*.json; do [ -f "$file" ] && echo "$1 $2 $(tr -d '\\n' < "$file")"; done
   return 0
 }
 read_folder disk production /tmp/ledger/production
@@ -40,7 +41,11 @@ def encoded(body):
 
 
 def container_of(worker):
-    return worker["container"].split("//")[-1]
+    """Return the ID of a container. It goes into a command, so it must be nothing else."""
+    name = worker["container"].split("//")[-1]
+    if not re.fullmatch("[0-9a-f]{64}", name):
+        raise Broken("The cluster names a container in an unknown way.")
+    return name
 
 
 class Story:
@@ -52,6 +57,8 @@ class Story:
         self.lock = lock
         self.rows = {name: [] for name in ("steps", "seen", "states", "doors", "rights")}
         self.numbers, self.passwords, self.tokens, self.open = {}, {}, {}, dict.fromkeys(ENVIRONMENTS, FIRST)
+        self.given = {environment: [] for environment in ENVIRONMENTS}  # Each password that an environment has had. An old one still opens a door.
+        self.secret = []  # What must never leave the cluster, also not in the words of Terraform.
 
     # The desk of the operator
 
@@ -77,7 +84,15 @@ class Story:
         found = self.machine.api("POST", f"/api/v1/namespaces/{room}/serviceaccounts/{account}/token", {"spec": {"expirationSeconds": 3600}})
         if found["status"] != 201:
             raise Broken(f"Nobody could make a key for {account} in {room}: {found['status']}")
-        return found["body"]["status"]["token"]
+        self.secret.append(token := found["body"]["status"]["token"])
+        return token
+
+    def new_passwords(self):
+        """Give each environment a password that nobody has seen before."""
+        self.passwords = {environment: secrets.token_hex(12) for environment in ENVIRONMENTS}
+        for environment, password in self.passwords.items():
+            self.given[environment].append(password)
+            self.secret.append(password)
 
     def values(self, environment):
         """What the operator tells Terraform about an environment. The password never stands in a file of the project."""
@@ -170,10 +185,11 @@ class Story:
                 "left": self.left(environment)})
         for state in states:
             self.rows["states"].append({
-                "step": len(self.rows["steps"]), "room": state["room"], "name": state["name"], "serial": state["serial"],
-                "line": self.number("State", state["room"], state["name"], state["lineage"]), "holds": [
+                "step": len(self.rows["steps"]), "room": state["room"], "name": state["name"], "line": self.number("State", state["room"], state["name"], state["lineage"]),
+                # Terraform saves a state in between if its work takes long. So this counts the versions that a look has found, and not its own number.
+                "version": self.number("Version", state["room"], state["name"], (state["lineage"], state["serial"])), "holds": [
                     [KINDS.get(kind, kind), *place.split("/")] for place, kind in (held.split(" ") for held in state["holds"])],
-                "passwords": sorted(name for name, password in self.passwords.items() if password in state["text"])})
+                "passwords": sorted(name for name, given in self.given.items() if any(password in state["text"] for password in given))})
 
     def ledgers(self, workers):
         """Read the awards as each worker sees them, and the folder of each disk without the worker."""
@@ -204,7 +220,8 @@ class Story:
 
     def prepare(self):
         """The administrator gives each environment its rooms, its keys and its disk."""
-        self.before = named(self.machine.ask("everything"))
+        if self.request["incident"] == "day":
+            self.before = self.grown_up()
         self.machine.sh("mkdir -p /tmp/ledger/production /tmp/ledger/staging && chmod 777 /tmp/ledger/*")
         self.machine.ask("write", folder="desk", files=self.desk())
         self.key("administrator", {"client-certificate-data": encoded(self.machine.admin["cert"]), "client-key-data": encoded(self.machine.admin["key"])})
@@ -213,10 +230,25 @@ class Story:
         for deployer in ["shared"] if self.shared else ENVIRONMENTS:
             self.tokens[deployer] = self.token(f"state-{deployer}", "deployer")
             self.key(deployer, {"token": self.tokens[deployer]})
+        self.new_passwords()
         for environment in ENVIRONMENTS:
-            self.passwords[environment] = secrets.token_hex(12)
             self.machine.ask("open_source", name=environment, password=self.passwords[environment], deliveries=self.deliveries, pause_after=FIRST)
         self.step("platform", "administrator", None, answer, "platform")
+
+    def grown_up(self):
+        """Wait until a new cluster has made everything that it makes for itself, and list it."""
+        seen = [set(), 0]
+
+        def quiet():
+            found = named(self.machine.ask("everything"))
+            rooms = [name.split("/")[1] for name in found if name.startswith("Namespace ")]
+            ready = all({f"ConfigMap {room}/kube-root-ca.crt", f"ServiceAccount {room}/default"} <= found for room in rooms)
+            seen[:] = [found, seen[1] + 1 if ready and found == seen[0] else 0]
+            if seen[1] < 5:
+                time.sleep(1)
+            return seen[1] >= 5 and found
+
+        return self.machine.until(quiet, self.patience, "The new cluster did not come to rest.")
 
     def build(self, environment, *, slip=False):
         """Build an environment as its deployer. After a slip, the hands are still in the place of production."""
@@ -329,7 +361,7 @@ class Story:
         """Bring a new program and a new password into both environments, while production waits at a question of Terraform."""
         self.machine.ask("write", folder="desk/news", files={"main.py": encoded(self.files["main.py"] + b"\n# The second version.\n")})
         self.machine.ask("replace", place="desk/main.py", by="desk/news/main.py")
-        self.passwords = {environment: secrets.token_hex(12) for environment in ENVIRONMENTS}
+        self.new_passwords()
         folder, values = "environments/{}", {environment: self.values(environment) for environment in ENVIRONMENTS}
         self.terraform("production", folder.format("production"), "apply", values={**values["production"], "TF_INPUT": "1"}, name="question")
         self.machine.until(lambda: self.machine.api("GET", LEASE.format("production"))["body"].get("spec", {}).get("holderIdentity"),

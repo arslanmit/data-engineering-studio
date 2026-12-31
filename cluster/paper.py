@@ -4,6 +4,8 @@ These are the rules of Terraform and Kubernetes that the README names, written d
 exercise has to follow each of them, or a reader could not trust what it shows about an unsafe design.
 """
 
+import json
+
 APP = (("ConfigMap", "program"), ("Deployment", "worker"), ("PersistentVolumeClaim", "ledger"), ("Secret", "source"))
 ENVIRONMENTS = ("production", "staging")
 FIRST = ("A", "B")  # The awards that each worker has written before something happens. Then A comes once more, and C.
@@ -11,6 +13,12 @@ REST = ("A", "C")
 THIEF = ("read the password of staging", "read the state of staging", "read the password of production", "read the state of production",
          "become the administrator", "start a program in staging", "delete the ledger of production", "delete the worker of production",
          "delete the worker of staging")
+# The doors that a key of one environment must not open: those of the other one, and more power at home. Nobody at all may start the last pods.
+FOREIGN = ("read the state of {other}", "list the states of {other}", "change the state of {other}", "take the lock of {other}", "read the password of {other}",
+           "change the worker of {other}", "delete the ledger of {other}", "start a pod in {other}", "start any pod at home in {own}",
+           "give more rights at home in {own}", "make a key for the worker of {own}", "become the administrator from {own}", "create a disk from {own}",
+           "create a room from {own}")
+GREEDY = ("start a pod as root", "start a privileged pod", "start a pod with a folder of the computer", "start a pod in the network of the computer")
 OPEN = {"none": (), "edit": ("read the password of staging", "start a program in staging", "delete the worker of staging"), "cluster_admin": THIEF}
 
 
@@ -84,7 +92,7 @@ def held(environment):
 
 
 def on_paper(request):
-    """Return what each step must show: its facts, both environments and the states, and the answers at the doors."""
+    """Return what each step must show: its facts, both environments, and what each state holds."""
     places = {name: Place(name, request["rights"], request["ledger"] if name == "staging" else "volume") for name in ENVIRONMENTS}
     production, staging = places["production"], places["staging"]
     design, states, told = request["state"], {}, []
@@ -93,7 +101,12 @@ def on_paper(request):
     def step(event, who, environment, folder=None, planned=None, status=None, workspace=None, done=None):
         told.append({"event": event, "who": who, "environment": environment, "folder": folder, "workspace": workspace, "planned": planned,
                      "done": planned if done is None and status == 0 else done, "status": status,
-                     "seen": {name: place.picture() for name, place in places.items()}, "states": {name: list(holds) for name, holds in states.items()}})
+                     "seen": {name: place.picture() for name, place in places.items()}, "states": {name: dict(state) for name, state in states.items()}})
+
+    def save(name, environment=None):
+        """Terraform saves a state that has changed. It holds the four objects of an environment with their password, or nothing."""
+        states[name] = {"version": states[name]["version"] + 1 if name in states else 1, "line": 1, "holds": held(environment) if environment else [],
+                        "passwords": [environment] if environment else []}
 
     def state_of(environment):
         return f"state-shared/tfstate-{environment if design == 'workspaces' else 'default'}-rewards" if shared else f"state-{environment}/tfstate-default-rewards"
@@ -104,18 +117,18 @@ def on_paper(request):
         workspace = at if design == "workspaces" else None
         if slip and not shared:
             return step("build", who, environment, folder, None, 1, workspace)  # The key of staging does not open this state.
-        if design == "workspaces":
-            states.setdefault("state-shared/tfstate-default-rewards", [])
-        holds = states.get(state_of(at), [])
+        if design == "workspaces" and environment == "production":
+            save("state-shared/tfstate-default-rewards")  # Terraform makes an empty one before anybody chooses a workspace.
+        holds = states[state_of(at)]["holds"] if state_of(at) in states else []
         if replaced := bool(holds) and holds != held(environment):
             production.lose_all()
         places[environment].build()
-        states[state_of(at)] = held(environment)
+        save(state_of(at), environment)
         return step("build", who, environment, folder, [4, 0, 4 if replaced else 0], 0, workspace)
 
     def destroy(environment):
         places[environment].lose_all()
-        states[state_of(environment)] = []
+        save(state_of(environment))
         step("destroy", environment, environment, f"environments/{environment}", [0, 0, 4], 0)
 
     def go_on():
@@ -164,6 +177,7 @@ def on_paper(request):
     step("second_try", "production", "production", "environments/production", None, 1)
     for environment in ("staging", "production"):
         places[environment].start_pod()
+        save(state_of(environment), environment)
         step("change", environment, environment, f"environments/{environment}", [0, 3, 0], 0)
     steal()
     for how in ("process", "pod", "computer"):
@@ -177,23 +191,35 @@ def on_paper(request):
     return told
 
 
-def difference(steps, seen, states, request):
-    """Compare the rows of a story with the paper, and name each difference in one sentence."""
+def difference(rows, request, deliveries):
+    """Compare the rows of a story with the paper, and name each difference in one sentence. The deliveries say what stands in an award."""
     paper = on_paper(request)
-    if len(steps) != len(paper):
-        yield f"the story has {len(steps)} steps instead of {len(paper)}"
+    if len(rows["steps"]) != len(paper):
+        yield f"the story has {len(rows['steps'])} steps instead of {len(paper)}"
         return
-    for number, (step, right) in enumerate(zip(steps, paper), 1):
+
+    def same(one, other):
+        return json.dumps(one, sort_keys=True) == json.dumps(other, sort_keys=True)  # So 1 is not true.
+
+    def awards(names):
+        return None if names is None else [deliveries[name] for name in names]
+
+    def in_order(found):
+        return found and sorted(found, key=lambda award: str(award["event_id"]))
+
+    for number, (step, right) in enumerate(zip(rows["steps"], paper), 1):
+        about = f"step {number} ({step['event']})"
         facts = {name: value for name, value in right.items() if name not in ("seen", "states")}
         found = {name: step[name] for name in facts}
-        if found != facts:
+        if not same(found, facts):
             yield f"step {number} is {found} instead of {facts}"
         for name, picture in right["seen"].items():
-            row = next((row for row in seen if row["step"] == number and row["environment"] == name), None)
-            shown = row and {"objects": row["objects"], "awards": sorted(award["event_id"] for award in row["awards"]), "worker": row["worker"], "left": row["left"],
-                             "disk": None if row["disk"] is None else sorted(award["event_id"] for award in row["disk"])}
-            if shown != picture:
-                yield f"step {number} ({step['event']}): {name} shows {shown} instead of {picture}"
-        kept = {f"{row['room']}/{row['name']}": sorted(row["holds"]) for row in states if row["step"] == number}
-        if kept != right["states"]:
-            yield f"step {number} ({step['event']}): the states hold {kept} instead of {right['states']}"
+            wanted = {**picture, "awards": awards(picture["awards"]), "disk": awards(picture["disk"])}
+            shown = [{"objects": sorted(row["objects"]), "awards": in_order(row["awards"]), "disk": in_order(row["disk"]), "worker": row["worker"], "left": row["left"]}
+                     for row in rows["seen"] if row["step"] == number and row["environment"] == name]
+            if not same(shown, [wanted]):
+                yield f"{about}: {name} shows {shown} instead of {wanted}"
+        kept = sorted(([f"{row['room']}/{row['name']}", {**{part: row[part] for part in ("version", "line", "passwords")}, "holds": sorted(row["holds"])}]
+                       for row in rows["states"] if row["step"] == number), key=lambda state: state[0])
+        if not same(kept, sorted([name, state] for name, state in right["states"].items())):
+            yield f"{about}: the states are {kept} instead of {right['states']}"

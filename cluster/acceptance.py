@@ -22,10 +22,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from cluster import lab, runner
-from cluster.judge import in_room, judge
+from cluster.judge import in_room, judge, wanted
 from cluster.lab import SAFE
 from cluster.machine import DESK_MB, NODE, NODE_MB, PAUSE, TOOLS, WORKER, docker
-from cluster.paper import ENVIRONMENTS, OPEN, THIEF, difference
+from cluster.paper import ENVIRONMENTS, FOREIGN, GREEDY, OPEN, THIEF, difference
 from workspace_runner import runs
 from workspace_runner.acceptance import TIDY, brief, require
 from workspace_runner.lab import parameters_file
@@ -49,6 +49,11 @@ WORKSPACE_GB = 3  # Docker needs about so much memory for each cluster beside ot
 RIGHTS = {"rewards": {"configmaps": ("create", "delete", "get", "patch"), "secrets": ("create", "delete", "get", "patch"),
                       "persistentvolumeclaims": ("create", "delete", "get"), "apps/deployments": ("create", "delete", "get", "patch")},
           "state": {"secrets": ("create", "get", "list", "update"), "coordination.k8s.io/leases": ("create", "get", "update")}}
+# Each table and the fields of its rows. A row with fewer or more of them could hide something.
+FIELDS = {"steps": {"step", "event", "who", "environment", "folder", "workspace", "planned", "done", "status", "said"},
+          "seen": {"step", "environment", "objects", "awards", "disk", "worker", "left"}, "states": {"step", "room", "name", "line", "version", "holds", "passwords"},
+          "rights": {"who", "room", "resource", "verb", "name", "granted", "used"}, "rest": {"objects_before", "missing", "new"},
+          "cluster": {"kubernetes", "terraform", "provider", "node", "worker", "pause", "tools", "node_mb", "desk_mb", "left"}}
 VERSIONS = {"kubernetes": NODE.split(":")[1].split("@")[0].replace("-", "+"), "terraform": "1.17.3", "provider": "3.6.0"}
 # What no manifest names: the director, the judges and the recipe of the tools.
 HOST_DIGEST = files_digest({path.relative_to(Path(__file__).parent).as_posix(): digest(path.read_bytes()) for path in [
@@ -131,7 +136,11 @@ def pictures(rows, environment):
 
 def whose(rows, room):
     """Return the state of one room after each step, without the name that Terraform gives it."""
-    return {row["step"]: (row["serial"], row["line"], sorted(row["holds"])) for row in rows["states"] if row["room"] == room}
+    return {row["step"]: (row["version"], row["line"], sorted(row["holds"])) for row in rows["states"] if row["room"] == room}
+
+
+def deliveries():
+    return project_files()["input/deliveries.jsonl"].decode()
 
 
 # Checks. Each one yields a sentence for every problem that it finds. The first one makes sure that the others see everything.
@@ -139,14 +148,18 @@ def whose(rows, room):
 def every_story_is_complete(evidence):
     """Each story must show both environments after every step. Otherwise another check could pass by seeing less."""
     for name, request, rows in every(evidence):
-        wanted = {"steps", "seen", "states", "cluster"} | ({"doors"} if request["incident"] in ("theft", "day") else set()) | (
+        tables = {"steps", "seen", "states", "cluster"} | ({"doors"} if request["incident"] in ("theft", "day") else set()) | (
             {"rights", "rest"} if request["incident"] == "day" else set())
-        if set(rows) != wanted:
+        if set(rows) != tables:
             yield f"{name}: the story holds other tables: {sorted(rows)}."
+            continue
+        if others := [table for table, fields in FIELDS.items() for row in rows.get(table, []) if set(row) != fields]:
+            yield f"{name}: rows have other fields than their tables: {sorted(set(others))}."
             continue
         numbers = [row["step"] for row in rows["steps"]]
         if numbers != [*range(1, len(numbers) + 1)] or len(rows["cluster"]) != 1:
             yield f"{name}: a step or the description of the cluster is missing."
+            continue
         if sorted((row["step"], row["environment"]) for row in rows["seen"]) != [(number, environment) for number in numbers for environment in ENVIRONMENTS]:
             yield f"{name}: nobody has looked at both environments after every step."
         found = rows["cluster"][0]
@@ -158,11 +171,11 @@ def every_story_is_complete(evidence):
 def every_story_goes_as_predicted(evidence):
     """Safe and unsafe designs must do in each step what theory says. Otherwise nobody could trust the comparison."""
     for name, request, rows in every(evidence):
-        for problem in difference(rows["steps"], rows["seen"], rows["states"], request):
+        for problem in difference(rows, request, wanted(deliveries())):
             yield f"{name}: {problem}."
         if request["incident"] != "day":
             choice = tuple(request[decision] for decision in lab.BELONGS[request["incident"]])
-            found = judge(request, rows, project_files()["input/deliveries.jsonl"].decode())["found"]
+            found = judge(request, rows, deliveries())["found"]
             if found != ENDS[request["incident"]][choice]:
                 yield f"{name}: the story ends with {found!r}."
 
@@ -205,8 +218,8 @@ def states_never_meet(evidence):
                 if step["who"] == other and step["step"] - 1 in state and state.get(step["step"]) != state[step["step"] - 1]:
                     yield f"{name}, step {step['step']}: the work on {other} moved the state of {own}."
         for step in the_steps(rows, "build", "staging"):
-            reason = 'secrets "tfstate-default-rewards" is forbidden: User "system:serviceaccount:state-staging:deployer" cannot get resource "secrets"'
-            if request["slip"] and (step["status"] != 1 or reason not in step["said"]):
+            reason = ("secrets", "forbidden", 'User "system:serviceaccount:state-staging:deployer" cannot', 'in the namespace "state-production"')
+            if request["slip"] and (step["status"] != 1 or any(part not in step["said"] for part in reason)):
                 yield f"{name}: the key of staging was not refused in the folder of production: {step['said']}"
 
 
@@ -223,12 +236,12 @@ def lock_stops_only_its_own_state(evidence):
 def rights_are_enough_and_none_is_spare(evidence):
     """Compare what the API grants with what the audit log shows as used, over a whole life of both environments."""
     for name, _, rows in every({"stories": [], "days": evidence["days"]}):
-        wanted = sorted((environment, f"{kind}-{environment}", resource, verb, "") for environment in ENVIRONMENTS for kind, rights in RIGHTS.items()
+        needed = sorted((environment, f"{kind}-{environment}", resource, verb, "") for environment in ENVIRONMENTS for kind, rights in RIGHTS.items()
                         for resource, verbs in rights.items() for verb in verbs)
         for way in ("granted", "used"):
             found = sorted((row["who"], row["room"], row["resource"], row["verb"], row["name"]) for row in rows["rights"] if row[way])
-            if found != wanted:
-                yield f"{name}: other rights were {way} than needed: {sorted(set(found) ^ set(wanted))[:6]}."
+            if found != needed:
+                yield f"{name}: other rights were {way} than needed: {sorted(set(found) ^ set(needed))[:6]}."
 
 
 def nobody_opens_a_foreign_door(evidence):
@@ -237,20 +250,20 @@ def nobody_opens_a_foreign_door(evidence):
         found = {}
         for row in rows["doors"]:
             if row["who"] != "thief":
-                found.setdefault(row["door"], {})[row["who"]] = (row["status"], row.get("reason"))
-        greedy = {door: seen for door, seen in found.items() if set(seen) == {"administrator"}}
-        if len(found) != 32 or len(greedy) != 4:
-            yield f"{name}: {len(found)} doors were tried, {len(greedy)} of them with greedy pods."
-        for door, seen in found.items():
-            if door in greedy:
-                if seen["administrator"] != (403, "PodSecurity"):
-                    yield f"{name}: the rooms of the workers did not refuse to {door}: {seen}."
-                continue
-            own = next(environment for environment in ENVIRONMENTS if f"worker of {environment}" in seen)
-            if seen != {"administrator": seen["administrator"], own: (403, None), f"worker of {own}": (403, None), "nobody": (401, None)}:
-                yield f"{name}: somebody else could {door}: {seen}."
-            if seen["administrator"][0] not in (200, 201):
-                yield f"{name}: nobody at all can {door}, so a refusal says nothing: {seen['administrator']}."
+                found.setdefault(row["door"], []).append((row["who"], row["status"], row.get("reason")))
+        for own, other in (ENVIRONMENTS, ENVIRONMENTS[::-1]):
+            for door in (text.format(own=own, other=other) for text in FOREIGN):
+                seen = found.pop(door, [])
+                others, master = [row for row in seen if row[0] != "administrator"], [status for who, status, _ in seen if who == "administrator"]
+                if sorted(others, key=str) != sorted([(own, 403, None), (f"worker of {own}", 403, None), ("nobody", 401, None)], key=str):
+                    yield f"{name}: somebody else could {door}, or nobody has tried: {others}."
+                if master not in ([200], [201]):
+                    yield f"{name}: nobody at all can {door}, so a refusal says nothing: {master}."
+        for door in GREEDY:
+            if (seen := found.pop(door, [])) != [("administrator", 403, "PodSecurity")]:
+                yield f"{name}: the rooms of the workers did not refuse to {door}: {seen}."
+        if found:
+            yield f"{name}: other doors were tried: {sorted(found)}."
 
 
 def thief_reaches_what_the_worker_may(evidence):
@@ -263,8 +276,11 @@ def thief_reaches_what_the_worker_may(evidence):
         opened = tuple(row["door"] for row in tried if 200 <= row["status"] < 300)
         if opened != OPEN[request["rights"]]:
             yield f"{name}: the thief opened {opened}."
-        if {row["key"] for row in tried} != {request["rights"] != "none"} or request["rights"] == "none" and {row["status"] for row in tried} != {401}:
+        if {row["key"] for row in tried} != {request["rights"] != "none"}:
             yield f"{name}: the worker holds a key that it does not need, or lacks one that the design gives it."
+        # Without a key the API does not know who asks. With one it knows, and refuses.
+        if any(row["status"] != (401 if request["rights"] == "none" else 403) for row in tried if row["door"] not in opened):
+            yield f"{name}: a door was closed for another reason: {[(row['door'], row['status']) for row in tried]}."
 
 
 def awards_survive_where_they_should(evidence):
@@ -297,10 +313,10 @@ def teardown_leaves_nothing_behind(evidence):
         end = pictures(rows, "staging")[-1]
         left = {kind for kind, _, _ in in_room(end)}
         said = [step["said"] for step in the_steps(rows, "destroy", "staging")]
-        wanted = {"destroy": (set(), ["Destroy complete! Resources: 4 destroyed."]),
-                  "by_hand": ({"ConfigMap", "Secret", "PersistentVolumeClaim", "PersistentVolume"}, []),
-                  "empty_state": ({"ConfigMap", "Secret", "PersistentVolumeClaim", "PersistentVolume", "Deployment"}, ["Destroy complete! Resources: 0 destroyed."])}
-        if (left, said) != wanted[request["teardown"]] or (end["disk"] is None) != (request["teardown"] == "destroy"):
+        ends = {"destroy": (set(), ["Destroy complete! Resources: 4 destroyed."]),
+                "by_hand": ({"ConfigMap", "Secret", "PersistentVolumeClaim", "PersistentVolume"}, []),
+                "empty_state": ({"ConfigMap", "Secret", "PersistentVolumeClaim", "PersistentVolume", "Deployment"}, ["Destroy complete! Resources: 0 destroyed."])}
+        if (left, said) != ends[request["teardown"]] or (end["disk"] is None) != (request["teardown"] == "destroy"):
             yield f"{name}: {sorted(left)} are left after {said}."
 
 

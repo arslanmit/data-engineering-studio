@@ -25,7 +25,7 @@ Then look at the page yourself. The checks know whether a picture is there, but 
 ## Evidence
 
 - Do not change recorded files in `docs/evidence/` or `lakehouse/*/evidence.json` by hand. The documents beside them say how to record them again.
-- The evidence of `workspace_runner/`, `ingestion/`, `warehouse/` and `release/` names the digest of the code. A change to that code makes the record stale until its acceptance check runs again.
+- The evidence of `workspace_runner/`, `ingestion/`, `warehouse/`, `release/`, `metrics/` and `cluster/` names the digest of the code. A change to that code makes the record stale until its acceptance check runs again.
 
 ## Before you hand over
 

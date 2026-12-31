@@ -5,10 +5,11 @@ Everything carries the labels of the run, so a later recovery finds what a kille
 
 import base64
 import contextlib
-import functools
+import hashlib
 import io
 import itertools
 import json
+import os
 import subprocess
 import tarfile
 import tempfile
@@ -81,10 +82,13 @@ def docker(*arguments, timeout=60, text=None):
     return done.stdout
 
 
-@functools.cache
 def scratch():
-    """A folder for this process. It goes when the process ends."""
-    return tempfile.TemporaryDirectory(prefix="studio-cluster-")
+    """Return a folder of this user that outlives the process, so the next one does not have to read the images again."""
+    place = Path(tempfile.gettempdir()) / f"studio-cluster-{os.getuid()}"
+    place.mkdir(mode=0o700, exist_ok=True)
+    if place.is_symlink() or place.stat().st_uid != os.getuid():
+        raise Broken(f"{place} belongs to somebody else.")
+    return place
 
 
 saving = threading.Lock()
@@ -93,13 +97,14 @@ saving = threading.Lock()
 def archive():
     """Put the images into one file, each under its name. A cluster without the internet reads it when it starts."""
     with saving:
-        place, index = Path(scratch().name) / "images.tar", []
+        name = hashlib.sha256(json.dumps(IMAGES).encode()).hexdigest()[:12]
+        place, own, index = scratch() / f"images-{name}.tar", scratch() / f"images-{name}.{os.getpid()}", []
         if not place.exists():
-            with tarfile.open(f"{place}.part", "w") as whole:
+            with tarfile.open(f"{own}.part", "w") as whole:
                 known = set()
                 for name, image in IMAGES.items():
-                    docker("save", "--output", f"{place}.one", image, timeout=120)
-                    with tarfile.open(f"{place}.one") as one:
+                    docker("save", "--output", f"{own}.one", image, timeout=120)
+                    with tarfile.open(f"{own}.one") as one:
                         for member in one:
                             if member.name.startswith("blobs/") and member.isfile() and member.name not in known:
                                 whole.addfile(member, one.extractfile(member))
@@ -111,8 +116,8 @@ def archive():
                     about = tarfile.TarInfo(name)
                     about.size = len(body)
                     whole.addfile(about, io.BytesIO(body))
-            Path(f"{place}.one").unlink()
-            Path(f"{place}.part").rename(place)
+            Path(f"{own}.one").unlink()
+            Path(f"{own}.part").rename(place)
     return place
 
 
@@ -138,7 +143,7 @@ class Machine:
         self.name, self.stop = f"studio-cluster-{run_id}", stop
         self.node, self.desk = f"{self.name}-node", f"{self.name}-desk"
         self.labels = ["--label", f"{STORE_LABEL}={store_id}", "--label", f"{RUN_LABEL}={run_id}"]
-        self.process, self.waiting, self.numbers = None, {}, itertools.count()
+        self.process, self.waiting, self.numbers, self.deaf = None, {}, itertools.count(), False
         self.started = {}
 
     # Building it
@@ -161,11 +166,10 @@ class Machine:
                "--pids-limit", "2048", "--tmpfs", "/run", "--tmpfs", "/var/run", "--env", f"AUDIT={json.dumps(AUDIT)}",
                "--env", "GOGC=30", "--env", "GOMEMLIMIT=200MiB", "--env", f"KUBELET={json.dumps(KUBELET)}", "--env", f"LIFETIME={LIFETIME}",
                "--entrypoint", "/bin/sh", NODE, "-c", START)
-        with tarfile.open(place := f"{archive()}.{self.name}", "w") as parcel:  # docker cp makes no folders, but an archive does.
-            parcel.add(archive(), "agent/images/studio.tar")
-        with open(place, "rb") as parcel:
-            subprocess.run(["docker", "cp", "-", f"{self.node}:/var/lib/rancher/k3s"], stdin=parcel, capture_output=True, check=True, timeout=120, start_new_session=True)
-        Path(place).unlink()
+        with tempfile.TemporaryDirectory(dir=scratch()) as folder:
+            (Path(folder) / "agent/images").mkdir(parents=True)  # docker cp makes no folders in the container, but it copies them.
+            os.link(archive(), Path(folder) / "agent/images/studio.tar")
+            docker("cp", "--quiet", f"{folder}/.", f"{self.node}:/var/lib/rancher/k3s", timeout=120)
         docker("start", self.node)
 
     def _start_desk(self):
@@ -177,7 +181,8 @@ class Machine:
         self.process = subprocess.Popen(["docker", "start", "--attach", "--interactive", self.desk], stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
         ready = self.waiting["ready"] = Future()
-        threading.Thread(target=self._listen, daemon=True).start()
+        self.listener = threading.Thread(target=self._listen, daemon=True)
+        self.listener.start()
         self._result(ready, 30)
 
     def wait_for_api(self):
@@ -222,23 +227,25 @@ class Machine:
                 waiting.set_exception(Broken(f"The desk could not do it. {message['problem']}"))
             else:
                 waiting.set_result(message.get("answer"))
-        for waiting in list(self.waiting.values()):
-            waiting.set_exception(Broken("The desk stopped working."))
+        self.deaf = True  # Nobody hears the desk any more, so nobody may wait for it.
 
     def _result(self, future, seconds):
         deadline = time.monotonic() + seconds
         while not future.done():
             self.stop()
-            if time.monotonic() > deadline:
-                raise Broken("The desk did not answer in time.")
+            if time.monotonic() > deadline or self.deaf and not future.done():
+                raise Broken("The desk did not answer in time." if not self.deaf else "The desk stopped working.")
             time.sleep(TICK / 5)
         return future.result()
 
     def ask(self, do, *, seconds=110, **question):
         number, future = next(self.numbers), Future()
         self.waiting[number] = future
-        self.process.stdin.write(json.dumps({"id": number, "do": do, **question}) + "\n")
-        self.process.stdin.flush()
+        try:
+            self.process.stdin.write(json.dumps({"id": number, "do": do, **question}) + "\n")
+            self.process.stdin.flush()
+        except (OSError, ValueError):
+            raise Broken("The desk stopped working.") from None
         return self._result(future, seconds)
 
     def api(self, method, path, body=None, **options):
@@ -255,9 +262,12 @@ class Machine:
     def close(self):
         """Remove everything, and count what Docker still shows of it afterwards."""
         if self.process:
-            with contextlib.suppress(OSError):
-                self.process.stdin.close()
             self.process.kill()
+            self.listener.join(5)  # It reads until the end that the kill brings.
+            for pipe in (self.process.stdin, self.process.stdout, self.process.stderr):
+                with contextlib.suppress(OSError, ValueError):
+                    pipe.close()
+            self.process.wait()
         volumes = []
         with contextlib.suppress(Broken):
             volumes = [mount["Name"] for mount in json.loads(docker("inspect", "--format", "{{json .Mounts}}", self.node)) if mount["Type"] == "volume"]

@@ -73,12 +73,12 @@ def run(store_id, run_id, payload, limits, cancel, on_line):
         return Outcome(str(error))
     except (ValueError, OSError) as error:
         return Outcome("rejected", error=error if isinstance(error, ValueError) else ValueError("Docker is not running."))
-    machine, spoken, outcome = Machine(store_id, run_id, stop=stop), [], None
+    machine, story, spoken, outcome = Machine(store_id, run_id, stop=stop), None, [], None
     try:
         machine.open()
         about = machine.ask("about")
         send("runtime", **{name: about[name] for name in ("python", "machine", "packages")})
-        path, story = "steps/part-00000.jsonl", None
+        path = "steps/part-00000.jsonl"
         send("begin", path=path)
         story = Story(machine, files, LOCK, envelope["parameters"], limits["timeout_seconds"],
                       tell=lambda step: send("row", path=path, row=step), spoken=spoken)
@@ -96,8 +96,15 @@ def run(store_id, run_id, payload, limits, cancel, on_line):
     except (ValueError, OSError) as error:
         outcome = Outcome("rejected", error=error)
     finally:
-        left = machine.close()
-    log = "".join(spoken)[-MAX_LOG:]
+        try:
+            left = machine.close()
+        except (Broken, OSError) as error:  # Docker cannot say what is left, so nobody may claim that nothing is.
+            spoken.append(f"\n{error}\n")
+            left, outcome = {"containers": 1, "networks": 1, "volumes": 1}, outcome or Outcome("exited", 1)
+    log = "".join(spoken)
+    for word in story.secret if story else ():
+        log = log.replace(word, "(secret)")
+    log = log[-MAX_LOG:]
     removed = not any(left[name] for name in ("containers", "networks", "volumes"))
     if outcome is None:
         try:

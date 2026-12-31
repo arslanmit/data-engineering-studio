@@ -14,9 +14,9 @@ docker build --tag studio-cluster-tools:1 cluster/images/tools
 .venv/bin/python -m cluster.acceptance
 ```
 
-The third and the fourth command download about 200 MB. The last one plays 23 stories, each in a cluster of its own, prints 12 checks and exits with status 1 if one of them fails. If a story is not complete, it names only that, because nobody can judge the rest. With 2 GB of memory, one cluster follows the other. With 6 GB and more, up to three run side by side. Add `--output <file>` to keep the evidence.
+The third and the fourth command download about 200 MB. The last one plays 23 stories, each in a cluster of its own, prints 12 checks and exits with status 1 if one of them fails. If a story is not complete, it names only that, because nobody can judge the rest. If Docker has 2 GB of memory, one cluster follows the other. With 6 GB two run side by side, with 9 GB three. Add `--output <file>` to keep the evidence.
 
-The cluster is [k3s](https://k3s.io) in one container, and it has to be a privileged one. Such a container may do everything on the Linux machine of Docker, which is a virtual machine on a Mac and the computer itself on Linux. So run only projects that you trust. The container gets no folder of yours, no port and no way to the internet.
+The cluster is [k3s](https://k3s.io) in one container, and it has to be a privileged one. Such a container may do everything on the Linux machine of Docker, which is a virtual machine on a Mac and the computer itself on Linux. So run only projects that you trust. The container gets no folder of yours, no port and no way to the internet. A copy of the images, about 45 MB, stays in the temporary folder of your computer, so the next cluster starts faster.
 
 To choose the incident and the design yourself, build the site, start the [local runner](../lakehouse/runner/README.md) and open `/cluster.html`. The [public page](https://arslanmit.github.io/data-engineering-studio/cluster.html) replays the same choices from recorded runs.
 
@@ -28,9 +28,9 @@ The page creates the project `rewards-cluster`. Edit its files in `.workspaces/p
 | --- | --- |
 | Room | A namespace of Kubernetes. Each environment has two: `rewards-staging` holds what runs, and `state-staging` holds the state and the account of the deployer |
 | Deployer | The account that runs Terraform for one environment. Its key opens the two rooms of this environment only |
-| State | The list in which Terraform notes what it has built. It lies in a secret of the cluster, and a lease beside it is the lock |
+| State | The list in which Terraform notes what it has built. It lies in the secret `tfstate-default-rewards`, and a lease beside it is the lock |
 | Worker | One pod that runs [`main.py`](project/main.py). It takes a delivery, writes the award into the ledger, and confirms the delivery only then |
-| Ledger | A folder with one file for each award. The name of a file is the ID of the event, so the same event twice is one award |
+| Ledger | The folder `/tmp/ledger` with one file of JSON for each award. The name of a file is the ID of the event, so the same event twice is one award |
 | Source | Hands out the deliveries A, B, A once more, and C. What a worker has confirmed never comes again. It stands outside the cluster and has a password for each environment |
 
 [`platform/main.tf`](project/platform/main.tf) is what the administrator applies: the rooms, the accounts, their rights and the disks. [`rewards/main.tf`](project/rewards/main.tf) is one environment: the program, the password, the claim on the disk and the worker. The folders below [`environments/`](project/environments) name the environment and its state, one folder for each.
@@ -142,4 +142,5 @@ The page shows its evidence beside this source, so a test and the site build rej
 - One worker for each environment and four deliveries are enough to show a loss. They say nothing about speed.
 - The stories stop a worker while it waits, and never in the middle of a write. The [ingestion stage](../ingestion/README.md) does that.
 - A cluster that nobody removes, because the host was killed, stops by itself after 15 minutes. The next run of the page removes what is left of it.
+- The check expects exactly the objects of the tables above. An additional one counts as a difference, even if it does no harm. So do other names for the rooms, the state or the objects.
 - The checks try many cases, but not all. A project that treats other cases in another way passes.

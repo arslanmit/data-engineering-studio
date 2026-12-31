@@ -56,8 +56,9 @@ class ClusterLab(Lab):
         """Do what the older exercises do, but in a cluster. Their way knows only one container."""
         if not isinstance(request, dict) or set(request) != {"project", "cancel_after_rows", *self.choices} or request["cancel_after_rows"] != 0:
             raise ValueError("Send the project and the exercise parameters.")
-        if not isinstance(request["incident"], str) or request["incident"] not in self.choices["incident"]:
-            raise ValueError("Choose a listed value for incident.")
+        for name, options in self.choices.items():  # Ask before told() replaces what does not belong to the incident.
+            if not any(type(request[name]) is type(option) and request[name] == option for option in options):
+                raise ValueError(f"Choose a listed value for {name}.")
         project, cancel = self._project(request["project"]), runs.Cancellation()
         with self.guard:
             if self.closing:
@@ -73,6 +74,8 @@ class ClusterLab(Lab):
         try:
             project.finish_restore()  # Another process may have stopped in the middle of one.
             project.recover(runner.remove)  # The recovery of a run would leave networks and disks behind.
+            if project.unconfirmed():
+                raise Busy("Docker cannot remove an older cluster yet. Try again in a minute.")
             self._configure(project, told(request))
             attempt = runs.execute(project, cancel=cancel, observer=observe, runner=runner.run)
             self.last[project.id] = {"attempt": attempt, "progress": active["progress"]}
