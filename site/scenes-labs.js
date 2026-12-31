@@ -784,9 +784,10 @@ const cohorts = {
     if (!last) return t(`On the evening of ${date(evening(data, build)).en}, the refund has not arrived. The ${points} points of ${first.en} are still there, and the report is right for what is known.`,
       `Am Abend des ${date(evening(data, build)).de} ist die Erstattung noch nicht da. Die ${points} Punkte vom ${first.de} stehen noch im Bericht, und nach allem, was bekannt ist, stimmt er.`,
       `${date(evening(data, build)).tr} akşamı iade henüz gelmedi. ${first.tr} gününün ${points} puanı duruyor ve rapor bilinenlere göre doğru.`);
-    if (booked === 'award_day') return t(`The refund belongs to its award, so the report of ${late.en} lowers ${first.en} to 0. No other day of the older reports changes.`,
-      `Die Erstattung gehört zu ihrer Belohnung. Darum senkt der Bericht vom ${late.de} den ${first.de} auf 0. Kein anderer Tag der älteren Berichte ändert sich.`,
-      `İade, ödülüne aittir. Bu yüzden ${late.tr} raporu ${first.tr} gününü 0’a düşürüyor. Eski raporlardaki başka hiçbir gün değişmiyor.`);
+    const rest = minus(data.award_day.at(-1).find(([cohort, day]) => cohort === data.earned && day === data.earned)[2]);
+    if (booked === 'award_day') return t(`The refund belongs to its award, so the report of ${late.en} lowers ${first.en} to ${rest}. No other day of the older reports changes.`,
+      `Die Erstattung gehört zu ihrer Belohnung. Darum senkt der Bericht vom ${late.de} den ${first.de} auf ${rest}. Kein anderer Tag der älteren Berichte ändert sich.`,
+      `İade, ödülüne aittir. Bu yüzden ${late.tr} raporu ${first.tr} gününü ${rest} puana düşürüyor. Eski raporlardaki başka hiçbir gün değişmiyor.`);
     const shown = data.arrival_day.at(-1).find(([cohort, day]) => cohort === data.earned && day === data.arrived)[2], total = sum(data.arrival_day.at(-1).filter(([cohort]) => cohort === data.earned).map(([, , left]) => left));
     return t(`${first.en} keeps ${points} points that nobody has any more. ${late.en} shows ${minus(shown)}, although the player earned ${shown + points} points that day. The total of ${total} is still right, so it hides both.`,
       `Der ${first.de} behält ${points} Punkte, die niemand mehr hat. Der ${late.de} zeigt ${minus(shown)}, obwohl der Spieler an dem Tag ${shown + points} Punkte verdient hat. Die Summe von ${total} stimmt trotzdem und verdeckt beides.`,

@@ -152,7 +152,8 @@ function changed(all,index){
       t(`The cohorts of ${names.en} disappear from SQL.`,`Die Kohorten vom ${names.de} verschwinden aus SQL.`,`${names.tr} kohortları SQL’den kayboluyor.`);
   }
   if(older.length>1)return t(`SQL changes ${older.length} days that it has shown before.`,`SQL ändert ${older.length} Tage, die es schon gezeigt hat.`,`SQL daha önce gösterdiği ${older.length} günü değiştiriyor.`);
-  const [[name,row]]=older, cohort=day(row.cohort_day), date=day(later(row.cohort_day,row.day_number)), left=now.get(name)?.net_points??0;
+  const [[name,row]]=older, cohort=day(row.cohort_day), date=day(later(row.cohort_day,row.day_number)), left=now.get(name)?.net_points??'–';
+  if(!now.has(name))return t(`SQL no longer shows ${date.en} in the cohort of ${cohort.en}.`,`SQL zeigt den ${date.de} in der Kohorte vom ${cohort.de} nicht mehr.`,`SQL artık ${cohort.tr} kohortunda ${date.tr} gününü göstermiyor.`);
   if(left===row.net_points)return t(`SQL changes a day that it has shown before: ${date.en} in the cohort of ${cohort.en}. The points that are left stay the same.`,
     `SQL ändert einen Tag, den es schon gezeigt hat: den ${date.de} in der Kohorte vom ${cohort.de}. Die übrigen Punkte bleiben gleich.`,
     `SQL daha önce gösterdiği bir günü değiştiriyor: ${cohort.tr} kohortunda ${date.tr}. Kalan puan aynı kalıyor.`);

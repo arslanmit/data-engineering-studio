@@ -135,11 +135,12 @@ function result(guess){
   // SQL reports its totals itself. Whoever reads the file has to add up its days.
   const reports=[cohort_total,last.total,last.file.rows&&totals(last.file.rows)], cohorts=[...new Set(reports.flatMap(rows=>(rows||[]).map(row=>row.cohort_day)))].sort();
   const cell=(rows,cohort,truth)=>{
-    const row=rows?.find(({cohort_day})=>cohort_day===cohort);
+    const [row,...more]=rows?.filter(({cohort_day})=>cohort_day===cohort)??[];
     if(!row)return make('td',rows?t('not there','fehlt','yok'):t('not readable','nicht lesbar','okunamıyor'),truth?'bad':'');
-    const each=ratio(row.net_points_per_player), fine=!truth||!unlike([row],[truth]).length;
+    const each=ratio(row.net_points_per_player), fine=!truth||!unlike([row,...more],[truth]).length;
     const item=make('td',undefined,truth?fine?'good':'bad':'');
-    item.append(make('span',glue(fine?'':'✗ ',points(row.net_points))),make('small',t(`${each.en} per player`,`${each.de} je Spieler`,`oyuncu başına ${each.tr}`)));
+    item.append(make('span',glue(fine?'':'✗ ',...more.flatMap(other=>[points(other.net_points),' + ']),points(row.net_points))),
+      make('small',more.length?t(`in ${more.length+1} rows`,`in ${more.length+1} Zeilen`,`${more.length+1} satırda`):t(`${each.en} per player`,`${each.de} je Spieler`,`oyuncu başına ${each.tr}`)));
     return item;
   };
   const truth=cohort=>cohort_total.find(({cohort_day})=>cohort_day===cohort)??{};
