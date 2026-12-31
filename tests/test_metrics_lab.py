@@ -60,13 +60,17 @@ SMALL = {
                ("R5", "Z", 0, "no award")],
     "cohort_day": [("2026-01-04", 0, 1, 1, 10, 1, 9), ("2026-01-04", 1, 1, 1, 5, 5, 0),
                    ("2026-01-05", 0, 2, 2, 11, 2, 9), ("2026-01-05", 1, 1, 1, 3, 0, 3)],
+    "cohort_total": [("2026-01-04", 1, 2, 15, 6, 9, 9.0), ("2026-01-05", 2, 3, 14, 2, 12, 6.0)],
 }
 COLUMNS = {"fct_award": "event_id VARCHAR, player INTEGER, points BIGINT, date_key DATE",
            "refund": "refund_id VARCHAR, event_id VARCHAR, points BIGINT, state VARCHAR",
            "cohort_day": "cohort_day DATE, day_number INTEGER, players BIGINT, awards BIGINT, gross_points BIGINT, "
-                         "refunded_points BIGINT, net_points BIGINT"}
-ADD_UP, STARTED, FIT, STAY = OWN_TESTS = ("cohorts_add_up", "cohorts_start_with_the_first_award", "refunds_fit_their_awards",
-                                          "refunds_stay_on_the_day_of_their_award")
+                         "refunded_points BIGINT, net_points BIGINT",
+           "cohort_total": "cohort_day DATE, players BIGINT, awards BIGINT, gross_points BIGINT, refunded_points BIGINT, "
+                           "net_points BIGINT, net_points_per_player DOUBLE"}
+ADD_UP, STARTED, RATIO, FIT, STAY = OWN_TESTS = (
+    "cohorts_add_up", "cohorts_start_with_the_first_award", "ratios_come_from_the_totals", "refunds_fit_their_awards",
+    "refunds_stay_on_the_day_of_their_award")
 
 
 def small(**changes):
@@ -96,6 +100,8 @@ MISTAKES = {
     "a cohort that nobody has started": (small(cohort_day={"more": [("2026-01-06", 0, 1, 0, 0, 0, 0)]}), [STARTED]),
     "two players in the cohort of the day before": (
         small(cohort_day={1: ("2026-01-04", 1, 3, 3, 16, 7, 9), 2: None, 3: ("2026-01-04", 2, 1, 1, 3, 0, 3)}), [STARTED]),
+    "an average of ratios": (small(cohort_total={1: ("2026-01-05", 2, 3, 14, 2, 12, 3.75)}), [RATIO]),
+    "a total without its ratio": (small(cohort_total={1: ("2026-01-05", 2, 3, 14, 2, 12, None)}), [RATIO]),
     "a refund that is larger than its award": (
         small(refund={0: ("R1", "A", 11, "counts")}, cohort_day={0: ("2026-01-04", 0, 1, 1, 10, 11, -1)}), [FIT]),
     "two refunds that are together larger than their award": (
@@ -307,8 +313,14 @@ class EvidenceTest(LocalCase):
             "difference that nobody can see": ("both_reports_agree", lambda e: file(e, late)["differences"].append(
                 {"cohort_day": "2026-01-04", "day_number": 0, "metric": "awards", "in_sql": 1, "in_file": 2})),
             "file that nobody can read": ("both_reports_agree", lambda e: file(e, late).update(text="nothing")),
-            "missing job": ("both_reports_agree", lambda e: e["designs"][0]["datasets"]["exports"].remove(file(e, late))),
-            "another build": ("both_reports_agree", lambda e: build(e, late).update(last_load=12)),
+            "missing file": ("every_run", lambda e: e["designs"][0]["datasets"]["exports"].remove(file(e, late))),
+            "file that is there twice": ("every_run", lambda e: e["designs"][1]["datasets"]["exports"].append(file(e, late, number=1))),
+            "design without files": ("every_run", lambda e: e["designs"][1]["datasets"]["exports"].clear()),
+            "another build": ("every_run", lambda e: build(e, late).update(last_load=12)),
+            "unsafe design that starts again": ("every_run", lambda e: build(e, 0, number=1).update(full_refresh=True)),
+            "another number of a build": ("every_run", lambda e: build(e, 5, number=1).update(build=3)),
+            "story of another choice": ("every_run", lambda e: build(e, 2, number=1).update(late_refund=False)),
+            "report without a build": ("every_run", lambda e: e["designs"][2]["datasets"]["reports"].pop()),
             "both reports wrong": ("both_reports_match", lambda e: (rewrite(file(e, late), line, ""), report(e, late)["cohort_day"].pop(0))),
             "wrong total": ("both_reports_match", lambda e: report(e, late)["cohort_total"][0].update(players=2)),
             "wrong ratio": ("both_reports_match", lambda e: report(e, late)["cohort_total"][1].update(net_points_per_player=15.5)),
@@ -317,31 +329,41 @@ class EvidenceTest(LocalCase):
             "refund that changes another day": ("late_refund", lambda e: report(e, late)["cohort_day"][1].update(net_points=2)),
             "refund that counts more in two parts": ("late_refund", lambda e: report(e, 7)["cohort_day"][4].update(refunded_points=6)),
             "clock that changes a file": ("days_do_not", lambda e: file(e, 5, "kolkata", part="histories").update(text="other")),
+            "clock that changes SQL": ("days_do_not", lambda e: report(e, 0, "histories", 3)["cohort_day"][0].update(cohort_day="2026-01-09")),
             "clocks that are all the same": ("days_do_not", lambda e: [
                 row.update(text=file(e, 0, "utc", part="histories", number=3)["text"]) for row in e["histories"][3]["datasets"]["exports"]]),
-            "missing clock": ("days_do_not", lambda e: file(e, 5, "kolkata", part="histories").update(clock="utc")),
+            "missing clock": ("every_run", lambda e: file(e, 5, "kolkata", part="histories").update(clock="utc")),
             "unsafe design that is right": ("every_design", lambda e: e["designs"][1]["datasets"].update(reports=e["designs"][0]["datasets"]["reports"])),
             "unsafe file that is right": ("every_design", lambda e: file(e, late, "istanbul", number=4).update(text=file(e, late, number=4)["text"])),
+            "file that hides points below zero": ("every_design", lambda e: rewrite(file(e, late, number=1), "2026-01-04,4,1,1,2,4,-2,4", "2026-01-04,4,1,1,2,4,0,4")),
+            "unsafe design without totals": ("every_design", lambda e: report(e, late, number=1)["cohort_total"].clear()),
+            "unsafe design without refunds": ("every_design", lambda e: report(e, 2, number=1)["refund"].clear()),
+            "older file that is not as on paper": ("every_design", lambda e: rewrite(file(e, 1, number=1), "2026-01-05,0,2,3,22", "2026-01-05,0,2,4,22")),
+            "total that nobody compares": ("reconciliation", lambda e: report(e, late, number=1)["cohort_total"][0].update(net_points=9)),
             "difference without a name": ("reconciliation", lambda e: file(e, late, export="append")["differences"].pop()),
             "wrong value beside a name": ("reconciliation", lambda e: file(e, late, export="append")["differences"][0].update(in_sql=99)),
             "test that did not fail": ("every_wrong", lambda e: build(e, late, number=1)["failed_tests"].pop()),
             "test that blames a right report": ("every_wrong", lambda e: build(e, late)["failed_tests"].append("cohorts_add_up")),
-            "test that did not run": ("every_wrong", lambda e: build(e, late).update(tests=25)),
+            "test that did not run": ("every_wrong", lambda e: build(e, late).update(tests=26)),
             "wrong report of a larger feed": ("larger_feeds", lambda e: report(e, 5, "histories")["cohort_day"][0].update(players=1)),
             "wrong file of a larger feed": ("larger_feeds", lambda e: [
                 row.update(text=row["text"].replace(",1,", ",2,", 1)) for row in e["histories"][0]["datasets"]["exports"] if row["step"] == 6]),
-            "another history": ("larger_feeds", lambda e: build(e, 5, "histories").update(first_load=2)),
+            "another history": ("every_run", lambda e: build(e, 5, "histories").update(first_load=2)),
             "other rows of a larger feed": ("larger_feeds", lambda e: e["histories"][0]["attempt"]["manifest"]["input"]["files"].update(
                 {REFUNDS: "sha256:" + "0" * 64})),
             "points that nobody has counted": ("points_match", lambda e: report(e, 5, "histories")["cohort_total"][0].update(gross_points=1)),
             "order that matters": ("order_and", lambda e: report(e, late, "repeats")["cohort_day"].reverse()),
             "same order": ("order_and", lambda e: build(e, late, "repeats").update(refunds=build(e, late)["refunds"])),
-            "raw row that was lost": ("order_and", lambda e: build(e, late, "repeats")["pages"].pop()),
-            "job that started once": ("order_and", lambda e: file(e, late, part="repeats").update(starts=1)),
+            "another raw row": ("every_run", lambda e: build(e, late, "repeats")["pages"][0].__setitem__(1, "another")),
+            "raw row that was lost": ("every_run", lambda e: [build(e, late, part)["pages"].pop() for part in ("designs", "repeats")]),
+            "job that started once": ("every_run", lambda e: file(e, late, part="repeats").update(starts=1)),
             "published failure": ("problem_publishes", lambda e: e["blocked"][0].update(after="run-other")),
-            "failure for another reason": ("problem_publishes", lambda e: e["blocked"][1]["errors"].clear()),
-            "wrong report that readers keep": ("problem_publishes", lambda e: e["blocked"][0]["left"]["cohort_total"][0].update(net_points=12)),
-            "difference that readers keep": ("problem_publishes", lambda e: e["blocked"][1]["left"]["differences"].append({"metric": "awards"})),
+            "readers without a snapshot": ("problem_publishes", lambda e: e["blocked"][0].update(after=None)),
+            "failure without a word": ("problem_publishes", lambda e: e["blocked"][1]["said"].clear()),
+            "failure for another reason": ("problem_publishes", lambda e: e["blocked"][0].update(said=["KeyError: 4"])),
+            "wrong report that readers keep": ("problem_publishes", lambda e: e["blocked"][0]["datasets"]["cohort_total"][0].update(net_points=12)),
+            "older report that readers keep": ("problem_publishes", lambda e: e["blocked"][0]["datasets"]["cohort_day"][0].update(build=999)),
+            "difference that readers keep": ("problem_publishes", lambda e: e["blocked"][1]["datasets"]["differences"].append({"metric": "awards"})),
         }
         self.assertEqual({next(check.__name__ for check in acceptance.CHECKS if check.__name__.startswith(name))
                           for name, _ in changes.values()}, {check.__name__ for check in acceptance.CHECKS})
@@ -356,8 +378,9 @@ class EvidenceTest(LocalCase):
         manifest = self.evidence["designs"][0]["attempt"]["manifest"]
         self.enterContext(patch.object(runs, "RUNNER_DIGEST", manifest["code"]["runner_digest"]))
         self.enterContext(patch.object(acceptance, "HOST_DIGEST", self.evidence["host"]["code"]))
+        code, edited = manifest["code"]["digest"], self.evidence["blocked"][2]["attempt"]["manifest"]["code"]["digest"]
         self.enterContext(patch.object(acceptance, "source_digests", lambda files: (
-            manifest["input"]["files"], manifest["code"]["digest"])))
+            manifest["input"]["files"], code if files == acceptance.project_files() else edited)))
         acceptance.validate_evidence(self.evidence)
         record = lambda e: e["designs"][4]["attempt"]["manifest"]
         other = "sha256:" + "0" * 64
@@ -380,8 +403,15 @@ class EvidenceTest(LocalCase):
             "another seed": lambda e: record(e).update(seed=7),
             "successful failure": lambda e: e["blocked"][0].update(attempt=e["repeats"][0]["attempt"]),
             "another output": lambda e: record(e)["output"].update(digest=other),
-            "changed row": lambda e: e["designs"][4]["datasets"]["builds"][5].update(tests=27),
+            "changed row": lambda e: e["designs"][4]["datasets"]["builds"][5].update(tests=99),
             "additional row": lambda e: e["histories"][1]["datasets"]["builds"].append({"step": 99}),
+            "changed row that readers keep": lambda e: e["blocked"][0]["datasets"]["cohort_day"][0].update(net_points=9),
+            "no list of files": lambda e: record(e)["output"]["files"].clear(),
+            "another image": lambda e: record(e)["dependencies"].update(image="wrong@sha256:"),
+            "failure without its edited model": lambda e: e["blocked"][2]["attempt"]["manifest"]["code"].update(digest=e["blocked"][1]["attempt"]["manifest"]["code"]["digest"]),
+            "unsafe run before the failure": lambda e: e["blocked"][0]["before"]["manifest"]["parameters"].update(export="append"),
+            "leftover before the failure": lambda e: e["blocked"][1]["before"]["cleanup"].update(container_removed=False),
+            "failure that stands for the run before it": lambda e: e["blocked"][0].update(before=e["blocked"][1]["before"]),
         }
         for name, change in changes.items():
             with self.subTest(change=name), self.assertRaises(ValueError):
@@ -401,16 +431,20 @@ class EvidenceTest(LocalCase):
 
     def test_failed_checks_are_named_and_write_no_evidence(self):
         target = Path(self.enterContext(tempfile.TemporaryDirectory())) / "evidence.json"
-        changed = self.changed(lambda e: e["blocked"][0].update(after="run-other"))
-        out, err = io.StringIO(), io.StringIO()
-        with (patch.object(acceptance, "record", return_value=changed), patch("workspace_runner.container.pin"),
-              patch.object(sys, "argv", ["acceptance", "--output", str(target)]),
-              contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as stop):
-            acceptance.main()
-        self.assertEqual(stop.exception.code, 1)
-        self.assertIn("FAIL  problem_publishes_nothing", out.getvalue())
-        self.assertIn("readers saw another snapshot after the failed run", err.getvalue())
-        self.assertFalse(target.exists())
+        for change, name, sentence, others in (
+                (lambda e: e["blocked"][0].update(after="run-other"), "problem_publishes_nothing", "readers saw another snapshot after the failed run", 11),
+                # Nobody has judged the other checks then, so none of them may say that it has passed.
+                (lambda e: e["designs"][3]["datasets"]["exports"].clear(), "every_run_is_complete", "a file is missing", 0)):
+            out, err = io.StringIO(), io.StringIO()
+            with (self.subTest(check=name), patch.object(acceptance, "record", return_value=self.changed(change)), patch("workspace_runner.container.pin"),
+                  patch.object(sys, "argv", ["acceptance", "--output", str(target)]),
+                  contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as stop):
+                acceptance.main()
+            self.assertEqual(stop.exception.code, 1)
+            self.assertIn(f"FAIL  {name}", out.getvalue())
+            self.assertEqual(out.getvalue().count("PASS"), others)
+            self.assertIn(sentence, err.getvalue())
+            self.assertFalse(target.exists())
 
 
 if __name__ == "__main__":

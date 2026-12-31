@@ -110,7 +110,7 @@ class Reports:
                   "text": self.file((clock, export)).read_bytes().decode("utf-8")}
                  for (clock, export), differences in zip(jobs, found, strict=True)]
         if parameters["stop_on_failed_test"] and (wrong := sum(len(file["differences"]) for file in files)):
-            raise RuntimeError(f"{name} is not published, because the file and the SQL report differ in {wrong} numbers.")
+            raise RuntimeError(f"{name} is not published, because the file and the SQL report differ in {wrong} number{'s' * (wrong > 1)}.")
         return {**loads, **tests, **offered}, report, files
 
 

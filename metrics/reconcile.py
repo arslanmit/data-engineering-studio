@@ -138,31 +138,36 @@ def read_export(text):
     return found
 
 
-def numbers_of(rows):
+def numbers_of(days, totals=None):
     """Name every number of a report by its cohort, its day and its metric. The total of a cohort has no day.
 
-    An empty value is no number, so the other report has one more.
+    SQL reports its totals itself. A file holds none, so its readers add up the days. An empty value is no number, so the
+    other report has one more.
     """
     found = Counter()
-    for row in rows:
+    for row in days:
         for metric in NUMBERS:
             if row[metric] is None:
                 continue
             found[row["cohort_day"], row["day_number"], metric] += row[metric]
-            if metric != "players" or row["day_number"] == 0:  # Players of several days must not be added up.
+            if totals is None and (metric != "players" or row["day_number"] == 0):  # Players of several days must not be added up.
+                found[row["cohort_day"], None, metric] += row[metric]
+    for row in totals or ():
+        for metric in NUMBERS:
+            if row[metric] is not None:
                 found[row["cohort_day"], None, metric] += row[metric]
     return dict(found)
 
 
 def differences(report, file):
-    """Name every number in which two reports differ, as reconcile.sql of the project must do."""
-    report, file = numbers_of(report), numbers_of(file)
+    """Name every number in which the SQL report and the rows of a file differ, as reconcile.sql of the project must do."""
+    report, file = numbers_of(report["cohort_day"], report["cohort_total"]), numbers_of(file)
     return [{"cohort_day": key[0], "day_number": key[1], "metric": key[2], "in_sql": report.get(key), "in_file": file.get(key)}
             for key in report.keys() | file.keys() if report.get(key) != file.get(key)]
 
 
 def failing_tests(report, right):
-    """Name the tests of the project that must find a problem in an SQL report. They compare it with the star schema."""
+    """Name the tests of the project that must find a problem in an SQL report. Most of them compare it with the star schema."""
     def total(rows, metric):
         return sum(row[metric] or 0 for row in rows)
 
@@ -175,8 +180,11 @@ def failing_tests(report, right):
             found[date.fromisoformat(row["cohort_day"]) + timedelta(row["day_number"])] += row["refunded_points"] or 0
         return +found
 
+    days, right = report["cohort_day"], right["cohort_day"]
     return [name for name, failed in {
-        "cohorts_add_up": any(total(report, metric) != total(right, metric) for metric in NUMBERS[1:]),
-        "cohorts_start_with_the_first_award": started(report) != started(right),
-        "refunds_stay_on_the_day_of_their_award": refunded(report) != refunded(right),
+        "cohorts_add_up": any(total(days, metric) != total(right, metric) for metric in NUMBERS[1:]),
+        "cohorts_start_with_the_first_award": started(days) != started(right),
+        "ratios_come_from_the_totals": any(
+            row["net_points_per_player"] != whole(row["net_points"] / row["players"]) for row in report["cohort_total"]),
+        "refunds_stay_on_the_day_of_their_award": refunded(days) != refunded(right),
     }.items() if failed]

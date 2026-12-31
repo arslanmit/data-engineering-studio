@@ -22,7 +22,7 @@ CLOCKS, ZONES = {"histories": [{"mode": "every_clock", "seed": 2}]}, {"histories
 REPEAT, BLOCKED = {**DESIGN, "repeats": checks.PLAN["repeats"]}, {"blocked": checks.PLAN["blocked"]}
 SESSION, ARRIVAL, JOINED, DROPPED = ({"designs": [{"mode": "every_refund", **checks.SAFE, name: value}]} for name, value in (
     ("day", "session"), ("refunds", "arrival_day"), ("refunds", "join_first"), ("refunds", "drop_award")))
-AGREE, RIGHT, LATE = checks.both_reports_agree, checks.both_reports_match_the_raw_rows, checks.late_refund_changes_only_the_day_of_its_award
+COMPLETE, AGREE, RIGHT, LATE = checks.every_run_is_complete, checks.both_reports_agree, checks.both_reports_match_the_raw_rows, checks.late_refund_changes_only_the_day_of_its_award
 UTC, PREDICTED, NAMES = checks.days_do_not_follow_the_clock, checks.every_design_ends_as_predicted, checks.reconciliation_names_every_difference
 NOTICED, LARGER, INGESTED = (checks.every_wrong_report_is_noticed, checks.larger_feeds_are_right_after_every_build,
                              checks.points_match_the_ingestion)
@@ -62,7 +62,12 @@ LOCAL_DAY = """    from datetime import UTC, datetime
     rows = [{**row, "cohort_day": datetime(*row["cohort_day"].timetuple()[:3], tzinfo=UTC).astimezone().date()} for row in rows]
 """
 BOTH_DAYS = "    AND sql.day_number IS NOT DISTINCT FROM file.day_number\n"
-SETS = "GROUP BY GROUPING SETS ((report, cohort_day, day_number), (report, cohort_day))"
+SETS = "GROUP BY GROUPING SETS ((cohort_day, day_number), (cohort_day))"
+SQL_TOTALS = """    SELECT 'sql', cohort_day, NULL, players, awards, gross_points, refunded_points, net_points
+    FROM rewards.cohort_total
+
+    UNION ALL
+"""
 JOBS = "        starts = self.export(jobs)\n"
 
 # Each entry: what the project does wrong, the edits, the part of the plan that shows it and the check that must notice.
@@ -131,6 +136,8 @@ BROKEN = {
         [(TOTAL, "    cast(sum(players) filter (where day_number = 0) as bigint) as players,", "    cast(sum(players) as bigint) as players,")], DESIGN, RIGHT),
     "averages the ratios of the days": (
         [(TOTAL, "sum(net_points) / sum(players) filter (where day_number = 0) as", "avg(net_points / players) as")], DESIGN, RIGHT),
+    "reports other totals than its days": (
+        [(TOTAL, "cast(sum(net_points) as bigint) as net_points", "cast(sum(gross_points) as bigint) as net_points")], DESIGN, RIGHT),
     "rounds the ratio": ([(TOTAL, "sum(net_points) / sum(players) filter (where day_number = 0) as",
                            "round(sum(net_points) / sum(players) filter (where day_number = 0), 2) as")], HISTORY, LARGER),
     "counts points in 32 bits": ([(DAY, "cast(sum(award.points) as bigint) as gross_points", "cast(least(sum(award.points), 2147483647) as bigint) as gross_points")],
@@ -144,6 +151,8 @@ BROKEN = {
     "keeps rows of cohorts that no longer exist": ([(EXPORT, ROWS, ROWS + UPSERT)], HISTORY, LARGER),
     "exports the day of the computer": ([(EXPORT, ROWS, ROWS + LOCAL_DAY)], CLOCKS, UTC),
     "exports only days with points left": ([(EXPORT, ROWS, ROWS + '    rows = [row for row in rows if row["net_points"]]\n')], DESIGN, AGREE),
+    "exports no points below zero": (
+        [(EXPORT, ROWS, ROWS + '    rows = [{**row, "net_points": max(0, row["net_points"])} for row in rows]\n')], ARRIVAL, PREDICTED),
     "loses the last row": ([(EXPORT, "        writer.writerows(rows)\n", "        writer.writerows(rows[:-1])\n")], DESIGN, AGREE),
     "exports a row twice": ([(EXPORT, "        writer.writerows(rows)\n", "        writer.writerows([*rows, *rows[:1]])\n")], DESIGN, AGREE),
     "swaps two columns": ([(EXPORT, ROWS, ROWS + '    rows = [{**row, "gross_points": row["net_points"], "net_points": row["gross_points"]} for row in rows]\n')],
@@ -158,10 +167,10 @@ BROKEN = {
     "says for old rows that they are from this build": (
         [(EXPORT, APPENDED, APPENDED + '        rows = [{**row, "build": found[0][-1]} for row in rows]\n')], DESIGN, PREDICTED),
 
-    "compares only the totals": ([(RECONCILE, SETS, "GROUP BY GROUPING SETS ((report, cohort_day))"), (RECONCILE, "        day_number,\n        CASE", "        NULL::INTEGER AS day_number,\n        CASE"),
-                                  (RECONCILE, "CASE WHEN grouping(day_number) = 1 THEN sum(players) FILTER (WHERE day_number = 0) ELSE sum(players) END",
-                                   "sum(players) FILTER (WHERE reported.day_number = 0)")], DESIGN, NAMES),
-    "compares only the days": ([(RECONCILE, SETS, "GROUP BY GROUPING SETS ((report, cohort_day, day_number))")], DESIGN, NAMES),
+    "compares only the totals": ([(RECONCILE, "WHERE sql.value IS DISTINCT FROM file.value", "WHERE sql.value IS DISTINCT FROM file.value AND coalesce(sql.day_number, file.day_number) IS NULL")], DESIGN, NAMES),
+    "compares only the days": ([(RECONCILE, SQL_TOTALS, ""), (RECONCILE, SETS, "GROUP BY cohort_day, day_number"),
+                                (RECONCILE, "CASE WHEN grouping(day_number) = 1 THEN sum(players) FILTER (WHERE day_number = 0) ELSE sum(players) END", "sum(players)")], DESIGN, NAMES),
+    "forgets the totals of SQL": ([(RECONCILE, SQL_TOTALS, "")], DESIGN, NAMES),
     "compares only the points that are left": (
         [(RECONCILE, "metric IN (players, awards, gross_points, refunded_points, net_points)", "metric IN (net_points)")], DESIGN, NAMES),
     "overlooks what only the file holds": ([(RECONCILE, "FULL JOIN", "LEFT JOIN")], SESSION, NAMES),
@@ -191,10 +200,20 @@ BROKEN = {
     "lets every refund arrive, whatever was chosen": ([(MAIN, 'if row["refund_id"] not in never]', "if row]")], DESIGN, RIGHT),
     "keeps the raw rows in one order": (
         [(MAIN, "OFFERED = {**warehouse.OFFERED", "warehouse.seed = 42\nOFFERED = {**warehouse.OFFERED")], REPEAT, ORDER),
-    "does not start a job twice": ([(MAIN, 'range(1 + parameters["start_twice"])', "range(1)")], REPEAT, ORDER),
+    "does not start a job twice": ([(MAIN, 'range(1 + parameters["start_twice"])', "range(1)")], REPEAT, COMPLETE),
+    "shows only what one computer has exported": ([(MAIN, "        exports += [{\"step\": step, **file} for file in files]\n", "        exports += [{\"step\": step, **file} for file in files[:2]]\n")], ARRIVAL, COMPLETE),
+    "starts again in an empty warehouse": ([(MAIN, '"full_refresh": full_refresh}\n', '"full_refresh": True}\n')], DROPPED, COMPLETE),
     "publishes the reports of the first build": ([(MAIN, "reports[-1][name]", "reports[0][name]")], BLOCKED, STOPPED),
     "publishes although the reports differ": (
         [(MAIN, 'if parameters["stop_on_failed_test"] and (wrong :=', "if (wrong := 0 *")], BLOCKED, STOPPED),
+    "adds up the totals of SQL itself": (
+        [(RECONCILE, SQL_TOTALS, """    SELECT 'sql', cohort_day, NULL, sum(players) FILTER (WHERE day_number = 0), sum(awards), sum(gross_points),
+        sum(refunded_points), sum(net_points)
+    FROM rewards.cohort_day
+    GROUP BY cohort_day
+
+    UNION ALL
+""")], BLOCKED, STOPPED),
     "publishes although a test has failed": ([("warehouse_builds.py", 'if failed := sorted(name for name, result, _ in results if result == "fail"):',
                                                'if failed := sorted(name for name, result, _ in results if result == "never"):')], BLOCKED, STOPPED),
 }
@@ -235,8 +254,9 @@ HARMLESS = {
          (EXPORT, "        writer.writerows(rows)\n", "        writer.writerows(rows[::-1])\n")], DESIGN),
     "lets DuckDB write the file": ([(EXPORT, "def write(database, path, export):\n", COPY)], DESIGN),
     "writes in the place of the file": ([(EXPORT, "    os.replace(unfinished, path)\n", "    path.write_bytes(unfinished.read_bytes())\n")], REPEAT),
+    "stops with other words": ([(MAIN, "because the file and the SQL report differ in {wrong} number{'s' * (wrong > 1)}", "{wrong} of the values in the CSV are not those of SQL")], BLOCKED),
     "compares in another order": ([(RECONCILE, "ORDER BY ALL\n", "ORDER BY metric DESC, cohort_day DESC\n")], SESSION),
-    "compares with two queries": (
+    "compares missing days as well": (
         [(RECONCILE, "FULL JOIN (SELECT * FROM number WHERE report = 'file') AS file\n", "FULL JOIN (SELECT * FROM number WHERE report <> 'sql') AS file\n"),
          (RECONCILE, BOTH_DAYS, "    AND coalesce(sql.day_number, -1) = coalesce(file.day_number, -1)\n")], SESSION),
 }
@@ -268,11 +288,7 @@ class EditTest(unittest.TestCase):
 @slow
 class BrokenProgramTest(LocalCase):
     def problems(self, plan, files=None):
-        """Return what the checks find. A history with one clock cannot show that the days do not follow the clock."""
-        found = {name: problems for name, problems in checks.assess(self.record(plan, files)).items() if problems}
-        if any(request["mode"] == "story" for request in plan.get("histories", [])):
-            found.pop(UTC.__name__)
-        return found
+        return {name: problems for name, problems in checks.assess(self.record(plan, files)).items() if problems}
 
     def each(self, judge, names):
         with ThreadPoolExecutor(4) as pool:

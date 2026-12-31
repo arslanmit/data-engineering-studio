@@ -10,7 +10,8 @@ import duckdb
 from ingestion.reconcile import deliveries
 from metrics import acceptance, lab
 from metrics.larger_feed import BORDERS, EMPTY, larger_history, larger_input
-from metrics.reconcile import COLUMNS, accepted, day_of, differences, expected, failing_tests, judged_refunds, read_export
+from metrics.reconcile import (
+    COLUMNS, NUMBERS, accepted, day_of, differences, expected, failing_tests, judged_refunds, read_export, whole)
 from warehouse.reconcile import variants
 from workspace_runner.manifest import canonical
 
@@ -105,6 +106,20 @@ def file_of(*rows, names=COLUMNS, end="\n"):
     return "".join(",".join(map(str, values)) + end for values in (names, *([row[name] for name in names] for row in rows)))
 
 
+def report_of(*days, **changes):
+    """An SQL report with these days, and with totals that fit them unless somebody changes the last one."""
+    totals = []
+    for cohort in dict.fromkeys(row["cohort_day"] for row in days):
+        rows = [row for row in days if row["cohort_day"] == cohort]
+        sums = {name: sum(row[name] or 0 for row in rows) for name in NUMBERS[1:]}
+        players = sum(row["players"] for row in rows if row["day_number"] == 0) or None
+        totals.append({"cohort_day": cohort, "players": players, **sums,
+                       "net_points_per_player": players and whole(sums["net_points"] / players)})
+    if changes:
+        totals[-1].update(changes)
+    return {"cohort_day": [*days], "cohort_total": totals}
+
+
 class ExportTest(unittest.TestCase):
     def test_every_form_that_the_readme_allows_says_the_same(self):
         later = {**ROW, "day_number": 2}
@@ -127,27 +142,35 @@ class ExportTest(unittest.TestCase):
 
     def test_the_comparison_names_every_number_that_differs(self):
         later = {**ROW, "day_number": 2, "players": 1}
-        self.assertEqual(differences([ROW, later], [later, {**ROW, "build": 9}]), [])
+        self.assertEqual(differences(report_of(ROW, later), [later, {**ROW, "build": 9}]), [])
         changed = {**ROW, "refunded_points": 0, "net_points": 9}
-        self.assertCountEqual([(row["day_number"], row["metric"], row["in_sql"], row["in_file"]) for row in differences([ROW, later], [changed, later])], [
+        self.assertCountEqual([(row["day_number"], row["metric"], row["in_sql"], row["in_file"]) for row in differences(report_of(ROW, later), [changed, later])], [
             (0, "refunded_points", 4, 0), (0, "net_points", 5, 9), (None, "refunded_points", 8, 4), (None, "net_points", 10, 14)])
         # Without day 0, nobody can tell how many players the cohort has.
-        self.assertCountEqual([(row["day_number"], row["metric"], row["in_sql"], row["in_file"]) for row in differences([later], [])], [
+        self.assertCountEqual([(row["day_number"], row["metric"], row["in_sql"], row["in_file"]) for row in differences(report_of(later), [])], [
             (day, metric, later[metric], None) for day in (2, None) for metric in COLUMNS[2:7] if (day, metric) != (None, "players")])
-        self.assertTrue(differences([ROW], [ROW, ROW]))
+        self.assertTrue(differences(report_of(ROW), [ROW, ROW]))
+        # SQL reports its totals itself, so they can be wrong although every day is right.
+        self.assertEqual(differences(report_of(ROW, later, net_points=18), [ROW, later]), [
+            {"cohort_day": "2026-01-04", "day_number": None, "metric": "net_points", "in_sql": 18, "in_file": 10}])
 
     def test_the_sql_of_the_project_names_the_same_numbers(self):
         later, empty = {**ROW, "day_number": 2, "players": 1}, {**ROW, "cohort_day": "2026-01-05", "net_points": None}
         query = lab.project_files()["reconcile.sql"].decode()
         for number, (report, file) in enumerate((
-                ([ROW, later], [later, {**ROW, "build": 9}]), ([ROW, later], [{**ROW, "net_points": 9}, later]), ([later], []), ([], [ROW]),
-                ([ROW], [ROW, ROW]), ([ROW, empty], [ROW]), ([ROW, empty], [{**empty, "net_points": 5}, {**ROW, "players": 3}]))):
+                (report_of(ROW, later), [later, {**ROW, "build": 9}]), (report_of(ROW, later), [{**ROW, "net_points": 9}, later]),
+                (report_of(later), []), (report_of(), [ROW]), (report_of(ROW), [ROW, ROW]), (report_of(ROW, empty), [ROW]),
+                (report_of(ROW, empty, net_points=None), [{**empty, "net_points": 5}, {**ROW, "players": 3}]),
+                (report_of(ROW, later, net_points=18), [ROW, later]), (report_of(ROW, later, players=2), [ROW, later]),
+                ({**report_of(ROW, later), "cohort_total": []}, [ROW, later]))):
             with self.subTest(case=number), duckdb.connect() as db:
                 db.execute("CREATE SCHEMA rewards")
-                for table, rows in (("rewards.cohort_day", report), ("exported", file)):
-                    db.execute(f"CREATE TABLE {table} (cohort_day DATE, {', '.join(f'{name} BIGINT' for name in COLUMNS[1:])})")
+                for table, names, rows in (
+                        ("rewards.cohort_day", COLUMNS, report["cohort_day"]), ("rewards.cohort_total", ("cohort_day", *NUMBERS), report["cohort_total"]),
+                        ("exported", COLUMNS, file)):
+                    db.execute(f"CREATE TABLE {table} (cohort_day DATE, {', '.join(f'{name} BIGINT' for name in names[1:])})")
                     for row in rows:
-                        db.execute(f"INSERT INTO {table} VALUES ({', '.join('?' * len(COLUMNS))})", [row[name] for name in COLUMNS])
+                        db.execute(f"INSERT INTO {table} VALUES ({', '.join('?' * len(names))})", [row[name] for name in names])
                 cursor = db.execute(query)
                 names = [column[0] for column in cursor.description]
                 self.assertCountEqual([dict(zip(names, row)) for row in cursor.fetchall()], differences(report, file))
@@ -158,7 +181,8 @@ class ExportTest(unittest.TestCase):
         for report, tests in ((right, []), (moved, ["refunds_stay_on_the_day_of_their_award"]),
                               ([{**right[0], "gross_points": 18}, right[1]], ["cohorts_add_up"]),
                               ([{**right[0], "players": 2}, right[1]], ["cohorts_start_with_the_first_award"])):
-            self.assertEqual(failing_tests(report, right), tests)
+            self.assertEqual(failing_tests(report_of(*report), report_of(*right)), tests)
+        self.assertEqual(failing_tests(report_of(*right, net_points_per_player=7), report_of(*right)), ["ratios_come_from_the_totals"])
 
 
 class LargerFeedTest(unittest.TestCase):

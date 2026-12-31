@@ -3,30 +3,33 @@
 WITH reported AS (
     SELECT 'sql' AS report, cohort_day, day_number, players, awards, gross_points, refunded_points, net_points
     FROM rewards.cohort_day
-    UNION ALL
-    SELECT 'file', cohort_day, day_number, players, awards, gross_points, refunded_points, net_points
-    FROM exported
-),
 
-summed AS (
-    -- A row without a day number is the total of its cohort. Its players are those of day 0, because players of several
-    -- days must not be added up.
+    UNION ALL
+
+    -- A row without a day number is the total of its cohort. SQL reports its totals itself.
+    SELECT 'sql', cohort_day, NULL, players, awards, gross_points, refunded_points, net_points
+    FROM rewards.cohort_total
+
+    UNION ALL
+
+    -- The file holds no totals, so its readers add up the days. The players of a cohort are those of day 0, because players
+    -- of several days must not be added up.
     SELECT
-        report,
+        'file',
         cohort_day,
         day_number,
-        CASE WHEN grouping(day_number) = 1 THEN sum(players) FILTER (WHERE day_number = 0) ELSE sum(players) END AS players,
-        sum(awards) AS awards,
-        sum(gross_points) AS gross_points,
-        sum(refunded_points) AS refunded_points,
-        sum(net_points) AS net_points
-    FROM reported
-    GROUP BY GROUPING SETS ((report, cohort_day, day_number), (report, cohort_day))
+        CASE WHEN grouping(day_number) = 1 THEN sum(players) FILTER (WHERE day_number = 0) ELSE sum(players) END,
+        sum(awards),
+        sum(gross_points),
+        sum(refunded_points),
+        sum(net_points)
+    FROM exported
+    GROUP BY GROUPING SETS ((cohort_day, day_number), (cohort_day))
 ),
 
 number AS (
     SELECT report, cohort_day, day_number, metric, value
-    FROM summed
+    FROM reported
     UNPIVOT (value FOR metric IN (players, awards, gross_points, refunded_points, net_points))
 )
 
