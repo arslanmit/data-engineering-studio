@@ -1,4 +1,4 @@
-import {OUTCOMES,answers,apart,arrivals,cause,check,day,decisions,designMap,grids,hidden,lesson,original,outcome,points,query,ratio,recorded,steps as judgedSteps,tables,told,totals,unlike} from './metrics-story.js';
+import {OUTCOMES,answers,apart,arrivals,cause,check,day,decisions,designMap,grids,hidden,lesson,original,outcome,points,query,ratio,recorded,steps as judgedSteps,tables,told,totals,unlike,unlikeSums} from './metrics-story.js';
 import {fault,glue,reason,said,t,write} from './lab-words.js';
 import {reported} from './runner-words.js';
 
@@ -65,9 +65,9 @@ function arrived(index){
   };
   el('arrived').replaceChildren(...awards.map(({event_id,player,points:value,event_time})=>chip('award-in',t('Award '+event_id,'Belohnung '+event_id,event_id+' ödülü'),
       t(`player ${player}, ${points(value).en}`,`Spieler ${player}, ${points(value).de}`,`oyuncu ${player}, ${points(value).tr}`),glue(day(event_time.slice(0,10)),' '+event_time.slice(11,19)))),
-    ...refunds.map(({refund_id,event_id,points:value,state})=>chip('refund-in',t('Refund '+refund_id,'Erstattung '+refund_id,refund_id+' iadesi'),
+    ...refunds.map(({refund_id,event_id,points:value,state,waited})=>chip('refund-in',t('Refund '+refund_id,'Erstattung '+refund_id,refund_id+' iadesi'),
       t(`takes ${points(value).en} back from award ${event_id}`,`nimmt Belohnung ${event_id} ${points(value).de}`,`${event_id} ödülünden ${points(value).tr} geri alıyor`),
-      ...(state==='counts'?[]:[t('does not count','zählt nicht','sayılmıyor')]))));
+      ...(waited?[t('has waited and counts now','hat gewartet und zählt jetzt','bekledi ve artık sayılıyor')]:state==='counts'?[]:[t('does not count','zählt nicht','sayılmıyor')]))));
   if(!awards.length&&!refunds.length)el('arrived').append(chip('',t('Nothing that counts','Nichts, was zählt','Sayılan bir şey yok')));
 }
 function picture({name,cohorts},days,last){
@@ -91,7 +91,7 @@ function picture({name,cohorts},days,last){
       if(found?.refunded_points&&!more.length)item.append(make('small',`${found.gross_points} − ${found.refunded_points}`));
       if(last&&wrong)item.append(make('i',t('✗ wrong','✗ falsch','✗ yanlış')));
       else if(differs)item.append(make('i',t('≠ differs','≠ anders','≠ farklı')));
-      else if(fresh&&!last)item.append(make('i',t('new','neu','yeni')));
+      else if(fresh)item.append(make('i',t('new','neu','yeni')));
       return item;
     }));
     return line;
@@ -126,8 +126,10 @@ document.addEventListener('keydown',event=>{
 });
 
 /* Result */
+// Only the first letter, because SQL stays SQL.
+const small=(text,locale)=>text[0].toLocaleLowerCase(locale)+text.slice(1);
 const OUTCOME_NOTE=(found,guess)=>!guess?'':guess===found?t(' You predicted this.',' Das hast du getippt.',' Tahminin tuttu.'):
-  t(` You predicted: ${OUTCOMES[guess].en.toLowerCase()}.`,` Dein Tipp war: „${OUTCOMES[guess].de}“.`,` Tahminin şuydu: ${OUTCOMES[guess].tr.toLocaleLowerCase('tr')}.`);
+  t(` You predicted: ${small(OUTCOMES[guess].en,'en')}.`,` Dein Tipp war: „${OUTCOMES[guess].de}“.`,` Tahminin şuydu: ${small(OUTCOMES[guess].tr,'tr')}.`);
 function result(guess){
   const last=run.steps.at(-1), found=outcome(last), {right:{cohort_day:right,cohort_total}}=last;
   judged=glue((found==='right'?'✓ ':'✗ '),OUTCOMES[found],'.',OUTCOME_NOTE(found,guess));
@@ -136,7 +138,9 @@ function result(guess){
   const reports=[cohort_total,last.total,last.file.rows&&totals(last.file.rows)], cohorts=[...new Set(reports.flatMap(rows=>(rows||[]).map(row=>row.cohort_day)))].sort();
   const cell=(rows,cohort,truth)=>{
     const [row,...more]=rows?.filter(({cohort_day})=>cohort_day===cohort)??[];
-    if(!row)return make('td',rows?t('not there','fehlt','yok'):t('not readable','nicht lesbar','okunamıyor'),truth?'bad':'');
+    // A cohort that the raw rows do not have is rightly not there.
+    const lost=!row&&truth&&(!rows||truth.cohort_day);
+    if(!row)return make('td',glue(lost?'✗ ':'',rows?t('not there','fehlt','yok'):t('not readable','nicht lesbar','okunamıyor')),lost?'bad':'');
     const each=ratio(row.net_points_per_player), fine=!truth||!unlike([row,...more],[truth]).length;
     const item=make('td',undefined,truth?fine?'good':'bad':'');
     item.append(make('span',glue(fine?'':'✗ ',...more.flatMap(other=>[points(other.net_points),' + ']),points(row.net_points))),
@@ -146,14 +150,15 @@ function result(guess){
   const truth=cohort=>cohort_total.find(({cohort_day})=>cohort_day===cohort)??{};
   table('totals',[t('Cohort','Kohorte','Kohort'),t('Raw rows','Rohdaten','Ham satırlar'),'SQL',t('File','Datei','Dosya')],
     cohorts.map(cohort=>[day(cohort),cell(reports[0],cohort),cell(reports[1],cohort,truth(cohort)),cell(reports[2],cohort,truth(cohort))]));
-  const sums=unlike(last.total,cohort_total).length, wrong=[last.sql,last.file.rows].map(rows=>rows?apart(rows,right).length:right.length), count=(number,one,many)=>number===1?one:many;
-  tell('cells',glue(!wrong[0]&&!wrong[1]?t(`All ${right.length} days are right in both reports.`,`Alle ${right.length} Tage stimmen in beiden Berichten.`,`${right.length} günün hepsi iki raporda da doğru.`):
-    glue(t(`Days that are wrong: ${wrong[0]} in SQL and ${wrong[1]} in the file.`,`Falsche Tage: ${wrong[0]} in SQL und ${wrong[1]} in der Datei.`,`Yanlış gün sayısı: SQL’de ${wrong[0]}, dosyada ${wrong[1]}.`),
+  const sums=unlikeSums(last.total,cohort_total).length, each=unlike(last.total,cohort_total).length, wrong=[last.sql,last.file.rows].map(rows=>rows?apart(rows,right).length:right.length), count=(number,one,many)=>number===1?one:many;
+  tell('cells',glue(!wrong[0]&&!wrong[1]?right.length===1?t('The only cell is right in both reports.','Das einzige Feld stimmt in beiden Berichten.','Tek hücre iki raporda da doğru.'):t(`All ${right.length} cells are right in both reports.`,`Alle ${right.length} Felder stimmen in beiden Berichten.`,`${right.length} hücrenin hepsi iki raporda da doğru.`):
+    glue(t(`Wrong cells: ${wrong[0]} in SQL and ${wrong[1]} in the file.`,`Falsche Felder: ${wrong[0]} in SQL und ${wrong[1]} in der Datei.`,`Yanlış hücre sayısı: SQL’de ${wrong[0]}, dosyada ${wrong[1]}.`),
       hidden(last)?t(' A total looks right here although some of its days are wrong.',' Eine Summe sieht hier richtig aus, obwohl einige ihrer Tage falsch sind.',' Burada bir toplam doğru görünüyor, ama bazı günleri yanlış.'):''),
-    !wrong[0]&&sums?t(` But SQL reports wrong totals for ${sums} ${count(sums,'cohort','cohorts')}.`,` Aber SQL meldet für ${sums} ${count(sums,'Kohorte','Kohorten')} falsche Summen.`,` Ama SQL ${sums} kohort için yanlış toplam veriyor.`):''));
+    !wrong[0]&&sums?t(` But SQL reports wrong totals for ${sums} ${count(sums,'cohort','cohorts')}.`,` Aber SQL meldet für ${sums} ${count(sums,'Kohorte','Kohorten')} falsche Summen.`,` Ama SQL ${sums} kohort için yanlış toplam veriyor.`):
+      !wrong[0]&&each?t(` But SQL reports wrong points per player for ${each} ${count(each,'cohort','cohorts')}.`,` Aber SQL meldet für ${each} ${count(each,'Kohorte','Kohorten')} falsche Punkte je Spieler.`,` Ama SQL ${each} kohort için oyuncu başına yanlış puan veriyor.`):''));
   table('answers',[t('Question','Frage','Soru'),t('What this run finds','Was dieser Lauf findet','Bu koşunun bulduğu')],answers(last).map(([question,{ok,text}])=>[question,make('td',glue(ok?'✓ ':'✗ ',text),ok?'good':'bad')]));
   tell('lesson',lesson(run));
-  const fits=original(run,page.evidence.designs[0].attempt);
+  const fits=!local||original(run,page);
   el('changed').hidden=fits;
   el('explained').hidden=!fits;
   if(!fits)return;
@@ -254,8 +259,9 @@ function finished(project){
 function published({current,errors}){
   if(!current)throw errors.snapshot?problem(errors.snapshot):fault('Nothing is published yet.','Es ist noch nichts veröffentlicht.','Henüz yayımlanan bir şey yok.');
   if(!current.summary)throw errors.snapshot?problem(errors.snapshot):fault('This program publishes something else.','Dieses Programm veröffentlicht etwas anderes.','Bu program başka bir şey yayımlıyor.');
-  const {manifest,summary:{files,fct_award,refund,...found},datasets}=current;
-  return {request:manifest.parameters,attempt:{manifest},files,fct_award,refund,steps:judgedSteps(datasets,found)};
+  const {manifest,summary:{files,fct_award,arrived,refund,...found},datasets}=current;
+  if(manifest.parameters.mode!=='story')throw fault('This run told several stories or used several clocks, and the page shows only one of each. Set mode to story in parameters.json.','Dieser Lauf hat mehrere Geschichten erzählt oder mehrere Uhren benutzt, und die Seite zeigt nur je eine. Setze mode in parameters.json auf story.','Bu koşu birden çok hikâye anlattı ya da birden çok saat kullandı, sayfa ise her birinden yalnızca birini gösterir. parameters.json içinde mode değerini story yap.');
+  return {request:manifest.parameters,attempt:{manifest},files,fct_award,arrived,refund,steps:judgedSteps(datasets,found)};
 }
 /* The old story stays usable during a local run, so the sign of the run has a place of its own. */
 function wait(active){

@@ -67,13 +67,19 @@ test('the safe design is told build by build',()=>{
 
 test('SQL can report a wrong total although each of its days is right',()=>{
   const run=at({}), wrong=(last,change)=>({...last,total:last.total.map((row,index)=>index?row:{...row,...change})});
-  for(const change of [{net_points:13},{net_points_per_player:4},{players:2},{net_points_per_player:null}]){
+  for(const change of [{net_points:13},{players:2}]){
     const last=wrong(run.steps.at(-1),change);
     assert.equal(outcome(last),'sql',JSON.stringify(change));
     assert.equal(answers(last)[0][1].text,'The same on every day, but the totals of 1 cohort differ');
     const all=[...run.steps.slice(0,3),last];
     assert.match(lesson({...run,steps:all}),/this time SQL is wrong and not the file/);
     assert.match(told(all,3),/The file has the same days, but SQL reports other totals for 1 cohort\.$/);
+  }
+  // Nobody compares the points per player with the file, because it does not hold them.
+  for(const each of [4,null]){
+    const last=wrong(run.steps.at(-1),{net_points_per_player:each});
+    assert.deepEqual([outcome(last),answers(last)[0][1].text],['sql','The same on every day and in every total']);
+    assert.match(told([...run.steps.slice(0,3),last],3),/The file says the same\.$/);
   }
   const {steps:late}=at({refunds:'arrival_day'});
   assert.deepEqual([outcome(late.at(-1)),outcome(wrong(late.at(-1),{net_points:13}))],['both','apart']);
@@ -166,15 +172,17 @@ with patch("workspace_runner.container.remove", removed), patch("workspace_runne
   assert.deepEqual(run.steps.map((_,index)=>told(run.steps,index)),same.steps.map((_,index)=>told(same.steps,index)));
   assert.deepEqual(run.steps.map(outcome),same.steps.map(outcome));
   assert.deepEqual([fresh.summary.fct_award,fresh.summary.refund],[same.fct_award,same.refund]);
-  assert.ok(original(run,page.evidence.designs[0].attempt));
+  assert.ok(original(run,page));
   for(const part of ['code','input']){
     const other=structuredClone(run);
     other.attempt.manifest[part].digest='sha256:0';
-    assert.equal(original(other,page.evidence.designs[0].attempt),false);
+    assert.equal(original(other,page),false);
   }
-  const faulty=structuredClone(run);
-  faulty.attempt.manifest.parameters.fault='gross_total';
-  assert.equal(original(faulty,page.evidence.designs[0].attempt),false,'somebody has set a fault by hand');
+  for(const change of [{fault:'gross_total'},{clock:'kolkata'}]){
+    const other=structuredClone(run);
+    Object.assign(other.attempt.manifest.parameters,change);
+    assert.equal(original(other,page),false,'somebody has set something that the form does not offer');
+  }
 });
 
 test('changed programs are told as well',()=>{
@@ -188,6 +196,21 @@ test('changed programs are told as well',()=>{
   assert.equal(lesson(warned),'Both reports fit the raw rows. Only another test of the project finds a problem: refunds_fit_their_awards.');
   const shifted=change(all=>{const last=all.at(-1);for(const rows of [last.sql,last.file.rows]){rows[1].awards++;rows[2].awards--;}last.build.failed_tests=['each_day_shows_its_awards'];});
   assert.equal(lesson(shifted),'Only another test of the project finds a problem: each_day_shows_its_awards.');
+  const besides=change(all=>{const last=all.at(-1);last.file.rows.pop();last.build.failed_tests=['refunds_fit_their_awards'];});
+  assert.match(lesson(besides),/^The comparison is enough here.*Another test of the project fails as well: refunds_fit_their_awards\.$/);
+  // The file does not hold the points per player, so the comparison cannot find a wrong ratio.
+  const divided=change(all=>{const last=all.at(-1);last.total=last.total.map(row=>({...row,net_points_per_player:99}));last.build.failed_tests=['ratios_come_from_the_totals'];});
+  assert.equal(outcome(divided.steps.at(-1)),'sql');
+  assert.match(told(divided.steps,3),/The file says the same\./);
+  assert.equal(lesson(divided),'Only another test of the project finds a problem: ratios_come_from_the_totals.');
+  // A refund that waits for its award, and an award that counted only until another delivery contradicted it.
+  const waiting=structuredClone(at({})), late=waiting.refund[0];
+  for(const step of [0,1,2])waiting.steps[step].refund=waiting.steps[step].refund.map(row=>row.refund_id===late.refund_id?{...row,state:'no award'}:row);
+  const chips=index=>arrivals(waiting,waiting.steps,index).refunds.map(({refund_id,state,waited})=>[refund_id,state,waited]);
+  assert.deepEqual([chips(1),chips(2),chips(3)],[[['R1','no award',false]],[['R2','counts',false],['R3','counts',false]],[['R1','counts',true],['R5','counts',false]]]);
+  const gone=structuredClone(at({}));
+  gone.arrived=[...gone.fct_award,{...gone.fct_award[0],event_id:'Z',load:9}];
+  assert.ok(arrivals(gone,gone.steps,1).awards.some(row=>row.event_id==='Z'));
   const again=change(all=>{all[3].sql=structuredClone(all[2].sql);});
   assert.match(told(again.steps,3),/SQL shows the same days as before\./);
   const lostDay=change(all=>{all[3].sql.shift();});
@@ -229,11 +252,11 @@ test('the browser gets the definition of the run without dbt',()=>{
 test('an own query is judged by its rows',()=>{
   const {right:{cohort_day:right}}=at({}).steps.at(-1), columns=['cohort_day','day_number',...story.METRICS], rows=right.map(row=>columns.map(name=>String(row[name])));
   const say=answer=>english(check(answer,right));
-  assert.deepEqual(say({columns,rows:rows.toReversed()}),{ok:true,text:'Every one of the 7 days is right.'});
+  assert.deepEqual(say({columns,rows:rows.toReversed()}),{ok:true,text:'Every one of the 7 rows is right.'});
   assert.equal(say({columns:[...columns,'more'].toReversed(),rows:rows.map(row=>[...row,'x'].toReversed())}).ok,true);
-  assert.deepEqual(say({columns,rows:rows.slice(1)}),{ok:false,text:'1 day is not right yet.'});
+  assert.deepEqual(say({columns,rows:rows.slice(1)}),{ok:false,text:'1 row is not right yet.'});
   assert.equal(say({columns,rows:[...rows,rows[0]]}).ok,false);
-  assert.equal(say({columns,rows:[]}).text,'7 days are not right yet.');
+  assert.equal(say({columns,rows:[]}).text,'7 rows are not right yet.');
   for(const nothing of [null,'','  ','0x0','false'])assert.equal(say({columns,rows:rows.map(row=>row.map(value=>value==='0'?nothing:value))}).ok,false,`${nothing} is no zero`);
   assert.equal(say({columns,rows:rows.map(row=>row.map((value,index)=>index?value+'.00':value))}).ok,true,'DuckDB writes decimals this way');
   assert.match(say({columns:columns.slice(2),rows:[]}).text,/These columns are missing: cohort_day, day_number\./);
@@ -248,7 +271,7 @@ test('every sentence of the tests above has a twin in each language, without an 
   english(OUTCOMES);
   assert.ok(twins.size>60,`only ${twins.size} sentences`);
   // Names of awards and tools are the same in each language, and engineers use some English words in German as well.
-  const names='a b c d f g h i j sql utc dbt istanbul cohort_day day_number each_day_shows_its_awards refunds_fit_their_awards',more={de:'an build builds cast computer definition hat in join load loads problem session so test was',tr:'an on'};
+  const names='a b c d f g h i j sql utc dbt istanbul cohort_day day_number each_day_shows_its_awards refunds_fit_their_awards ratios_come_from_the_totals',more={de:'an build builds cast computer definition hat in join load loads problem session so test was',tr:'an on'};
   const words=text=>text.toLowerCase().match(/[\p{L}_]+/gu)??[];
   for(const code of OFFERED.slice(1)){
     const same=new Set(`${names} ${more[code]??''}`.split(' '));

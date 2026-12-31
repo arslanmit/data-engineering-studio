@@ -2,6 +2,7 @@
 
 import functools
 import json
+import re
 import tempfile
 import threading
 import unittest
@@ -266,6 +267,25 @@ class MetricsPage(LocalCase):
         expect(page.locator("#verdict")).to_have_text("✗ Both are wrong, and they agree.")
         page.reload()
         expect(page.locator("[name=refunds]")).to_have_value("mine")
+
+    def test_settings_by_hand_get_a_verdict_and_no_explanation(self):
+        """The form does not offer this clock. The page still compares the reports, but the exercise explains nothing about it."""
+        page, usual = self.page, self.project.read("parameters.json")
+        self.project.write("parameters.json", usual.replace(b'"istanbul"', b'"kolkata"'))
+        self.open()
+        self.runner = lambda store_id, run_id, payload, *rest: recorded(store_id, run_id, payload.replace(b'"kolkata"', b'"istanbul"'), *rest)
+        self.run_to_the_end()
+        expect(page.locator("#verdict")).to_have_text("✓ Both reports are right.")
+        expect(page.locator("#changed")).to_be_visible()
+        expect(page.locator("#explained")).to_be_hidden()
+
+    def test_a_run_of_several_stories_is_named(self):
+        """The page shows one story with one file for each build. Another mode publishes more, and gets no verdict."""
+        self.project.write("parameters.json", self.project.read("parameters.json").replace(b'"story"', b'"every_clock"'))
+        self.open()
+        self.page.click("#run")
+        expect(self.page.locator("#told")).to_have_text(re.compile("^There is no new result. This run told several stories"))
+        expect(self.page.locator("#result")).to_be_hidden()
 
     def test_a_reload_during_a_run_waits_for_its_result(self):
         page = self.page

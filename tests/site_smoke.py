@@ -497,6 +497,7 @@ class SiteSmoke(unittest.TestCase):
         expect(told).to_contain_text("the cohort of 4 January has 0 instead of 4 points left from 4 January")
         expect(page.locator("#verdict")).to_have_text("✓ Both reports are right. You predicted this.")
         expect(page.locator("#totals tr").nth(1)).to_have_text("4 January" + "8 points8 per player" * 3)
+        expect(page.locator("#sql-report .fresh i")).to_have_text(["new", "new"])  # A colour alone would not say it.
         expect(page.locator("#reports .differs, #reports .wrong")).to_have_count(0)
         expect(page.locator("#changed")).to_be_hidden()
         for day, refunds, export, verdict, sql, file, shown in (
@@ -516,6 +517,8 @@ class SiteSmoke(unittest.TestCase):
             expect(page.locator("#file-report .wrong")).to_have_count(file)
             expect(page.locator("#answers .bad").first).to_be_visible()
             expect(page.locator("#map .now")).to_have_count(1)
+            for _, truth, *reports in (row.locator("th, td").all_text_contents() for row in page.locator("#totals tr").all()[1:]):
+                self.assertNotIn("not there" if truth != "not there" else "✗ not there", reports)
         page.add_style_tag(content=WIDE_TEXT)
         for width in (320, 390, 768, 1366):
             page.set_viewport_size({"width": width, "height": 900})
@@ -530,7 +533,7 @@ class SiteSmoke(unittest.TestCase):
         page.click("#run")
         ask, answered, found = page.locator("#ask"), page.locator("#answered"), page.locator("#found")
         ask.click()
-        expect(answered).to_have_text("✗ 1 day is not right yet.", timeout=30_000)
+        expect(answered).to_have_text("✗ 1 row is not right yet.", timeout=30_000)
         expect(found.locator("tr")).to_have_count(8)
         # The learner adds the parts up before the join.
         definition = page.input_value("#sql").replace("select event_id, points\n    from refund\n    where state = 'counts'\n)",
@@ -538,7 +541,7 @@ class SiteSmoke(unittest.TestCase):
         page.fill("#sql", definition + ";")
         ask.focus()
         page.keyboard.press("Enter")
-        expect(answered).to_have_text("✓ Every one of the 7 days is right.", timeout=30_000)
+        expect(answered).to_have_text("✓ Every one of the 7 rows is right.", timeout=30_000)
         expect(ask).to_be_focused()
         # Another run gives the box its own tables, but it keeps what somebody has written.
         page.uncheck("[name=late_refund]")
@@ -548,7 +551,7 @@ class SiteSmoke(unittest.TestCase):
         expect(found.locator("tr")).to_have_count(0)
         self.assertEqual(page.input_value("#sql"), definition + ";")
         ask.click()
-        expect(answered).to_have_text("✓ Every one of the 7 days is right.", timeout=30_000)
+        expect(answered).to_have_text("✓ Every one of the 7 rows is right.", timeout=30_000)
         for query, answer in (("-- mine\nSELECT cohort_day FROM cohort", 'Table with name cohort does not exist'),
                               ("SELECT 1 AS cohort_day, 0 AS day_number", "✗ These columns are missing: players, awards, gross_points, refunded_points, net_points."),
                               ("DROP TABLE refund", "DuckDB stopped")):
