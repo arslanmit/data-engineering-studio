@@ -120,9 +120,11 @@ def read_export(text):
 
     Raise a ValueError that says what is wrong with a file that nobody could read this way.
     """
+    if re.search(r"\r(?!\n)", text):
+        raise ValueError("One of its lines ends in CR alone.")
     lines = csv.reader(io.StringIO(text, newline=""), strict=True)
     try:
-        names, *rows = [line for line in lines if line]
+        names, *rows = lines
     except (csv.Error, ValueError) as error:
         raise ValueError(f"It is no CSV file with a first line. {error}") from None
     if sorted(names) != sorted(COLUMNS):
@@ -130,8 +132,8 @@ def read_export(text):
     found = []
     for values in rows:
         row = dict(zip(names, values))
-        if len(values) != len(names) or not re.fullmatch(r"\d{4}-\d\d-\d\d", row["cohort_day"]) or not all(
-                re.fullmatch(r"-?\d+", row[name]) for name in COLUMNS[1:]):
+        if len(values) != len(names) or not re.fullmatch("[0-9]{4}-[0-9]{2}-[0-9]{2}", row["cohort_day"]) or not all(
+                re.fullmatch("-?[0-9]+", row[name]) for name in COLUMNS[1:]):
             raise ValueError(f"It holds the row {','.join(values)}.")
         found.append({"cohort_day": row["cohort_day"], **{name: int(row[name]) for name in COLUMNS[1:]}})
     if len({(row["cohort_day"], row["day_number"]) for row in found}) < len(found):
@@ -186,6 +188,7 @@ def failing_tests(report, right):
     return [name for name, failed in {
         "cohorts_add_up": any(total(days, metric) != total(right, metric) for metric in NUMBERS[1:]),
         "cohorts_start_with_the_first_award": started(days) != started(right),
+        "each_day_has_one_row": len({(row["cohort_day"], row["day_number"]) for row in days}) < len(days),
         "ratios_come_from_the_totals": any(
             row["net_points_per_player"] != whole(row["net_points"] / row["players"]) for row in report["cohort_total"]),
         "refunds_stay_on_the_day_of_their_award": refunded(days) != refunded(right),

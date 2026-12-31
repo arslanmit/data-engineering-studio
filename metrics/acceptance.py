@@ -19,6 +19,7 @@ import tempfile
 import time
 from collections import Counter
 from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
+from datetime import datetime
 from pathlib import Path
 
 from ingestion.acceptance import feed_file
@@ -48,20 +49,23 @@ PLAN = {
     "histories": [*({"mode": "every_clock", "seed": seed} for seed in range(1, 4)),
                   {"mode": "every_clock", "seed": 1, "day": "session"}],
     "repeats": [{"mode": "every_refund", "seed": 7, "start_twice": True}],
-    "blocked": [{"export": "append", **GATE}, {"refunds": "arrival_day", **GATE}, {"fault": "gross_total", **GATE},
-                {"fault": "split_row", **GATE}],
+    # The page starts such runs. Between them, every choice takes another value than in the run before a problem.
+    "stories": [{"day": "session", "export": "append", "split_refund": False},
+                {"clock": "utc", "refunds": "join_first", "late_refund": False}],
+    "blocked": [{"mode": "every_clock", "export": "append", **GATE}, {"refunds": "arrival_day", **GATE},
+                {"fault": "gross_total", **GATE}, {"fault": "split_row", **GATE}],
 }
 # How the log of each blocked run must end. The README promises these sentences to programs that read the log.
-SENTENCES = ("Build 4 is not published, because the file and the SQL report differ in 4 numbers.",
+SENTENCES = ("Build 4 is not published, because the file and the SQL report differ in 20 numbers.",
              "Build 4 is not published, because it failed refunds_stay_on_the_day_of_their_award.",
              "Build 2 is not published, because the file and the SQL report differ in 1 number.",
-             "Build 1 is not published, because the file and the SQL report differ in 4 numbers.")
+             "The reports after build 1 cannot be read.")
 CONTAINERS = sum(map(len, PLAN.values())) + len(PLAN["blocked"])  # Each blocked run comes after one that may publish.
 PARALLEL = 3
 STORY = [(1, 8), (9, 9), (10, 10), (11, 11)]  # the first and the last load of each build
 CASES = [dict(zip(SURPRISES, values)) for values in itertools.product((True, False), repeat=len(SURPRISES))]
 JOBS = list(itertools.product(CHOICES["clock"], CHOICES["export"]))
-TESTS = 27  # of the dbt project, with those of the warehouse stage. No recorded design can show that a removed one is missing.
+TESTS = 28  # of the dbt project, with those of the warehouse stage. No recorded design can show that a removed one is missing.
 # From paper, not from any program: the points that are left when all refunds have arrived, by cohort and day.
 LEFT = {"2026-01-04": {0: 0, 2: 6, 4: 2}, "2026-01-05": {0: 22, 1: 3, 2: 5}, "2026-01-07": {0: 7}}
 # The awards of the story on paper: load, player, day in January and points. Award C contradicts itself, so it is not here.
@@ -147,6 +151,7 @@ def record(root, runner=None, plan=PLAN, files=None):
 # What a run says after each build, and the lists of rows in there. Most of them say the same as another one.
 STEPS = {"builds", "reports", "exports"}
 ROWS = {"pages", "moves", "refunds", "cohort_day", "cohort_total", "refund", "differences"}
+TABLES = ("cohort_day", "cohort_total", "refund")  # of the SQL report. A run of one story publishes the last ones once more.
 
 
 def pack(evidence):
@@ -205,14 +210,18 @@ def told(run):
     return [(chosen, [*found[:2], *found[2 + 2 * case:4 + 2 * case]]) for case, chosen in enumerate(CASES)]
 
 
+def chosen_in(request):
+    """Return the ways in which the refunds arrive in a run of one story."""
+    return {name: {**SETTINGS, **request}[name] for name in SURPRISES}
+
+
 def every_story(evidence, *parts):
     """Yield every story of every run: its name, its settings, and its steps with the raw rows that the warehouse has read by then."""
     for part in parts or PLAN:
         for run in evidence[part]:
             # The rows of a stopped run come from the one before it.
-            request, found = GATE if part == "blocked" else run["request"], [(CASES[0], steps(run["datasets"]))]
-            if part in ("designs", "repeats"):
-                found = told(run)
+            request = GATE if part == "blocked" else run["request"]
+            found = told(run) if part in ("designs", "repeats") else [(chosen_in(request), steps(run["datasets"]))]
             for chosen, story in found:
                 raw = raw_rows(project_files(), chosen) if part != "histories" else larger_input(request["seed"])[::2]
                 about = {**run["request"], **(chosen if part != "histories" else {})}
@@ -251,17 +260,18 @@ def planned(part, request):
         rows = larger_input(request["seed"])
         builds = [(number, build["first_load"], build["last_load"], build.get("full_refresh", False))
                   for number, build in enumerate(history_of(request, len(rows[0])), 1)]
-        clocks = AHEAD if request["mode"] == "every_clock" else [SETTINGS["clock"]]
-        return builds, [marked(*rows)] * len(builds), [(clock, SETTINGS["export"]) for clock in clocks]
+        clocks = AHEAD if request["mode"] == "every_clock" else [request["clock"]]
+        return builds, [marked(*rows)] * len(builds), [(clock, request["export"]) for clock in clocks]
     moves = read_lines(project_files()[MOVES])
 
     def offered(chosen):
         pages, refunds = raw_rows(project_files(), chosen)
         return marked(pages, moves, refunds)
 
-    story, first = [(number, *loads, False) for number, loads in enumerate(STORY, 1)], [offered(CASES[0])] * 2
-    if part == "blocked":
-        return story, first * 2, [(SETTINGS["clock"], SETTINGS["export"])]
+    story = [(number, *loads, False) for number, loads in enumerate(STORY, 1)]
+    if request["mode"] == "story":
+        return story, [offered(chosen_in(request))] * len(story), [(request["clock"], request["export"])]
+    first = [offered(CASES[0])] * 2
     return [*story[:2], *story[2:] * len(CASES)], [*first, *(offered(chosen) for chosen in CASES for _ in story[2:])], JOBS
 
 
@@ -271,7 +281,8 @@ def every_run_is_complete(evidence):
     """Each run must hold every build, every report and every file once. Otherwise another check could pass by seeing less."""
     for part in PLAN:
         for run in evidence[part]:
-            request, datasets, name = run["request"], run["datasets"], f"{part}, {named(run['request'])}"
+            datasets, name = run["datasets"], f"{part}, {named(run['request'])}"
+            request = {**SETTINGS, **(GATE if part == "blocked" else run["request"])}
             builds, raw, jobs = planned(part, request)
             numbers = range(1, len(builds) + 1)
             found = [(build["step"], build["build"], build["first_load"], build["last_load"], build["full_refresh"])
@@ -282,13 +293,18 @@ def every_run_is_complete(evidence):
                 yield f"{name}: a build did not find exactly the raw rows of its input."
             if [report["step"] for report in datasets["reports"]] != [*numbers]:
                 yield f"{name}: not every build has its report."
-            starts = 2 if request.get("start_twice") else 1
+            starts = 2 if request["start_twice"] else 1
             if Counter((file["step"], file["clock"], file["export"], file["starts"]) for file in datasets["exports"]) != Counter(
                     (step, *job, starts) for step in numbers for job in jobs):
                 yield f"{name}: other jobs have exported the cohorts, or a file is missing."
             if jobs is JOBS and canonical([{fact: build.get(fact) for fact in SURPRISES} for build in datasets["builds"][2:]]) != canonical(
                     [chosen for chosen in CASES for _ in STORY[2:]]):
                 yield f"{name}: the run tells other stories."
+            files = sorted(datasets["exports"], key=lambda file: file["step"])
+            last = {**dict(*files[-1:]), **dict(*datasets["reports"][-1:])} if request["mode"] == "story" else {}
+            beside, wanted = ({table: lines(rows[table]) for table in (*TABLES, "differences") if table in rows} for rows in (datasets, last))
+            if beside != wanted:
+                yield f"{name}: the tables beside the builds are not those of the last build."
 
 
 def both_reports_agree(evidence):
@@ -455,7 +471,7 @@ def outcome_table(evidence):
 
 def every_design_ends_as_predicted(evidence):
     """Unsafe designs must fail in exactly the way that theory says, build by build. Otherwise nobody could trust the comparison."""
-    for name, settings, story in every_story(evidence, "designs", "repeats"):
+    for name, settings, story in every_story(evidence, "designs", "repeats", "stories"):
         on_file = {job: predicted_files(*job, settings) for job in JOBS}
         for place, ((_, last), (build, report, files, *seen)) in enumerate(zip(STORY, story, strict=True)):
             about, paper = f"{name}, build {build['build']}", on_paper(last, "utc", settings)
@@ -541,8 +557,9 @@ def problem_publishes_nothing(evidence):
     """Readers must keep the report of the run before, which has passed the same gate, and it must be the right one."""
     right = expected(*raw_rows(project_files(), CASES[0]))
     for run, sentence in zip(evidence["blocked"], SENTENCES):
-        name, left = named(run["request"]), run["datasets"]
-        if not (run["attempt"]["reason"] or "").startswith("The program exited with status") or not "".join(run["said"]).endswith(sentence):
+        name, left = named(run["request"]), {**dict.fromkeys((*TABLES, "differences"), ()), **run["datasets"]}
+        stopped = re.fullmatch(r"The program exited with status [1-9]\d*\.", run["attempt"]["reason"] or "")
+        if not stopped or len(run["said"]) != 1 or not run["said"][0].endswith(sentence):
             yield f"{name}: the run did not stop at the problem: {run['attempt']['reason']} {run['said']}"
         if run["after"] != run["before"]["manifest"]["run_id"]:
             yield f"{name}: readers saw another snapshot after the failed run."
@@ -574,25 +591,44 @@ def assess(evidence):
     return {check.__name__: list(check(evidence)) for check in CHECKS}
 
 
+def moment(text, form="%Y-%m-%dT%H:%M:%S.%fZ"):
+    """Read a time in the form that the runner writes. Raise a ValueError if there is no such time."""
+    found = datetime.strptime(str(text), form)
+    if found.strftime(form) != text:
+        raise ValueError(f"{text} is no time of the runner.")
+    return found
+
+
 def validate_evidence(evidence):
     """Reject incomplete, inconsistent or outdated evidence before it can be published."""
     asked = {name: [entry["request"] for entry in evidence[name]] for name in PLAN}
     if evidence["kind"] != "recorded_local_execution" or canonical(asked) != canonical(PLAN):
         raise ValueError("Incomplete metrics evidence")
+    fields = {"request", "attempt", "datasets"}
+    if (evidence.keys() - {"generated_utc"} != {"kind", "host", "pool", "digest", *PLAN} or evidence["host"].keys() != {"code"}
+            or any(run.keys() != (fields | {"said", "before", "after"} if name == "blocked" else fields)
+                   or run["datasets"].keys() - {*STEPS, *TABLES, "differences"} for name in PLAN for run in evidence[name])):
+        raise ValueError("The metrics evidence has other fields than a recording has")
     if evidence != sealed(evidence):
         raise ValueError("Somebody edited the recorded metrics evidence")
     if evidence["host"]["code"] != HOST_DIGEST:
         raise ValueError(f"Older checks judged the metrics evidence. Record it again: {RECORD}")
     recorded, evidence = evidence, unpack(evidence)
+    if canonical(sealed(pack(evidence))) != canonical(recorded):
+        raise ValueError("The metrics evidence holds rows that no run refers to, or refers to them in another way")
     data, code = source_digests(project_files())
-    run_ids, places, now = set(), set(), evidence.get("generated_utc") or ""
-    if not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z", now):
-        raise ValueError("The metrics evidence does not say when it was recorded")
+    run_ids, projects, places = set(), set(), set()
+    try:
+        now = moment(evidence.get("generated_utc"))
+    except ValueError:
+        raise ValueError("The metrics evidence does not say when it was recorded") from None
     for name in PLAN:
         for run in evidence[name]:
             performed = [(run["attempt"], run["request"], "succeeded")] if name != "blocked" else [
                 (run["attempt"], run["request"], "failed"), (run["before"], GATE, "succeeded")]
             for attempt, request, status in performed:
+                if attempt.keys() != {"manifest", "reason", "cleanup"}:
+                    raise ValueError(f"A recorded metrics run has other fields than a run has: {request}")
                 manifest = validate(attempt["manifest"])
                 if (manifest["code"]["runner_digest"] != runs.RUNNER_DIGEST or manifest["code"]["digest"] != code
                         or installed_packages(manifest) != locked_packages()
@@ -600,24 +636,28 @@ def validate_evidence(evidence):
                     raise ValueError(f"Metrics evidence describes older code, input or packages. Record it again: {RECORD}")
                 if canonical(attempt["cleanup"]) != canonical(TIDY):
                     raise ValueError("A recorded metrics run was not cleaned up")
-                if (canonical({"seed": manifest["seed"], **manifest["parameters"]}) != canonical(settings_of(request))
+                settings = settings_of(request)
+                if (canonical([manifest["seed"], manifest["parameters"]]) != canonical([settings.pop("seed"), settings])
                         or manifest["status"] != status or (attempt["reason"] is None) != (status == "succeeded")):
                     raise ValueError(f"A manifest does not belong to its request: {request}")
-                times = manifest["timestamps"]
-                if not times["created"] <= times["started"] <= times["finished"] <= now:
+                created, started, finished = (moment(manifest["timestamps"][name]) for name in ("created", "started", "finished"))
+                if not created <= started <= finished <= now:
                     raise ValueError(f"The times of a recorded run do not follow each other: {request}")
                 run_ids.add(manifest["run_id"])
+                projects.add(manifest["project_id"])
                 places.add(canonical([manifest["code"], manifest["dependencies"], manifest["limits"]]))
             # The last one of these runs has published the rows, one file for each dataset.
             files = {f"{dataset}/part-00000.jsonl": {"rows": len(rows), "sha256": digest(feed_file(rows))}
                      for dataset, rows in run["datasets"].items()}
             if manifest["output"] != {"digest": rows_digest(run["datasets"]), "files": files}:
                 raise ValueError(f"Recorded rows were changed: {run['request']}")
-    if len(run_ids) != CONTAINERS:
+    if len(run_ids) != CONTAINERS or projects != {f"metrics-{number}" for number in range(sum(map(len, PLAN.values())))}:
         raise ValueError("One recorded run stands for several requests")
     image = re.escape(container.RUNTIMES["dbt"].image) + "@sha256:[0-9a-f]{64}"
     if len(places) != 1 or not re.fullmatch(image, manifest["dependencies"]["image"]) or manifest["limits"] != LIMITS:
         raise ValueError("The recorded metrics runs did not share one commit, one computer, the image of dbt and its limits")
+    if manifest["code"]["revision"] is None:
+        raise ValueError("The recorded metrics runs do not name their commit")
     for run in evidence["blocked"]:
         first, second = (run[name]["manifest"] for name in ("before", "attempt"))
         if first["project_id"] != second["project_id"] or first["timestamps"]["finished"] > second["timestamps"]["created"]:
@@ -633,7 +673,8 @@ def main():
     parser.add_argument("--output", type=Path, help="Write evidence to this JSON file")
     arguments = parser.parse_args()
     started = time.monotonic()
-    runs.identity()
+    if runs.identity()["revision"] is None:
+        sys.exit("Run the check in a clone of the repository. Its evidence names the commit.")
     try:
         with tempfile.TemporaryDirectory(prefix="studio-metrics-") as root:
             container.pin(container.RUNTIMES["dbt"])

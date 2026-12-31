@@ -136,7 +136,9 @@ class ExportTest(unittest.TestCase):
                               (file_of({**ROW, "net_points": 5.5}), "the row"), (file_of({**ROW, "net_points": "5.0"}), "the row"),
                               (file_of({**ROW, "net_points": ""}), "the row"), (file_of({**ROW, "cohort_day": "04.01.2026"}), "the row"),
                               (file_of(ROW) + "2026-01-05,0\n", "the row"), (file_of(ROW, {**ROW, "build": 4}), "twice"),
-                              (file_of(ROW).replace("2026-01-04", '"2026-01-04'), "no CSV file")):
+                              (file_of(ROW).replace("2026-01-04", '"2026-01-04'), "no CSV file"), (file_of(ROW, end="\r"), "CR alone"),
+                              ("\n" + file_of(ROW), "Its columns are"), (file_of(ROW) + "\n", "the row"), (file_of({**ROW, "awards": "٢"}), "the row"),
+                              (file_of({**ROW, "net_points": "+5"}), "the row"), (file_of({**ROW, "gross_points": '"9,000"'}), "the row")):
             with self.subTest(text=text), self.assertRaisesRegex(ValueError, problem):
                 read_export(text)
 
@@ -222,7 +224,8 @@ class LargerFeedTest(unittest.TestCase):
                 parts[row["event_id"]].append((row["points"], row["refunded_at"]))
             different = {tuple(sorted(key for key in ("event_id", "points", "refunded_at") if len({row[key] for row in rows}) > 1))
                          for rows in contents.values()}
-            totals = expected(raw, refunds)["cohort_total"]
+            right = expected(raw, refunds)
+            totals, days = right["cohort_total"], {(row["cohort_day"], row["day_number"]) for row in right["cohort_day"]}
             cases = {
                 "a refund before its award": any(arrival[name] < loads[row["event_id"]] for name, row in known.items()),
                 "a refund long after its award": any(arrival[name] > loads[row["event_id"]] + 5 for name, row in known.items()),
@@ -243,6 +246,9 @@ class LargerFeedTest(unittest.TestCase):
                 "an award without points": any(row["points"] == 0 for row in awards.values()),
                 "an award that takes points away": any(row["points"] < 0 for row in awards.values()),
                 "a ratio that is no whole number": any(row["net_points_per_player"] % 1 for row in totals),
+                "a cohort that has nothing left": any(row["net_points"] == 0 for row in totals),
+                "a cohort that ends below zero": any(row["net_points"] < 0 for row in totals),
+                "the end of a leap year": ("2024-12-31", 1) in days, "the end of a February with 29 days": ("2024-02-29", 1) in days,
                 "an empty page": not deliveries([page for page in raw if page["load"] == EMPTY]),
                 "refunds beside the empty page": any(row["load"] == EMPTY for row in refunds),
                 "awards in the last and in the first second of a day": all(

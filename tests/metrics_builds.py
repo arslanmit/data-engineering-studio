@@ -6,6 +6,7 @@ that they use are known here. tests/test_metrics_lab.py compares the result with
 """
 
 import re
+import traceback
 
 from warehouse.reconcile import expected as star_schema
 
@@ -139,7 +140,11 @@ def load_project():
 
 
 def apart(task, *arguments):
-    """Nothing here needs a process of its own, because no engine stays open."""
+    """Nothing here needs a process of its own, because no engine stays open. A task that fails ends as its process would."""
     said = []
-    task(said.append, *arguments)
+    try:
+        task(said.append, *arguments)
+    except Exception:
+        traceback.print_exc()
+        return 1, said
     return 0, said

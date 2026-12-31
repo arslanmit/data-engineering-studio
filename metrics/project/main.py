@@ -34,12 +34,20 @@ REPORT = {
     "cohort_total": f"SELECT cohort_day::VARCHAR AS cohort_day, {NUMBERS}, net_points_per_player FROM rewards.cohort_total ORDER BY ALL",
     "refund": "SELECT refund_id, event_id, points, state FROM rewards.refund ORDER BY ALL",
 }
+# How the file has to write its values, and what they are. DuckDB alone would read 0.4 as 0 and an empty value as nothing.
+FORMS = {"cohort_day": (r"\d{4}-\d\d-\d\d", "DATE"),
+         **{name: (r"-?\d+", "BIGINT") for name in ("day_number", *NUMBERS.split(", "), "build")}}
+EXPORTED = f"""CREATE OR REPLACE TEMP TABLE exported (
+    {", ".join(f"{name} {kind}" for name, (_, kind) in FORMS.items())}, PRIMARY KEY (cohort_day, day_number))"""
 # DuckDB finds the columns by their names, so a file may bring them in any order.
-LOAD_FILE = """CREATE OR REPLACE TEMP TABLE exported AS SELECT * FROM read_csv($file, header = true, delim = ',', types = {
-    'cohort_day': 'DATE', 'day_number': 'BIGINT', 'players': 'BIGINT', 'awards': 'BIGINT', 'gross_points': 'BIGINT',
-    'refunded_points': 'BIGINT', 'net_points': 'BIGINT', 'build': 'BIGINT'})"""
+LOAD_FILE = f"""INSERT INTO exported SELECT {", ".join(
+    f"CASE WHEN regexp_full_match({name}, '{form}') THEN {name}::{kind} ELSE error('{name} is ' || coalesce({name}, 'empty')) END AS {name}"
+    for name, (form, kind) in FORMS.items())}
+FROM read_csv($file, header = true, delim = ',', quote = '"', escape = '"', comment = '', skip = 0, all_varchar = true)"""
 RECONCILE = Path("reconcile.sql").read_text()
 JOB = "import json, sys, export\nfor arguments in json.loads(sys.argv[1]):\n    export.write(*arguments)"
+# The calendar of the warehouse stage ends after one month. These cohorts may cross the end of a month and of a year.
+CALENDAR = {"calendar_start": "2024-01-01", "calendar_end": "2027-01-01"}
 
 warehouse.RAW["raw_refunds"] = ("load INTEGER, refund_id VARCHAR, event_id VARCHAR, points BIGINT, refunded_at VARCHAR, "
                                 "ingested_at VARCHAR")
@@ -61,6 +69,7 @@ def read(say, database, files):
             f"SELECT load, {content} FROM ingestion.raw_{name}").fetchall()] for name, content in OFFERED.items()})
         say({name: rows(query) for name, query in REPORT.items()})
         for file in files:
+            db.execute(EXPORTED)
             db.execute(LOAD_FILE, {"file": file})
             say(rows(RECONCILE))
 
@@ -101,7 +110,7 @@ class Reports:
         """Perform one build, export its cohorts, and return what the build, the SQL report and each file say."""
         name, os.environ["WAREHOUSE"] = f"Build {number}", str(self.path)
         loads = {"build": number, "first_load": first_load, "last_load": last_load, "full_refresh": full_refresh}
-        tests = warehouse.test_results(name, warehouse.finished(name, *warehouse.apart(warehouse.dbt, self.project, loads)))
+        tests = warehouse.test_results(name, warehouse.finished(name, *warehouse.apart(warehouse.dbt, self.project, {**loads, **CALENDAR})))
         starts = self.export(jobs)
         status, said = warehouse.apart(read, str(self.path), [str(self.file(job)) for job in jobs])
         if status:

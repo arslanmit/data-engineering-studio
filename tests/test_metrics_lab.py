@@ -68,9 +68,9 @@ COLUMNS = {"fct_award": "event_id VARCHAR, player INTEGER, points BIGINT, date_k
                          "refunded_points BIGINT, net_points BIGINT",
            "cohort_total": "cohort_day DATE, players BIGINT, awards BIGINT, gross_points BIGINT, refunded_points BIGINT, "
                            "net_points BIGINT, net_points_per_player DOUBLE"}
-ADD_UP, STARTED, RATIO, FIT, STAY = OWN_TESTS = (
-    "cohorts_add_up", "cohorts_start_with_the_first_award", "ratios_come_from_the_totals", "refunds_fit_their_awards",
-    "refunds_stay_on_the_day_of_their_award")
+ADD_UP, STARTED, ONCE, RATIO, FIT, STAY = OWN_TESTS = (
+    "cohorts_add_up", "cohorts_start_with_the_first_award", "each_day_has_one_row", "ratios_come_from_the_totals",
+    "refunds_fit_their_awards", "refunds_stay_on_the_day_of_their_award")
 
 
 def small(**changes):
@@ -100,6 +100,8 @@ MISTAKES = {
     "a cohort that nobody has started": (small(cohort_day={"more": [("2026-01-06", 0, 1, 0, 0, 0, 0)]}), [STARTED]),
     "two players in the cohort of the day before": (
         small(cohort_day={1: ("2026-01-04", 1, 3, 3, 16, 7, 9), 2: None, 3: ("2026-01-04", 2, 1, 1, 3, 0, 3)}), [STARTED]),
+    "a day in two rows that add up to it": (
+        small(cohort_day={1: ("2026-01-04", 1, 1, 1, 5, 0, 5), "more": [("2026-01-04", 1, 0, 0, 0, 5, -5)]}), [ONCE]),
     "an average of ratios": (small(cohort_total={1: ("2026-01-05", 2, 3, 14, 2, 12, 3.75)}), [RATIO]),
     "a total without its ratio": (small(cohort_total={1: ("2026-01-05", 2, 3, 14, 2, 12, None)}), [RATIO]),
     "a refund that is larger than its award": (
@@ -305,6 +307,11 @@ class EvidenceTest(LocalCase):
             return next(row for row in e[part][number]["datasets"]["exports"]
                         if (row["step"], row["clock"], row["export"]) == (step + 1, clock, export))
 
+        def kept(e, table):
+            """Find a table of the report that readers keep, beside its builds and in the last one of them."""
+            datasets = e["blocked"][0]["datasets"]
+            return [datasets[table], datasets["exports" if table == "differences" else "reports"][-1][table]]
+
         def rewrite(row, old, new):
             self.assertIn(old, row["text"])
             row["text"] = row["text"].replace(old, new, 1)
@@ -374,9 +381,17 @@ class EvidenceTest(LocalCase):
             "failure for another reason": ("problem_publishes", lambda e: e["blocked"][0].update(said=["KeyError: 4"])),
             "failure at another build": ("problem_publishes", lambda e: e["blocked"][2].update(said=[
                 "RuntimeError: Build 1 is not published, because the file and the SQL report differ in 2 numbers."])),
-            "wrong report that readers keep": ("problem_publishes", lambda e: e["blocked"][0]["datasets"]["cohort_total"][0].update(net_points=12)),
-            "older report that readers keep": ("problem_publishes", lambda e: e["blocked"][0]["datasets"]["cohort_day"][0].update(build=999)),
-            "difference that readers keep": ("problem_publishes", lambda e: e["blocked"][1]["datasets"]["differences"].append({"metric": "awards"})),
+            "wrong report that readers keep": ("problem_publishes", lambda e: [
+                rows[0].update(net_points=12) for rows in kept(e, "cohort_total")]),
+            "failure without a failure": ("problem_publishes", lambda e: e["blocked"][0]["attempt"].update(reason="The program exited with status 0.")),
+            "two reasons at once": ("problem_publishes", lambda e: e["blocked"][0]["said"].insert(0, "Build 99 failed.")),
+            "differences of another file": ("every_run", lambda e: e["stories"][0]["datasets"]["differences"].pop()),
+            "table that nobody expects": ("every_run", lambda e: e["designs"][0]["datasets"].update(differences=[])),
+            "another last report": ("every_run", lambda e: e["stories"][0]["datasets"]["refund"].pop()),
+            "story on another computer": ("every_run", lambda e: [file.update(clock="istanbul") for file in e["stories"][1]["datasets"]["exports"]]),
+            "older report that readers keep": ("problem_publishes", lambda e: [rows[0].update(build=999) for rows in kept(e, "cohort_day")]),
+            "difference that readers keep": ("problem_publishes", lambda e: [rows.append({"metric": "awards"}) for rows in kept(e, "differences")]),
+            "report that readers find in one place only": ("every_run", lambda e: kept(e, "cohort_total")[0][0].update(net_points=12)),
         }
         self.assertEqual({next(check.__name__ for check in acceptance.CHECKS if check.__name__.startswith(name))
                           for name, _ in changes.values()}, {check.__name__ for check in acceptance.CHECKS})
@@ -413,6 +428,11 @@ class EvidenceTest(LocalCase):
             "swapped runs": swap,
             "one run for two requests": lambda e: record(e).update(run_id=e["designs"][1]["attempt"]["manifest"]["run_id"]),
             "another seed": lambda e: record(e).update(seed=7),
+            "remark that no run has made": lambda e: e.update(remark="All is well."),
+            "remark about the computer": lambda e: e["host"].update(remark="All is well."),
+            "remark beside a run": lambda e: e["designs"][4].update(remark="All is well."),
+            "table that no run publishes": lambda e: e["designs"][4]["datasets"].update(remarks=[]),
+            "remark about an attempt": lambda e: e["blocked"][0]["before"].update(remark="All is well."),
             "successful failure": lambda e: e["blocked"][0].update(attempt=e["repeats"][0]["attempt"]),
             "another output": lambda e: record(e)["output"].update(digest=other),
             "changed row": lambda e: e["designs"][4]["datasets"]["builds"][5].update(tests=99),
@@ -428,6 +448,13 @@ class EvidenceTest(LocalCase):
             "end before the beginning": lambda e: record(e)["timestamps"].update(finished="2020-01-01T00:00:00.000000Z"),
             "end after the evidence was written": lambda e: e.update(generated_utc="2020-01-01T00:00:00.000000Z"),
             "evidence without a time": lambda e: e.pop("generated_utc"),
+            "evidence of a day that does not exist": lambda e: e.update(generated_utc="2026-13-45T28:63:92.000000Z"),
+            "time in another form": lambda e: e.update(generated_utc="2099-1-1T0:0:0.0Z"),
+            "run on a day that does not exist": lambda e: record(e)["timestamps"].update(created="2026-02-30T00:00:00.000000Z"),
+            "runs without a commit": lambda e: [run[name]["manifest"]["code"].update(revision=None, dirty=None)
+                                                for part in acceptance.PLAN for run in e[part] for name in ("before", "attempt") if name in run],
+            "two runs of one project": lambda e: record(e).update(project_id=e["designs"][1]["attempt"]["manifest"]["project_id"]),
+            "seed that is there twice": lambda e: (record(e).update(seed=888), record(e)["parameters"].update(seed=42)),
             "success with a reason to fail": lambda e: e["designs"][4]["attempt"].update(reason="Something went wrong."),
             "one instead of true": lambda e: record(e)["parameters"].update(split_refund=1),
             "one instead of true in the cleanup": lambda e: e["designs"][4]["attempt"]["cleanup"].update(container_removed=1),
@@ -438,6 +465,8 @@ class EvidenceTest(LocalCase):
         for name, change in changes.items():
             with self.subTest(change=name), self.assertRaises(ValueError):
                 acceptance.validate_evidence(self.changed(change))
+        with self.assertRaisesRegex(ValueError, "no run refers to"):
+            acceptance.validate_evidence(acceptance.sealed({**self.evidence, "pool": [*self.evidence["pool"], {"remark": "All is well."}]}))
         self.evidence["pool"][0] = "something else"
         with self.assertRaisesRegex(ValueError, "edited"):
             acceptance.validate_evidence(self.evidence)

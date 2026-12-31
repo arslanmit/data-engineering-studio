@@ -20,6 +20,7 @@ DESIGN = {"designs": [{"mode": "every_refund", **checks.SAFE}]}
 HISTORY = {"histories": [{"mode": "story", "seed": 2}]}  # One clock is enough to show a mistake in SQL.
 CLOCKS, ZONES = {"histories": [{"mode": "every_clock", "seed": 2}]}, {"histories": checks.PLAN["histories"][-1:]}
 REPEAT, BLOCKED = {**DESIGN, "repeats": checks.PLAN["repeats"]}, {"blocked": checks.PLAN["blocked"]}
+STORY = {"stories": checks.PLAN["stories"]}
 SESSION, ARRIVAL, JOINED, DROPPED = ({"designs": [{"mode": "every_refund", **checks.SAFE, name: value}]} for name, value in (
     ("day", "session"), ("refunds", "arrival_day"), ("refunds", "join_first"), ("refunds", "drop_award")))
 COMPLETE, AGREE, RIGHT, LATE = checks.every_run_is_complete, checks.both_reports_agree, checks.both_reports_match_the_raw_rows, checks.late_refund_changes_only_the_day_of_its_award
@@ -71,6 +72,9 @@ SQL_TOTALS = """    SELECT 'sql', cohort_day, NULL, players, awards, gross_point
     UNION ALL
 """
 JOBS = "        starts = self.export(jobs)\n"
+DAY_NUMBER = "cast(award.award_day - cohort.cohort_day as integer) as day_number"
+RATIO = "sum(net_points) / sum(players) filter (where day_number = 0) as net_points_per_player"
+WRITE = "        writer.writerows(rows)\n"
 
 # Each entry: what the project does wrong, the edits, the part of the plan that shows it and the check that must notice.
 BROKEN = {
@@ -88,6 +92,7 @@ BROKEN = {
          (DAY, "cast(award.award_day - cohort.cohort_day as integer) as day_number",
           "cast(floor(date_diff('minute', cohort.first_time, award.event_time) / 1440) as integer) as day_number"),
          (DAY, "group by cohort.cohort_day, award.award_day", "group by all")], DESIGN, RIGHT),
+    "subtracts the days of two months": ([(DAY, DAY_NUMBER, "cast(day(award.award_day) - day(cohort.cohort_day) as integer) as day_number")], HISTORY, LARGER),
     "books a refund on the day on which it happened": (
         [(DAY, "left join taken_back using (event_id)\n", HAPPENED)], HISTORY, LARGER),
     "takes a refund back from every award of its day": (
@@ -104,9 +109,9 @@ BROKEN = {
     "forgets cohorts that have nothing left": (
         [(DAY, "group by cohort.cohort_day, award.award_day\n", "group by cohort.cohort_day, award.award_day\nhaving net_points > 0\n")], DESIGN, RIGHT),
     "counts a player once for each award": ([(DAY, "count(distinct award.player)", "count(award.player)")], DESIGN, RIGHT),
-    "no longer counts players whose awards are refunded": (
+    "no longer counts players whose awards are refunded, except for the last one": (
         [(DAY, "count(distinct award.player) as players",
-          "count(distinct award.player) filter (where award.points > coalesce(taken_back.points, 0)) as players")], HISTORY, LARGER),
+          "greatest(count(distinct award.player) filter (where award.points > coalesce(taken_back.points, 0)), 1) as players")], HISTORY, LARGER),
     "counts refunds that contradict themselves": ([(REFUND, STATES.splitlines(True)[0], "")], HISTORY, LARGER),
     "believes the last content of a contradictory refund": (
         [(REFUND, "        when count(*) over (partition by refund_id) > 1 then", "        when row_number() over (partition by refund_id order by refunded_at desc, content.points desc, event_id) > 1 then")],
@@ -138,6 +143,8 @@ BROKEN = {
         [(TOTAL, "    cast(sum(players) filter (where day_number = 0) as bigint) as players,", "    cast(sum(players) as bigint) as players,")], DESIGN, RIGHT),
     "averages the ratios of the days": (
         [(TOTAL, "sum(net_points) / sum(players) filter (where day_number = 0) as", "avg(net_points / players) as")], DESIGN, RIGHT),
+    "stops a ratio at zero": ([(TOTAL, RATIO, RATIO.replace("sum(net_points)", "greatest(sum(net_points), 0)"))], HISTORY, LARGER),
+    "has no ratio for a cohort that has nothing left": ([(TOTAL, RATIO, RATIO.replace("sum(net_points)", "nullif(sum(net_points), 0)"))], HISTORY, LARGER),
     "reports other totals than its days": (
         [(TOTAL, "cast(sum(net_points) as bigint) as net_points", "cast(sum(gross_points) as bigint) as net_points")], DESIGN, RIGHT),
     "rounds the ratio": ([(TOTAL, "sum(net_points) / sum(players) filter (where day_number = 0) as",
@@ -156,18 +163,22 @@ BROKEN = {
     "exports no points below zero": (
         [(EXPORT, ROWS, ROWS + '    rows = [{**row, "net_points": max(0, row["net_points"])} for row in rows]\n')], ARRIVAL, PREDICTED),
     "loses the last row": ([(EXPORT, "        writer.writerows(rows)\n", "        writer.writerows(rows[:-1])\n")], DESIGN, AGREE),
-    "exports a row twice": ([(EXPORT, "        writer.writerows(rows)\n", "        writer.writerows([*rows, *rows[:1]])\n")], DESIGN, AGREE),
     "swaps two columns": ([(EXPORT, ROWS, ROWS + '    rows = [{**row, "gross_points": row["net_points"], "net_points": row["gross_points"]} for row in rows]\n')],
                           DESIGN, AGREE),
-    "exports points with a decimal point": ([(EXPORT, ROWS, ROWS + '    rows = [{**row, "net_points": float(row["net_points"])} for row in rows]\n')], DESIGN, AGREE),
-    "forgets the names of the columns": ([(EXPORT, "        writer.writeheader()\n", '        file.write("a,b,c,d,e,f,g,h\\n")\n'),
-                                          (MAIN, "delim = ',', types = {", "delim = ',', columns = {")], HISTORY, LARGER),
+    "forgets the names of the columns": (
+        [(EXPORT, "        writer.writeheader()\n", '        file.write("a,b,c,d,e,f,g,h\\n")\n'),
+         (MAIN, "header = true, ", "header = true, names = ['cohort_day', 'day_number', 'players', 'awards', 'gross_points', 'refunded_points', 'net_points', 'build'], ")],
+        HISTORY, LARGER),
+    "ends its lines in CR": ([(EXPORT, WRITER, WRITER.replace("\\n", "\\r"))], DESIGN, AGREE),
+    "leaves a line empty": ([(EXPORT, WRITE, '        file.write("\\n")\n' + WRITE)], DESIGN, AGREE),
+    "begins its file with a byte order mark": ([(EXPORT, 'unfinished.open("w", encoding="utf-8", newline="")', 'unfinished.open("w", encoding="utf-8-sig", newline="")'),
+                                                (EXPORT, 'path.open(encoding="utf-8", newline="")', 'path.open(encoding="utf-8-sig", newline="")')], DESIGN, AGREE),
+    "adds a column to the file": ([(EXPORT, WRITER, '        writer = csv.DictWriter(file, [*COLUMNS, "note"], lineterminator="\\n")\n')], DESIGN, AGREE),
     "does not write again while a file is there": ([(EXPORT, "    path, rows = Path(path),", "    if Path(path).exists():\n        return\n    path, rows = Path(path),")],
                                                    DESIGN, AGREE),
     "writes the wrong month when it appends": (
         [(EXPORT, APPENDED, APPENDED + '        rows = [{**row, "cohort_day": str(row["cohort_day"]).replace("-01-", "-02-")} for row in rows]\n')], DESIGN, PREDICTED),
     "never appends anything": ([(EXPORT, APPENDED, "        rows = old\n")], DESIGN, PREDICTED),
-    "appends the newest day again at every start": ([(EXPORT, "day_of(row) > newest", "day_of(row) >= newest")], REPEAT, PREDICTED),
     "says for old rows that they are from this build": (
         [(EXPORT, APPENDED, APPENDED + '        rows = [{**row, "build": found[0][-1]} for row in rows]\n')], DESIGN, PREDICTED),
 
@@ -212,6 +223,20 @@ BROKEN = {
     "shows only what one computer has exported": ([(MAIN, "        exports += [{\"step\": step, **file} for file in files]\n", "        exports += [{\"step\": step, **file} for file in files[:2]]\n")], ARRIVAL, COMPLETE),
     "starts again in an empty warehouse": ([(MAIN, '"full_refresh": full_refresh}\n', '"full_refresh": True}\n')], DROPPED, COMPLETE),
     "publishes the reports of the first build": ([(MAIN, "reports[-1][name]", "reports[0][name]")], BLOCKED, STOPPED),
+    "shows the differences of the first file": ([(MAIN, 'exports[-1]["differences"]', 'exports[0]["differences"]')], STORY, COMPLETE),
+    "tells a single story always on the same clock": (
+        [(MAIN, '[(parameters["clock"], parameters["export"])]', '[("istanbul", parameters["export"])]')], STORY, COMPLETE),
+    "lets every refund arrive in a single story": (
+        [(MAIN, """    place = Reports("story", project)
+    place.fill(arrived(parameters))
+    for number, build in plan:
+        yield {}, place.build(number, [(parameters["clock"]""", """    place = Reports("story", project)
+    place.fill(arrived(dict.fromkeys(SURPRISES, True)))
+    for number, build in plan:
+        yield {}, place.build(number, [(parameters["clock"]""")], STORY, COMPLETE),
+    "shows the last report beside every kind of run": ([(MAIN, '    if parameters["mode"] == "story":\n', "    if True:\n")], DESIGN, COMPLETE),
+    "publishes if the last file is right": (
+        [(MAIN, 'sum(len(file["differences"]) for file in files)', 'len(files[-1]["differences"])')], BLOCKED, STOPPED),
     "publishes although the reports differ": (
         [(MAIN, 'if parameters["stop_on_failed_test"] and (wrong :=', "if (wrong := 0 *")], BLOCKED, STOPPED),
     "adds up the totals of SQL itself": (
@@ -222,15 +247,30 @@ BROKEN = {
 
     UNION ALL
 """)], BLOCKED, STOPPED),
-    "adds up the rows of a day before it compares them": (
-        [(RECONCILE, FILE_DAYS, """    SELECT 'file', cohort_day, day_number, sum(players), sum(awards), sum(gross_points), sum(refunded_points), sum(net_points)
-    FROM exported
-    GROUP BY cohort_day, day_number
-""")], BLOCKED, STOPPED),
+    "reads a file that holds a day twice": ([(MAIN, ", PRIMARY KEY (cohort_day, day_number))", ")")], BLOCKED, STOPPED),
     "looks at the last build only before it publishes": (
         [(MAIN, 'if parameters["stop_on_failed_test"] and (wrong :=', 'if number == 4 and parameters["stop_on_failed_test"] and (wrong :=')], BLOCKED, STOPPED),
     "publishes although a test has failed": ([("warehouse_builds.py", 'if failed := sorted(name for name, result, _ in results if result == "fail"):',
                                                'if failed := sorted(name for name, result, _ in results if result == "never"):')], BLOCKED, STOPPED),
+}
+# Programs whose numbers nobody can read, although a reader that is less careful would accept most of them. The run must end there.
+UNREADABLE = {
+    "counts no player whose awards are refunded": (
+        [(DAY, "count(distinct award.player) as players",
+          "count(distinct award.player) filter (where award.points > coalesce(taken_back.points, 0)) as players")], HISTORY, "not JSON compliant: nan"),
+    "forgets that a year can have 366 days": (
+        [(DAY, DAY_NUMBER, "cast(365 * (year(award.award_day) - year(cohort.cohort_day)) + dayofyear(award.award_day) - dayofyear(cohort.cohort_day) as integer) as day_number")],
+        HISTORY, 'duplicate key "2024-12-31, 0"'),
+    "gives each player a row of its own": ([(DAY, "group by cohort.cohort_day, award.award_day\n", "group by cohort.cohort_day, award.award_day, award.player\n")], DESIGN, "duplicate key"),
+    "exports a row twice": ([(EXPORT, WRITE, "        writer.writerows([*rows, *rows[:1]])\n")], DESIGN, "duplicate key"),
+    "appends the newest day again at every start": ([(EXPORT, "day_of(row) > newest", "day_of(row) >= newest")], REPEAT, "duplicate key"),
+    "writes half a point": ([(EXPORT, WRITE, WRITE.replace("rows)", '{**row, "net_points": f"{row[\'net_points\']}.4"} for row in rows)'))], DESIGN, "net_points is 4.4"),
+    "writes points with a decimal point": (
+        [(EXPORT, WRITE, WRITE.replace("rows)", '{**row, "net_points": float(row["net_points"])} for row in rows)'))], DESIGN, "net_points is 4.0"),
+    "leaves out the zeros": ([(EXPORT, WRITE, WRITE.replace("rows)", '{**row, "refunded_points": row["refunded_points"] or None} for row in rows)'))], DESIGN, "refunded_points is empty"),
+    "writes a row without numbers": ([(EXPORT, WRITE, WRITE + "        writer.writerows({**row, **dict.fromkeys(COLUMNS[2:7])} for row in rows[:1])\n")], DESIGN, "players is empty"),
+    "writes the time of a day": ([(EXPORT, WRITE, WRITE.replace("rows)", '{**row, "cohort_day": f"{row[\'cohort_day\']} 23:59:59"} for row in rows)'))], DESIGN, "cohort_day is 2026-01-04 23:59:59"),
+    "puts a title above the columns": ([(EXPORT, "        writer.writeheader()\n", '        file.write("Cohorts\\n")\n        writer.writeheader()\n')], DESIGN, "Error when sniffing file"),
 }
 COPY = """def write(database, path, export):
     unfinished = Path(path).with_suffix(".unfinished")
@@ -252,6 +292,10 @@ def write_by_hand(database, path, export):
 HARMLESS = {
     "takes the day from the star schema": ([(DAY, AWARD_DAY, "date_key as award_day")], DESIGN),
     "names the zone twice": ([(DAY_OF, "cast({{ moment }} as date)", "cast({{ moment }} at time zone 'UTC' at time zone 'UTC' as date)")], CLOCKS),
+    "writes its functions in capitals": (
+        [(DAY, SUMMED, SUMMED.replace("sum(", "SUM(")), (DAY, "count(distinct award.player)", "COUNT(DISTINCT award.player)"), (TOTAL, "sum(net_points) / sum(players) filter (where day_number = 0)", "SUM(net_points) / SUM(players) FILTER (WHERE day_number = 0)")],
+        REPEAT | BLOCKED),
+    "counts the days with a function": ([(DAY, DAY_NUMBER, "cast(date_diff('day', cohort.cohort_day, award.award_day) as integer) as day_number")], HISTORY),
     "stores the cohorts in a table": (
         [(DAY, "-- One row for each cohort and each day", "{{ config(materialized='table') }}\n-- One row for each cohort and each day"),
          (REFUND, "-- One row for each different content", "{{ config(materialized='table') }}\n-- One row for each different content")], HISTORY),
@@ -269,6 +313,13 @@ HARMLESS = {
          (EXPORT, "        writer.writerows(rows)\n", "        writer.writerows(rows[::-1])\n")], DESIGN),
     "lets DuckDB write the file": ([(EXPORT, "def write(database, path, export):\n", COPY)], DESIGN),
     "writes in the place of the file": ([(EXPORT, "    os.replace(unfinished, path)\n", "    path.write_bytes(unfinished.read_bytes())\n")], REPEAT),
+    "adds up the rows of a day before it compares them": (  # There is only one row for each day.
+        [(RECONCILE, FILE_DAYS, """    SELECT 'file', cohort_day, day_number, sum(players), sum(awards), sum(gross_points), sum(refunded_points), sum(net_points)
+    FROM exported
+    GROUP BY cohort_day, day_number
+""")], SESSION | BLOCKED),
+    "publishes one more table": ([(MAIN, "    write_rows(\"builds/part-00000.jsonl\", builds)\n",
+                                    "    write_rows(\"builds/part-00000.jsonl\", builds)\n    write_rows(\"notes/part-00000.jsonl\", [{\"note\": \"All builds are done.\"}])\n")], REPEAT | STORY),
     "compares in another order": ([(RECONCILE, "ORDER BY ALL\n", "ORDER BY metric DESC, cohort_day DESC\n")], SESSION),
     "compares missing days as well": (
         [(RECONCILE, "FULL JOIN (SELECT * FROM number WHERE report = 'file') AS file\n", "FULL JOIN (SELECT * FROM number WHERE report <> 'sql') AS file\n"),
@@ -294,7 +345,7 @@ class EditTest(unittest.TestCase):
         self.assertEqual({check for _, _, check in BROKEN.values()}, {*checks.CHECKS})
 
     def test_every_edit_still_fits_the_project(self):
-        for name, edits in {**{name: edits for name, (edits, _, _) in BROKEN.items()}, **{name: edits for name, (edits, _) in HARMLESS.items()}}.items():
+        for name, (edits, *_) in {**BROKEN, **UNREADABLE, **HARMLESS}.items():
             with self.subTest(project=name):
                 self.assertNotEqual(edited(edits), project_files())
 
@@ -309,7 +360,7 @@ class BrokenProgramTest(LocalCase):
             yield from zip(names, pool.map(judge, names), strict=True)
 
     def test_the_real_project_passes_the_same_checks(self):
-        for plan in (REPEAT | HISTORY | BLOCKED, SESSION | CLOCKS, ZONES, ARRIVAL, JOINED, DROPPED):
+        for plan in (REPEAT | HISTORY | BLOCKED, SESSION | CLOCKS | STORY, ZONES, ARRIVAL, JOINED, DROPPED):
             self.assertEqual(self.problems(plan), {})
 
     def test_every_broken_project_is_noticed_by_its_check(self):
@@ -325,6 +376,18 @@ class BrokenProgramTest(LocalCase):
             with self.subTest(project=name):
                 self.assertIsNone(error)
                 self.assertTrue(problems, "The check did not notice.")
+
+    def test_a_run_ends_at_a_file_that_a_careless_reader_would_accept(self):
+        def judge(name):
+            edits, plan, _ = UNREADABLE[name]
+            try:
+                self.record(plan, edited(edits))
+            except RuntimeError as error:
+                return str(error)
+
+        for name, said in self.each(judge, list(UNREADABLE)):
+            with self.subTest(project=name):
+                self.assertIn(UNREADABLE[name][2], said or "The run did not end.")
 
     def test_other_correct_projects_pass_as_well(self):
         def judge(name):

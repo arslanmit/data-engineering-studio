@@ -6,26 +6,28 @@ out again what a recorded run must have read.
 
 import json
 import random
+from datetime import datetime, timedelta
 
 from ingestion.reconcile import deliveries
 from warehouse import larger_feed as warehouse
 from warehouse.larger_feed import hour
 from workspace_runner.manifest import canonical
 
-# Pairs of awards, one second apart. Between them, a new day begins in UTC, or on one of the clocks of the export jobs.
-BORDERS = ("2026-01-06T00:00:00Z", "2026-01-06T21:00:00Z", "2026-01-07T10:00:00Z", "2026-01-07T18:30:00Z", "2026-01-08T11:00:00Z")
+# Pairs of awards, one second apart, and the points of each award. Between them, a new day begins in UTC, or on one of the clocks
+# of the export jobs. The last two pairs lie at the end of a leap year and at the end of a February with 29 days. The cohort of
+# the first one ends below zero, and refunds take all points back from the other one.
+BORDERS = {"2026-01-06T00:00:00Z": 10, "2026-01-06T21:00:00Z": 11, "2026-01-07T10:00:00Z": 12, "2026-01-07T18:30:00Z": 13,
+           "2026-01-08T11:00:00Z": 14, "2025-01-01T00:00:00Z": -15, "2024-03-01T00:00:00Z": 16}
+NOTHING_LEFT = ("B6a", "B6b")
 EMPTY = 6  # the load of a page without awards, in every feed of the warehouse stage
-BEFORE = {"00:00:00": "23:59:59", "21:00:00": "20:59:59", "10:00:00": "09:59:59", "18:30:00": "18:29:59", "11:00:00": "10:59:59"}
 
 
-def border_awards(number, moment):
+def border_awards(number, moment, points):
     """One player earns points in the last second of a day and in the first second of the next one."""
-    day, time = moment[:10], moment[11:19]
-    if time == "00:00:00":
-        day = f"{day[:8]}{int(day[8:]) - 1:02}"
-    return [{"event_id": f"B{number}{name}", "player": 700 + number, "points": 10 + number, "event_time": when,
+    before = datetime.fromisoformat(moment) - timedelta(seconds=1)
+    return [{"event_id": f"B{number}{name}", "player": 700 + number, "points": points, "event_time": when,
              "schema_version": 1, "source_partition": number % 4, "ingested_at": moment}
-            for name, when in (("a", f"{day}T{BEFORE[time]}Z"), ("b", moment))]
+            for name, when in (("a", f"{before:%Y-%m-%dT%H:%M:%SZ}"), ("b", moment))]
 
 
 def larger_input(seed):
@@ -33,8 +35,8 @@ def larger_input(seed):
     chance = random.Random(seed)
     pages, moves = warehouse.larger_input(seed)
     bodies = [json.loads(page["body"]) for page in pages]
-    for number, moment in enumerate(BORDERS):
-        first, second = border_awards(number, moment)
+    for number, border in enumerate(BORDERS.items()):
+        first, second = border_awards(number, *border)
         # They arrive on different pages, and the second one comes first now and then.
         bodies[7 + 2 * number]["deliveries"].append(second)
         bodies[7 + 2 * number + chance.choice((-1, 1))]["deliveries"].append(first)
@@ -59,7 +61,7 @@ def larger_refunds(chance, pages):
         name, points, late, moment = f"{'Rr'[number % 2]}{number // 2:03}", award["points"], chance.randint(1, 15), 4 * load + 1
         if points < 2:
             continue  # Nothing can be taken back in two parts.
-        part, kind = chance.randint(1, points - 1), number % 9
+        part, kind = chance.randint(1, points - 1), 1 if event_id in NOTHING_LEFT else number % 9
         if kind == 0:
             send(load, name, event_id, points, moment)  # all of it, together with the award
         elif kind == 1:
