@@ -134,14 +134,17 @@ class MetricsPage(LocalCase):
         """A changed model can give a cohort two totals. The table shows both, and not only the first one."""
         def twice(settings):
             datasets = story_of(settings)
-            reports = [{**report, "cohort_total": [*report["cohort_total"], *report["cohort_total"][:1]]} for report in datasets["reports"]]
+            reports = [{**report, "cohort_total": [{**report["cohort_total"][0], "net_points": 12}, *report["cohort_total"]]} for report in datasets["reports"]]
             return {**datasets, "reports": reports}
 
         self.open()
         with patch("tests.metrics_support.story_of", twice):
             self.run_to_the_end()
         expect(self.page.locator("#verdict")).to_have_text("✗ Only the file is right.")
-        expect(self.page.locator("#totals tr").nth(1).locator("td").nth(1)).to_have_text("✗ 8 points + 8 pointsin 2 rows")
+        expect(self.page.locator("#totals tr").nth(1).locator("td").nth(1)).to_have_text("✗ 12 points + 8 pointsin 2 rows")
+        # It is still one cohort.
+        expect(self.page.locator("#cells")).to_contain_text("But SQL reports wrong totals for 1 cohort.")
+        expect(self.page.locator("#answers .bad")).to_have_text("✗ The same on every day, but the totals of 1 cohort differ")
 
     def test_a_failed_run_keeps_the_last_story(self):
         page = self.page

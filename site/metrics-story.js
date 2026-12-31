@@ -52,58 +52,70 @@ export function steps({builds,reports,exports},judged){
 export const original=({attempt:{manifest:{code,input,parameters}}},{evidence:{designs:[{attempt:{manifest}}]},choices})=>code.digest===manifest.code.digest&&
   input.digest===manifest.input.digest&&parameters.fault===manifest.parameters.fault&&choices.clock.includes(parameters.clock);
 
-const place=({cohort_day,day_number})=>`${cohort_day}/${day_number}`;
-/** The rows of a report by their names. A row whose name is there already gets a number, so that nobody overlooks it. */
+/** The rows of a report by their names. A changed program can give two rows the same name, and then both belong to it. */
 const named=(rows,name)=>{
   const found=new Map();
-  for(const row of rows||[]){
-    let key=name(row);
-    for(let count=2;found.has(key);count++)key=`${name(row)} (${count})`;
-    found.set(key,row);
-  }
+  for(const row of rows||[])found.set(name(row),[...found.get(name(row))||[],row]);
   return found;
 };
-const byPlace=rows=>named(rows,place);
-const same=(one,other)=>METRICS.every(name=>one?.[name]===other?.[name]);
-/** The days on which two reports say something else. */
-export const apart=(one,other)=>{
-  const [first,second]=[byPlace(one),byPlace(other)];
-  return [...new Set([...first.keys(),...second.keys()])].filter(name=>!same(first.get(name),second.get(name)));
+const byPlace=rows=>named(rows,({cohort_day,day_number})=>`${cohort_day}/${day_number}`);
+const byCohort=rows=>named(rows,({cohort_day})=>cohort_day);
+/** Each name once, whatever number of rows it has. */
+const names=(by,one,other,differ)=>{
+  const [first,second]=[by(one),by(other)];
+  return [...new Set([...first.keys(),...second.keys()])].filter(name=>differ(first.get(name),second.get(name)));
 };
+const same=(one,other)=>METRICS.every(name=>one[name]===other[name]);
+/** How many rows of one name have no equal row in the other report. */
+const alone=(some=[],others=[],equal=same)=>{
+  const rest=[...others];
+  let count=0;
+  for(const row of some){
+    const partner=rest.findIndex(other=>equal(row,other));
+    if(partner<0)count++;
+    else rest.splice(partner,1);
+  }
+  return Math.max(count,rest.length);
+};
+/** The days for which two reports do not hold the same rows. */
+export const apart=(one,other)=>names(byPlace,one,other,alone);
 
 /** What the days of a report add up to. The players of day 0 are the size of the cohort. */
 export function totals(rows){
   const found=new Map();
   for(const row of rows||[]){
-    const total=found.get(row.cohort_day)||{cohort_day:row.cohort_day,...Object.fromEntries(METRICS.map(name=>[name,0]))};
-    for(const name of METRICS)if(name!=='players'||row.day_number===0)total[name]+=row[name];
+    // Without a day 0, nobody knows the size of a cohort. SQL reports no number then, and not 0.
+    const total=found.get(row.cohort_day)||{cohort_day:row.cohort_day,...Object.fromEntries(METRICS.map(name=>[name,name==='players'?null:0]))};
+    for(const name of METRICS)if(name!=='players'||row.day_number===0)total[name]=(total[name]??0)+row[name];
     found.set(row.cohort_day,total);
   }
   return [...found.values()].map(total=>({...total,net_points_per_player:total.players?total.net_points/total.players:null})).sort((a,b)=>a.cohort_day<b.cohort_day?-1:1);
 }
-const byCohort=rows=>named(rows,row=>row.cohort_day);
 // Each side divides for itself, so the last digit of a ratio may differ.
 const near=(one,other)=>one===other||typeof one==='number'&&typeof other==='number'&&Math.abs(one-other)<1e-9*Math.max(1,Math.abs(one));
 /** The cohorts whose totals differ. SQL reports its totals itself, so they can be wrong although every day is right. */
-export const unlike=(one,other)=>{
-  const [first,second]=[byCohort(one),byCohort(other)];
-  return [...new Set([...first.keys(),...second.keys()])].filter(name=>!same(first.get(name),second.get(name))||!near(first.get(name)?.net_points_per_player,second.get(name)?.net_points_per_player));
+export const unlike=(one,other)=>names(byCohort,one,other,(some,others)=>alone(some,others,(a,b)=>same(a,b)&&near(a.net_points_per_player,b.net_points_per_player)));
+/** The same without the points per player. */
+export const unlikeSums=(one,other)=>names(byCohort,one,other,alone);
+// An empty value is no number, so only the other report has one there.
+const numbers=(rows,name)=>{
+  const found=(rows||[]).map(row=>row[name]).filter(value=>value!==null&&value!==undefined);
+  return found.length?found:[null];
 };
-/** The same without the points per player. A file does not hold them, so nobody compares them with it. */
-export const unlikeSums=(one,other)=>{
-  const [first,second]=[byCohort(one),byCohort(other)];
-  return [...new Set([...first.keys(),...second.keys()])].filter(name=>!same(first.get(name),second.get(name)));
-};
-export function outcome({sql,total,file,right}){
+/** Whether reconcile.sql finds a difference between the rows of one name. It puts each number of SQL beside each one of the file, so an equal row that stands there twice is none. */
+const differ=(some,others)=>METRICS.some(name=>numbers(some,name).some(one=>numbers(others,name).some(other=>one!==other)));
+/** What the comparison of the project has to find: the days and the cohorts for which SQL and the file say something else. The file holds no points per player, so nobody compares them. */
+export const between=({sql,total,file})=>({days:names(byPlace,sql,file.rows,differ),cohorts:names(byCohort,total,totals(file.rows),differ)});
+export function outcome(step){
+  const {sql,total,file,right}=step, {days,cohorts}=between(step), agree=file.rows&&!days.length&&!cohorts.length;
   const wrong=[apart(sql,right.cohort_day).length>0||unlike(total,right.cohort_total).length>0,!file.rows||apart(file.rows,right.cohort_day).length>0];
-  const agree=file.rows&&!apart(sql,file.rows).length&&!unlikeSums(total,totals(file.rows)).length;
   return wrong[0]?!wrong[1]?'sql':agree?'both':'apart':wrong[1]?'file':'right';
 }
 
 /** Whether a cohort has the right total although some of its days are wrong. */
 export const hidden=({sql,total,file,right})=>[[sql,total],[file.rows,totals(file.rows)]].some(([rows,sums])=>rows&&right.cohort_total.some(truth=>{
   const its=list=>list.filter(row=>row.cohort_day===truth.cohort_day);
-  return its(sums)[0]?.net_points===truth.net_points&&apart(its(rows),its(right.cohort_day)).length>0;
+  return !unlike(its(sums),[truth]).length&&apart(its(rows),its(right.cohort_day)).length>0;
 }));
 
 /* ---------- The two tables ---------- */
@@ -115,19 +127,16 @@ export const hidden=({sql,total,file,right})=>[[sql,total],[file.rows,totals(fil
 export function grids(all,index){
   const rows=all.flatMap(({sql,file,right})=>[...sql,...(file.rows||[]),...right.cohort_day]);
   const cohorts=[...new Set(rows.map(({cohort_day})=>cohort_day))].sort(), days=[...new Set(rows.map(row=>later(row.cohort_day,row.day_number)))].sort();
-  const read=(step,name)=>byPlace(name==='sql'?step?.sql:step?.file.rows), step=all[index], right=byPlace(step.right.cohort_day);
+  const read=(step,name)=>(name==='sql'?step?.sql:step?.file.rows)||[], step=all[index];
   return {days,reports:['sql','file'].map(name=>{
     const now=read(step,name), before=read(all[index-1],name), other=read(step,name==='sql'?'file':'sql');
     return {name,cohorts:cohorts.map(cohort=>{
       const cells=days.map(date=>{
-        const found=[...now.values()].filter(row=>row.cohort_day===cohort&&later(cohort,row.day_number)===date);
-        const number=found[0]?.day_number??[...other.values(),...right.values(),...before.values()].find(row=>row.cohort_day===cohort&&later(cohort,row.day_number)===date)?.day_number;
-        if(number===undefined)return null;
-        // A day that stands there twice is not the day of the other report, even if its first row is.
-        const key=`${cohort}/${number}`, unlike=report=>[...now.keys(),...report.keys()].some(name=>(name===key||name.startsWith(key+' ('))&&!same(now.get(name),report.get(name)));
-        return {number,rows:found,fresh:found.length>0&&unlike(before),differs:unlike(other),wrong:unlike(right)};
+        const [found,theirs,truth,old]=[now,other,step.right.cohort_day,before].map(rows=>rows.filter(row=>row.cohort_day===cohort&&later(cohort,row.day_number)===date));
+        const [first]=[...found,...theirs,...truth,...old];
+        return first?{number:first.day_number,rows:found,fresh:found.length>0&&apart(found,old).length>0,differs:names(byPlace,found,theirs,differ).length>0,wrong:apart(found,truth).length>0}:null;
       });
-      return {cohort,players:now.get(`${cohort}/0`)?.players,cells};
+      return {cohort,players:totals(now).find(row=>row.cohort_day===cohort)?.players??undefined,cells};
     })};
   })};
 }
@@ -149,29 +158,31 @@ export const list=names=>{
 };
 const pick=(words,code)=>words[code]??words.en;
 
+/** The points that are left on a day, as the table shows them. */
+const left=rows=>rows.map(({net_points})=>net_points??'–').join(' + ');
 function changed(all,index){
-  const before=byPlace(all[index-1].sql), now=byPlace(all[index].sql), older=[...before].filter(([name,row])=>!same(row,now.get(name)));
+  const [old,current]=[all[index-1].sql,all[index].sql], [before,now]=[old,current].map(byPlace), older=[...before].filter(([name,rows])=>alone(rows,now.get(name)));
   if(!older.length)return now.size>before.size?t('In SQL, only new days are added.','In SQL kommen nur neue Tage dazu.','SQL’de yalnızca yeni günler ekleniyor.'):
     t('SQL shows the same days as before.','SQL zeigt dieselben Tage wie vorher.','SQL öncekiyle aynı günleri gösteriyor.');
-  const gone=[...new Set([...before.values()].map(row=>row.cohort_day))].filter(cohort=>![...now.values()].some(row=>row.cohort_day===cohort));
+  const gone=[...new Set(old.map(row=>row.cohort_day))].filter(cohort=>!current.some(row=>row.cohort_day===cohort));
   if(gone.length){
     const names=every(code=>pick(list(gone.map(cohort=>day(cohort)[code])),code));
     return gone.length===1?t(`The cohort of ${names.en} disappears from SQL.`,`Die Kohorte vom ${names.de} verschwindet aus SQL.`,`${names.tr} kohortu SQL’den kayboluyor.`):
       t(`The cohorts of ${names.en} disappear from SQL.`,`Die Kohorten vom ${names.de} verschwinden aus SQL.`,`${names.tr} kohortları SQL’den kayboluyor.`);
   }
   if(older.length>1)return t(`SQL changes ${older.length} cells that it has shown before.`,`SQL ändert ${older.length} Felder, die es schon gezeigt hat.`,`SQL daha önce gösterdiği ${older.length} hücreyi değiştiriyor.`);
-  const [[name,row]]=older, cohort=day(row.cohort_day), date=day(later(row.cohort_day,row.day_number)), left=now.get(name)?.net_points??'–';
+  const [[name,rows]]=older, [row]=rows, cohort=day(row.cohort_day), date=day(later(row.cohort_day,row.day_number)), is=left(now.get(name)||[]), was=left(rows);
   if(!now.has(name))return t(`SQL no longer shows ${date.en} in the cohort of ${cohort.en}.`,`SQL zeigt den ${date.de} in der Kohorte vom ${cohort.de} nicht mehr.`,`SQL artık ${cohort.tr} kohortunda ${date.tr} gününü göstermiyor.`);
-  if(left===row.net_points)return t(`SQL changes a day that it has shown before: ${date.en} in the cohort of ${cohort.en}. The points that are left stay the same.`,
+  if(is===was)return t(`SQL changes a day that it has shown before: ${date.en} in the cohort of ${cohort.en}. The points that are left stay the same.`,
     `SQL ändert einen Tag, den es schon gezeigt hat: den ${date.de} in der Kohorte vom ${cohort.de}. Die übrigen Punkte bleiben gleich.`,
     `SQL daha önce gösterdiği bir günü değiştiriyor: ${cohort.tr} kohortunda ${date.tr}. Kalan puan aynı kalıyor.`);
-  return t(`SQL changes a day that it has shown before: the cohort of ${cohort.en} has ${left} instead of ${row.net_points} points left from ${date.en}.`,
-    `SQL ändert einen Tag, den es schon gezeigt hat: Der Kohorte vom ${cohort.de} bleiben vom ${date.de} noch ${left} statt ${row.net_points} Punkte.`,
-    `SQL daha önce gösterdiği bir günü değiştiriyor: ${cohort.tr} kohortunun ${date.tr} gününden kalan puanı ${row.net_points} değil, ${left}.`);
+  return t(`SQL changes a day that it has shown before: the cohort of ${cohort.en} has ${is} instead of ${was} points left from ${date.en}.`,
+    `SQL ändert einen Tag, den es schon gezeigt hat: Der Kohorte vom ${cohort.de} bleiben vom ${date.de} noch ${is} statt ${was} Punkte.`,
+    `SQL daha önce gösterdiği bir günü değiştiriyor: ${cohort.tr} kohortunun ${date.tr} gününden kalan puanı ${was} değil, ${is}.`);
 }
-function compared({sql,total,file}){
-  if(!file.rows)return t('Nobody can read the file.','Die Datei kann niemand lesen.','Dosyayı kimse okuyamıyor.');
-  const count=apart(sql,file.rows).length, sums=unlikeSums(total,totals(file.rows)).length;
+function compared(step){
+  if(!step.file.rows)return t('Nobody can read the file.','Die Datei kann niemand lesen.','Dosyayı kimse okuyamıyor.');
+  const {days,cohorts}=between(step), count=days.length, sums=cohorts.length;
   return !count?sums?t(`The file has the same days, but SQL reports other totals for ${sums} ${sums===1?'cohort':'cohorts'}.`,`Die Datei hat dieselben Tage, aber SQL meldet für ${sums} ${sums===1?'Kohorte':'Kohorten'} andere Summen.`,`Dosyada günler aynı, ama SQL ${sums} kohort için başka toplam veriyor.`):
     t('The file says the same.','Die Datei sagt dasselbe.','Dosya da aynısını söylüyor.'):
     t(`The file differs from SQL in ${count} ${count===1?'cell':'cells'}.`,`Die Datei weicht in ${count} ${count===1?'Feld':'Feldern'} von SQL ab.`,`Dosya ${count} hücrede SQL’den farklı.`);
@@ -186,8 +197,8 @@ export function told(all,index){
 }
 
 /** Questions that a team can ask although nobody hands it the right numbers, and what they find after the last build. */
-export function answers({build:{failed_tests:failed},sql,total,file}){
-  const count=file.rows?apart(sql,file.rows).length:0, sums=file.rows?unlikeSums(total,totals(file.rows)).length:0, test=(name,fine,problem)=>failed.includes(name)?{ok:false,text:problem}:{ok:true,text:fine};
+export function answers(step){
+  const {build:{failed_tests:failed},file}=step, {days,cohorts}=between(step), count=days.length, sums=cohorts.length, test=(name,fine,problem)=>failed.includes(name)?{ok:false,text:problem}:{ok:true,text:fine};
   return [
     [t('Do SQL and the file say the same?','Sagen SQL und die Datei dasselbe?','SQL ile dosya aynı şeyi mi söylüyor?'),
       !file.rows?{ok:false,text:t('The file cannot be read','Die Datei ist nicht lesbar','Dosya okunamıyor')}:
@@ -209,15 +220,16 @@ export function lesson(run){
   const others=last.build.failed_tests.filter(name=>!ASKED.includes(name)).join(', ');
   if(!noticed&&others)return glue(found==='right'?t('Both reports fit the raw rows. ','Beide Berichte passen zu den Rohdaten. ','İki rapor da ham satırlara uyuyor. '):'',
     t(`Only another test of the project finds a problem: ${others}.`,`Nur ein anderer Test des Projekts findet ein Problem: ${others}.`,`Yalnızca projenin başka bir testi sorun buluyor: ${others}.`));
-  return others?glue(meaning(found,noticed,compare.ok),' ',t(`Another test of the project fails as well: ${others}.`,`Ein anderer Test des Projekts schlägt auch fehl: ${others}.`,`Projenin başka bir testi de başarısız: ${others}.`)):meaning(found,noticed,compare.ok);
+  return others?glue(meaning(found,noticed,compare.ok,true),' ',t(`Another test of the project fails as well: ${others}.`,`Ein anderer Test des Projekts schlägt auch fehl: ${others}.`,`Projenin başka bir testi de başarısız: ${others}.`)):meaning(found,noticed,compare.ok,false);
 }
-function meaning(found,noticed,agree){
+function meaning(found,noticed,agree,others){
   if(found==='right')return noticed?t('Something is noticed although both reports are right.','Etwas fällt auf, obwohl beide Berichte stimmen.','İki rapor da doğru olduğu hâlde bir şey göze çarpıyor.'):
     t('Nothing is noticed, and nothing is wrong.','Nichts fällt auf, und nichts ist falsch.','Hiçbir şey göze çarpmıyor, yanlış olan da yok.');
   if(!noticed)return t('Nobody would have noticed.','Das hätte niemand bemerkt.','Bunu kimse fark etmezdi.');
-  if(agree)return t('Comparing the two reports finds nothing, because both read the same definition and make the same mistake. Only the questions about the star schema find it.',
-    'Der Vergleich der beiden Berichte findet nichts, denn beide lesen dieselbe Definition und machen denselben Fehler. Nur die Fragen an das Sternschema finden ihn.',
-    'İki raporu karşılaştırmak bir şey bulmuyor, çünkü ikisi de aynı tanımı okuyor ve aynı hatayı yapıyor. Hatayı yalnızca yıldız şemaya sorulan sorular buluyor.');
+  if(agree)return glue(found==='sql'?t('Comparing the two reports finds nothing, although SQL has a mistake that the file does not have.','Der Vergleich der beiden Berichte findet nichts, obwohl SQL einen Fehler hat, den die Datei nicht hat.','İki raporu karşılaştırmak bir şey bulmuyor, oysa SQL’de dosyada olmayan bir hata var.'):
+    t('Comparing the two reports finds nothing, because both read the same definition and make the same mistake.','Der Vergleich der beiden Berichte findet nichts, denn beide lesen dieselbe Definition und machen denselben Fehler.','İki raporu karşılaştırmak bir şey bulmuyor, çünkü ikisi de aynı tanımı okuyor ve aynı hatayı yapıyor.'),' ',
+  others?t('The questions about the star schema find it.','Die Fragen an das Sternschema finden ihn.','Hatayı yıldız şemaya sorulan sorular buluyor.'):
+    t('Only the questions about the star schema find it.','Nur die Fragen an das Sternschema finden ihn.','Hatayı yalnızca yıldız şemaya sorulan sorular buluyor.'));
   if(found==='sql')return t('The comparison finds a difference, and this time SQL is wrong and not the file.','Der Vergleich findet einen Unterschied, und diesmal ist SQL falsch und nicht die Datei.','Karşılaştırma bir fark buluyor ve bu kez yanlış olan dosya değil, SQL.');
   return found==='file'?t('The comparison is enough here, because only the file is wrong.','Hier reicht der Vergleich, denn nur die Datei ist falsch.','Burada karşılaştırma yetiyor, çünkü yalnızca dosya yanlış.'):
     t('The comparison finds a difference. But both reports are wrong, so repairing the file would not be enough.','Der Vergleich findet einen Unterschied. Aber beide Berichte sind falsch, darum würde es nicht reichen, die Datei zu reparieren.',
@@ -280,7 +292,7 @@ export function check({columns,rows},right){
   // The values come as text. JavaScript would read an empty one as 0.
   const number=value=>/^-?\d+(\.\d+)?$/.test(value)?Number(value):NaN;
   const found=rows.map(row=>Object.fromEntries(columns.map((name,index)=>[name,name==='cohort_day'?String(row[index]):number(row[index])])));
-  const wrong=apart(found,right).length;
+  const [mine,theirs]=[found,right].map(byPlace), wrong=apart(found,right).reduce((count,name)=>count+alone(mine.get(name),theirs.get(name)),0);
   return wrong?{ok:false,text:t(`${wrong} ${wrong===1?'row is':'rows are'} not right yet.`,`${wrong} ${wrong===1?'Zeile stimmt':'Zeilen stimmen'} noch nicht.`,`${wrong} satır henüz doğru değil.`)}:
     {ok:true,text:right.length===1?t('The only row is right.','Die einzige Zeile stimmt.','Tek satır doğru.'):t(`Every one of the ${right.length} rows is right.`,`Jede der ${right.length} Zeilen stimmt.`,`${right.length} satırın hepsi doğru.`)};
 }

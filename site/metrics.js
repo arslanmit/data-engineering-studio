@@ -143,7 +143,7 @@ function result(guess){
     if(!row)return make('td',glue(lost?'✗ ':'',rows?t('not there','fehlt','yok'):t('not readable','nicht lesbar','okunamıyor')),lost?'bad':'');
     const each=ratio(row.net_points_per_player), fine=!truth||!unlike([row,...more],[truth]).length;
     const item=make('td',undefined,truth?fine?'good':'bad':'');
-    item.append(make('span',glue(fine?'':'✗ ',...more.flatMap(other=>[points(other.net_points),' + ']),points(row.net_points))),
+    item.append(make('span',glue(fine?'':'✗ ',points(row.net_points),...more.flatMap(other=>[' + ',points(other.net_points)]))),
       make('small',more.length?t(`in ${more.length+1} rows`,`in ${more.length+1} Zeilen`,`${more.length+1} satırda`):t(`${each.en} per player`,`${each.de} je Spieler`,`oyuncu başına ${each.tr}`)));
     return item;
   };

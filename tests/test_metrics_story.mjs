@@ -6,7 +6,7 @@ import {existsSync} from 'node:fs';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import * as story from '../site/metrics-story.js';
-import {CASES,OUTCOMES,apart,arrivals,cause,check,day,designMap,grids,hidden,later,original,outcome,points,query,ratio,recorded,steps,tables,totals,unlike} from '../site/metrics-story.js';
+import {CASES,OUTCOMES,apart,arrivals,between,cause,check,day,designMap,grids,hidden,later,original,outcome,points,query,ratio,recorded,steps,tables,totals,unlike} from '../site/metrics-story.js';
 import {OFFERED} from '../site/languages.js';
 
 const root=fileURLToPath(new URL('..',import.meta.url)), local=root+'.venv/bin/python';
@@ -40,14 +40,16 @@ test('every recorded choice can be told, and its verdict is the one of the host'
       assert.equal(text.includes('The file says the same.'),!step.file.differences.length,name);
       assert.equal(/changes|disappear/.test(text),index>0&&[...run.steps[index-1].sql].some(row=>!step.sql.some(now=>now.cohort_day===row.cohort_day&&now.day_number===row.day_number&&now.net_points===row.net_points&&now.awards===row.awards)),name+text);
     });
-    // The page compares the reports itself. The reconciliation of the project names the same days.
-    assert.deepEqual(new Set(apart(last.sql,last.file.rows)),new Set(last.file.differences.filter(row=>row.day_number!==null).map(row=>`${row.cohort_day}/${row.day_number}`)),name);
+    // The page compares the reports itself. The reconciliation of the project names the same days and cohorts.
+    const {days,cohorts}=between(last), named=last.file.differences.map(({cohort_day,day_number})=>day_number===null?cohort_day:`${cohort_day}/${day_number}`);
+    assert.deepEqual(new Set([...days,...cohorts]),new Set(named),name);
     assert.deepEqual(unlike(last.total,totals(last.sql)),[],name+': no design of the exercise reports other totals than its days');
     const [compare,...tests]=answers(last);
     assert.equal(compare[1].ok,!last.file.differences.length,name);
     // One more test fails with some designs. No question asks for it, because the others have found the mistake already.
     assert.equal(tests.filter(([,{ok}])=>!ok).length,last.build.failed_tests.filter(test=>test!=='each_day_shows_its_awards').length,name);
     assert.equal(answers(last).every(([,{ok}])=>ok),found==='right',name+': a wrong report must be noticed, and a right one never');
+    assert.doesNotMatch(lesson(run),/Only the questions.*Another test/,name+': it is not only the questions if another test finds the mistake as well');
     assert.doesNotMatch([lesson(run),...decisions(run).flat(),...answers(last).flat().map(part=>part.text??part)].join(' '),ODD,name);
   }
   assert.deepEqual(seen,{right:51,file:29,both:29,apart:19});
@@ -92,6 +94,69 @@ test('SQL can report a wrong total although each of its days is right',()=>{
   assert.deepEqual([unlike(third,[{...third[0],net_points_per_player:3.3333333333333335+4e-16}]),unlike(third,[{...third[0],net_points_per_player:3.33}])],[[],['2026-01-04']]);
 });
 
+test('the page compares two reports as the project does',()=>{
+  // Small tables. A day or a total of SQL can be missing, stand there twice or hold no number.
+  const cases=python(`import json, random
+from metrics.reconcile import NUMBERS, differences
+rng, cases = random.Random(7), []
+def changed(rows):
+    kind, place = rng.choice(["same", "same", "lost", "equal", "other", "number", "empty"]), rng.randrange(len(rows))
+    row, metric = rows[place], rng.choice(NUMBERS)
+    other = {**row, metric: None if kind == "empty" else (row[metric] or 0) + 1}
+    return [*rows[:place], *{"same": [row], "lost": [], "equal": [row, row], "other": [other, row]}.get(kind, [other]), *rows[place + 1:]]
+for _ in range(400):
+    file = [{"cohort_day": f"2026-01-0{cohort}", "day_number": day, **{metric: rng.randrange(3) for metric in NUMBERS}}
+            for cohort in (4, 5) for day in range(3) if rng.random() < .7] or [{"cohort_day": "2026-01-04", "day_number": 0, **dict.fromkeys(NUMBERS, 1)}]
+    totals = []
+    for cohort in sorted({row["cohort_day"] for row in file}):
+        rows = [row for row in file if row["cohort_day"] == cohort]
+        first = [row["players"] for row in rows if row["day_number"] == 0]
+        totals.append({"cohort_day": cohort, **{metric: sum(row[metric] for row in rows) for metric in NUMBERS}, "players": sum(first) if first else None})
+    report = {"cohort_day": changed(file), "cohort_total": changed(totals)}
+    names = {row["cohort_day"] if row["day_number"] is None else f"{row['cohort_day']}/{row['day_number']}" for row in differences(report, file)}
+    cases.append({"report": report, "rows": file, "names": sorted(names)})
+print(json.dumps(cases))`);
+  for(const {report:{cohort_day,cohort_total},rows,names} of cases){
+    const {days,cohorts}=between({sql:cohort_day,total:cohort_total,file:{rows}});
+    assert.deepEqual([...days,...cohorts].sort(),names,JSON.stringify([cohort_day,cohort_total,rows]));
+  }
+  const quiet=cases.filter(({names})=>!names.length).length;
+  assert.ok(quiet>50&&quiet<350,`${quiet} of 400 pairs of reports agree`);
+});
+
+test('a name that stands there twice counts once',()=>{
+  const change=(index,edit)=>{const run=structuredClone(at({}));edit(run.steps[index]);return run;};
+  for(const place of [0,1]){
+    const run=change(3,step=>step.total.splice(place,0,{...step.total[0],net_points:12})), last=run.steps[3];
+    assert.deepEqual([outcome(last),story.unlikeSums(last.total,last.right.cohort_total),answers(last)[0][1].text],['sql',['2026-01-04'],'The same on every day, but the totals of 1 cohort differ']);
+    assert.match(told(run.steps,3),/SQL reports other totals for 1 cohort\.$/);
+  }
+  // The comparison puts each number of SQL beside the one of the file, so it overlooks an equal row. A test of the project does not.
+  const equal=change(3,step=>{step.total.push(step.total[0]);step.build.failed_tests=['unique_cohort_total_cohort_day'];}), {build}=equal.steps[3];
+  assert.deepEqual([outcome(equal.steps[3]),answers(equal.steps[3])[0][1].text],['sql','The same on every day and in every total']);
+  assert.match(told(equal.steps,3),/The file says the same\.$/);
+  assert.equal(lesson(equal),'Only another test of the project finds a problem: unique_cohort_total_cohort_day.');
+  build.failed_tests.push('cohorts_add_up');
+  assert.equal(lesson(equal),'Comparing the two reports finds nothing, although SQL has a mistake that the file does not have. The questions about the star schema find it. Another test of the project fails as well: unique_cohort_total_cohort_day.');
+  build.failed_tests.shift();
+  assert.match(lesson(equal),/Only the questions about the star schema find it\.$/);
+  // The table shows both rows of a day, and the sentence says the same.
+  const split=change(2,({sql})=>sql.push({...sql.find(row=>row.cohort_day==='2026-01-05'),net_points:99})), [,cohort]=grids(split.steps,2).reports[0].cohorts;
+  assert.deepEqual([apart(split.steps[2].sql,split.steps[2].right.cohort_day),cohort.cells.find(cell=>cell).rows.map(row=>row.net_points)],[['2026-01-05/0'],[22,99]]);
+  assert.match(told(split.steps,2),/the cohort of 5 January has 22 \+ 99 instead of 22 points left from 5 January\. The file differs from SQL in 1 cell\.$/);
+});
+
+test('two reports that lost the same first day agree',()=>{
+  const run=structuredClone(at({})), last=run.steps[3], [first]=last.sql;
+  for(const rows of [last.sql,last.file.rows])rows.shift();
+  Object.assign(last.total[0],{players:null,net_points_per_player:null},Object.fromEntries(['awards','gross_points','refunded_points','net_points'].map(name=>[name,last.total[0][name]-first[name]])));
+  last.build.failed_tests=['cohorts_add_up'];
+  // Nobody knows the size of that cohort any more, and an unknown number is not 0.
+  assert.deepEqual(totals(last.file.rows)[0],last.total[0]);
+  assert.deepEqual([outcome(last),answers(last)[0][1].text,grids(run.steps,3).reports.map(({cohorts:[{players}]})=>players)],['both','The same on every day and in every total',[undefined,undefined]]);
+  assert.match(lesson(run),/^Comparing the two reports finds nothing, because both read the same definition.*Only the questions/);
+});
+
 test('unsafe choices are blamed for what they do, and only then',()=>{
   const said=change=>{const run=at(change);return decisions(run).map(([,text])=>text).join(' ')+' '+lesson(run);};
   for(const [change,words,surprise] of [
@@ -121,6 +186,8 @@ test('a total can hide wrong days',()=>{
   assert.deepEqual(last.total.map(row=>row.net_points),last.right.cohort_total.map(row=>row.net_points));
   assert.deepEqual(apart(last.sql,last.right.cohort_day).sort(),['2026-01-04/0','2026-01-04/4']);
   assert.ok(hidden(last)&&!hidden(at({}).steps.at(-1))&&!hidden(at({refunds:'join_first'}).steps.at(-1)));
+  // Two totals for one cohort do not look right, even if both are.
+  assert.ok(!hidden({...last,file:{...last.file,rows:null},total:[...last.total,last.total[0]]}));
 });
 
 test('both tables keep their rows and columns, and mark what is new, different and wrong',()=>{
@@ -255,7 +322,7 @@ test('an own query is judged by its rows',()=>{
   assert.deepEqual(say({columns,rows:rows.toReversed()}),{ok:true,text:'Every one of the 7 rows is right.'});
   assert.equal(say({columns:[...columns,'more'].toReversed(),rows:rows.map(row=>[...row,'x'].toReversed())}).ok,true);
   assert.deepEqual(say({columns,rows:rows.slice(1)}),{ok:false,text:'1 row is not right yet.'});
-  assert.equal(say({columns,rows:[...rows,rows[0]]}).ok,false);
+  assert.deepEqual(say({columns,rows:[...rows,rows[0],rows[0]]}),{ok:false,text:'2 rows are not right yet.'});
   assert.equal(say({columns,rows:[]}).text,'7 rows are not right yet.');
   for(const nothing of [null,'','  ','0x0','false'])assert.equal(say({columns,rows:rows.map(row=>row.map(value=>value==='0'?nothing:value))}).ok,false,`${nothing} is no zero`);
   assert.equal(say({columns,rows:rows.map(row=>row.map((value,index)=>index?value+'.00':value))}).ok,true,'DuckDB writes decimals this way');
@@ -271,7 +338,7 @@ test('every sentence of the tests above has a twin in each language, without an 
   english(OUTCOMES);
   assert.ok(twins.size>60,`only ${twins.size} sentences`);
   // Names of awards and tools are the same in each language, and engineers use some English words in German as well.
-  const names='a b c d f g h i j sql utc dbt istanbul cohort_day day_number each_day_shows_its_awards refunds_fit_their_awards ratios_come_from_the_totals',more={de:'an build builds cast computer definition hat in join load loads problem session so test was',tr:'an on'};
+  const names='a b c d f g h i j sql utc dbt istanbul cohort_day day_number each_day_shows_its_awards refunds_fit_their_awards ratios_come_from_the_totals unique_cohort_total_cohort_day',more={de:'an build builds cast computer definition hat in join load loads problem session so test was',tr:'an on'};
   const words=text=>text.toLowerCase().match(/[\p{L}_]+/gu)??[];
   for(const code of OFFERED.slice(1)){
     const same=new Set(`${names} ${more[code]??''}`.split(' '));
