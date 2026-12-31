@@ -1,0 +1,242 @@
+/* Turn the reports of one run into tables and sentences, in each language. Nothing here touches the document, so Node can test it. */
+import {every,glue,LANGUAGES,t} from './languages.js';
+
+export const METRICS=['players','awards','gross_points','refunded_points','net_points'];
+export const OUTCOMES={
+  right:t('Both reports are right','Beide Berichte stimmen','İki rapor da doğru'),
+  file:t('Only SQL is right','Nur SQL stimmt','Yalnızca SQL doğru'),
+  both:t('Both are wrong, and they agree','Beide sind falsch und trotzdem gleich','İkisi de yanlış ama birbirini tutuyor'),
+  apart:t('Both are wrong, and they differ','Beide sind falsch und verschieden','İkisi de yanlış ve birbirini tutmuyor'),
+  sql:t('Only the file is right','Nur die Datei stimmt','Yalnızca dosya doğru'),
+};
+/* The ways in which the refunds can arrive, in the order in which the check has recorded them. */
+export const CASES=[[true,true],[true,false],[false,true],[false,false]];
+export const isDay=value=>/^\d{4}-\d\d-\d\d$/.test(value);
+const month=(date,code,style)=>date.toLocaleDateString(LANGUAGES[code].locale,{month:style,timeZone:'UTC'});
+/** "4 January". Whatever is no day stays as it is, because a learner can change the program. */
+export const day=(value,style='long')=>!isDay(value)?every(()=>String(value??'–')):every(code=>{
+  const date=new Date(value+'T00:00:00Z');
+  return `${date.getUTCDate()}${code==='de'?'.':''} ${month(date,code,style)}`;
+});
+export const later=(value,days)=>{
+  if(!isDay(value)||!Number.isInteger(days))return value;
+  const date=new Date(value+'T00:00:00Z');
+  date.setUTCDate(date.getUTCDate()+days);
+  return Number.isNaN(date.getTime())?value:date.toISOString().slice(0,10);
+};
+const plural=(count,en,de,tr)=>t(`${count} ${count===1?en[0]:en[1]}`,`${count} ${count===1?de[0]:de[1]}`,`${count} ${tr}`);
+export const points=value=>plural(value,['point','points'],['Punkt','Punkte'],'puan');
+/** At most two digits behind the point, in the way of each language. */
+export const ratio=value=>typeof value!=='number'?every(()=>'–'):every(code=>value.toLocaleString(LANGUAGES[code].locale,{maximumFractionDigits:2}));
+
+/* ---------- Runs ---------- */
+
+/** The evidence stores equal rows once, see pack() in metrics/acceptance.py. */
+export function recorded({evidence:{pool,designs},cases,read},request){
+  const {attempt,datasets}=designs.find(({request:r})=>r.day===request.day&&r.refunds===request.refunds), rows=number=>pool[number].map(place=>pool[place]);
+  const number=CASES.findIndex(([split,late])=>split===request.split_refund&&late===request.late_refund), {builds:right,...raw}=cases[number];
+  return {request,attempt,...raw,steps:[0,1,2+2*number,3+2*number].map((step,index)=>{
+    const {cohort_day,cohort_total}=datasets.reports[step], file=datasets.exports.find(row=>row.step===step+1&&row.clock===request.clock&&row.export===request.export);
+    return {build:datasets.builds[step],sql:rows(cohort_day),total:rows(cohort_total),right:right[index],
+      file:{...read[file.text],text:pool[file.text],differences:rows(file.differences)}};
+  })};
+}
+/** The same for a run on this computer. The host has judged it, see MetricsLab in metrics/lab.py. */
+export function steps({builds,reports,exports},judged){
+  return builds.map((build,index)=>{
+    const file=exports.find(row=>row.step===build.step), right=judged.builds[index];
+    return {build,sql:reports[index].cohort_day,total:reports[index].cohort_total,right,file:{...right.files[0],text:file.text,differences:file.differences}};
+  });
+}
+/** Whether a run used the program and the input of the exercise. Otherwise its explanations do not apply. */
+export const original=({attempt:{manifest:{code,input}}},{manifest})=>code.digest===manifest.code.digest&&input.digest===manifest.input.digest;
+
+const place=({cohort_day,day_number})=>`${cohort_day}/${day_number}`;
+const byPlace=rows=>new Map((rows||[]).map(row=>[place(row),row]));
+const same=(one,other)=>METRICS.every(name=>one?.[name]===other?.[name]);
+/** The days on which two reports say something else. */
+export const apart=(one,other)=>{
+  const [first,second]=[byPlace(one),byPlace(other)];
+  return [...new Set([...first.keys(),...second.keys()])].filter(name=>!same(first.get(name),second.get(name)));
+};
+export function outcome({sql,file,right:{cohort_day:right}}){
+  const wrong=[sql,file.rows].map(rows=>!rows||apart(rows,right).length>0);
+  return wrong[0]?!wrong[1]?'sql':file.rows&&!apart(sql,file.rows).length?'both':'apart':wrong[1]?'file':'right';
+}
+
+/** What a report adds up to. The players of day 0 are the size of the cohort. */
+export function totals(rows){
+  const found=new Map();
+  for(const row of rows||[]){
+    const total=found.get(row.cohort_day)||{cohort_day:row.cohort_day,players:0,net_points:0};
+    total.net_points+=row.net_points;
+    if(row.day_number===0)total.players+=row.players;
+    found.set(row.cohort_day,total);
+  }
+  return [...found.values()].sort((a,b)=>a.cohort_day<b.cohort_day?-1:1);
+}
+
+/** Whether a cohort has the right total although some of its days are wrong. */
+export const hidden=({sql,file,right:{cohort_day:right}})=>[sql,file.rows].some(rows=>rows&&totals(right).some(total=>{
+  const mine=rows.filter(row=>row.cohort_day===total.cohort_day);
+  return totals(mine)[0]?.net_points===total.net_points&&apart(mine,right.filter(row=>row.cohort_day===total.cohort_day)).length>0;
+}));
+
+/* ---------- The two tables ---------- */
+
+/**
+ * Both reports after one build, with a row for each cohort and a column for each calendar day. All builds of a run share the
+ * rows and columns, so nothing moves from one step to the next.
+ */
+export function grids(all,index){
+  const rows=all.flatMap(({sql,file,right})=>[...sql,...(file.rows||[]),...right.cohort_day]);
+  const cohorts=[...new Set(rows.map(({cohort_day})=>cohort_day))].sort(), days=[...new Set(rows.map(row=>later(row.cohort_day,row.day_number)))].sort();
+  const read=(step,name)=>byPlace(name==='sql'?step?.sql:step?.file.rows), step=all[index], right=byPlace(step.right.cohort_day);
+  return {days,reports:['sql','file'].map(name=>{
+    const now=read(step,name), before=read(all[index-1],name), other=read(step,name==='sql'?'file':'sql');
+    return {name,cohorts:cohorts.map(cohort=>{
+      const cells=days.map(date=>{
+        const found=[...now.values()].find(row=>row.cohort_day===cohort&&later(cohort,row.day_number)===date);
+        const number=found?.day_number??[...other.values(),...right.values(),...before.values()].find(row=>row.cohort_day===cohort&&later(cohort,row.day_number)===date)?.day_number;
+        if(number===undefined)return null;
+        const key=`${cohort}/${number}`;
+        return {number,row:found,fresh:Boolean(found)&&!same(found,before.get(key)),differs:!same(found,other.get(key)),wrong:!same(found,right.get(key))};
+      });
+      return {cohort,players:now.get(`${cohort}/0`)?.players,cells};
+    })};
+  })};
+}
+
+/** The awards and refunds that a build finds in its loads. */
+export function arrivals({fct_award,refund},all,index){
+  const {first_load,last_load}=all[index].build, inside=({load})=>load>=first_load&&load<=last_load;
+  return {first_load,last_load,awards:fct_award.filter(inside),refunds:refund.filter(inside)};
+}
+
+/* ---------- Sentences ---------- */
+
+export const NOTHING=every(()=>'');
+export const list=names=>{
+  const joined=and=>names.length<2?names.join():names.slice(0,-1).join(', ')+and+names.at(-1);
+  return t(joined(' and '),joined(' und '),joined(' ve '));
+};
+const pick=(words,code)=>words[code]??words.en;
+
+function changed(all,index){
+  const before=byPlace(all[index-1].sql), now=byPlace(all[index].sql), older=[...before].filter(([name,row])=>!same(row,now.get(name)));
+  if(!older.length)return t('In SQL, only new days are added.','In SQL kommen nur neue Tage dazu.','SQL’de yalnızca yeni günler ekleniyor.');
+  const gone=[...new Set([...before.values()].map(row=>row.cohort_day))].filter(cohort=>![...now.values()].some(row=>row.cohort_day===cohort));
+  if(gone.length){
+    const names=every(code=>pick(list(gone.map(cohort=>day(cohort)[code])),code));
+    return gone.length===1?t(`The cohort of ${names.en} disappears from SQL.`,`Die Kohorte vom ${names.de} verschwindet aus SQL.`,`${names.tr} kohortu SQL’den kayboluyor.`):
+      t(`The cohorts of ${names.en} disappear from SQL.`,`Die Kohorten vom ${names.de} verschwinden aus SQL.`,`${names.tr} kohortları SQL’den kayboluyor.`);
+  }
+  if(older.length>1)return t(`SQL changes ${older.length} days that it has shown before.`,`SQL ändert ${older.length} Tage, die es schon gezeigt hat.`,`SQL daha önce gösterdiği ${older.length} günü değiştiriyor.`);
+  const [[name,row]]=older, cohort=day(row.cohort_day), date=day(later(row.cohort_day,row.day_number)), left=now.get(name)?.net_points??0;
+  return t(`SQL changes a day that it has shown before: the cohort of ${cohort.en} has ${left} instead of ${row.net_points} points left from ${date.en}.`,
+    `SQL ändert einen Tag, den es schon gezeigt hat: Der Kohorte vom ${cohort.de} bleiben vom ${date.de} noch ${left} statt ${row.net_points} Punkte.`,
+    `SQL daha önce gösterdiği bir günü değiştiriyor: ${cohort.tr} kohortunun ${date.tr} gününden kalan puanı ${row.net_points} değil, ${left}.`);
+}
+function compared({sql,file}){
+  if(!file.rows)return t('Nobody can read the file.','Die Datei kann niemand lesen.','Dosyayı kimse okuyamıyor.');
+  const count=apart(sql,file.rows).length;
+  return !count?t('The file says the same.','Die Datei sagt dasselbe.','Dosya da aynısını söylüyor.'):
+    t(`The file differs from SQL on ${count} ${count===1?'day':'days'}.`,`Die Datei weicht an ${count} ${count===1?'Tag':'Tagen'} von SQL ab.`,`Dosya ${count} günde SQL’den farklı.`);
+}
+/** One step in a few sentences: what the build reads, what it changes in SQL, and whether the file says the same. */
+export function told(all,index){
+  const {build}=all[index], {build:number,first_load:a,last_load:b}=build;
+  const reads=a===b?t(`Build ${number} reads load ${a}.`,`Build ${number} liest Load ${a}.`,`${number}. derleme ${a} numaralı yüklemeyi okuyor.`):
+    t(`Build ${number} reads loads ${a} to ${b}.`,`Build ${number} liest die Loads ${a} bis ${b}.`,`${number}. derleme ${a}–${b} numaralı yüklemeleri okuyor.`);
+  const change=index?changed(all,index):t('Both reports show these cohorts for the first time.','Beide Berichte zeigen diese Kohorten zum ersten Mal.','İki rapor bu kohortları ilk kez gösteriyor.');
+  return glue(reads,' ',change,' ',compared(all[index]));
+}
+
+/** Questions that a team can ask although nobody hands it the right numbers, and what they find after the last build. */
+export function answers({build:{failed_tests:failed},sql,file}){
+  const count=file.rows?apart(sql,file.rows).length:0, test=(name,fine,problem)=>failed.includes(name)?{ok:false,text:problem}:{ok:true,text:fine};
+  return [
+    [t('Do SQL and the file say the same?','Sagen SQL und die Datei dasselbe?','SQL ile dosya aynı şeyi mi söylüyor?'),
+      !file.rows?{ok:false,text:t('The file cannot be read','Die Datei ist nicht lesbar','Dosya okunamıyor')}:
+        count?{ok:false,text:t(`They differ on ${count} ${count===1?'day':'days'}`,`Sie unterscheiden sich an ${count} ${count===1?'Tag':'Tagen'}`,`${count} günde farklılar`)}:
+          {ok:true,text:t('The same on every day','An jedem Tag dasselbe','Her gün aynı')}],
+    [t('Does SQL hold every award and every refund once?','Steht jede Belohnung und jede Erstattung genau einmal in SQL?','SQL’de her ödül ve her iade tam bir kez mi var?'),
+      test('cohorts_add_up',t('The sums fit the star schema','Die Summen passen zum Sternschema','Toplamlar yıldız şemaya uyuyor'),t('The sums do not fit the star schema','Die Summen passen nicht zum Sternschema','Toplamlar yıldız şemaya uymuyor'))],
+    [t('Does every player belong to the cohort of the first award?','Gehört jeder Spieler zur Kohorte seiner ersten Belohnung?','Her oyuncu ilk ödülünün kohortunda mı?'),
+      test('cohorts_start_with_the_first_award',t('Every player does','Ja, jeder','Evet, hepsi'),t('A cohort has other players than it should','Eine Kohorte hat andere Spieler, als sie haben sollte','Bir kohortun oyuncuları olması gerekenden farklı'))],
+    [t('Does every refund stay on the day of its award?','Bleibt jede Erstattung am Tag ihrer Belohnung?','Her iade ödülünün gününde mi?'),
+      test('refunds_stay_on_the_day_of_their_award',t('Every refund does','Ja, jede','Evet, hepsi'),t('A day has other refunds than its awards','Die Erstattungen eines Tages gehören nicht zu seinen Belohnungen','Bir günün iadeleri o günün ödüllerine ait değil'))],
+  ];
+}
+/** What the four answers mean together. */
+export function lesson(run){
+  const last=run.steps.at(-1), found=outcome(last), noticed=answers(last).filter(([,{ok}])=>!ok).length, [compare]=answers(last)[0].slice(1);
+  if(found==='right')return noticed?t('Something is noticed although both reports are right.','Etwas fällt auf, obwohl beide Berichte stimmen.','İki rapor da doğru olduğu hâlde bir şey göze çarpıyor.'):
+    t('Nothing is noticed, and nothing is wrong.','Nichts fällt auf, und nichts ist falsch.','Hiçbir şey göze çarpmıyor, yanlış olan da yok.');
+  if(!noticed)return t('Nobody would have noticed.','Das hätte niemand bemerkt.','Bunu kimse fark etmezdi.');
+  if(compare.ok)return t('Comparing the two reports finds nothing, because both read the same definition and make the same mistake. Only the questions about the star schema find it.',
+    'Der Vergleich der beiden Berichte findet nichts, denn beide lesen dieselbe Definition und machen denselben Fehler. Nur die Fragen an das Sternschema finden ihn.',
+    'İki raporu karşılaştırmak bir şey bulmuyor, çünkü ikisi de aynı tanımı okuyor ve aynı hatayı yapıyor. Hatayı yalnızca yıldız şemaya sorulan sorular buluyor.');
+  return noticed===1?t('The comparison is enough here, because only the file is wrong.','Hier reicht der Vergleich, denn nur die Datei ist falsch.','Burada karşılaştırma yetiyor, çünkü yalnızca dosya yanlış.'):
+    t('The comparison finds a difference. But both reports are wrong, so repairing the file would not be enough.','Der Vergleich findet einen Unterschied. Aber beide Berichte sind falsch, darum würde es nicht reichen, die Datei zu reparieren.',
+      'Karşılaştırma bir fark buluyor. Ama iki rapor da yanlış, bu yüzden yalnızca dosyayı onarmak yetmezdi.');
+}
+
+/** What each decision has cost, or why nobody has noticed it yet. Only for the original exercise. */
+export function decisions({request:{day:zone,refunds,export:mode,clock,split_refund:split,late_refund:late}}){
+  const away=clock==='istanbul';
+  return [
+    zone==='utc'?[t('UTC day','UTC-Tag','UTC günü'),t('The day of an award does not depend on the computer that asks. Award D from 23:59:30 stays on 4 January.','Der Tag einer Belohnung hängt nicht vom Computer ab, der fragt. Belohnung D von 23:59:30 bleibt am 4. Januar.','Ödülün günü, soran bilgisayara bağlı değil. 23:59:30’daki D ödülü 4 Ocak’ta kalıyor.')]:
+      [t('Day of the session','Tag der Session','Oturumun günü'),away?t('The expression names UTC, but the cast asks the computer for its own day. In Istanbul it is already 02:59:30 on 5 January. So award D changes its day in the file, and player 5 changes the cohort.','Der Ausdruck nennt UTC, aber der Cast fragt den Computer nach seinem eigenen Tag. In Istanbul ist es schon der 5. Januar, 02:59:30. Darum wechselt Belohnung D in der Datei den Tag und Spieler 5 die Kohorte.','İfadede UTC yazıyor, ama tarihe çevirme işlemi bilgisayara kendi gününü soruyor. İstanbul’da saat artık 5 Ocak 02:59:30. Bu yüzden dosyada D ödülünün günü, 5 numaralı oyuncunun da kohortu değişiyor.'):
+        t('The expression gives the day of the computer that asks. Today this computer runs on UTC, so nobody notices.','Der Ausdruck liefert den Tag des Computers, der fragt. Heute läuft dieser Computer mit UTC, darum bemerkt es niemand.','İfade, soran bilgisayarın gününü veriyor. Bugün o bilgisayar UTC ile çalıştığı için kimse fark etmiyor.')],
+    {
+      award_day:[t('Refund on the day of its award','Erstattung am Tag der Belohnung','İade ödülünün gününde'),late?t('The refund of award D arrives four days late and still lowers 4 January. An old report has to change.','Die Erstattung von Belohnung D kommt vier Tage zu spät und senkt trotzdem den 4. Januar. Ein alter Bericht muss sich ändern.','D ödülünün iadesi dört gün geç geliyor ve yine de 4 Ocak’ı düşürüyor. Eski bir raporun değişmesi gerekiyor.'):t('Every refund lowers the day on which its award was earned.','Jede Erstattung senkt den Tag, an dem ihre Belohnung verdient wurde.','Her iade, ödülünün kazanıldığı günü düşürüyor.')],
+      arrival_day:[t('Refund on the day it arrives','Erstattung am Tag der Ankunft','İade geldiği günde'),late?t('The total of the cohort is still right. But 4 January keeps 4 points that nobody has any more, and 8 January loses points that it never had.','Die Summe der Kohorte stimmt noch. Aber der 4. Januar behält 4 Punkte, die niemand mehr hat, und der 8. Januar verliert Punkte, die er nie hatte.','Kohortun toplamı hâlâ doğru. Ama 4 Ocak artık kimsede olmayan 4 puanı koruyor, 8 Ocak ise hiç sahip olmadığı puanları kaybediyor.'):t('Every refund has arrived on the day of its award, so nobody notices.','Jede Erstattung kam am Tag ihrer Belohnung an, darum bemerkt es niemand.','Her iade ödülüyle aynı gün geldiği için kimse fark etmiyor.')],
+      join_first:[t('Join every part','Jeden Teil verknüpfen','Her parçayı bağla'),split?t('Award H meets two refunds in the join and counts twice, so its cohort shows 10 points too many. Add up the parts before the join.','Belohnung H trifft im Join auf zwei Erstattungen und zählt doppelt. Ihre Kohorte zeigt darum 10 Punkte zu viel. Zähle die Teile vor dem Join zusammen.','H ödülü birleştirmede iki iadeyle eşleşiyor ve iki kez sayılıyor. Kohortu bu yüzden 10 puan fazla gösteriyor. Parçaları birleştirmeden önce topla.'):t('Every award has one refund at most, so the join repeats nothing and nobody notices.','Zu jeder Belohnung gibt es höchstens eine Erstattung. Der Join wiederholt darum nichts, und niemand bemerkt es.','Her ödülün en fazla bir iadesi var. Birleştirme bu yüzden hiçbir şeyi tekrarlamıyor ve kimse fark etmiyor.')],
+      drop_award:[t('Leave out refunded awards','Erstattete Belohnungen weglassen','İade edilen ödülü at'),late?t('Award D is gone as if it had never happened. For SQL, player 5 now starts on 6 January, and the cohort of 4 January is empty.','Belohnung D ist weg, als hätte es sie nie gegeben. Für SQL fängt Spieler 5 jetzt am 6. Januar an, und die Kohorte vom 4. Januar ist leer.','D ödülü hiç olmamış gibi siliniyor. SQL’e göre 5 numaralı oyuncu artık 6 Ocak’ta başlıyor ve 4 Ocak kohortu boş kalıyor.'):t('No award was taken back completely, so nobody notices.','Keine Belohnung wurde ganz erstattet, darum bemerkt es niemand.','Hiçbir ödül tamamen iade edilmediği için kimse fark etmiyor.')],
+    }[refunds]??[every(()=>String(refunds)),NOTHING],
+    mode==='replace'?[t('Write every row again','Jede Zeile neu schreiben','Her satırı yeniden yaz'),t('The file always shows what SQL shows after the same build.','Die Datei zeigt immer, was SQL nach demselben Build zeigt.','Dosya her zaman SQL’in aynı derlemeden sonra gösterdiğini gösteriyor.')]:
+      [t('Add only new days','Nur neue Tage anhängen','Yalnızca yeni günleri ekle'),late&&refunds!=='arrival_day'?t('4 January is long written, so the late refund never reaches the file. The number of the build beside the row shows how old it is.','Der 4. Januar steht längst in der Datei, darum erreicht die späte Erstattung sie nie. Die Nummer des Builds neben der Zeile zeigt, wie alt sie ist.','4 Ocak çoktan yazıldı, bu yüzden geç iade dosyaya hiç ulaşmıyor. Satırın yanındaki derleme numarası ne kadar eski olduğunu gösteriyor.'):
+        t('No day changes after it was written, so nobody notices.','Kein Tag ändert sich, nachdem er geschrieben wurde, darum bemerkt es niemand.','Yazıldıktan sonra hiçbir gün değişmediği için kimse fark etmiyor.')],
+  ];
+}
+
+/** All 16 designs with the surprises of a run. */
+export function designMap({outcomes,choices},request){
+  const surprises=['clock','split_refund','late_refund'], here=outcomes.filter(row=>surprises.every(name=>row[name]===request[name]));
+  return Object.keys(choices.refunds).map(refunds=>({refunds,cells:Object.keys(choices.day).flatMap(day=>choices.export.map(mode=>{
+    const {found}=here.find(row=>row.refunds===refunds&&row.day===day&&row.export===mode);
+    return {found,day,mode,chosen:request.refunds===refunds&&request.day===day&&request.export===mode};
+  }))}));
+}
+
+/* ---------- The own query ---------- */
+
+/** The SQL of the chosen definition without dbt, so that it runs in this browser. The database of a browser knows no time zones. */
+export function query(files,choices,{day,refunds,build=4}){
+  const file=(target,choice)=>files[choice?.[target]??target], model='models/metrics/cohort_day.sql';
+  const text=file(model,choices.refunds[refunds])??'', known=day==='utc'?file('macros/day_of.sql')??'':files['macros/day_of.sql']??'';
+  const body=/%\}([^]*?)\{%-?\s*endmacro/.exec(known.replace(/\{#[^]*?#\}/g,''))?.[1].trim()??'cast({{ moment }} as date)';
+  return text.replace(/\{\{\s*day_of\('([^']+)'\)\s*\}\}/g,(_,moment)=>body.replace(/\{\{\s*moment\s*\}\}/g,moment))
+    .replace(/\{\{\s*ref\('(\w+)'\)\s*\}\}/g,'$1').replace(/\{\{\s*var\('build'\)\s*\}\}/g,String(build)).trim();
+}
+const literal=value=>value===null||value===undefined?'NULL':typeof value==='number'?String(value):"'"+String(value).replaceAll("'","''")+"'";
+/** Statements that fill the tables which the query reads. */
+export function tables({fct_award,refund}){
+  const fill=(name,columns,rows)=>[`CREATE TABLE ${name} (${Object.entries(columns).map(([column,type])=>column+' '+type).join(', ')})`,
+    ...(rows.length?[`INSERT INTO ${name} VALUES ${rows.map(row=>`(${Object.keys(columns).map(column=>literal(row[column])).join(', ')})`).join(', ')}`]:[])];
+  return [...fill('fct_award',{event_id:'VARCHAR',player:'INTEGER',points:'BIGINT',event_time:'TIMESTAMP',date_key:'DATE'},fct_award.map(row=>({...row,event_time:row.event_time.replace('Z','')}))),
+    ...fill('refund',{refund_id:'VARCHAR',event_id:'VARCHAR',points:'BIGINT',refunded_at:'TIMESTAMP',ingested_at:'TIMESTAMP',state:'VARCHAR'},
+      refund.map(row=>({...row,refunded_at:row.refunded_at.replace('Z',''),ingested_at:row.ingested_at.replace('Z','')})))];
+}
+/** Compare the answer of an own query with the right rows. It needs the columns of the report, in any order. */
+export function check({columns,rows},right){
+  const missing=['cohort_day','day_number',...METRICS].filter(name=>!columns.includes(name));
+  if(missing.length)return {ok:false,text:t(`These columns are missing: ${missing.join(', ')}.`,`Diese Spalten fehlen: ${missing.join(', ')}.`,`Şu sütunlar eksik: ${missing.join(', ')}.`)};
+  const found=rows.map(row=>Object.fromEntries(columns.map((name,index)=>[name,['cohort_day'].includes(name)?String(row[index]):Number(row[index])])));
+  const wrong=apart(found,right).length||Number(found.length!==new Set(found.map(place)).size);
+  return wrong?{ok:false,text:t(`${wrong} ${wrong===1?'day is':'days are'} not right yet.`,`${wrong} ${wrong===1?'Tag stimmt':'Tage stimmen'} noch nicht.`,`${wrong} gün henüz doğru değil.`)}:
+    {ok:true,text:t(`Every one of the ${right.length} days is right.`,`Jeder der ${right.length} Tage stimmt.`,`${right.length} günün hepsi doğru.`)};
+}
+/** The line of a log that names the error. */
+export const cause=log=>log.split('\n').findLast(line=>/^[\w.]*(Error|Exception): /.test(line))||'';

@@ -471,11 +471,11 @@ class BrowserSmoke(unittest.TestCase):
                 page.goto(self.url + route)
                 page.locator(".st-links").get_by_role("link", name="Map", exact=True).click()
                 expect(page).to_have_url(self.url + "/map")
-                expect(page.locator("#units a.stop")).to_have_count(39)
+                expect(page.locator("#units a.stop")).to_have_count(40)
                 expect(page.locator(".st-links [aria-current=page]")).to_have_text("Map")
                 # Only the stops of this Studio count here. The browser keeps another progress for the public site.
                 expect(page.locator(".st-count span")).to_have_text("0 / 17")
-                expect(page.locator("#units a.stop small").filter(has_text="↗")).to_have_count(22)
+                expect(page.locator("#units a.stop small").filter(has_text="↗")).to_have_count(23)
                 expect(page.locator("#start")).to_have_text("Go on: Corrupted Packets →")
         for mission, route in MISSIONS.items():
             page.goto(self.url + "/map")

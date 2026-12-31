@@ -1,0 +1,36 @@
+#arrived{list-style:none;padding:0 0 2px;margin:0 0 16px;display:flex;flex-wrap:wrap;gap:6px}
+#arrived li{padding:6px 10px;border-radius:8px;border:2px solid #cdd6cd;font-size:.85em;line-height:1.35}
+#arrived b{font-size:1em}
+#arrived span{display:block}
+#arrived .award-in{border-color:#237561;background:#e8f5ef}
+#arrived .refund-in{border:2px dashed #a55008;background:#fdf3e2}
+#reports{display:grid;grid-template-columns:1fr 1fr;gap:6px 24px}
+#reports>div{min-width:0}
+#reports h3{margin:0 0 6px}
+#reports table{width:100%;border-collapse:separate;border-spacing:3px}
+#reports :is(td,th){border:0;background:none;padding:4px 2px;text-align:center;font-variant-numeric:tabular-nums}
+#reports tbody th{text-align:left;font-weight:600;min-width:6.4em}
+#reports small,#reports i{display:block;font-weight:400;font-style:normal;font-size:.72em;letter-spacing:0;color:#48605b;line-height:1.3}
+#reports td{height:58px;min-width:44px;border-radius:8px;vertical-align:middle}
+#reports td:has(b),.cell{background:#eef4ee;border:2px solid #cdd6cd;color:#13332f}
+#reports td b{font-size:1.15em}
+#reports td.none{background:#fff;border-style:dashed}
+#reports td.fresh,.cell.fresh{background:#e3f0ea;border-color:#10534b}
+#reports td.differs,.cell.differs{background:#fdf3e2;border:2px dashed #a55008}
+#reports td.wrong,.cell.wrong{background:#ffeae0;border:2px dashed #b43e21;color:#8c2d14}
+#reports td:is(.wrong,.differs) i{color:inherit;font-weight:700}
+#legend{list-style:none;display:flex;flex-wrap:wrap;gap:6px 18px;padding:0;margin:12px 0 0;font-size:.85em;color:#48605b;align-items:center}
+#legend li{display:flex;align-items:center;gap:8px}
+.cell{display:inline-block;min-width:34px;padding:2px 6px;border-radius:7px;font-weight:700;text-align:center}
+#totals td{font-variant-numeric:tabular-nums}
+#totals td small{display:block;font-weight:400;letter-spacing:0;color:#48605b;font-size:.85em}
+.bad{background:#ffeae0;font-weight:700}
+.good{background:#e8f5ef}
+#answers td{min-width:200px}
+#map .now{outline:3px solid #10534b;outline-offset:-3px}
+#found :is(td,th){white-space:nowrap}
+@media(max-width:760px){
+ #reports{grid-template-columns:1fr;gap:18px}
+ #reports tbody th{min-width:5.2em}
+ #answers td{min-width:0}
+}

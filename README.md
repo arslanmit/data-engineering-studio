@@ -56,7 +56,7 @@ An independent portfolio for exploring how fictional game events become product 
 
 ## Learn with pictures
 
-[Open the map](https://arslanmit.github.io/data-engineering-studio/). It has seven stations from the first event to the finished design, and 39 stops: 13 lessons, 6 missions and 20 labs. Every stop starts with a question. Guess first, then the picture opens and shows what really happens, with the recorded or computed numbers of this project. English, German and Turkish. The browser remembers your progress and brings wrong guesses back on another day. Nothing leaves your device.
+[Open the map](https://arslanmit.github.io/data-engineering-studio/). It has seven stations from the first event to the finished design, and 40 stops: 13 lessons, 6 missions and 21 labs. Every stop starts with a question. Guess first, then the picture opens and shows what really happens, with the recorded or computed numbers of this project. English, German and Turkish. The browser remembers your progress and brings wrong guesses back on another day. Nothing leaves your device.
 
 The [design rules](docs/DESIGN.md) keep every page visual, consistent, friendly and instructive. Tests check them on each stop, and a broken rule blocks the release. Read them before you change a page.
 
@@ -217,7 +217,7 @@ node --test tests/test_design_rules.mjs
 .venv/bin/python -m unittest discover -s tests -p languages_smoke.py -v
 ```
 
-The [Portfolio CI workflow](https://github.com/arslanmit/data-engineering-studio/actions/workflows/ci.yml) runs the data and Chromium tests on Ubuntu 24.04 for pushes and pull requests to `main`. The browser tests start a loopback server on a free port and exercise all six missions. They check English, German and Turkish rendering at four widths before and after the guess, compare each picture with the choice and the run beside it, and validate the main acceptance and refusal paths. The last three commands check the [design rules](docs/DESIGN.md) on all 39 stops and look for English words in the labs that speak German and Turkish.
+The [Portfolio CI workflow](https://github.com/arslanmit/data-engineering-studio/actions/workflows/ci.yml) runs the data and Chromium tests on Ubuntu 24.04 for pushes and pull requests to `main`. The browser tests start a loopback server on a free port and exercise all six missions. They check English, German and Turkish rendering at four widths before and after the guess, compare each picture with the choice and the run beside it, and validate the main acceptance and refusal paths. The last three commands check the [design rules](docs/DESIGN.md) on all 40 stops and look for English words in the labs that speak German and Turkish.
 
 Main releases depend on seven passing jobs for the same commit. The Pages workflow builds the static artifact and checks its public revision and Academy entry point. Pull requests only run checks. See [release verification and rollback](docs/evidence/ACADEMY.md#delivery).
 
@@ -326,6 +326,10 @@ Turn the ingested pages into a small star schema with dbt. The scheduler skips t
 ### [Release Gate](https://arslanmit.github.io/data-engineering-studio/release.html)
 
 Release the warehouse tables window by window while loads are missing, somebody changes an approved artifact and a process dies in the middle of the switch. Choose four safe or unsafe decisions, predict what readers will see, and follow the tasks, the artifacts, the ledger and the pointer scene by scene. Compare what a kill at every point leaves behind with one pointer and with copied tables. Change the artifact yourself, and the browser computes the digests that the checks compare. The public page replays recorded runs. The [local runner](lakehouse/runner/README.md) starts real containers. [Design, guarantee and acceptance check](release/README.md).
+
+### [Cohort Metrics](https://arslanmit.github.io/data-engineering-studio/metrics.html)
+
+Report how many points each cohort of players has kept, once with SQL and once with an exported CSV file. A refund arrives four days late, another one comes in two parts, and the export runs on a computer in Istanbul while days begin at midnight in UTC. Choose the surprises and three decisions, predict which report is right, and compare both after every build. In 29 of the 128 combinations, both reports agree and are wrong, so the page also shows which question would have noticed it. Then change the definition yourself, and the browser checks every day of it. The public page replays recorded runs. The [local runner](lakehouse/runner/README.md) runs dbt in real containers. [Definition, guarantee and acceptance check](metrics/README.md).
 
 ### [Spark Execution Studio](https://arslanmit.github.io/data-engineering-studio/execution.html)
 

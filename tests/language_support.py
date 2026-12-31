@@ -16,7 +16,7 @@ SAYS = """() => {
     .map(words => words.trim()).filter(Boolean);
 }"""
 # Names that look the same in each language, the name of a file, and the SQL in an empty field.
-NAMES = re.compile(r"Data Engineering Studio|Ümit Arslan|Scala · Terraform · CI/CD|\S+\.json|SELECT .*")
+NAMES = re.compile(r"Data Engineering Studio|Ümit Arslan|Scala · Terraform · CI/CD|\S+\.(?:json|py|sql|yml)|SELECT .*")
 
 
 def read(name, part):

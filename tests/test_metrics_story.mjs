@@ -1,0 +1,211 @@
+// Check what the metrics page says about every recorded choice, in each language.
+// The site build works out what both reports had to show, so these tests ask it for its data. They need Python, but no container.
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {existsSync} from 'node:fs';
+import test from 'node:test';
+import {fileURLToPath} from 'node:url';
+import * as story from '../site/metrics-story.js';
+import {CASES,OUTCOMES,apart,arrivals,cause,check,day,designMap,grids,hidden,later,original,outcome,points,query,ratio,recorded,steps,tables,totals} from '../site/metrics-story.js';
+import {OFFERED} from '../site/languages.js';
+
+const root=fileURLToPath(new URL('..',import.meta.url)), local=root+'.venv/bin/python';
+const python=code=>JSON.parse(execFileSync(existsSync(local)?local:'python',['-c',code],{cwd:root,encoding:'utf8',maxBuffer:2**26}));
+const page=python('import json\nfrom scripts.build_site import metrics_page\nprint(json.dumps(metrics_page()))');
+const {choices}=page, requests=choices.clock.flatMap(clock=>CASES.flatMap(([split_refund,late_refund])=>Object.keys(choices.day).flatMap(day=>
+  Object.keys(choices.refunds).flatMap(refunds=>choices.export.map(mode=>({clock,split_refund,late_refund,day,refunds,export:mode}))))));
+const safe={clock:'istanbul',split_refund:true,late_refund:true,day:'utc',refunds:'award_day',export:'replace'}, at=change=>recorded(page,{...safe,...change});
+const ODD=/undefined|NaN|null|\[object|  |\.\./;
+
+/* Every sentence comes as {en, de, tr}. These tests read the English one. Its twins wait here for the last test. */
+const twins=new Map();
+const english=value=>{
+  if(!value||typeof value!=='object')return value;
+  if('en' in value&&'de' in value){twins.set(value.en,value);return value.en;}
+  return Array.isArray(value)?value.map(english):Object.fromEntries(Object.entries(value).map(([name,part])=>[name,english(part)]));
+};
+const [told,answers,lesson,decisions]=['told','answers','lesson','decisions'].map(name=>(...input)=>english(story[name](...input)));
+
+test('every recorded choice can be told, and its verdict is the one of the host',()=>{
+  assert.equal(requests.length,128);
+  const seen={};
+  for(const request of requests){
+    const run=recorded(page,request), name=JSON.stringify(request), last=run.steps.at(-1), found=outcome(last);
+    assert.equal(run.steps.length,4,name);
+    assert.equal(page.outcomes.find(row=>Object.entries(request).every(([key,value])=>row[key]===value)).found,found,name);
+    seen[found]=(seen[found]??0)+1;
+    run.steps.forEach((step,index)=>{
+      const text=told(run.steps,index);
+      assert.doesNotMatch(text,ODD,name);
+      assert.equal(text.includes('The file says the same.'),!step.file.differences.length,name);
+      assert.equal(/changes|disappear/.test(text),index>0&&[...run.steps[index-1].sql].some(row=>!step.sql.some(now=>now.cohort_day===row.cohort_day&&now.day_number===row.day_number&&now.net_points===row.net_points&&now.awards===row.awards)),name+text);
+    });
+    // The page compares the reports itself. The reconciliation of the project names the same days.
+    assert.deepEqual(new Set(apart(last.sql,last.file.rows)),new Set(last.file.differences.filter(row=>row.day_number!==null).map(row=>`${row.cohort_day}/${row.day_number}`)),name);
+    const [compare,...tests]=answers(last);
+    assert.equal(compare[1].ok,!last.file.differences.length,name);
+    assert.equal(tests.filter(([,{ok}])=>!ok).length,last.build.failed_tests.length,name);
+    assert.equal(answers(last).every(([,{ok}])=>ok),found==='right',name+': a wrong report must be noticed, and a right one never');
+    assert.doesNotMatch([lesson(run),...decisions(run).flat(),...answers(last).flat().map(part=>part.text??part)].join(' '),ODD,name);
+  }
+  assert.deepEqual(seen,{right:51,file:29,both:29,apart:19});
+});
+
+test('the safe design is told build by build',()=>{
+  const run=at({});
+  assert.deepEqual(run.steps.map((_,index)=>told(run.steps,index)),[
+    'Build 1 reads loads 1 to 8. Both reports show these cohorts for the first time. The file says the same.',
+    'Build 2 reads load 9. In SQL, only new days are added. The file says the same.',
+    'Build 3 reads load 10. In SQL, only new days are added. The file says the same.',
+    'Build 4 reads load 11. SQL changes a day that it has shown before: the cohort of 4 January has 0 instead of 4 points left from 4 January. The file says the same.']);
+  assert.match(lesson(run),/Nothing is noticed, and nothing is wrong/);
+  assert.deepEqual(totals(run.steps.at(-1).sql),[{cohort_day:'2026-01-04',players:1,net_points:8},{cohort_day:'2026-01-05',players:2,net_points:30},{cohort_day:'2026-01-07',players:1,net_points:7}]);
+});
+
+test('unsafe choices are blamed for what they do, and only then',()=>{
+  const said=change=>{const run=at(change);return decisions(run).map(([,text])=>text).join(' ')+' '+lesson(run);};
+  for(const [change,words,surprise] of [
+    [{day:'session'},/In Istanbul it is already 02:59:30 on 5 January/,{clock:'utc'}],[{refunds:'arrival_day'},/4 January keeps 4 points/,{late_refund:false}],
+    [{refunds:'join_first'},/Award H meets two refunds/,{split_refund:false}],[{refunds:'drop_award'},/player 5 now starts on 6 January/,{late_refund:false}],[{export:'append'},/the late refund never reaches the file/,{late_refund:false}]]){
+    assert.match(said(change),words);
+    assert.doesNotMatch(said({...change,...surprise}),words);
+    assert.match(said({...change,...surprise}),/nobody notices/);
+  }
+  assert.match(said({refunds:'arrival_day'}),/Comparing the two reports finds nothing/);
+  assert.match(said({export:'append'}),/The comparison is enough here/);
+  assert.match(said({export:'append',refunds:'drop_award'}),/repairing the file would not be enough/);
+  // Both write the refund on 8 January, so a job that only adds new days misses nothing.
+  assert.equal(outcome(at({refunds:'arrival_day',export:'append'}).steps.at(-1)),'both');
+});
+
+test('a total can hide wrong days',()=>{
+  const last=at({refunds:'arrival_day'}).steps.at(-1);
+  assert.deepEqual(totals(last.sql),totals(last.right.cohort_day));
+  assert.deepEqual(apart(last.sql,last.right.cohort_day).sort(),['2026-01-04/0','2026-01-04/4']);
+  assert.ok(hidden(last)&&!hidden(at({}).steps.at(-1))&&!hidden(at({refunds:'join_first'}).steps.at(-1)));
+});
+
+test('both tables keep their rows and columns, and mark what is new, different and wrong',()=>{
+  for(const request of requests){
+    const {steps:all}=recorded(page,request), shape=index=>{const {days,reports}=grids(all,index);return JSON.stringify([days,reports.map(({cohorts})=>cohorts.map(({cohort})=>cohort))]);};
+    for(let index=0;index<all.length;index++){
+      assert.equal(shape(index),shape(0));
+      const {reports}=grids(all,index), [sql,file]=reports.map(({cohorts})=>cohorts.flatMap(({cohort,cells})=>cells.map((cell,column)=>[`${cohort} ${column}`,cell])).filter(([,cell])=>cell));
+      assert.equal(sql.filter(([,cell])=>cell.row).length,all[index].sql.length);
+      assert.equal(file.filter(([,cell])=>cell.row).length,all[index].file.rows.length);
+      assert.equal(sql.filter(([,cell])=>cell.differs).length,apart(all[index].sql,all[index].file.rows).length);
+      assert.equal(sql.filter(([,cell])=>cell.wrong).length,apart(all[index].sql,all[index].right.cohort_day).length);
+    }
+  }
+  const [{cohorts}]=grids(at({}).steps,3).reports, row=cohorts[0];
+  assert.deepEqual(row.cells.map(cell=>cell&&[cell.number,cell.row.net_points,cell.fresh]),[[0,0,true],null,[2,6,false],null,[4,2,true]]);
+});
+
+test('each build shows the awards and refunds of its loads',()=>{
+  const run=at({}), names=index=>{const {awards,refunds}=arrivals(run,run.steps,index);return [awards.map(row=>row.event_id).join(''),refunds.map(row=>row.refund_id).join(' ')];};
+  assert.deepEqual([0,1,2,3].map(names),[['ABDE',''],['GF','R1'],['JH','R2 R3'],['I','R5']]);
+  assert.deepEqual(arrivals(at({split_refund:false,late_refund:false}),run.steps,2).refunds.map(row=>[row.refund_id,row.points]),[['R4',5]]);
+});
+
+test('all designs are compared under the same events',()=>{
+  const map=designMap(page,{...safe,refunds:'join_first'}), cells=map.flatMap(row=>row.cells);
+  assert.equal(cells.length,16);
+  assert.deepEqual(cells.filter(({chosen})=>chosen).map(({found})=>found),['both']);
+  assert.equal(cells.filter(({found})=>found==='right').length,1);
+  assert.equal(designMap(page,{clock:'utc',split_refund:false,late_refund:false}).flatMap(row=>row.cells).filter(({found})=>found==='right').length,16);
+});
+
+test('a run on this computer reads like the recorded one',()=>{
+  const fresh=python(`import json, tempfile
+from unittest.mock import patch
+from metrics import lab
+from tests.metrics_support import local, pinned, removed
+from workspace_runner import runs
+from workspace_runner.lab import parameters_file
+from workspace_runner.store import Workspace
+with patch("workspace_runner.container.remove", removed), patch("workspace_runner.container.pin", pinned), tempfile.TemporaryDirectory() as root:
+    project = Workspace(root).create("story", lab.project_files(), lab.LIMITS)
+    settings = {**json.loads(lab.project_files()["parameters.json"]), "export": "append", "refunds": "join_first"}
+    project.write("parameters.json", parameters_file(**settings))
+    runs.execute(project, runner=local)
+    manifest, source, datasets = project.snapshot()
+    print(json.dumps({"manifest": manifest, "datasets": datasets, "summary": lab.MetricsLab.summary(None, source, datasets)}))`);
+  const run={request:fresh.manifest.parameters,attempt:{manifest:fresh.manifest},steps:steps(fresh.datasets,fresh.summary)}, same=at({export:'append',refunds:'join_first'});
+  assert.deepEqual(run.steps.map((_,index)=>told(run.steps,index)),same.steps.map((_,index)=>told(same.steps,index)));
+  assert.deepEqual(run.steps.map(outcome),same.steps.map(outcome));
+  assert.deepEqual([fresh.summary.fct_award,fresh.summary.refund],[same.fct_award,same.refund]);
+  assert.ok(original(run,page.evidence.designs[0].attempt));
+  for(const part of ['code','input']){
+    const other=structuredClone(run);
+    other.attempt.manifest[part].digest='sha256:0';
+    assert.equal(original(other,page.evidence.designs[0].attempt),false);
+  }
+});
+
+test('changed programs are told as well',()=>{
+  const change=edit=>{const run=structuredClone(at({}));edit(run.steps);return run;};
+  const lost=change(all=>{all.at(-1).file={text:'nonsense',rows:null,problem:'Its columns are nonsense.',differences:[]};});
+  assert.equal(outcome(lost.steps.at(-1)),'file');
+  assert.match(told(lost.steps,3),/Nobody can read the file/);
+  assert.equal(answers(lost.steps.at(-1))[0][1].text,'The file cannot be read');
+  const both=change(all=>{all.at(-1).file.rows=null;all.at(-1).sql=[];});
+  assert.equal(outcome(both.steps.at(-1)),'apart');
+  assert.match(told(both.steps,3),/The cohorts of 4 January, 5 January and 7 January disappear from SQL/);
+  const empty=change(all=>{for(const step of all){step.sql=[];step.file.rows=[];step.right.cohort_day=[];}});
+  assert.deepEqual([outcome(empty.steps[0]),grids(empty.steps,0).days],['right',[]]);
+  const hollow=change(all=>{all.at(-1).sql[0].net_points=null;});
+  assert.equal(outcome(hollow.steps.at(-1)),'sql');
+  assert.doesNotMatch(told(hollow.steps,3),ODD);
+  const odd=change(all=>{all.at(-1).sql.push({cohort_day:'soon',day_number:1,players:1,awards:1,gross_points:1,refunded_points:0,net_points:1,build:4});});
+  assert.ok(grids(odd.steps,3).reports[0].cohorts.some(({cohort})=>cohort==='soon'));
+  assert.deepEqual([day('soon').en,later('soon',3),later('2026-01-31',1),ratio(undefined).en,ratio(40/3).de,points(1).en,points(1).de],['soon','soon','2026-02-01','–','13,33','1 point','1 Punkt']);
+});
+
+test('the browser gets the definition of the run without dbt',()=>{
+  const files=Object.fromEntries(Object.entries(page.sources).map(([name,body])=>[name.replace('project/',''),body]));
+  for(const zone of Object.keys(choices.day))for(const refunds of Object.keys(choices.refunds)){
+    const sql=query(files,choices,{day:zone,refunds,build:4});
+    assert.doesNotMatch(sql,/\{\{|\}\}|time zone/,`${zone} ${refunds}`);
+    assert.match(sql,/cast\(event_time as date\) as award_day/);
+    assert.match(sql,/from fct_award/);
+    assert.match(sql,/4 as build/);
+  }
+  assert.match(query(files,choices,{day:'utc',refunds:'join_first'}),/select event_id, points\n/);
+  assert.match(query({...files,'macros/day_of.sql':"{% macro day_of(moment) -%}\n    date_trunc('day', {{ moment }})::date\n{%- endmacro %}"},choices,safe),/date_trunc\('day', event_time\)::date as award_day/);
+  const script=tables(at({}));
+  assert.equal(script.length,4);
+  assert.match(script[1],/'D', 5, 4, '2026-01-04T23:59:30', '2026-01-04'/);
+  assert.match(tables({fct_award:[{event_id:"it's",player:1,points:2,event_time:'2026-01-04T00:00:00Z',date_key:null}],refund:[]})[1],/'it''s', 1, 2, '2026-01-04T00:00:00', NULL/);
+});
+
+test('an own query is judged by its rows',()=>{
+  const {right:{cohort_day:right}}=at({}).steps.at(-1), columns=['cohort_day','day_number',...story.METRICS], rows=right.map(row=>columns.map(name=>String(row[name])));
+  const say=answer=>english(check(answer,right));
+  assert.deepEqual(say({columns,rows:rows.toReversed()}),{ok:true,text:'Every one of the 7 days is right.'});
+  assert.equal(say({columns:[...columns,'more'].toReversed(),rows:rows.map(row=>[...row,'x'].toReversed())}).ok,true);
+  assert.deepEqual(say({columns,rows:rows.slice(1)}),{ok:false,text:'1 day is not right yet.'});
+  assert.equal(say({columns,rows:[...rows,rows[0]]}).ok,false);
+  assert.equal(say({columns,rows:[]}).text,'7 days are not right yet.');
+  assert.match(say({columns:columns.slice(2),rows:[]}).text,/These columns are missing: cohort_day, day_number\./);
+});
+
+test('the cause of a failure is the last error in the log',()=>{
+  assert.equal(cause('Traceback\nKeyError: 1\nTraceback\nRuntimeError: Build 4 is not published.\n'),'RuntimeError: Build 4 is not published.');
+  assert.equal(cause('no error here'),'');
+});
+
+test('every sentence of the tests above has a twin in each language, without an English word',()=>{
+  english(OUTCOMES);
+  assert.ok(twins.size>60,`only ${twins.size} sentences`);
+  // Names of awards and tools are the same in each language, and engineers use some English words in German as well.
+  const names='a b c d f g h i j sql utc dbt istanbul cohort_day day_number',more={de:'an build builds cast computer definition hat in join load loads session so was',tr:'an on'};
+  const words=text=>text.toLowerCase().match(/[\p{L}_]+/gu)??[];
+  for(const code of OFFERED.slice(1)){
+    const same=new Set(`${names} ${more[code]??''}`.split(' '));
+    for(const [en,{[code]:twin=''}] of twins){
+      assert.equal(Boolean(twin.trim()),Boolean(en),`"${en}" has no twin in "${code}"`);
+      assert.doesNotMatch(twin,/undefined|NaN|\[object|  /,en);
+      assert.deepEqual(words(twin).filter(word=>words(en).includes(word)&&!same.has(word)),[],`"${twin}" still has English words`);
+    }
+  }
+});
