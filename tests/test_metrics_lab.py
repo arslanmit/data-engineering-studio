@@ -1,0 +1,417 @@
+"""Check the metrics exercise behind the page, its loopback API and the recorded evidence."""
+
+import contextlib
+import functools
+import io
+import json
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from http.client import HTTPConnection
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from unittest.mock import patch
+
+import duckdb
+
+from lakehouse.runner.server import LABS, NotebookHandler, open_lab
+from metrics import acceptance
+from metrics.lab import CHOICES, OWN, REFUNDS, SUPERVISOR, SURPRISES, MetricsLab, project_files, read_lines
+from tests.metrics_builds import render
+from tests.metrics_support import LocalCase, local, recorded, story_of
+from tests.warehouse_support import file_of
+from tests.workspace_support import ROOT, FakeDocker, complete, guest
+from warehouse.lab import PAGES
+from warehouse.lab import project_files as warehouse_files
+from workspace_runner import container, runs
+
+SAFE = {name: acceptance.SETTINGS[name] for name in CHOICES}
+REQUEST = {"project": "rewards-metrics", "cancel_after_rows": 0, **SAFE}
+
+
+def load_evidence():
+    return json.loads((ROOT / "docs/evidence/metrics.json").read_text())
+
+
+class ProjectTest(unittest.TestCase):
+    def test_the_dbt_project_of_the_warehouse_stage_is_there_unchanged(self):
+        files, older = project_files(), warehouse_files()
+        self.assertEqual(files[SUPERVISOR], older["main.py"])
+        for name, body in older.items():
+            if name.startswith(("models/", "macros/", "tests/")) or name in ("dbt_project.yml", "profiles.yml", "input/moves.jsonl"):
+                self.assertEqual(files[name], body, name)
+        self.assertTrue(files[PAGES].startswith(older[PAGES]))
+        self.assertEqual([page["load"] for page in read_lines(files[PAGES])], list(range(1, 12)))
+        # Whatever this stage adds has a name of its own. Only these files take the place of others.
+        own = {path.relative_to(OWN).as_posix() for path in OWN.rglob("*") if path.is_file()}
+        self.assertEqual(own & older.keys(), {"main.py", "choices.json", "parameters.json", PAGES, "input/builds.jsonl"})
+
+    def test_the_defaults_of_the_project_are_the_safe_ones(self):
+        self.assertEqual(json.loads(project_files()["parameters.json"]), acceptance.SETTINGS)
+
+
+# Small tables that fit each other. Player 1 starts on 4 January, players 2 and 3 a day later. Three of the refunds count.
+SMALL = {
+    "fct_award": [("A", 1, 10, "2026-01-04"), ("B", 1, 5, "2026-01-05"), ("C", 2, 7, "2026-01-05"), ("D", 2, 3, "2026-01-06"),
+                  ("E", 3, 4, "2026-01-05")],
+    "refund": [("R1", "A", 1, "counts"), ("R2", "B", 5, "counts"), ("R3", "E", 2, "counts"), ("R4", "C", 99, "contradiction"),
+               ("R5", "Z", 0, "no award")],
+    "cohort_day": [("2026-01-04", 0, 1, 1, 10, 1, 9), ("2026-01-04", 1, 1, 1, 5, 5, 0),
+                   ("2026-01-05", 0, 2, 2, 11, 2, 9), ("2026-01-05", 1, 1, 1, 3, 0, 3)],
+}
+COLUMNS = {"fct_award": "event_id VARCHAR, player INTEGER, points BIGINT, date_key DATE",
+           "refund": "refund_id VARCHAR, event_id VARCHAR, points BIGINT, state VARCHAR",
+           "cohort_day": "cohort_day DATE, day_number INTEGER, players BIGINT, awards BIGINT, gross_points BIGINT, "
+                         "refunded_points BIGINT, net_points BIGINT"}
+ADD_UP, STARTED, FIT, STAY = OWN_TESTS = ("cohorts_add_up", "cohorts_start_with_the_first_award", "refunds_fit_their_awards",
+                                          "refunds_stay_on_the_day_of_their_award")
+
+
+def small(**changes):
+    """Replace, add or remove rows: a number names the row, None removes it, and "more" holds the new ones."""
+    tables = {}
+    for name, rows in SMALL.items():
+        change = changes.get(name, {})
+        tables[name] = [row for number, row in enumerate(rows) if number not in change]
+        tables[name] += [row for number, row in change.items() if number != "more" and row] + change.get("more", [])
+    return tables
+
+
+# What is wrong, the tables, and the tests of the project that must find it. No other one may complain.
+MISTAKES = {
+    "nothing": (small(), []),
+    "an empty warehouse": (dict.fromkeys(SMALL, []), []),
+    "an award too many": (small(cohort_day={2: ("2026-01-05", 0, 2, 3, 11, 2, 9)}), [ADD_UP]),
+    "a point too many": (small(cohort_day={2: ("2026-01-05", 0, 2, 2, 12, 2, 9)}), [ADD_UP]),
+    "a point too few that is left": (small(cohort_day={2: ("2026-01-05", 0, 2, 2, 11, 2, 8)}), [ADD_UP]),
+    "no cohorts at all": (small(cohort_day=dict.fromkeys(range(4))), [ADD_UP, STARTED, STAY]),
+    "refunded points although no refund counts": (small(refund=dict.fromkeys(range(3))), [ADD_UP, STAY]),
+    "a refunded point on a day without refunds": (small(cohort_day={3: ("2026-01-05", 1, 1, 1, 3, 1, 3)}), [ADD_UP, STAY]),
+    "a day that lost its row, and one refunded point with it": (small(cohort_day={0: None}), [ADD_UP, STARTED, STAY]),
+    "a refunded point on the next day": (
+        small(cohort_day={0: ("2026-01-04", 0, 1, 1, 10, 0, 10), 1: ("2026-01-04", 1, 1, 1, 5, 6, -1)}), [STAY]),
+    "a cohort with too many players": (small(cohort_day={2: ("2026-01-05", 0, 3, 2, 11, 2, 9)}), [STARTED]),
+    "a cohort that nobody has started": (small(cohort_day={"more": [("2026-01-06", 0, 1, 0, 0, 0, 0)]}), [STARTED]),
+    "two players in the cohort of the day before": (
+        small(cohort_day={1: ("2026-01-04", 1, 3, 3, 16, 7, 9), 2: None, 3: ("2026-01-04", 2, 1, 1, 3, 0, 3)}), [STARTED]),
+    "a refund that is larger than its award": (
+        small(refund={0: ("R1", "A", 11, "counts")}, cohort_day={0: ("2026-01-04", 0, 1, 1, 10, 11, -1)}), [FIT]),
+    "two refunds that are together larger than their award": (
+        small(refund={"more": [("R6", "A", 10, "counts")]}, cohort_day={0: ("2026-01-04", 0, 1, 1, 10, 11, -1)}), [FIT]),
+    "a refund of nothing beside another one": (small(refund={"more": [("R6", "A", 0, "counts")]}), [FIT]),
+    "a refund that gives points": (
+        small(refund={"more": [("R6", "A", -2, "counts"), ("R7", "A", 2, "counts")]}), [FIT]),
+}
+
+
+def complaints(tables, tests):
+    """Return the names of the tests that find a row."""
+    with duckdb.connect() as db:
+        db.execute("CREATE SCHEMA rewards")
+        for name, rows in tables.items():
+            db.execute(f"CREATE TABLE rewards.{name} ({COLUMNS[name]})")
+            if rows:
+                db.executemany(f"INSERT INTO rewards.{name} VALUES ({', '.join('?' * len(rows[0]))})", rows)
+        return [name for name, text in tests.items()
+                if db.execute(render(text, {"ref": lambda name: f"rewards.{name}"})).fetchall()]
+
+
+class DbtTestsTest(unittest.TestCase):
+    def test_each_test_of_the_project_finds_its_own_mistakes_and_no_others(self):
+        tests = {name: project_files()[f"tests/{name}.sql"].decode() for name in OWN_TESTS}
+        self.assertEqual({path.stem for path in (OWN / "tests").iterdir()}, set(tests))
+        for name, (tables, wanted) in MISTAKES.items():
+            with self.subTest(mistake=name):
+                self.assertEqual(complaints(tables, tests), wanted)
+
+
+class LabCase(LocalCase):
+    def setUp(self):
+        super().setUp()
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.lab = MetricsLab(self.root)
+        self.project = self.lab.workspace.project("rewards-metrics")
+
+    @contextlib.contextmanager
+    def running(self, runner=recorded):
+        real = runs.execute
+        with patch("workspace_runner.runs.execute", lambda project, **options: real(project, runner=runner, **options)):
+            yield
+
+
+class LabTest(LabCase):
+    def test_a_choice_runs_and_gets_the_right_numbers_beside_it(self):
+        with self.running():
+            view = self.lab.run({**REQUEST, "refunds": "join_first", "late_refund": False})["project"]
+        found, current = view["current"]["summary"], view["current"]["datasets"]
+        self.assertEqual(view["errors"], {})
+        self.assertEqual(set(found["files"]), set(project_files()))
+        self.assertEqual([build["cohort_total"][0]["net_points"] for build in found["builds"]], [4, 10, 10, 12])
+        self.assertEqual([row["net_points"] for row in current["cohort_total"]], [12, 40, 7])  # Award H counts twice.
+        self.assertEqual([row["net_points"] for row in found["builds"][-1]["cohort_total"]], [12, 30, 7])
+        self.assertEqual({award["event_id"]: award["load"] for award in found["fct_award"]},
+                         {"A": 1, "B": 2, "D": 5, "E": 8, "F": 9, "G": 9, "H": 10, "J": 10, "I": 11})
+        self.assertEqual([(refund["refund_id"], refund["load"], refund["state"]) for refund in found["refund"]],
+                         [("R1", 9, "counts"), ("R2", 10, "counts"), ("R3", 10, "counts")])
+
+    def test_a_single_story_says_the_same_as_the_recorded_run_with_all_of_them(self):
+        """The public page takes its stories out of the recorded runs. The local page starts a run for each story."""
+        for choice in ({"clock": "utc", "export": "append"}, {"day": "session", "refunds": "drop_award", "split_refund": False}):
+            with self.subTest(choice=choice), self.running(local):
+                self.lab.run({**REQUEST, **choice})
+                found, wanted = self.project.snapshot()[2], story_of({**acceptance.SETTINGS, **choice})
+                for build in [*found["builds"], *wanted["builds"]]:
+                    del build["refunds"]  # The stories share two builds, and there the raw table still holds the refunds of all.
+                self.assertEqual(found, wanted)
+
+    def test_edited_raw_rows_change_what_is_expected(self):
+        refunds = read_lines(self.project.read(REFUNDS))
+        self.project.write(REFUNDS, file_of([*refunds, {**refunds[-1], "refund_id": "R9", "event_id": "X"},
+                                             {**refunds[0], "points": 2}]))
+        with self.running():  # The rows are those of the original project, so they are wrong now.
+            found = self.lab.run(REQUEST)["project"]["current"]["summary"]
+        self.assertEqual(found["builds"][-1]["cohort_total"][0]["net_points"], 9)  # R1 contradicts itself.
+        self.assertEqual({refund["refund_id"]: refund["state"] for refund in found["refund"]},
+                         {"R1": "contradiction", "R2": "counts", "R3": "counts", "R5": "counts", "R9": "no award"})
+
+    def test_a_file_that_is_no_table_has_a_problem_and_no_rows(self):
+        from tests import metrics_support
+
+        def broken(settings, real=metrics_support.story_of):
+            datasets = real(settings)
+            return {**datasets, "exports": [{**file, "text": "cohort_day;points\n"} for file in datasets["exports"]]}
+
+        with self.running(), patch.object(metrics_support, "story_of", broken):
+            found = self.lab.run(REQUEST)["project"]["current"]["summary"]
+        self.assertEqual([(build["files"][0]["rows"], build["files"][0]["problem"]) for build in found["builds"]],
+                         [(None, "Its columns are cohort_day;points.")] * 4)
+
+    def test_projects_get_the_limits_and_the_image_that_dbt_needs(self):
+        self.assertEqual(self.project.limits, {"memory_mb": 512, "cpu_percent": 100, "pids": 64, "timeout_seconds": 120})
+        self.assertIs(container.choose_runtime(self.project.files()), container.RUNTIMES["dbt"])
+
+    def test_a_learner_can_add_models_and_tests(self):
+        for number in range(6):
+            self.project.write(f"models/own_{number}.sql", b"select 1 as one\n")
+            self.project.write(f"tests/own_{number}.sql", b"select 1 where false\n")
+        with self.running():
+            self.assertEqual(self.lab.run(REQUEST)["project"]["errors"], {})
+
+    def test_only_listed_choices_are_accepted(self):
+        for change in ({"refunds": "never"}, {"day": None}, {"clock": "Europe/Berlin"}, {"late_refund": 1}, {"project": "rewards-a"}, {"mode": "story"}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.lab.run({**REQUEST, **change})
+
+    def test_output_of_another_program_has_no_verdict(self):
+        with self.running(guest(complete(rows=[{"team": 1, "total": 2}]))):
+            result = self.lab.run(REQUEST)["project"]
+        self.assertIsNone(result["current"]["summary"])
+        self.assertEqual(result["errors"], {})
+
+
+class ApiTest(LabCase):
+    def setUp(self):
+        super().setUp()
+
+        class Quiet(NotebookHandler):
+            def log_message(self, format_string, *args):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(self.root)))
+        self.addCleanup(self.server.server_close)
+        self.server.labs = {name: open_lab(self.root, name) for name in LABS}
+        worker = threading.Thread(target=self.server.serve_forever, daemon=True)
+        worker.start()
+        self.addCleanup(worker.join, 5)
+        self.addCleanup(self.server.shutdown)
+
+    def call(self, method, path, payload=None):
+        host = f"127.0.0.1:{self.server.server_port}"
+        connection = HTTPConnection(host, timeout=20)
+        try:
+            connection.request(method, path, None if payload is None else json.dumps(payload),
+                               {"Content-Type": "application/json", "Origin": f"http://{host}"})
+            response = connection.getresponse()
+            return response.status, json.loads(response.read())
+        finally:
+            connection.close()
+
+    def test_the_exercise_answers_below_its_own_name(self):
+        with self.running():
+            status, result = self.call("POST", "/api/metrics/run", REQUEST)
+        self.assertEqual((status, len(result["project"]["current"]["summary"]["builds"])), (200, 4))
+        status, view = self.call("GET", "/api/metrics")
+        self.assertEqual((status, [project["id"] for project in view["projects"]]), (200, ["rewards-metrics"]))
+        self.assertEqual(self.call("GET", "/api/metrics/progress"), (200, {"active": None}))
+        self.assertEqual(self.call("POST", "/api/metrics/cancel", {}), (200, {"cancelled": False}))
+        self.assertEqual(self.call("POST", "/api/metrics/run", {**REQUEST, "late_refund": "yes"})[0], 400)
+        for name in ("ingestion", "warehouse", "release", "workspace"):  # The other exercises still answer.
+            self.assertEqual(self.call("GET", f"/api/{name}")[0], 200)
+
+    def test_a_missing_image_is_named(self):
+        def missing(runtime):
+            raise ValueError(f"Nobody has built the image {runtime.image} yet. Build it with: {runtime.build}")
+
+        with patch("workspace_runner.container.pin", missing):
+            status, result = self.call("POST", "/api/metrics/run", REQUEST)
+        self.assertEqual(status, 400)
+        self.assertIn("docker build --tag studio-dbt:1.11.7 workspace_runner/images/dbt", result["error"])
+
+
+class EvidenceTest(LocalCase):
+    def setUp(self):
+        super().setUp()
+        self.evidence = load_evidence()
+
+    def test_recorded_evidence_is_complete_and_current(self):
+        acceptance.validate_evidence(self.evidence)
+        self.assertEqual(len(acceptance.outcome_table(acceptance.unpack(self.evidence))), 128)
+        self.assertEqual(set(CHOICES), {*SURPRISES, "clock", "day", "refunds", "export"})
+        self.assertNotRegex(json.dumps(self.evidence), r"/Users/|/home/|/Volumes/|/private/|/var/|/tmp/")
+
+    def test_the_stand_in_for_dbt_gives_the_recorded_output(self):
+        """The tests of the checks replace dbt. These runs show that the replacement publishes what the containers have published."""
+        plan = {"designs": [acceptance.PLAN["designs"][0], acceptance.PLAN["designs"][-1]], "histories": acceptance.PLAN["histories"][2:]}
+        found = self.record(plan)
+        for part, requests in plan.items():
+            for request, run in zip(requests, found[part], strict=True):
+                wanted = next(entry for entry in self.evidence[part] if entry["request"] == request)
+                self.assertEqual(*(entry["attempt"]["manifest"]["output"]["digest"] for entry in (run, wanted)), request)
+
+    def changed(self, change):
+        """Change an unpacked copy, pack it and seal it again, so that no digest of the whole file can be what notices."""
+        evidence = acceptance.unpack(json.loads(json.dumps(self.evidence)))
+        change(evidence)
+        return acceptance.sealed(acceptance.pack(json.loads(json.dumps({name: value for name, value in evidence.items() if name != "digest"}))))
+
+    def test_each_observation_matters_to_a_check(self):
+        def build(e, step, part="designs", number=0):
+            return e[part][number]["datasets"]["builds"][step]
+
+        def report(e, step, part="designs", number=0):
+            return e[part][number]["datasets"]["reports"][step]
+
+        def file(e, step, clock="utc", export="replace", part="designs", number=0):
+            return next(row for row in e[part][number]["datasets"]["exports"]
+                        if (row["step"], row["clock"], row["export"]) == (step + 1, clock, export))
+
+        def rewrite(row, old, new):
+            self.assertIn(old, row["text"])
+            row["text"] = row["text"].replace(old, new, 1)
+
+        late, line = 3, "2026-01-04,0,1,1,4,4,0,4\n"
+        changes = {
+            "file with other points": ("both_reports_agree", lambda e: rewrite(file(e, late), line, "2026-01-04,0,1,1,4,0,4,4\n")),
+            "difference that nobody can see": ("both_reports_agree", lambda e: file(e, late)["differences"].append(
+                {"cohort_day": "2026-01-04", "day_number": 0, "metric": "awards", "in_sql": 1, "in_file": 2})),
+            "file that nobody can read": ("both_reports_agree", lambda e: file(e, late).update(text="nothing")),
+            "missing job": ("both_reports_agree", lambda e: e["designs"][0]["datasets"]["exports"].remove(file(e, late))),
+            "another build": ("both_reports_agree", lambda e: build(e, late).update(last_load=12)),
+            "both reports wrong": ("both_reports_match", lambda e: (rewrite(file(e, late), line, ""), report(e, late)["cohort_day"].pop(0))),
+            "wrong total": ("both_reports_match", lambda e: report(e, late)["cohort_total"][0].update(players=2)),
+            "wrong ratio": ("both_reports_match", lambda e: report(e, late)["cohort_total"][1].update(net_points_per_player=15.5)),
+            "refund that does not count": ("both_reports_match", lambda e: report(e, late)["refund"][0].update(state="no award")),
+            "row of an older build": ("both_reports_match", lambda e: report(e, late)["cohort_day"][0].update(build=3)),
+            "refund that changes another day": ("late_refund", lambda e: report(e, late)["cohort_day"][1].update(net_points=2)),
+            "refund that counts more in two parts": ("late_refund", lambda e: report(e, 7)["cohort_day"][4].update(refunded_points=6)),
+            "clock that changes a file": ("days_do_not", lambda e: file(e, 5, "kolkata", part="histories").update(text="other")),
+            "clocks that are all the same": ("days_do_not", lambda e: [
+                row.update(text=file(e, 0, "utc", part="histories", number=3)["text"]) for row in e["histories"][3]["datasets"]["exports"]]),
+            "missing clock": ("days_do_not", lambda e: file(e, 5, "kolkata", part="histories").update(clock="utc")),
+            "unsafe design that is right": ("every_design", lambda e: e["designs"][1]["datasets"].update(reports=e["designs"][0]["datasets"]["reports"])),
+            "unsafe file that is right": ("every_design", lambda e: file(e, late, "istanbul", number=4).update(text=file(e, late, number=4)["text"])),
+            "difference without a name": ("reconciliation", lambda e: file(e, late, export="append")["differences"].pop()),
+            "wrong value beside a name": ("reconciliation", lambda e: file(e, late, export="append")["differences"][0].update(in_sql=99)),
+            "test that did not fail": ("every_wrong", lambda e: build(e, late, number=1)["failed_tests"].pop()),
+            "test that blames a right report": ("every_wrong", lambda e: build(e, late)["failed_tests"].append("cohorts_add_up")),
+            "test that did not run": ("every_wrong", lambda e: build(e, late).update(tests=25)),
+            "wrong report of a larger feed": ("larger_feeds", lambda e: report(e, 5, "histories")["cohort_day"][0].update(players=1)),
+            "wrong file of a larger feed": ("larger_feeds", lambda e: [
+                row.update(text=row["text"].replace(",1,", ",2,", 1)) for row in e["histories"][0]["datasets"]["exports"] if row["step"] == 6]),
+            "another history": ("larger_feeds", lambda e: build(e, 5, "histories").update(first_load=2)),
+            "other rows of a larger feed": ("larger_feeds", lambda e: e["histories"][0]["attempt"]["manifest"]["input"]["files"].update(
+                {REFUNDS: "sha256:" + "0" * 64})),
+            "points that nobody has counted": ("points_match", lambda e: report(e, 5, "histories")["cohort_total"][0].update(gross_points=1)),
+            "order that matters": ("order_and", lambda e: report(e, late, "repeats")["cohort_day"].reverse()),
+            "same order": ("order_and", lambda e: build(e, late, "repeats").update(refunds=build(e, late)["refunds"])),
+            "raw row that was lost": ("order_and", lambda e: build(e, late, "repeats")["pages"].pop()),
+            "job that started once": ("order_and", lambda e: file(e, late, part="repeats").update(starts=1)),
+            "published failure": ("problem_publishes", lambda e: e["blocked"][0].update(after="run-other")),
+            "failure for another reason": ("problem_publishes", lambda e: e["blocked"][1]["errors"].clear()),
+            "wrong report that readers keep": ("problem_publishes", lambda e: e["blocked"][0]["left"]["cohort_total"][0].update(net_points=12)),
+            "difference that readers keep": ("problem_publishes", lambda e: e["blocked"][1]["left"]["differences"].append({"metric": "awards"})),
+        }
+        self.assertEqual({next(check.__name__ for check in acceptance.CHECKS if check.__name__.startswith(name))
+                          for name, _ in changes.values()}, {check.__name__ for check in acceptance.CHECKS})
+        for name, (check, change) in changes.items():
+            with self.subTest(change=name):
+                found = acceptance.assess(acceptance.unpack(self.changed(change)))
+                failed = [name for name, problems in found.items() if problems]
+                self.assertTrue(any(name.startswith(check) for name in failed), failed)
+
+    def test_records_that_do_not_fit_together_block_the_build(self):
+        # Trust the recorded code here, so that each change below must be found on its own.
+        manifest = self.evidence["designs"][0]["attempt"]["manifest"]
+        self.enterContext(patch.object(runs, "RUNNER_DIGEST", manifest["code"]["runner_digest"]))
+        self.enterContext(patch.object(acceptance, "HOST_DIGEST", self.evidence["host"]["code"]))
+        self.enterContext(patch.object(acceptance, "source_digests", lambda files: (
+            manifest["input"]["files"], manifest["code"]["digest"])))
+        acceptance.validate_evidence(self.evidence)
+        record = lambda e: e["designs"][4]["attempt"]["manifest"]
+        other = "sha256:" + "0" * 64
+
+        def swap(evidence):
+            first, second = evidence["designs"][:2]
+            first["attempt"], second["attempt"] = second["attempt"], first["attempt"]
+
+        changes = {
+            "missing design": lambda e: e["designs"].pop(), "missing history": lambda e: e["histories"].pop(),
+            "another request": lambda e: e["histories"][0]["request"].update(seed=9),
+            "true instead of 1": lambda e: e["histories"][0]["request"].update(seed=True),
+            "older checks": lambda e: e["host"].update(code=other),
+            "another runner": lambda e: record(e)["code"].update(runner_digest=other),
+            "another program": lambda e: e["blocked"][0]["attempt"]["manifest"]["code"].update(digest=other),
+            "another version of dbt": lambda e: record(e)["dependencies"]["packages"].update({"dbt-core": "1.0.0"}),
+            "leftover container": lambda e: e["histories"][0]["attempt"]["cleanup"].update(container_removed=False),
+            "swapped runs": swap,
+            "one run for two requests": lambda e: record(e).update(run_id=e["designs"][1]["attempt"]["manifest"]["run_id"]),
+            "another seed": lambda e: record(e).update(seed=7),
+            "successful failure": lambda e: e["blocked"][0].update(attempt=e["repeats"][0]["attempt"]),
+            "another output": lambda e: record(e)["output"].update(digest=other),
+            "changed row": lambda e: e["designs"][4]["datasets"]["builds"][5].update(tests=27),
+            "additional row": lambda e: e["histories"][1]["datasets"]["builds"].append({"step": 99}),
+        }
+        for name, change in changes.items():
+            with self.subTest(change=name), self.assertRaises(ValueError):
+                acceptance.validate_evidence(self.changed(change))
+        self.evidence["pool"][0] = "something else"
+        with self.assertRaisesRegex(ValueError, "edited"):
+            acceptance.validate_evidence(self.evidence)
+
+    def test_a_missing_image_is_named_by_the_check(self):
+        docker = FakeDocker(self, state="exited 1", create_error="No such image")
+        (docker.state / "docker.py").write_text("import sys; sys.exit('No such image' if sys.argv[1] == 'image' else 0)\n")
+        result = subprocess.run([sys.executable, "-m", "metrics.acceptance"], cwd=ROOT, timeout=60,
+                                env={**docker.environment, "DOCKER_HOST": "unix:///fake.sock"}, capture_output=True, text=True)
+        self.assertEqual((result.returncode, result.stdout), (1, ""))
+        self.assertIn("docker build --tag studio-dbt:1.11.7 workspace_runner/images/dbt", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+    def test_failed_checks_are_named_and_write_no_evidence(self):
+        target = Path(self.enterContext(tempfile.TemporaryDirectory())) / "evidence.json"
+        changed = self.changed(lambda e: e["blocked"][0].update(after="run-other"))
+        out, err = io.StringIO(), io.StringIO()
+        with (patch.object(acceptance, "record", return_value=changed), patch("workspace_runner.container.pin"),
+              patch.object(sys, "argv", ["acceptance", "--output", str(target)]),
+              contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as stop):
+            acceptance.main()
+        self.assertEqual(stop.exception.code, 1)
+        self.assertIn("FAIL  problem_publishes_nothing", out.getvalue())
+        self.assertIn("readers saw another snapshot after the failed run", err.getvalue())
+        self.assertFalse(target.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

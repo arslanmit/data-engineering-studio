@@ -1,0 +1,12 @@
+{
+  "seed": 42,
+  "mode": "story",
+  "clock": "istanbul",
+  "split_refund": true,
+  "late_refund": true,
+  "day": "utc",
+  "refunds": "award_day",
+  "export": "replace",
+  "start_twice": false,
+  "stop_on_failed_test": false
+}

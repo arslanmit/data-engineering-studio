@@ -1,0 +1,182 @@
+"""Work out the cohorts from the raw rows, and compare reports with them and with each other.
+
+This is plain Python. It uses neither dbt nor any SQL of the project, and no library that knows time zones: the UTC day of
+a moment is the beginning of its text.
+"""
+
+import csv
+import io
+import re
+from collections import Counter, defaultdict
+from datetime import date, datetime, timedelta
+
+from ingestion.reconcile import deliveries
+from warehouse.reconcile import variants
+
+NUMBERS = ("players", "awards", "gross_points", "refunded_points", "net_points")
+COLUMNS = ("cohort_day", "day_number", *NUMBERS, "build")
+# How many minutes the clocks of the export jobs are ahead of UTC. None of them changes between summer and winter.
+AHEAD = {"utc": 0, "istanbul": 180, "kiritimati": 840, "kolkata": 330, "pago_pago": -660}
+MOMENT = "%Y-%m-%dT%H:%M:%SZ"
+
+
+def day_of(moment, ahead=0):
+    """Return the UTC day of a moment, or the day on a clock that is ahead of UTC. Only an unsafe design looks at that."""
+    return moment[:10] if not ahead else str((datetime.strptime(moment, MOMENT) + timedelta(minutes=ahead)).date())
+
+
+def days_between(first, second):
+    return (date.fromisoformat(second) - date.fromisoformat(first)).days
+
+
+def whole(number):
+    """Return a number as the supervisor writes it, so that 15.0 is 15."""
+    return int(number) if number == int(number) else number
+
+
+def accepted(pages):
+    """Return the awards that count, by their ID."""
+    return {award["event_id"]: award for award in variants(deliveries(pages), "event_id", {"ingested_at"})[0]}
+
+
+def judged_refunds(refunds, awards):
+    """Say for each different content of a refund whether it counts."""
+    sure, contradictions = variants(refunds, "refund_id", {"ingested_at", "load"})
+    return [{**refund, "state": state(refund)}
+            for rows, state in ((sure, lambda refund: "counts" if refund["event_id"] in awards else "no award"),
+                                (contradictions, lambda refund: "contradiction")) for refund in rows]
+
+
+def expected(pages, refunds, ahead=0):
+    """Return the tables that these raw rows must lead to."""
+    awards = accepted(pages)
+    judged, taken_back = judged_refunds(refunds, awards), Counter()
+    for refund in judged:
+        if refund["state"] == "counts":
+            taken_back[refund["event_id"]] += refund["points"]
+    cohorts, earned = {}, defaultdict(list)
+    for award in awards.values():
+        day = day_of(award["event_time"], ahead)
+        cohorts[award["player"]] = min(day, cohorts.get(award["player"], day))
+    for award in awards.values():
+        earned[cohorts[award["player"]], day_of(award["event_time"], ahead)].append(award)
+
+    def numbers(rows, players):
+        gross, refunded = sum(row["points"] for row in rows), sum(taken_back[row["event_id"]] for row in rows)
+        return dict(zip(NUMBERS, (len(players), len(rows), gross, refunded, gross - refunded)))
+
+    totals = []
+    for cohort in sorted(set(cohorts.values())):
+        players = {player for player, day in cohorts.items() if day == cohort}
+        total = numbers([row for (day, _), rows in earned.items() if day == cohort for row in rows], players)
+        totals.append({"cohort_day": cohort, **total, "net_points_per_player": whole(total["net_points"] / len(players))})
+    return {"cohort_day": [{"cohort_day": cohort, "day_number": days_between(cohort, day),
+                            **numbers(rows, {row["player"] for row in rows})} for (cohort, day), rows in sorted(earned.items())],
+            "cohort_total": totals,
+            "refund": [{name: refund[name] for name in ("refund_id", "event_id", "points", "state")} for refund in judged]}
+
+
+def with_raw_rows(steps, pages, refunds):
+    """Add to the reports of each build the raw rows that the warehouse has read by then."""
+    read = set()
+    for build, report, files in steps:
+        fresh = set(range(build["first_load"], build["last_load"] + 1))
+        read = fresh if build["full_refresh"] else read | fresh
+        yield build, report, files, *([row for row in rows if row["load"] in read] for rows in (pages, refunds))
+
+
+def judge(steps, pages, refunds):
+    """Return for each build what both reports must show and what stands in each file, and the rows that lead there at last."""
+    builds = []
+    for _, _, files, *seen in with_raw_rows(steps, pages, refunds):
+        found = []
+        for (clock, export), file in files.items():
+            try:
+                rows, problem = read_export(file["text"]), None
+            except ValueError as error:
+                rows, problem = None, str(error)
+            found.append({"clock": clock, "export": export, "rows": rows, "problem": problem})
+        right = expected(*seen)
+        builds.append({"cohort_day": right["cohort_day"], "cohort_total": right["cohort_total"], "files": found})
+    awards, first = accepted(seen[0]), {}
+    for page in reversed(seen[0]):
+        first.update({row["event_id"]: page["load"] for row in deliveries([page])})
+
+    def arrival(refund):
+        """Say when a refund came for the first time."""
+        come = min((row for row in seen[1] if all(row[name] == refund[name] for name in refund)), key=lambda row: row["load"])
+        return {"load": come["load"], "ingested_at": come["ingested_at"]}
+
+    return {"builds": builds, "fct_award": [
+        {**{field: award[field] for field in ("event_id", "player", "points", "event_time")}, "date_key": award["event_time"][:10],
+         "load": first[name]} for name, award in awards.items()],
+            "refund": [{**refund, **arrival({name: value for name, value in refund.items() if name != "state"})}
+                       for refund in judged_refunds(seen[1], awards)]}
+
+
+def read_export(text):
+    """Read an exported file as any program does that knows CSV. Its rows and its columns may come in any order.
+
+    Raise a ValueError that says what is wrong with a file that nobody could read this way.
+    """
+    lines = csv.reader(io.StringIO(text, newline=""), strict=True)
+    try:
+        names, *rows = [line for line in lines if line]
+    except (csv.Error, ValueError) as error:
+        raise ValueError(f"It is no CSV file with a first line. {error}") from None
+    if sorted(names) != sorted(COLUMNS):
+        raise ValueError(f"Its columns are {', '.join(names)}.")
+    found = []
+    for values in rows:
+        row = dict(zip(names, values))
+        if len(values) != len(names) or not re.fullmatch(r"\d{4}-\d\d-\d\d", row["cohort_day"]) or not all(
+                re.fullmatch(r"-?\d+", row[name]) for name in COLUMNS[1:]):
+            raise ValueError(f"It holds the row {','.join(values)}.")
+        found.append({"cohort_day": row["cohort_day"], **{name: int(row[name]) for name in COLUMNS[1:]}})
+    if len({(row["cohort_day"], row["day_number"]) for row in found}) < len(found):
+        raise ValueError("It holds a day of a cohort twice.")
+    return found
+
+
+def numbers_of(rows):
+    """Name every number of a report by its cohort, its day and its metric. The total of a cohort has no day.
+
+    An empty value is no number, so the other report has one more.
+    """
+    found = Counter()
+    for row in rows:
+        for metric in NUMBERS:
+            if row[metric] is None:
+                continue
+            found[row["cohort_day"], row["day_number"], metric] += row[metric]
+            if metric != "players" or row["day_number"] == 0:  # Players of several days must not be added up.
+                found[row["cohort_day"], None, metric] += row[metric]
+    return dict(found)
+
+
+def differences(report, file):
+    """Name every number in which two reports differ, as reconcile.sql of the project must do."""
+    report, file = numbers_of(report), numbers_of(file)
+    return [{"cohort_day": key[0], "day_number": key[1], "metric": key[2], "in_sql": report.get(key), "in_file": file.get(key)}
+            for key in report.keys() | file.keys() if report.get(key) != file.get(key)]
+
+
+def failing_tests(report, right):
+    """Name the tests of the project that must find a problem in an SQL report. They compare it with the star schema."""
+    def total(rows, metric):
+        return sum(row[metric] or 0 for row in rows)
+
+    def started(rows):
+        return {row["cohort_day"]: row["players"] for row in rows if row["day_number"] == 0}
+
+    def refunded(rows):
+        found = Counter()
+        for row in rows:
+            found[date.fromisoformat(row["cohort_day"]) + timedelta(row["day_number"])] += row["refunded_points"] or 0
+        return +found
+
+    return [name for name, failed in {
+        "cohorts_add_up": any(total(report, metric) != total(right, metric) for metric in NUMBERS[1:]),
+        "cohorts_start_with_the_first_award": started(report) != started(right),
+        "refunds_stay_on_the_day_of_their_award": refunded(report) != refunded(right),
+    }.items() if failed]

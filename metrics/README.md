@@ -1,0 +1,147 @@
+# Cohort metrics
+
+Report how many points each cohort of players has kept, once with SQL and once with an exported file. Refunds arrive late, days begin at midnight in UTC, and both reports still have to agree and be right. The metrics stand on the star schema of the [warehouse stage](../warehouse/README.md), whose dbt project runs here unchanged. All data is synthetic.
+
+## Run it
+
+You need Docker, Python 3.12 and the dbt image of the warehouse stage. From the repository root:
+
+```sh
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+docker build --tag studio-dbt:1.11.7 workspace_runner/images/dbt
+.venv/bin/python -m metrics.acceptance
+```
+
+The last command starts 17 containers, prints 11 checks and exits with status 1 if one of them fails. It takes two to three minutes, and up to three containers with 512 MB each run at the same time. Add `--output <file>` to keep the evidence.
+
+To choose surprises and designs yourself, build the site, start the [local runner](../lakehouse/runner/README.md) and open `/metrics.html`. The [public page](https://arslanmit.github.io/data-engineering-studio/metrics.html) replays the same choices from recorded runs.
+
+The page creates the project `rewards-metrics`. Edit its files in `.workspaces/projects/rewards-metrics/source/`, for example `models/metrics/cohort_day.sql`, and run it again on the page or with `.venv/bin/python -m workspace_runner run rewards-metrics`. The project keeps its own copy of the program. Delete its folder to start again with the current one.
+
+## The metrics
+
+| Word | Meaning |
+| --- | --- |
+| Day | A calendar day in UTC. Its first second belongs to it: 23:59:59 is the old day, 00:00:00 the new one |
+| Cohort | The players whose first award was earned on the same day. A player stays in the cohort when this award is refunded later |
+| Day number | The day of an award minus the day of the cohort, in calendar days and not in periods of 24 hours. The first day is day 0 |
+| Refund | Takes back some or all points of one award. It belongs to the day of its award, whenever it happened and whenever it arrives |
+
+[`cohort_day`](project/models/metrics/cohort_day.sql) has one row for each cohort and each day on which it earned awards. A day without awards has no row.
+
+| Metric | Meaning |
+| --- | --- |
+| `players` | The players who earned an award on that day. On day 0 this is the size of the cohort. They must not be added up over several days |
+| `awards`, `gross_points` | Their awards on that day, and the points of these awards |
+| `refunded_points` | What refunds have taken back from these awards until now |
+| `net_points` | What is left: `gross_points` minus `refunded_points` |
+| `net_points_per_player` | All points that a cohort has left, divided by its size. Only [`cohort_total`](project/models/metrics/cohort_total.sql) has it, because the sums come first and the ratio last |
+
+A refund changes points. It never changes the number of players or awards.
+
+This definition answers one question: how much of what a cohort earned on a day has it kept? So a late refund changes a day that was reported long ago. Accounting often wants the opposite, because a closed period has to stay closed. That is another metric, and it needs another name.
+
+## What happens in a run
+
+| Build | Loads | What arrives |
+| --- | --- | --- |
+| 1 | 1 to 8 | Everything from the warehouse stage. Award D was earned on 4 January at 23:59:30 |
+| 2 | 9 | Awards of 6 January, one of them in the first second of the day. One point of award F is taken back on the same day |
+| 3 | 10 | Awards of 7 January. Five points of award H are taken back, in one part or in two |
+| 4 | 11 | An award of 8 January, and the refund of award D, four days late |
+
+After each build, a job of its own process exports the cohorts into a file, on a computer that may stand in another time zone. Then [`reconcile.sql`](project/reconcile.sql) compares the SQL report with the file, number by number. With all surprises, these points are left:
+
+| Cohort | Players | Day 0 | Day 1 | Day 2 | Day 4 | Total | Per player |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 January | 1 | 0 | | 6 | 2 | 8 | 8 |
+| 5 January | 2 | 22 | 3 | 5 | | 30 | 15 |
+| 7 January | 1 | 7 | | | | 7 | 7 |
+
+Without the late refund, day 0 of 4 January would show 4 points and its total 12. Nothing else would change.
+
+## Which design is right
+
+| Surprise | What it does |
+| --- | --- |
+| `clock` | The export job runs on a computer in Istanbul, three hours ahead of UTC |
+| `split_refund` | The refund of award H comes in two parts |
+| `late_refund` | The refund of award D arrives when its day has long been exported |
+
+| Decision | Safe | Unsafe, and what goes wrong |
+| --- | --- | --- |
+| `day` | `utc`: `cast(event_time as date)` | `session`: `cast(event_time at time zone 'UTC' as date)` names UTC, but it gives the day of the computer that asks. In Istanbul, award D belongs to 5 January, and the cohort of 4 January disappears from the file |
+| `refunds` | `award_day`: add up the refunds of an award, then join them to it | `arrival_day` books a refund on the day on which it arrives. The total stays right, but day 0 keeps 4 points too many, and day 4 shows 2 points less than none |
+| | | `join_first` joins every part of a refund to its award. Award H counts twice |
+| | | `drop_award` leaves out awards that were taken back completely. Player 5 moves into the cohort of 6 January |
+| `export` | `replace`: write every row again | `append` adds only new days, so the file never hears of a late refund |
+
+Together these are 16 designs and 8 combinations of surprises. 51 of the 128 combinations end right, and only the safe design does so with every surprise.
+
+The reconciliation notices `session` and `append`, because only the file is wrong. It says nothing about the other three: both reports read the same definition, so they make the same mistake and agree. In 29 of the 77 wrong combinations, the two reports agree. Three [tests of the dbt project](project/tests/) notice these, because they compare the cohorts with the star schema.
+
+## The file
+
+`cohorts` is a CSV file in UTF-8 without a byte order mark. Its first line names the columns `cohort_day`, `day_number`, `players`, `awards`, `gross_points`, `refunded_points`, `net_points` and `build`. The columns and the rows may come in any order, values may stand in quotes, and lines may end in LF or CRLF. Days are written as `2026-01-04`, and all numbers are whole numbers without a decimal point. No day of a cohort is there twice.
+
+`build` is the number of the build after which a row was computed. A row that nobody has written again shows its age this way. Compare a file only with an SQL report of the same build.
+
+The file does not hold the ratio. Whoever needs it divides the sums. An average of ratios would answer no question.
+
+## What the guarantee needs
+
+- The guarantee of the [warehouse stage](../warehouse/README.md#what-the-guarantee-needs) holds. Above all, a load never changes, and a build that dies is repeated before anybody trusts the tables.
+- A refund keeps its ID, and a repeated delivery changes only `ingested_at`. If an ID arrives with two contents, none of them counts. A refund without an award that counts waits, and starts to count when the award does. [`refund`](project/models/metrics/refund.sql) shows the state of each one.
+- The refunds of an award never add up to more than its points, and no refund gives points. Otherwise the test `refunds_fit_their_awards` fails.
+- The job starts after a build has ended, and the next build waits for it.
+- Every time in the raw rows is a UTC time that ends in `Z`.
+
+## What a run publishes
+
+| Dataset | Content |
+| --- | --- |
+| `cohort_day`, `cohort_total`, `refund` | The SQL report after the last build, and which refunds it counts |
+| `differences` | What the reconciliation says about the last file. No row means that both reports agree |
+| `builds`, `reports`, `exports` | The same after every build, with each exported file byte for byte |
+
+Nothing in them depends on the clock of your computer, so two runs with the same choices publish the same digest. The tests of the project only warn, because the exercise wants to show wrong results. Set `stop_on_failed_test` in `parameters.json`, and a run that fails a test or whose reports differ publishes nothing.
+
+## How the check judges
+
+The check never asks the project whether a report is right. It has other witnesses:
+
+- [`reconcile.py`](reconcile.py) works out the cohorts from the raw pages and refunds in plain Python. It uses no SQL and no library that knows time zones. The UTC day of a moment is the beginning of its text.
+- The [ingestion stage](../ingestion/README.md) counts awards and points from the same pages with its own SQL.
+- The [supervisor](project/main.py) publishes every exported file as it is, and the host reads it with a CSV reader of its own.
+- `on_paper()` in [`acceptance.py`](acceptance.py) says how each of the 128 combinations must end. It is written from the tables above.
+- [Larger feeds](larger_feed.py) bring more than 50 refunds that count and more than 20 that do not, in nine builds that skip loads, come back for them, repeat others and start again. Awards stand in the last and in the first second of a day, in UTC and on four other clocks.
+- The unsafe definition runs on five clocks as well. Each file then shows the days of its own computer, so the clocks really differ, and the safe files are equal in spite of them.
+
+`tests/test_metrics_checks.py` breaks the project in many ways and requires the matching check to notice. It also builds the same reports in other correct ways, and every check must still pass then. These tests replace dbt by a [small stand-in](../tests/metrics_builds.py). `tests/test_metrics_lab.py` compares its output with the recorded containers, and asks each test of the dbt project about small tables that are wrong in one way only.
+
+## Change it
+
+The page shows its evidence beside this source, so a test and the site build reject evidence of other code. After a change here, in `warehouse/`, in `ingestion/` or in `workspace_runner/`, record the evidence again:
+
+```sh
+.venv/bin/python -m metrics.acceptance --output docs/evidence/metrics.json
+```
+
+| Tests | Cover |
+| --- | --- |
+| `tests/test_metrics_reconcile.py` | The calculation, the CSV reader, and the difficult cases in the larger feeds |
+| `tests/test_metrics_checks.py` | The acceptance checks against broken and harmless projects, without Docker and dbt. Set `STUDIO_TEST_METRICS=1` |
+| `tests/test_metrics_lab.py` | The exercise, its API and the recorded evidence |
+| `tests/test_metrics_story.mjs` | Every sentence that the page can say, in each language |
+| `tests/metrics_smoke.py` | The local page in Chromium. Build the browser bundle first |
+
+## Limits
+
+- No check kills a job or a build here. The [warehouse stage](../warehouse/README.md) kills builds, and the [release stage](../release/README.md) shows how to publish files so that no reader sees a part.
+- The check knows one time zone for reports, which is UTC. A report in local days would need a definition of its own, and in many places a day with 23 or 25 hours.
+- The refunds are a third synthetic source. No earlier stage ingests them.
+- The definition lives in a dbt view. dbt also has a semantic layer, which keeps metrics in YAML and lets MetricFlow write the SQL. The locked image of the warehouse stage does not contain MetricFlow.
+- A cohort that is younger than another one has had fewer days to earn points. Compare totals only for the same day numbers.
+- The feeds are small. The check says that a report is right, not that it is cheap.
+- The checks try many cases, but not all. A mistake that shows in none of them passes.

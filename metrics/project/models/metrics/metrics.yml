@@ -1,0 +1,47 @@
+version: 2
+
+sources:
+  - name: refunds
+    schema: ingestion
+    tables:
+      - name: raw_refunds
+        description: Awards whose points were taken back, completely or in part. A third synthetic source, which arrives with the same loads.
+
+models:
+  - name: refund
+    description: One row for each different content of a refund, and whether it counts.
+    columns:
+      - name: refund_id
+        data_tests: [not_null]
+      - name: event_id
+        data_tests: [not_null]
+      - name: points
+        data_tests: [not_null]
+  - name: cohort_day
+    description: One row for each cohort and each day on which it earned awards.
+    columns:
+      - name: cohort_day
+        description: The UTC day of the first award of each player in the cohort.
+        data_tests: [not_null]
+      - name: day_number
+        description: The day of the awards, counted in calendar days from the day of the cohort, which is day 0.
+        data_tests: [not_null]
+      - name: players
+        description: The players who earned an award on that day. On day 0 it is the size of the cohort. A refund does not change it.
+      - name: awards
+        description: The number of their awards on that day. A refund does not change it.
+      - name: gross_points
+        description: The points of these awards.
+      - name: refunded_points
+        description: The points that refunds have taken back from these awards until now, whenever they arrived.
+      - name: net_points
+        description: The points that are left, gross_points minus refunded_points.
+      - name: build
+        description: The build after which the row was computed.
+  - name: cohort_total
+    description: One row for each cohort, with the sums of all its days.
+    columns:
+      - name: cohort_day
+        data_tests: [unique, not_null]
+      - name: net_points_per_player
+        description: The points that are left, divided by the size of the cohort.
