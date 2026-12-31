@@ -131,13 +131,18 @@ Then two more Claude agents judged `dbf33ae`, one for the program and the checks
 - For changed programs, the page counted a day or a cohort twice if it stood in two rows, and it named a difference where the reconciliation finds none. In 17 of the 29 combinations in which both reports agree and are wrong, its lesson said that only the questions find the mistake, although another test finds it as well.
 - The README and this record were wrong about the forms of a time that end a run, about the refunds that the gate overlooks, about the reviews of Codex and about the time that the check takes.
 
-All of this is corrected after `dbf33ae`, with a test for each correction of the code. The recorded evidence belongs to the corrected version.
+All of this is corrected after `dbf33ae`, with tests for the corrections of the code. The recorded evidence belongs to the corrected version.
+
+Two more Claude agents judged these corrections at `ec4fe25`, one for the program and the checks, and one for the page and the documents. They started no containers. Both passed them. In 2,916 random small tables without a cohort of 0 players, the SQL tests of the project and the same questions in Python gave the same answers. In 1,500 changed pairs of reports, the page named the same days and cohorts as the comparison of the project. For all 128 combinations it says what it said before, apart from the corrected lesson. None of their seven findings blocked the stage. Three wrong sentences of this record, a missing test and the players that the page showed for a changed program are corrected. Two points about the checks stay as they are, because they change no verdict:
+
+- If only a total is wrong, `every_wrong_report_is_noticed` complains as well, although the right test has failed. Its sentence then names the same test twice.
+- For a cohort with 0 players, DuckDB divides to infinity or to no number. `ratios_come_from_the_totals` finds nothing there, but the comparison with the file does.
 
 ### Experiments of the owner
 
 A script changed one place of the project at a time: names, numbers, conditions, joins, aggregates and whole lines of the SQL, and conditions, operators, constants and statements of the two programs. It gave 923 projects with another model, program or comparison, and 219 with another dbt test. 79 of them still pass. Each one was read, and none of them changes a report of these runs. The numbers belong to `c55f98b`, the version before the closing review. The variants change names of folders and files that nobody else reads, words of an error or a comment, what happens after a job has failed, whether a job opens the database for writing, how a staging table keeps a load that comes twice, a time that only an unsafe design uses, or a sum over a single row. Eight of them change the calendar of the warehouse. The stand-in for dbt has none, but a real container notices when it is missing.
 
-`tests/test_metrics_checks.py` breaks the project in 100 ways, and the check that is meant to notice did so each time. A run that breaks off does not count as noticed. Sixteen more programs write a file that a careless reader would accept, or numbers that nobody can publish, and their runs have to end there. Fifteen projects that build the same reports in another way pass every check of the whole plan, for example one that finds the first award with a window, one that writes the columns and rows of the file in reverse order, and one that lets DuckDB write the file.
+`tests/test_metrics_checks.py` breaks the project in 100 ways, and the check that is meant to notice did so each time. A run that breaks off does not count as noticed. Sixteen more programs write a file that a careless reader would accept, or numbers that nobody can publish, and their runs have to end there. Sixteen projects that build the same reports in another way pass every check of the whole plan, for example one that finds the first award with a window, one that writes the columns and rows of the file in reverse order, and one that lets DuckDB write the file.
 
 A second generator and a second judge, written apart from the first ones, tried 200 random histories with 753 builds, and five clocks exported each of them. The histories held awards in the first and last second of a day, awards with no points and with more than eight billion, refunds that came long before their award, refunds with two contents, and loads that were read again or left behind by a full refresh. No report was wrong. These runs used the stand-in for dbt. The first try lost some refunds, because their ID belonged to a surprise of the exercise. The README names these IDs now.
 
@@ -177,20 +182,20 @@ These results belong to the final code of this change. The Python suite and the 
 | Check | Result |
 | --- | --- |
 | `python -m metrics.acceptance`, from a clean clone of `17cf83a` with its own environment | 12 of 12 passed, 27 runs recorded |
-| `STUDIO_TEST_METRICS=1 python -m unittest discover -s tests -p 'test_metrics_*.py'` | 44 passed, with 100 broken projects, 16 whose runs have to end, and 16 harmless changes |
-| `python -m unittest discover -s tests` | 397 tests without a failure. 41 of them were skipped, because they need Docker or dbt or belong to the slow tests above |
+| `STUDIO_TEST_METRICS=1 python -m unittest discover -s tests -p 'test_metrics_*.py'` | 45 passed, with 100 broken projects, 16 whose runs have to end, and 16 harmless changes |
+| `python -m unittest discover -s tests` | 398 tests without a failure. 41 of them were skipped, because they need Docker or dbt or belong to the slow tests above |
 | `site_smoke.py`, the public pages in Chromium | 33 passed |
 | `metrics_smoke.py`, `release_smoke.py`, `warehouse_smoke.py`, `ingestion_smoke.py` and `workspace_smoke.py`, the local pages in Chromium | 20, 12, 10, 13 and 11 passed |
 | `browser_smoke.py`, `academy_smoke.py` and `consent_smoke.py` | 34, 13 and 1 passed |
 | `design_smoke.py` and `languages_smoke.py`, all 40 stops and the labs in German and Turkish. The drawings and this lab also with DejaVu Sans, the wider font of GitHub Actions | 19 and 4 passed |
-| `node --test` for page logic, planning formulas and design rules | 119 passed |
+| `node --test` for page logic, planning formulas and design rules | 120 passed |
 | The local page with the real runner and real containers: four designs, a definition that does not build, a changed definition and a reload | The page showed the expected verdict each time, and the reason of the failure. No container was left |
 | GitHub Actions on Ubuntu 24.04 | The pull request shows the results of the last commit |
 
 ## Open gaps
 
 - Codex has not passed the final code. It failed three earlier versions, the last one was `ce9813a`, and two more of its reviews ended at its usage limit without a verdict. Claude agents did the closing reviews. They belong to the same model family as the owner.
-- No stage reviewer has read the corrections after `dbf33ae`. Most of them are the fixes that the third agent had tried. Two more agents had begun to check them, and reached the usage limit of Claude. On GitHub, Codex read `83dd904` with all of these corrections and had no finding, but there it only reads and runs nothing.
+- Nobody but the owner of the stage has read what came after `ec4fe25`: a few words of the page for changed programs, two tests and this record. On GitHub, Codex read `83dd904` and had no finding, but there it only reads and runs nothing.
 - No check kills a job or a build here. The [warehouse stage](WAREHOUSE.md) kills builds, and the [release stage](RELEASE.md) shows how files reach their readers without a part of them.
 - The refunds are a third synthetic source. No earlier stage ingests them, so nothing checks their way into the warehouse.
 - Reports in local days are not covered. They need a definition of their own, and in many places a day with 23 or 25 hours.

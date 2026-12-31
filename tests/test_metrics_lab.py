@@ -570,6 +570,13 @@ class EvidenceTest(LocalCase):
         self.assertIn("docker build --tag studio-dbt:1.11.7 workspace_runner/images/dbt", result.stderr)
         self.assertNotIn("Traceback", result.stderr)
 
+    def test_an_error_in_a_calculation_ends_the_command_with_one_sentence(self):
+        for error in (KeyError("cohort_day"), TypeError("no number"), ZeroDivisionError("division by zero")):
+            with (self.subTest(error=error), patch.object(acceptance, "record", side_effect=error), patch("workspace_runner.container.pin"),
+                  patch.object(sys, "argv", ["acceptance"]), self.assertRaises(SystemExit) as stop):
+                acceptance.main()
+            self.assertEqual(stop.exception.code, f"The check could not finish, because a run published something else. {type(error).__name__}: {error}")
+
     def test_failed_checks_are_named_and_write_no_evidence(self):
         target = Path(self.enterContext(tempfile.TemporaryDirectory())) / "evidence.json"
         for change, name, sentence, others in (

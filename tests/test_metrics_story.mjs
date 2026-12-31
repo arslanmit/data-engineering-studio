@@ -146,6 +146,19 @@ test('a name that stands there twice counts once',()=>{
   assert.match(told(split.steps,2),/the cohort of 5 January has 22 \+ 99 instead of 22 points left from 5 January\. The file differs from SQL in 1 cell\.$/);
 });
 
+test('the table and the sentences write the same numbers',()=>{
+  const change=edit=>{const run=structuredClone(at({}));edit(run.steps[3].sql,run.steps[3].sql[0]);return run;}, head=run=>grids(run.steps,3).reports[0].cohorts[0].players;
+  // An empty value is not 0, and a row that stands there twice does not double the players.
+  for(const [edit,players] of [[()=>{},1],[(_,row)=>{row.players=null;},'–'],[rows=>rows.push(rows[0]),1],[rows=>rows.push({...rows[0],players:3}),'1 + 3'],[rows=>rows.shift(),undefined]])
+    assert.equal(head(change(edit)),players);
+  for(const [points,text] of [[null,'–'],[-3,'−3']]){
+    const run=change((_,row)=>{row.net_points=points;});
+    assert.equal(story.left(grids(run.steps,3).reports[0].cohorts[0].cells[0].rows),text);
+    assert.ok(told(run.steps,3).includes(`has ${text} instead of 4 points left from 4 January.`));
+  }
+  assert.equal(story.left([]),'–');
+});
+
 test('two reports that lost the same first day agree',()=>{
   const run=structuredClone(at({})), last=run.steps[3], [first]=last.sql;
   for(const rows of [last.sql,last.file.rows])rows.shift();

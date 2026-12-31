@@ -136,7 +136,9 @@ export function grids(all,index){
         const [first]=[...found,...theirs,...truth,...old];
         return first?{number:first.day_number,rows:found,fresh:found.length>0&&apart(found,old).length>0,differs:names(byPlace,found,theirs,differ).length>0,wrong:apart(found,truth).length>0}:null;
       });
-      return {cohort,players:totals(now).find(row=>row.cohort_day===cohort)?.players??undefined,cells};
+      // Everybody was there on day 0. Rows that say the same say it once.
+      const [size,...others]=new Set(now.filter(row=>row.cohort_day===cohort&&row.day_number===0).map(({players})=>players??'–'));
+      return {cohort,players:others.length?[size,...others].join(' + '):size,cells};
     })};
   })};
 }
@@ -158,8 +160,8 @@ export const list=names=>{
 };
 const pick=(words,code)=>words[code]??words.en;
 
-/** The points that are left on a day, as the table shows them. */
-const left=rows=>rows.map(({net_points})=>net_points??'–').join(' + ');
+/** The points that are left on a day, for the table and for the sentences. A changed program can put a day into two rows, or report no number. */
+export const left=rows=>rows.map(({net_points})=>String(net_points??'–').replace('-','−')).join(' + ')||'–';
 function changed(all,index){
   const [old,current]=[all[index-1].sql,all[index].sql], [before,now]=[old,current].map(byPlace), older=[...before].filter(([name,rows])=>alone(rows,now.get(name)));
   if(!older.length)return now.size>before.size?t('In SQL, only new days are added.','In SQL kommen nur neue Tage dazu.','SQL’de yalnızca yeni günler ekleniyor.'):

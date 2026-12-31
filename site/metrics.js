@@ -1,4 +1,4 @@
-import {OUTCOMES,answers,apart,arrivals,cause,check,day,decisions,designMap,grids,hidden,lesson,original,outcome,points,query,ratio,recorded,steps as judgedSteps,tables,told,totals,unlike,unlikeSums} from './metrics-story.js';
+import {OUTCOMES,answers,apart,arrivals,cause,check,day,decisions,designMap,grids,hidden,left,lesson,original,outcome,points,query,ratio,recorded,steps as judgedSteps,tables,told,totals,unlike,unlikeSums} from './metrics-story.js';
 import {fault,glue,reason,said,t,write} from './lab-words.js';
 import {reported} from './runner-words.js';
 
@@ -87,7 +87,7 @@ function picture({name,cohorts},days,last){
     line.append(head,...cells.map(cell=>{
       if(!cell)return make('td');
       const {rows:[found,...more],fresh,differs,wrong}=cell, item=make('td',undefined,[found?'':'none',fresh?'fresh':'',differs?'differs':'',last&&wrong?'wrong':''].filter(Boolean).join(' '));
-      item.append(make('b',found?[found,...more].map(row=>String(row.net_points).replace('-','−')).join(' + '):'–'));
+      item.append(make('b',left(cell.rows)));
       if(found?.refunded_points&&!more.length)item.append(make('small',`${found.gross_points} − ${found.refunded_points}`));
       if(last&&wrong)item.append(make('i',t('✗ wrong','✗ falsch','✗ yanlış')));
       else if(differs)item.append(make('i',t('≠ differs','≠ anders','≠ farklı')));
