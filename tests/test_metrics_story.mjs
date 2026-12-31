@@ -45,7 +45,8 @@ test('every recorded choice can be told, and its verdict is the one of the host'
     assert.deepEqual(unlike(last.total,totals(last.sql)),[],name+': no design of the exercise reports other totals than its days');
     const [compare,...tests]=answers(last);
     assert.equal(compare[1].ok,!last.file.differences.length,name);
-    assert.equal(tests.filter(([,{ok}])=>!ok).length,last.build.failed_tests.length,name);
+    // One more test fails with some designs. No question asks for it, because the others have found the mistake already.
+    assert.equal(tests.filter(([,{ok}])=>!ok).length,last.build.failed_tests.filter(test=>test!=='each_day_shows_its_awards').length,name);
     assert.equal(answers(last).every(([,{ok}])=>ok),found==='right',name+': a wrong report must be noticed, and a right one never');
     assert.doesNotMatch([lesson(run),...decisions(run).flat(),...answers(last).flat().map(part=>part.text??part)].join(' '),ODD,name);
   }
@@ -55,7 +56,7 @@ test('every recorded choice can be told, and its verdict is the one of the host'
 test('the safe design is told build by build',()=>{
   const run=at({});
   assert.deepEqual(run.steps.map((_,index)=>told(run.steps,index)),[
-    'Build 1 reads loads 1 to 8. Both reports show these cohorts for the first time. The file says the same.',
+    'Build 1 reads loads 1 to 8. Both reports begin here. The file says the same.',
     'Build 2 reads load 9. In SQL, only new days are added. The file says the same.',
     'Build 3 reads load 10. In SQL, only new days are added. The file says the same.',
     'Build 4 reads load 11. SQL changes a day that it has shown before: the cohort of 4 January has 0 instead of 4 points left from 4 January. The file says the same.']);
@@ -89,7 +90,7 @@ test('unsafe choices are blamed for what they do, and only then',()=>{
   const said=change=>{const run=at(change);return decisions(run).map(([,text])=>text).join(' ')+' '+lesson(run);};
   for(const [change,words,surprise] of [
     [{day:'session'},/In Istanbul it is already 02:59:30 on 5 January/,{clock:'utc'}],[{refunds:'arrival_day'},/4 January keeps 4 points/,{late_refund:false}],
-    [{refunds:'join_first'},/Award H meets two refunds/,{split_refund:false}],[{refunds:'drop_award'},/player 5 now starts on 6 January/,{late_refund:false}],[{export:'append'},/the late refund never reaches the file/,{late_refund:false}]]){
+    [{refunds:'join_first'},/Award H meets two refunds/,{split_refund:false}],[{refunds:'drop_award'},/player 5 now starts on 6 January/,{late_refund:false}],[{export:'append'},/the late refund does not change it any more/,{late_refund:false}]]){
     assert.match(said(change),words);
     assert.doesNotMatch(said({...change,...surprise}),words);
     assert.match(said({...change,...surprise}),/this mistake does not show/);
@@ -171,6 +172,9 @@ with patch("workspace_runner.container.remove", removed), patch("workspace_runne
     other.attempt.manifest[part].digest='sha256:0';
     assert.equal(original(other,page.evidence.designs[0].attempt),false);
   }
+  const faulty=structuredClone(run);
+  faulty.attempt.manifest.parameters.fault='gross_total';
+  assert.equal(original(faulty,page.evidence.designs[0].attempt),false,'somebody has set a fault by hand');
 });
 
 test('changed programs are told as well',()=>{
@@ -179,6 +183,15 @@ test('changed programs are told as well',()=>{
   assert.equal(outcome(lost.steps.at(-1)),'file');
   assert.match(told(lost.steps,3),/Nobody can read the file/);
   assert.equal(answers(lost.steps.at(-1))[0][1].text,'The file cannot be read');
+  // The questions of the page do not ask for every test of the project.
+  const warned=change(all=>{all.at(-1).build.failed_tests=['refunds_fit_their_awards'];});
+  assert.equal(lesson(warned),'Both reports fit the raw rows. Only another test of the project finds a problem: refunds_fit_their_awards.');
+  const shifted=change(all=>{const last=all.at(-1);for(const rows of [last.sql,last.file.rows]){rows[1].awards++;rows[2].awards--;}last.build.failed_tests=['each_day_shows_its_awards'];});
+  assert.equal(lesson(shifted),'Only another test of the project finds a problem: each_day_shows_its_awards.');
+  const again=change(all=>{all[3].sql=structuredClone(all[2].sql);});
+  assert.match(told(again.steps,3),/SQL shows the same days as before\./);
+  const nothing=change(all=>{all[3].sql=structuredClone(all[2].sql);all[3].sql[0].awards++;});
+  assert.match(told(nothing.steps,3),/SQL changes a day that it has shown before: 4 January in the cohort of 4 January\. The points that are left stay the same\./);
   const both=change(all=>{all.at(-1).file.rows=null;all.at(-1).sql=[];});
   assert.equal(outcome(both.steps.at(-1)),'apart');
   assert.match(told(both.steps,3),/The cohorts of 4 January, 5 January and 7 January disappear from SQL/);
@@ -233,7 +246,7 @@ test('every sentence of the tests above has a twin in each language, without an 
   english(OUTCOMES);
   assert.ok(twins.size>60,`only ${twins.size} sentences`);
   // Names of awards and tools are the same in each language, and engineers use some English words in German as well.
-  const names='a b c d f g h i j sql utc dbt istanbul cohort_day day_number',more={de:'an build builds cast computer definition hat in join load loads session so was',tr:'an on'};
+  const names='a b c d f g h i j sql utc dbt istanbul cohort_day day_number each_day_shows_its_awards refunds_fit_their_awards',more={de:'an build builds cast computer definition hat in join load loads problem session so test was',tr:'an on'};
   const words=text=>text.toLowerCase().match(/[\p{L}_]+/gu)??[];
   for(const code of OFFERED.slice(1)){
     const same=new Set(`${names} ${more[code]??''}`.split(' '));

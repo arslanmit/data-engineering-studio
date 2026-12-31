@@ -49,7 +49,7 @@ export function steps({builds,reports,exports},judged){
   });
 }
 /** Whether a run used the program and the input of the exercise. Otherwise its explanations do not apply. */
-export const original=({attempt:{manifest:{code,input}}},{manifest})=>code.digest===manifest.code.digest&&input.digest===manifest.input.digest;
+export const original=({attempt:{manifest:{code,input,parameters}}},{manifest})=>code.digest===manifest.code.digest&&input.digest===manifest.input.digest&&parameters.fault===manifest.parameters.fault;
 
 const place=({cohort_day,day_number})=>`${cohort_day}/${day_number}`;
 /** The rows of a report by their names. A row whose name is there already gets a number, so that nobody overlooks it. */
@@ -143,7 +143,8 @@ const pick=(words,code)=>words[code]??words.en;
 
 function changed(all,index){
   const before=byPlace(all[index-1].sql), now=byPlace(all[index].sql), older=[...before].filter(([name,row])=>!same(row,now.get(name)));
-  if(!older.length)return t('In SQL, only new days are added.','In SQL kommen nur neue Tage dazu.','SQL’de yalnızca yeni günler ekleniyor.');
+  if(!older.length)return now.size>before.size?t('In SQL, only new days are added.','In SQL kommen nur neue Tage dazu.','SQL’de yalnızca yeni günler ekleniyor.'):
+    t('SQL shows the same days as before.','SQL zeigt dieselben Tage wie vorher.','SQL öncekiyle aynı günleri gösteriyor.');
   const gone=[...new Set([...before.values()].map(row=>row.cohort_day))].filter(cohort=>![...now.values()].some(row=>row.cohort_day===cohort));
   if(gone.length){
     const names=every(code=>pick(list(gone.map(cohort=>day(cohort)[code])),code));
@@ -152,6 +153,9 @@ function changed(all,index){
   }
   if(older.length>1)return t(`SQL changes ${older.length} days that it has shown before.`,`SQL ändert ${older.length} Tage, die es schon gezeigt hat.`,`SQL daha önce gösterdiği ${older.length} günü değiştiriyor.`);
   const [[name,row]]=older, cohort=day(row.cohort_day), date=day(later(row.cohort_day,row.day_number)), left=now.get(name)?.net_points??0;
+  if(left===row.net_points)return t(`SQL changes a day that it has shown before: ${date.en} in the cohort of ${cohort.en}. The points that are left stay the same.`,
+    `SQL ändert einen Tag, den es schon gezeigt hat: den ${date.de} in der Kohorte vom ${cohort.de}. Die übrigen Punkte bleiben gleich.`,
+    `SQL daha önce gösterdiği bir günü değiştiriyor: ${cohort.tr} kohortunda ${date.tr}. Kalan puan aynı kalıyor.`);
   return t(`SQL changes a day that it has shown before: the cohort of ${cohort.en} has ${left} instead of ${row.net_points} points left from ${date.en}.`,
     `SQL ändert einen Tag, den es schon gezeigt hat: Der Kohorte vom ${cohort.de} bleiben vom ${date.de} noch ${left} statt ${row.net_points} Punkte.`,
     `SQL daha önce gösterdiği bir günü değiştiriyor: ${cohort.tr} kohortunun ${date.tr} gününden kalan puanı ${row.net_points} değil, ${left}.`);
@@ -168,7 +172,7 @@ export function told(all,index){
   const {build}=all[index], {build:number,first_load:a,last_load:b}=build;
   const reads=a===b?t(`Build ${number} reads load ${a}.`,`Build ${number} liest Load ${a}.`,`${number}. derleme ${a} numaralı yüklemeyi okuyor.`):
     t(`Build ${number} reads loads ${a} to ${b}.`,`Build ${number} liest die Loads ${a} bis ${b}.`,`${number}. derleme ${a}–${b} numaralı yüklemeleri okuyor.`);
-  const change=index?changed(all,index):t('Both reports show these cohorts for the first time.','Beide Berichte zeigen diese Kohorten zum ersten Mal.','İki rapor bu kohortları ilk kez gösteriyor.');
+  const change=index?changed(all,index):t('Both reports begin here.','Beide Berichte fangen hier an.','İki rapor da burada başlıyor.');
   return glue(reads,' ',change,' ',compared(all[index]));
 }
 
@@ -189,9 +193,13 @@ export function answers({build:{failed_tests:failed},sql,total,file}){
       test('refunds_stay_on_the_day_of_their_award',t('Each day does','Ja, jeder','Evet, hepsi'),t('A day loses other points than its awards','Ein Tag verliert andere Punkte als seine Belohnungen','Bir günün kaybı, ödüllerinden iade edilenden farklı'))],
   ];
 }
-/** What the four answers mean together. */
+const ASKED=['cohorts_add_up','cohorts_start_with_the_first_award','refunds_stay_on_the_day_of_their_award'];
+/** What the four answers mean together. A changed program can also fail a test that no question asks for. */
 export function lesson(run){
   const last=run.steps.at(-1), found=outcome(last), noticed=answers(last).filter(([,{ok}])=>!ok).length, [compare]=answers(last)[0].slice(1);
+  const others=last.build.failed_tests.filter(name=>!ASKED.includes(name)).join(', ');
+  if(!noticed&&others)return glue(found==='right'?t('Both reports fit the raw rows. ','Beide Berichte passen zu den Rohdaten. ','İki rapor da ham satırlara uyuyor. '):'',
+    t(`Only another test of the project finds a problem: ${others}.`,`Nur ein anderer Test des Projekts findet ein Problem: ${others}.`,`Yalnızca projenin başka bir testi sorun buluyor: ${others}.`));
   if(found==='right')return noticed?t('Something is noticed although both reports are right.','Etwas fällt auf, obwohl beide Berichte stimmen.','İki rapor da doğru olduğu hâlde bir şey göze çarpıyor.'):
     t('Nothing is noticed, and nothing is wrong.','Nichts fällt auf, und nichts ist falsch.','Hiçbir şey göze çarpmıyor, yanlış olan da yok.');
   if(!noticed)return t('Nobody would have noticed.','Das hätte niemand bemerkt.','Bunu kimse fark etmezdi.');
@@ -220,7 +228,7 @@ export function decisions({request:{day:zone,refunds,export:mode,clock,split_ref
     }[refunds]??[every(()=>String(refunds)),NOTHING],
     mode==='replace'?[t('Write every row again','Jede Zeile neu schreiben','Her satırı yeniden yaz'),zone==='session'&&away?t('The file holds every row of this build, but with the days of its own computer.','Die Datei enthält jede Zeile dieses Builds, aber mit den Tagen ihres eigenen Computers.','Dosyada bu derlemenin bütün satırları var, ama kendi bilgisayarının günleriyle.'):
       t('No row of the file is older than this build.','Keine Zeile der Datei ist älter als dieser Build.','Dosyadaki hiçbir satır bu derlemeden eski değil.')]:
-      [t('Add only new days','Nur neue Tage anhängen','Yalnızca yeni günleri ekle'),late&&refunds!=='arrival_day'?t(`${old} January is long written, so the late refund never reaches the file. The number of the build beside the row shows how old it is.`,`Der ${old}. Januar steht längst in der Datei, darum erreicht die späte Erstattung sie nie. Die Nummer des Builds neben der Zeile zeigt, wie alt sie ist.`,`${old} Ocak çoktan yazıldı, bu yüzden geç iade dosyaya hiç ulaşmıyor. Satırın yanındaki derleme numarası ne kadar eski olduğunu gösteriyor.`):
+      [t('Add only new days','Nur neue Tage anhängen','Yalnızca yeni günleri ekle'),late&&refunds!=='arrival_day'?t(`${old} January is long written, so the late refund does not change it any more. The number of the build beside the row shows how old it is.`,`Der ${old}. Januar steht längst in der Datei, darum ändert ihn die späte Erstattung nicht mehr. Die Nummer des Builds neben der Zeile zeigt, wie alt sie ist.`,`${old} Ocak çoktan yazıldı, bu yüzden geç iade onu artık değiştirmiyor. Satırın yanındaki derleme numarası ne kadar eski olduğunu gösteriyor.`):
         t('No day changes after it was written, so this mistake does not show.','Kein Tag ändert sich, nachdem er geschrieben wurde, darum fällt dieser Fehler nicht auf.','Yazıldıktan sonra hiçbir gün değişmediği için bu hata görünmüyor.')],
   ];
 }

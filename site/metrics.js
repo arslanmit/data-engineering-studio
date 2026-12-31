@@ -21,7 +21,7 @@ const CHECKS={
   both_reports_agree:{de:'SQL und die exportierte Datei stimmen an jedem Tag und in jeder Summe jeder Kohorte überein',tr:'SQL ile dışa aktarılan dosya her kohortun her gününde ve her toplamında aynı'},
   both_reports_match_the_raw_rows:{de:'Beide stimmen nach jedem Build mit einer Berechnung aus den Rohdaten überein',tr:'İkisi de her derlemeden sonra ham satırlardan yapılan hesaba uyuyor'},
   late_refund_changes_only_the_day_of_its_award:{de:'Eine späte Erstattung ändert den Tag ihrer Belohnung und sonst nichts',tr:'Geç gelen iade ödülünün gününü değiştiriyor, başka hiçbir şeyi değiştirmiyor'},
-  days_do_not_follow_the_clock:{de:'Fünf Uhren exportieren dieselben Bytes, denn ein Tag ist ein UTC-Tag',tr:'Beş farklı saatteki bilgisayar aynı baytları yazıyor, çünkü gün UTC günüdür'},
+  days_do_not_follow_the_clock:{de:'Fünf Uhren exportieren dieselben Zeilen, denn ein Tag ist ein UTC-Tag',tr:'Beş farklı saatteki bilgisayar aynı satırları yazıyor, çünkü gün UTC günüdür'},
   every_design_ends_as_predicted:{de:'Alle 128 Kombinationen verlaufen Build für Build wie auf dem Papier vorhergesagt',tr:'128 birleşimin hepsi her derlemede kâğıt üzerinde beklendiği gibi gidiyor'},
   reconciliation_names_every_difference:{de:'Der Abgleich nennt genau die Zahlen, die sich unterscheiden',tr:'Karşılaştırma tam olarak farklı çıkan sayıları söylüyor'},
   every_wrong_report_is_noticed:{de:'Jeder falsche Bericht fällt auf, auch wenn beide denselben Fehler machen',tr:'Her yanlış rapor fark ediliyor, ikisi aynı hatayı yapsa bile'},
@@ -83,7 +83,7 @@ function picture({name,cohorts},days,last){
   body.append(...cohorts.map(({cohort,players,cells})=>{
     // A change of the language writes the words of an element again, so an element with words holds no other one.
     const line=make('tr'), head=Object.assign(make('th'),{scope:'row'});
-    head.append(make('span',day(cohort)),make('small',players===undefined?t('not here','nicht hier','burada yok'):t(`${players} ${players===1?'player':'players'}`,`${players} ${players===1?'Spieler':'Spieler'}`,`${players} oyuncu`)));
+    head.append(make('span',day(cohort)),make('small',players===undefined?cells.some(cell=>cell?.rows.length)?t('without day 0','ohne Tag 0','0. gün yok'):t('not here','nicht hier','burada yok'):t(`${players} ${players===1?'player':'players'}`,`${players} ${players===1?'Spieler':'Spieler'}`,`${players} oyuncu`)));
     line.append(head,...cells.map(cell=>{
       if(!cell)return make('td');
       const {rows:[found,...more],fresh,differs,wrong}=cell, item=make('td',undefined,[found?'':'none',fresh?'fresh':'',differs?'differs':'',last&&wrong?'wrong':''].filter(Boolean).join(' '));

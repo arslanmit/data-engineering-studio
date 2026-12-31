@@ -101,6 +101,17 @@ class MetricsPage(LocalCase):
             page.select_option("[name=refunds]", "drop_award")
             self.run_to_the_end()
 
+    def test_a_cohort_without_its_first_day_is_still_there(self):
+        """The job adds only new days. So the file can know a later day of a cohort and not the first one."""
+        page = self.page
+        self.open()
+        page.select_option("[name=refunds]", "drop_award")
+        page.select_option("[name=export]", "append")
+        self.run_to_the_end()
+        row = page.locator("#file-report tr").filter(has=page.locator("th span", has_text="6 January"))
+        expect(row.locator("th small")).to_have_text("without day 0")
+        expect(row.locator("td b").last).to_have_text("2")
+
     def test_a_total_that_sql_reports_wrong(self):
         """The days of SQL are right, and its own totals are not. The project says so, and the page as well."""
         def broken(settings):
