@@ -127,8 +127,8 @@ document.addEventListener('keydown',event=>{
 /* Result */
 const OUTCOME_NOTE=(found,guess)=>!guess?'':guess===found?t(' You predicted this.',' Das hast du getippt.',' Tahminin tuttu.'):
   t(` You predicted: ${OUTCOMES[guess].en.toLowerCase()}.`,` Dein Tipp war: „${OUTCOMES[guess].de}“.`,` Tahminin şuydu: ${OUTCOMES[guess].tr.toLocaleLowerCase('tr')}.`);
-function result(){
-  const last=run.steps.at(-1), found=outcome(last), guess=el('controls').elements.prediction.value, {right:{cohort_day:right,cohort_total}}=last;
+function result(guess){
+  const last=run.steps.at(-1), found=outcome(last), {right:{cohort_day:right,cohort_total}}=last;
   judged=glue((found==='right'?'✓ ':'✗ '),OUTCOMES[found],'.',OUTCOME_NOTE(found,guess));
   tell('verdict',judged);
   const reports=[totals(right),totals(last.sql),last.file.rows&&totals(last.file.rows)], cohorts=[...new Set(reports.flatMap(rows=>(rows||[]).map(row=>row.cohort_day)))].sort();
@@ -165,7 +165,7 @@ function result(){
   table('map',[t('A refund','Eine Erstattung','İade'),...Object.keys(page.choices.day).flatMap(zone=>page.choices.export.map(mode=>glue(DAYS[zone],', ',MODES[mode])))],
     map.map(({refunds,cells})=>[REFUNDS[refunds]??refunds,...cells.map(({found,chosen})=>make('td',glue(found==='right'?'✓ ':'✗ ',SHORT[found]),[found==='right'?'exact':'changed',chosen&&'now'].filter(Boolean).join(' ')))]));
 }
-function open(record){
+function open(record,predicted=''){
   run=record;
   const {request:r}=run, chosen=name=>[...el('controls').elements[name].options].find(({value})=>value===r[name])?.text??r[name];
   // The lists hold the words of their choices, so they are asked again after each change of the language.
@@ -173,7 +173,7 @@ function open(record){
   Object.assign(el('step'),{max:run.steps.length,disabled:false});
   el('ask').disabled=false;
   if(el('sql').value===loaded)reset();else forget();
-  result();
+  result(predicted);
   if(!picked)el('file').value='project/'+(Object.values(page.choices.refunds[r.refunds]||{})[0]||Object.values(page.choices.day[r.day]||{})[0]||'models/metrics/cohort_day.sql');
   source();
   go(0);
@@ -235,40 +235,63 @@ async function api(path,body){
   if(!response.ok)throw fault('The local runner failed.','Im lokalen Runner ist ein Fehler aufgetreten.','Yerel ortam hata verdi.');
   return data;
 }
-function published({current,last,errors}){
-  const attempt=last?.attempt;
-  log=attempt?.log||'';
-  if(attempt&&attempt.manifest.status!=='succeeded')throw problem(attempt.reason||
+/* Say why the last run published nothing. After a restart of the runner only its history knows, without the log. */
+function failure({last,runs}){
+  const attempt=last?.attempt??runs?.[0];
+  log=last?.attempt.log||'';
+  return !attempt||attempt.manifest.status==='succeeded'?null:problem(attempt.reason||
     (attempt.manifest.status==='timed_out'?t('The run exceeded its time limit.','Der Lauf hat sein Zeitlimit überschritten.','Koşu süre sınırını aştı.'):t('The run was cancelled.','Der Lauf wurde abgebrochen.','Koşu iptal edildi.')),cause(log));
+}
+function finished(project){
+  const failed=failure(project);
+  if(failed)throw failed;
+  return published(project);
+}
+function published({current,errors}){
   if(!current)throw errors.snapshot?problem(errors.snapshot):fault('Nothing is published yet.','Es ist noch nichts veröffentlicht.','Henüz yayımlanan bir şey yok.');
   if(!current.summary)throw errors.snapshot?problem(errors.snapshot):fault('This program publishes something else.','Dieses Programm veröffentlicht etwas anderes.','Bu program başka bir şey yayımlıyor.');
   const {manifest,summary:{files,fct_award,refund,...found},datasets}=current;
   return {request:manifest.parameters,attempt:{manifest},files,fct_award,refund,steps:judgedSteps(datasets,found)};
 }
-async function present(note,result){
-  busy=true;
+/* The old story stays usable during a local run, so the sign of the run has a place of its own. */
+function wait(active){
+  busy=active;
+  // A disabled button would drop the focus.
+  el('run').setAttribute('aria-disabled',active);
+  tell('run',active&&local?t('Running…','Läuft …','Çalışıyor…'):t('Run','Ausführen','Çalıştır'));
+  tell('running',run?t('A run is active. Everything below is from the run before it.','Ein Lauf ist aktiv. Alles darunter stammt noch vom Lauf davor.','Bir koşu sürüyor. Aşağıdaki her şey bir önceki koşudan.'):
+    t('A run is active.','Ein Lauf ist aktiv.','Bir koşu sürüyor.'));
+  el('running').hidden=!active||!local;
+}
+const NONE=t('There is no new result. ','Es gibt kein neues Ergebnis. ','Yeni bir sonuç yok. ');
+async function present(note,result,predicted){
+  const from=document.activeElement;
+  wait(true);
   tell('told',note);
   try{
-    open(await result());
-    el('story').scrollIntoView({block:'nearest'});
-    el('step').focus({preventScroll:true});
+    open(await result(),predicted);
+    // Do not pull away a visitor who has gone on to another part of the page.
+    if([from,document.body].includes(document.activeElement)||el('story').contains(document.activeElement)){
+      el('story').scrollIntoView({block:'nearest'});
+      el('step').focus({preventScroll:true});
+    }
   }catch(error){
-    tell('told',glue(t('There is no new result. ','Es gibt kein neues Ergebnis. ','Yeni bir sonuç yok. '),reason(error)));
+    tell('told',glue(NONE,reason(error)));
     source();
   }
-  finally{busy=false;}
+  finally{wait(false);}
 }
 el('controls').onsubmit=event=>{
   event.preventDefault();
   if(busy)return;
   const {elements}=el('controls'), request=Object.fromEntries(CHOICES.map(name=>[name,elements[name].type==='checkbox'?elements[name].checked:elements[name].value]));
   present(local?t('dbt is building in a new container. This takes about ten seconds.','dbt baut in einem neuen Container. Das dauert etwa zehn Sekunden.','dbt yeni bir kapsayıcıda derliyor. Bu yaklaşık on saniye sürer.'):'',async()=>
-    local?published((await api('/run',{project:NAME,cancel_after_rows:0,...request})).project):recorded(page,request));
+    local?finished((await api('/run',{project:NAME,cancel_after_rows:0,...request})).project):recorded(page,request),elements.prediction.value);
 };
 /* A reload does not stop a run. Wait for its end, then show what it published. */
 async function resumed(){
   while((await api('/progress')).active)await new Promise(resolve=>setTimeout(resolve,500));
-  return published((await api('')).projects[0]);
+  return finished((await api('')).projects[0]);
 }
 
 async function start(){
@@ -301,14 +324,15 @@ function restore(project){
     if(![...control.options].some(option=>option.value===value))control.append(write(new Option('',value),glue(value,t(' (stored)',' (gespeichert)',' (kayıtlı)'))));
     control.value=value;
   }
-  if(!project.current&&!project.errors.snapshot)return;
-  // The last run may have failed. The result before it is still published.
-  try{open(published({...project,last:null}));}
+  const failed=failure(project);
+  source();
+  if(project.current||project.errors.snapshot)try{open(published(project));}
   catch(error){
     tell('told',glue(t('The last local result cannot be shown. ','Das letzte lokale Ergebnis lässt sich nicht anzeigen. ','Son yerel sonuç gösterilemiyor. '),reason(error)));
+    return;
   }
-  log=project.last?.attempt.log||'';
-  source();
+  // The form holds the values of the failed run, and the story is older.
+  if(failed)tell('told',glue(NONE,reason(failed),run?t(' The story is from the run before it.',' Die Schritte stammen noch vom Lauf davor.',' Aşağıdaki adımlar bir önceki koşudan.'):''));
 }
 start().catch(error=>{
   tell('mode',page?glue(t('The local runner is unavailable. ','Der lokale Runner ist nicht verfügbar. ','Yerel ortam kullanılamıyor. '),reason(error)):t('The recorded runs are unavailable.','Die aufgezeichneten Läufe sind nicht verfügbar.','Kaydedilmiş koşulara ulaşılamıyor.'));

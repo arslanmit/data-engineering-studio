@@ -98,8 +98,61 @@ class MetricsPage(LocalCase):
         expect(page.locator("#told")).to_have_text(f"There is no new result. The program exited with status 1. {cause}")
         expect(page.locator("#source")).to_contain_text("Traceback")
         expect(page.locator("#verdict")).to_have_text("✓ Both reports are right.")  # The story is still at its end.
-        page.reload()
-        expect(page.locator("#told")).to_contain_text("Build 1 reads")
+        page.reload()  # The form keeps the failed run, so the page must say whose story it shows.
+        expect(page.locator("#told")).to_have_text(
+            f"There is no new result. The program exited with status 1. {cause} The story is from the run before it.")
+        page.click("#end")
+        expect(page.locator("#verdict")).to_have_text("✓ Both reports are right.")
+
+    def test_a_first_run_that_failed_is_still_told_after_a_reload(self):
+        self.runner = lambda *_: container.Outcome("exited", 1, log="RuntimeError: The disk is full.\n")
+        self.open()
+        failed = "There is no new result. The program exited with status 1. RuntimeError: The disk is full."
+        self.page.click("#run")
+        expect(self.page.locator("#told")).to_have_text(failed)
+        self.page.reload()
+        expect(self.page.locator("#told")).to_have_text(failed)
+
+    def held_run(self):
+        """Start a run that ends only when the test allows it."""
+        go = threading.Event()
+        self.addCleanup(go.set)
+        self.runner = lambda *arguments: (go.wait(20), recorded(*arguments))[1]
+        self.page.click("#run")
+        expect(self.page.locator("#told")).to_contain_text("dbt is building in a new container")
+        return go
+
+    def test_a_run_keeps_its_prediction_and_its_sign(self):
+        page = self.page
+        self.open()
+        self.run_to_the_end()
+        page.select_option("[name=export]", "append")
+        page.select_option("[name=prediction]", "right")
+        go = self.held_run()
+        page.select_option("[name=prediction]", "file")
+        page.click("#back")  # The old story stays usable, but it must not hide the active run.
+        expect(page.locator("#running")).to_have_text("A run is active. Everything below is from the run before it.")
+        expect(page.locator("#run")).to_have_attribute("aria-disabled", "true")
+        expect(page.locator("#run")).to_have_text("Running…")
+        go.set()
+        expect(page.locator("#running")).to_be_hidden(timeout=20_000)
+        expect(page.locator("#run")).to_have_text("Run")
+        expect(page.locator("#run")).to_have_attribute("aria-disabled", "false")
+        page.click("#end")
+        expect(page.locator("#verdict")).to_have_text("✗ Only SQL is right. You predicted: both reports are right.")
+
+    def test_the_end_of_a_run_leaves_a_visitor_in_the_editor(self):
+        page = self.page
+        self.open()
+        go = self.held_run()
+        page.click("#sql")
+        page.keyboard.type("x")
+        go.set()
+        expect(page.locator("#told")).to_contain_text("Build 1 reads", timeout=20_000)
+        expect(page.locator("#sql")).to_be_focused()
+        expect(page.locator("#sql")).to_be_in_viewport()
+        page.keyboard.type("yz")
+        self.assertIn("xyz", page.input_value("#sql"))
 
     def test_a_missing_image_is_named(self):
         def missing(runtime):
@@ -159,15 +212,14 @@ class MetricsPage(LocalCase):
         expect(page.locator("[name=refunds]")).to_have_value("mine")
 
     def test_a_reload_during_a_run_waits_for_its_result(self):
-        page, go = self.page, threading.Event()
-        self.addCleanup(go.set)
+        page = self.page
         self.open()
-        self.runner = lambda *arguments: (go.wait(20), recorded(*arguments))[1]
-        page.click("#run")
-        expect(page.locator("#told")).to_contain_text("dbt is building in a new container")
+        go = self.held_run()
+        while not self.lab.view()["active"]:  # The request must reach the server before the page goes away.
+            page.wait_for_timeout(50)
         page.reload()
         expect(page.locator("#told")).to_have_text("A run is still active. Its result will appear here.")
-        page.click("#run")  # It must not start another one.
+        page.press("#run", "Enter")  # It must not start another one.
         expect(page.locator("#told")).to_have_text("A run is still active. Its result will appear here.")
         go.set()
         expect(page.locator("#told")).to_contain_text("Build 1 reads", timeout=20_000)

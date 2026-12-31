@@ -1,3 +1,5 @@
+#running{margin:10px 0 0;padding:8px 12px;border-left:4px solid #a55008;background:#fff7df;font-weight:700}
+#run[aria-disabled=true]{opacity:.48;cursor:default}
 #arrived{list-style:none;padding:0 0 2px;margin:0 0 16px;display:flex;flex-wrap:wrap;gap:6px}
 #arrived li{padding:6px 10px;border-radius:8px;border:2px solid #cdd6cd;font-size:.85em;line-height:1.35}
 #arrived b{font-size:1em}

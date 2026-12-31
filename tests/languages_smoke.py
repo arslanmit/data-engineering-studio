@@ -476,7 +476,9 @@ def metrics_runner(page):
                       ("a file that nobody can read", {"json": {"project": project(rows={**datasets, "exports": unread}, builds=unjudged)}}))
     page.click("#end")
     yield "the result without a file"
-    yield from answer(page, here, reload, ("the last result is something else", state(**{**project(), "current": {**project()["current"], "summary": None}})))
+    failed = ended("failed", "The program exited with status 1.")["json"]["project"]["last"]
+    yield from answer(page, here, reload, ("the last result is something else", state(**{**project(), "current": {**project()["current"], "summary": None}})),
+                      ("a failed run after a good one", state(**{**project(), "last": failed})))
     page.route(re.compile("/api/metrics$"), lambda route: route.fulfill(**state(active={"project": "rewards-metrics"}, **project())))
     yield from answer(page, here + "/progress", reload, ("a run from an earlier visit", {"json": {"active": None}}))
 
