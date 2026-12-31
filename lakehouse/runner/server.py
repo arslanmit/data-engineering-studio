@@ -29,6 +29,7 @@ SLOT = threading.Lock()
 # Exercises that keep projects in the workspace. Each one has a page of its own and answers below /api/<name>.
 LABS = {"ingestion": ("ingestion.lab", "IngestionLab"), "warehouse": ("warehouse.lab", "WarehouseLab"),
         "release": ("release.lab", "ReleaseLab"), "metrics": ("metrics.lab", "MetricsLab"),
+        "cluster": ("cluster.lab", "ClusterLab"),
         "workspace": ("workspace_runner.lab", "Lab")}
 LAB_READS = {f"/api/{name}{path}": (name, action) for name in LABS
              for path, action in (("", "view"), ("/progress", "progress"))}

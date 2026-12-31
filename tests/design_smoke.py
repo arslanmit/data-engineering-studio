@@ -433,6 +433,7 @@ class DesignSmoke(unittest.TestCase):
             ("modeling", "#join", "2", "1", "today’s profile, Type 1", ("#answer", "DE")),
             ("reliability", "input[name=scenario]", "late", "corrupt", "Damaged file", ("#feedback", "Replay the selected scenario")),
             ("interview", "#times button", "30", "60", "60 min", ("#schedule", "9 topics")),
+            ("cluster", "#controls [name=state]", "one_state", "own_state", "one for each", ("#controls [name=state] option:checked", "each")),
             ("metrics", "#controls [name=refunds]", "award_day", "arrival_day", "on the day it arrives", ("#controls [name=refunds] option:checked", "arrival day")),
         ):
             with self.subTest(page=name):
@@ -448,9 +449,10 @@ class DesignSmoke(unittest.TestCase):
                 page.wait_for_timeout(50)
                 self.assertEqual(label(), closed, "the closed picture stays with its question")
                 page.locator(".sc-choice").first.click()
-                # The metrics lab keeps its last choice. The picture explains its own example then, until somebody chooses again.
-                self.assertEqual(page.evaluate(chosen, place), other if name == "metrics" else asked)
-                if name == "metrics":
+                # Two labs keep their last choice. The picture explains its own example then, until somebody chooses again.
+                keeps = name in ("metrics", "cluster")
+                self.assertEqual(page.evaluate(chosen, place), other if keeps else asked)
+                if keeps:
                     in_lab(asked)
                 before = label()
                 in_lab(other)

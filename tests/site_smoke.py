@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 from playwright.sync_api import expect, sync_playwright
 
+from cluster.acceptance import CHECKS as CLUSTER_CHECKS
 from ingestion.acceptance import CHECKS as INGESTION_CHECKS
 from release.acceptance import CHECKS as RELEASE_CHECKS
 from scripts.build_site import build
@@ -519,6 +520,61 @@ class SiteSmoke(unittest.TestCase):
             expect(page.locator("#map .now")).to_have_count(1)
             for _, truth, *reports in (row.locator("th, td").all_text_contents() for row in page.locator("#totals tr").all()[1:]):
                 self.assertNotIn("not there" if truth != "not there" else "✗ not there", reports)
+        page.add_style_tag(content=WIDE_TEXT)
+        for width in (320, 390, 768, 1366):
+            page.set_viewport_size({"width": width, "height": 900})
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width)
+        self.assertEqual(errors, [])
+
+    def test_cluster_replay(self):
+        page = self.browser.new_page(viewport={"width": 390, "height": 844})
+        self.addCleanup(page.close)
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(self.url + "cluster.html")
+        expect(page.locator("#mode")).to_contain_text("builds no cluster")
+        expect(page.locator("#checklist li")).to_have_count(len(CLUSTER_CHECKS))
+        expect(page.locator("#rights .good")).to_have_count(22)
+        expect(page.locator("#exact")).to_contain_text("These are 22 rights")
+        page.click("#roles [value=admin]")
+        expect(page.locator("#role")).to_contain_text("may do everything in every room")
+        page.select_option("[name=prediction]", "both")
+        page.press("#run", "Enter")
+        told, step, verdict = page.locator("#told"), page.locator("#step"), page.locator("#verdict")
+        expect(told).to_contain_text("The administrator prepares both environments")
+        expect(step).to_be_focused()
+        page.evaluate("document.activeElement.blur()")
+        page.keyboard.press("ArrowRight")
+        page.keyboard.press("ArrowRight")
+        expect(told).to_contain_text("The list held production, but the code says staging. Terraform adds 4 objects and removes 4.")
+        expect(page.locator("#command")).to_contain_text("terraform apply -auto-approve")
+        expect(page.locator("#said")).to_have_text("Apply complete! Resources: 4 added, 0 changed, 4 destroyed.")
+        production = page.locator(".room").first
+        expect(production.locator(".things .gone")).to_have_count(5)
+        expect(production.locator(".things .gone i").first).to_have_text("✗ gone")  # A colour alone would not say it.
+        expect(production.locator(".beads .gone")).to_have_count(2)
+        expect(page.locator(".sheet .new")).to_have_count(4)
+        page.keyboard.press("ArrowRight")
+        expect(verdict).to_have_text("✗ Production is gone. You predicted: Both run.")
+        expect(page.locator("#changed")).to_be_hidden()
+        for incident, choices, answers, found, shown in (
+                ("state", {"state": "own_state"}, 4, "✓ Both environments run side by side", "environments/staging/main.tf"),
+                ("theft", {"rights": "edit"}, 4, "✗ Doors of staging have opened", "designs/edit.tf"),
+                ("restart", {"ledger": "container", "restart": "computer"}, 3, "✗ Staging shows 17 points instead of 25", "rewards/main.tf"),
+                ("teardown", {"teardown": "empty_state"}, 4, "✗ The worker of staging still runs", "designs/local_state.tf")):
+            page.select_option("[name=incident]", incident)
+            expect(page.locator("[data-decision]:visible")).to_have_count(2 if incident in ("state", "restart") else 1)
+            expect(page.locator("[name=prediction] option")).to_have_count(answers)
+            for name, value in choices.items():
+                page.select_option(f"[name={name}]", value)
+            page.click("#run")
+            expect(page.locator("#file")).to_have_value("project/" + shown)
+            expect(page.locator("#file option").first).to_have_attribute("value", "project/" + shown)
+            page.click("#end")
+            expect(verdict).to_contain_text(found)
+            expect(page.locator("#map .now")).to_have_count(1)
+        expect(page.locator("#quote")).to_have_text("Destroy complete! Resources: 0 destroyed.")
+        expect(page.locator("#part tr")).to_have_count(6)
         page.add_style_tag(content=WIDE_TEXT)
         for width in (320, 390, 768, 1366):
             page.set_viewport_size({"width": width, "height": 900})

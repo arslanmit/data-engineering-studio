@@ -21,6 +21,7 @@ FILES = (
     "warehouse.html", "warehouse.js", "warehouse-story.js", "warehouse.css",
     "release.html", "release.js", "release-story.js", "release-digest.js", "release.css",
     "metrics.html", "metrics.js", "metrics-story.js", "metrics.css",
+    "cluster.html", "cluster.js", "cluster-story.js", "cluster.css",
     "runner-words.js", "session.js", "execution.html", "execution.js", "execution.css",
     "notebook.html", "notebook.js", "notebook.css", "spark-dag.js", "spark-dag.css",
     "lakehouse.html", "lakehouse.css", "lakehouse.js",
@@ -118,6 +119,25 @@ def metrics_page():
     }
 
 
+def cluster_page():
+    """Collect what the cluster page shows. The judge of a fresh run has judged each recorded story too, so the page never has to."""
+    from cluster import acceptance, judge, lab
+
+    recorded = acceptance.validate_evidence(json.loads((ROOT / "docs/evidence/cluster.json").read_text(encoding="utf-8")))
+    files = {name: body.decode("utf-8") for name, body in lab.project_files().items()}
+    names = sorted(files, key=lambda name: (not name.endswith(".tf"), "designs/" in name, name))
+    return {
+        "evidence": recorded, "checks": {check.__name__: label for check, label in acceptance.CHECKS.items()},
+        "choices": {name: list(options) for name, options in lab.CHOICES.items()}, "belongs": lab.BELONGS, "safe": lab.SAFE,
+        # One entry for each story of the evidence, in the same order.
+        "ends": [{**story, "found": acceptance.ENDS[story["incident"]][tuple(story[name] for name in lab.BELONGS[story["incident"]])]}
+                 for story in acceptance.PLAN["stories"]],
+        "results": [judge.judge({**lab.SAFE, **run["request"]}, run["datasets"], files["input/deliveries.jsonl"]) for run in recorded["stories"]],
+        "sources": {**{f"project/{name}": files[name] for name in names},
+                    **{name: (ROOT / "cluster" / name).read_text(encoding="utf-8") for name in ("judge.py", "paper.py", "story.py", "acceptance.py")}},
+    }
+
+
 def modules(every_choice=False):
     """Return the modules that pages import and that no source file has: the missions and the purchase fixture."""
     from scripts.public_missions import build_missions
@@ -179,6 +199,7 @@ def build(output):
     (output / "warehouse.json").write_text(json.dumps(warehouse_page()), encoding="utf-8")
     (output / "release.json").write_text(json.dumps(release_page(), separators=(",", ":")), encoding="utf-8")
     (output / "metrics.json").write_text(json.dumps(metrics_page(), separators=(",", ":")), encoding="utf-8")
+    (output / "cluster.json").write_text(json.dumps(cluster_page(), separators=(",", ":")), encoding="utf-8")
     from scripts.analytics_assets import ASSETS, payload
     (output / "vendor").mkdir()
     (output / "analytics.json").write_bytes(payload())

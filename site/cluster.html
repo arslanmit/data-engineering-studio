@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en" class="studio"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title data-de="Wegwerf-Cluster · Ümit Arslan" data-tr="Tek Kullanımlık Küme · Ümit Arslan">Disposable Cluster · Ümit Arslan</title>
+<link rel="stylesheet" href="./lakehouse.css"><link rel="stylesheet" href="./execution.css"><link rel="stylesheet" href="./workspace.css"><link rel="stylesheet" href="./ingestion.css"><link rel="stylesheet" href="./cluster.css">
+<link rel="stylesheet" href="./studio-look.css">
+<script type="module" src="./studio-shell.js"></script><script type="module" src="./lab-scene.js"></script>
+<script type="module" src="./cluster.js"></script>
+<header class="st-bar" id="studio-bar"><a class="st-name" href="./"><strong>Ümit Arslan</strong></a></header>
+<nav class="st-strip" id="studio-strip"></nav>
+<main>
+<div class="st-tools"><a href="./release.html" data-de="Release" data-tr="Yayın kapısı">Release</a><a href="./ingestion.html" data-de="Ingestion" data-tr="Veri alımı">Ingestion</a><a href="./learn.html?lesson=terraform">Terraform</a><a href="#checks" data-de="Abnahme" data-tr="Kabul kaydı">Acceptance</a><button id="present" aria-pressed="false" data-de="Präsentation" data-tr="Sunum görünümü">Presenter view</button></div>
+<small data-de="INFRASTRUKTUR / STATE, RECHTE, NEUSTART UND ABBAU" data-tr="ALTYAPI / STATE, YETKİLER, YENİDEN BAŞLAMA VE KALDIRMA">INFRASTRUCTURE / STATE, RIGHTS, RESTART AND TEARDOWN</small>
+<h1 data-de="Zwei Umgebungen, ein Cluster. Wer merkt was?" data-tr="İki ortam, tek küme. Kim ne fark eder?">Two environments, one cluster. Who notices what?</h1>
+<p id="mode" role="status" data-de="Lädt …" data-tr="Yükleniyor…">Loading…</p>
+<div class="st-scene"></div>
+<section aria-labelledby="run-title">
+<h2 id="run-title" data-de="01 / Wähle, tippe, starte" data-tr="01 / Seç, tahmin et, çalıştır">01 / Choose, predict and run</h2>
+<p data-de="Terraform baut zwei Umgebungen in einem echten Kubernetes-Cluster: die Produktion und Staging. In jeder schreibt ein Worker Belohnungen in ein Journal. Dann geht in Staging etwas schief. Die Produktion soll davon nichts merken. Nach dem Lauf ist der Cluster wieder weg." data-tr="Terraform gerçek bir Kubernetes kümesinde iki ortam kuruyor: production ve staging. İkisinde de bir işleyici ödülleri deftere yazıyor. Sonra staging ortamında bir şey ters gidiyor. Production bunu hiç fark etmemeli. Koşu bitince küme de siliniyor.">Terraform builds two environments in a real Kubernetes cluster: production and staging. In each of them, a worker writes awards into a ledger. Then something goes wrong in staging. Production must not notice. After the run, the cluster is gone again.</p>
+<form id="controls">
+<fieldset><legend data-de="Was passiert" data-tr="Neler oluyor?">What happens</legend>
+<label><span data-de="Der Vorfall" data-tr="Olay">The incident</span> <select name="incident"><option value="state" data-de="Staging wird gebaut" data-tr="Staging kuruluyor">Staging gets built</option><option value="theft" data-de="Jemand bricht ein" data-tr="Biri içeri sızıyor">Somebody breaks in</option><option value="restart" data-de="Der Worker stoppt" data-tr="İşleyici duruyor">The worker stops</option><option value="teardown" data-de="Staging soll weg" data-tr="Staging kaldırılıyor">Staging has to go</option></select></label>
+<label data-decision><input type="checkbox" name="slip"> <span data-de="Vorher vergisst jemand, von der Produktion zu Staging zu wechseln" data-tr="Biri önce production’dan staging’e geçmeyi unutsun">Somebody forgets to switch from production to staging first</span></label>
+<label data-decision hidden><span data-de="Was stehen bleibt" data-tr="Duran şey">What stops</span> <select name="restart"><option value="process" data-de="der Prozess" data-tr="işlem">the process</option><option value="pod" data-de="der Pod" data-tr="pod">the pod</option><option value="computer" data-de="der ganze Computer" data-tr="bütün bilgisayar">the whole computer</option></select></label>
+</fieldset>
+<fieldset><legend data-de="Dein Entwurf" data-tr="Senin tasarımın">Your design</legend>
+<label data-decision><span data-de="Der State, die Liste von Terraform" data-tr="State, yani Terraform’un listesi">The state, the list of Terraform</span> <select name="state"><option value="own_state" data-de="je Umgebung einer" data-tr="her ortama ayrı">one for each</option><option value="workspaces" data-de="je ein Workspace" data-tr="ayrı çalışma alanı">a workspace for each</option><option value="one_state" data-de="einer für beide" data-tr="ikisi için tek" selected>one for both</option></select></label>
+<label data-decision hidden><span data-de="Im Cluster darf der Worker" data-tr="İşleyicinin kümedeki yetkisi">In the cluster, the worker may do</span> <select name="rights"><option value="none" data-de="nichts" data-tr="hiçbir şey">nothing</option><option value="edit" data-de="alles in seinem Raum" data-tr="odasında her şey">all in its room</option><option value="cluster_admin" data-de="alles überall" data-tr="her yerde her şey">all everywhere</option></select></label>
+<label data-decision hidden><span data-de="Das Journal liegt" data-tr="Defterin yeri">The ledger lies</span> <select name="ledger"><option value="volume" data-de="auf einer Platte" data-tr="disk">on a disk</option><option value="empty_dir" data-de="im Pod" data-tr="pod’un içi">in the pod</option><option value="container" data-de="im Container" data-tr="kapsayıcının içi">in the container</option></select></label>
+<label data-decision hidden><span data-de="So wird abgebaut" data-tr="Nasıl kaldırılıyor">How it goes</span> <select name="teardown"><option value="destroy" data-de="mit seinem State" data-tr="kendi state’iyle">with its state</option><option value="by_hand" data-de="von Hand" data-tr="elle">by hand</option><option value="empty_state" data-de="mit leerem State" data-tr="boş bir state’le">with an empty state</option></select></label>
+<label><span data-de="Dein Tipp" data-tr="Tahminin">Your prediction</span> <select name="prediction"></select></label>
+</fieldset>
+<button id="run" disabled data-de="Ausführen" data-tr="Çalıştır">Run</button>
+</form>
+<div id="busy" class="rail" hidden><p id="running" role="status"></p><button id="cancel" type="button" data-de="Abbrechen" data-tr="İptal et">Cancel</button></div>
+</section>
+<section id="story" aria-labelledby="story-title">
+<header><h2 id="story-title" data-de="02 / Schau beiden Umgebungen zu" data-tr="02 / İki ortamı adım adım izle">02 / Watch both environments</h2><span id="shown"></span></header>
+<div id="stepper">
+<div class="rail"><button id="back" type="button" disabled data-de="Zurück" data-tr="Geri">Back</button><input id="step" type="range" min="1" max="1" value="1" aria-label="Step" data-de-aria-label="Schritt" data-tr-aria-label="Adım" disabled><button id="next" type="button" disabled data-de="Weiter" data-tr="İleri">Next</button><button id="end" type="button" disabled data-de="Ergebnis" data-tr="Sonuç">Result</button><output id="position" for="step"></output></div>
+<p id="told" role="status" data-de="Tippe zuerst, dann starte den Lauf." data-tr="Önce sonucu tahmin et, sonra çalıştır.">Predict the result, then run.</p>
+</div>
+<div id="terminal" hidden><pre id="command" tabindex="0" aria-label="Command" data-de-aria-label="Befehl" data-tr-aria-label="Komut"></pre><p><span data-de="Terraform meldet:" data-tr="Terraform’un yanıtı:">Terraform says:</span> <samp id="said" lang="en"></samp></p></div>
+<div id="rooms"></div>
+<h3 id="states-title" data-de="Die States: Was Terraform für sein Werk hält" data-tr="State’ler: Terraform’un kendi eseri saydıkları" hidden>The states: what Terraform believes that it has built</h3>
+<div id="states"></div>
+<ul id="legend" aria-label="Legend" data-de-aria-label="Legende" data-tr-aria-label="İşaretler" hidden></ul>
+</section>
+<section aria-labelledby="result-title">
+<header><h2 id="result-title" data-de="03 / Frag den Cluster" data-tr="03 / Kümeye sor">03 / Ask the cluster</h2><span id="verdict"></span></header>
+<p id="pending" data-de="Das Urteil erscheint beim letzten Schritt." data-tr="Sonuç son adımda açılır.">The verdict appears at the last step.</p>
+<div id="result" hidden>
+<p data-de="Das Urteil kommt nicht von Terraform. Die Antworten kommen vom Cluster selbst, aus den Journalen und von den Türen, an denen jemand gerüttelt hat." data-tr="Bu sonucu Terraform söylemiyor. Yanıtlar kümenin kendisinden, defterlerden ve yoklanan kapılardan geliyor.">The verdict does not come from Terraform. The answers come from the cluster itself, from the ledgers and from the doors that somebody tried.</p>
+<div class="wide"><table id="report"></table></div>
+<h3 id="part-title"></h3>
+<p id="part-told"></p>
+<p id="quote" hidden><samp lang="en"></samp></p>
+<div class="wide"><table id="part"></table></div>
+<p id="changed" data-de="Bei diesem Lauf war das Projekt oder die Eingabe geändert. Was der Cluster oben zeigt, stimmt trotzdem, aber die Erklärungen der Übung passen nicht dazu." data-tr="Bu koşuda proje ya da girdi değiştirilmişti. Kümenin yukarıda gösterdikleri yine geçerli, ama alıştırmanın açıklamaları bu koşuya uymuyor.">This run used a changed project or other input. What the cluster shows above still holds, but the explanations of the exercise do not apply.</p>
+<div id="explained">
+<p id="lesson"></p>
+<h3 data-de="Alle Entwürfe bei diesem Vorfall" data-tr="Bu olayda bütün tasarımlar">Every design in this incident</h3>
+<div class="wide"><table id="map"></table></div>
+</div>
+</div>
+</section>
+<section aria-labelledby="rights-title">
+<h2 id="rights-title" data-de="04 / Was darf, wer baut?" data-tr="04 / Kuran kişi neler yapabilir?">04 / What may a deployer do?</h2>
+<p data-de="Wer mit Terraform baut, hat einen eigenen Schlüssel für zwei Räume (Namespaces) des Clusters: einen für das, was läuft, und einen für den State." data-tr="Terraform’la kuran hesabın, kümedeki iki oda (namespace) için kendi anahtarı var: biri çalışan parçaların, öteki state’in odası.">Whoever builds with Terraform has a key of their own for two rooms (namespaces) of the cluster: one for what runs, and one for the state.</p>
+<div class="wide"><table id="rights"></table></div>
+<p id="exact"></p>
+<div class="rail" id="roles" role="group" aria-label="Compare the rights" data-de-aria-label="Rechte vergleichen" data-tr-aria-label="Yetkileri karşılaştır"><button type="button" value="deployer" aria-pressed="true" data-de="diese Liste" data-tr="bu liste">this list</button><button type="button" value="edit" aria-pressed="false" lang="en">edit</button><button type="button" value="admin" aria-pressed="false" lang="en">cluster-admin</button></div>
+<p id="role" role="status"></p>
+</section>
+<section id="checks" aria-labelledby="checks-title">
+<header><h2 id="checks-title" data-de="05 / Abnahmeprotokoll" data-tr="05 / Kabul kaydı">05 / Acceptance record</h2><a href="./cluster.json" data-de="Nachweis ↗" data-tr="Kanıt ↗">Evidence ↗</a></header>
+<p id="recorded"></p>
+<ul id="checklist"></ul>
+<p data-de="Die Prüfungen fragen nie Terraform, ob etwas geklappt hat. Ihre Grenzen: Der Cluster hat nur einen Computer, die Netze der beiden Umgebungen sind nicht getrennt, und niemand verschlüsselt den State, in dem auch das Passwort steht." data-tr="Kontroller, bir şeyin olup olmadığını Terraform’a hiç sormaz. Sınırları da var: Kümede tek bir bilgisayar var, iki ortamın ağları ayrılmış değil ve içinde parola da bulunan state şifrelenmiyor.">The checks never ask Terraform whether something worked. They have limits: the cluster has only one computer, the networks of the two environments are not separated, and nobody encrypts the state, which also holds the password.</p>
+</section>
+<section id="code" aria-labelledby="code-title">
+<header><h2 id="code-title" data-de="06 / Quellcode und Zeilen" data-tr="06 / Kod ve satırlar">06 / Source and rows</h2><label><span data-de="Anzeigen" data-tr="Göster">Show</span> <select id="file"></select></label></header>
+<pre id="source" tabindex="0"></pre>
+<p><a href="https://github.com/arslanmit/data-engineering-studio/tree/main/cluster" data-de="Lauf nachstellen ↗" data-tr="Bu koşuyu kendin yap ↗">Reproduce this run ↗</a></p>
+</section>
+</main>
+<div class="st-next" id="studio-next" role="navigation"></div>
+</html>

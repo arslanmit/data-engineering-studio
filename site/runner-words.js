@@ -1,5 +1,5 @@
 // What the local server of the labs says. It knows English only, so the twins of its messages stand here.
-// They come from lakehouse/runner/, lakehouse/grading.py and workspace_runner/, and {} is a part that changes. A message without a twin stays as it is.
+// They come from lakehouse/runner/, lakehouse/grading.py, workspace_runner/ and cluster/, and {} is a part that changes. A message without a twin stays as it is.
 import {every, reason, reporter, t} from './lab-words.js';
 
 export const TWINS = [
@@ -31,6 +31,17 @@ export const TWINS = [
   t('All three private checks passed.', 'Alle drei verdeckten Prüfungen sind bestanden.', 'Üç gizli kontrolün üçü de geçti.'),
   t('Check duplicates, non-positive values, aliases and ascending order.', 'Prüfe Duplikate, nicht positive Werte, Aliasse und die aufsteigende Reihenfolge.', 'Tekrarlara, pozitif olmayan değerlere, sütun adlarına ve artan sıraya bak.'),
   t('Private checks failed. Review positive-point filtering, duplicates, aliases, and player order.', 'Verdeckte Prüfungen sind fehlgeschlagen. Sieh dir den Filter auf positive Punkte, Duplikate, Aliasse und die Reihenfolge der Spieler an.', 'Gizli kontroller geçmedi. Pozitif puan filtresine, tekrarlara, sütun adlarına ve oyuncu sırasına bak.'),
+  t('Send the project and the exercise parameters.', 'Schick das Projekt und die Parameter der Übung.', 'Projeyi ve alıştırmanın parametrelerini gönder.'),
+  t('Docker is not running, or an image is missing. Get it with: {}', 'Docker läuft nicht, oder ein Image fehlt. Du bekommst es mit: {}', 'Docker çalışmıyor ya da bir imaj eksik. Şu komutla alabilirsin: {}'),
+  t('Docker is not running.', 'Docker läuft nicht.', 'Docker çalışmıyor.'),
+  t('Only timeout_seconds can change here. The other limits of the worker stand in rewards/main.tf.', 'Hier lässt sich nur timeout_seconds ändern. Die anderen Grenzen des Workers stehen in rewards/main.tf.', 'Burada yalnızca timeout_seconds değişebilir. İşleyicinin öteki sınırları rewards/main.tf dosyasında.'),
+  t('The story cannot use the changed project. {}: {}', 'Mit dem geänderten Projekt lässt sich die Geschichte nicht spielen. {}: {}', 'Hikâye, değiştirilmiş projeyle oynatılamıyor. {}: {}'),
+  t('The cluster did not get ready.', 'Der Cluster wurde nicht bereit.', 'Küme hazır olmadı.'),
+  t('The cluster did not come to rest.', 'Der Cluster kam nicht zur Ruhe.', 'Küme bir türlü durulmadı.'),
+  t('The workers did not come to rest.', 'Die Worker kamen nicht zur Ruhe.', 'İşleyiciler bir türlü durulmadı.'),
+  t('The worker did not come back.', 'Der Worker kam nicht zurück.', 'İşleyici geri gelmedi.'),
+  t('Docker did not answer in time: docker {}', 'Docker hat nicht rechtzeitig geantwortet: docker {}', 'Docker zamanında yanıt vermedi: docker {}'),
+  t('docker {} failed: {}', 'docker {} ist fehlgeschlagen: {}', 'docker {} başarısız oldu: {}'),
 ];
 
 /** A message in each language. */

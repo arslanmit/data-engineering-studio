@@ -182,6 +182,28 @@ def cohorts():
             **{name: left(runs[name]) for name in ("award_day", "arrival_day")}}
 
 
+def lists():
+    """What stands in both environments and in each state, before and after somebody builds staging: with one state for both, and with one each."""
+    from cluster import acceptance
+    names = {"ConfigMap": "program", "Secret": "password", "PersistentVolumeClaim": "ledger", "Deployment": "worker"}
+    stories = {run["request"]["state"]: run["datasets"] for run in read(EVIDENCE / "cluster.json")["stories"]
+               if run["request"]["incident"] == "state" and not run["request"]["slip"]}
+
+    def moment(rows, step):
+        seen = {row["environment"]: row for row in rows["seen"] if row["step"] == step}
+        return {"rooms": {environment: {"things": [name for kind, name in names.items() if any(thing[0] == kind for thing in seen[environment]["objects"])],
+                                        "awards": [award["event_id"] for award in seen[environment]["awards"]]} for environment in acceptance.ENVIRONMENTS},
+                "states": [{"holds": [[names[kind], room.removeprefix("rewards-")] for kind, room, _ in state["holds"]]}
+                           for state in rows["states"] if state["step"] == step]}
+
+    def design(rows):
+        before, after = (next(row for row in rows["steps"] if (row["event"], row["environment"]) == ("build", environment))
+                         for environment in acceptance.ENVIRONMENTS)
+        return {"moments": [moment(rows, row["step"]) for row in (before, after)], "planned": after["planned"]}
+
+    return {name: design(stories[name]) for name in ("one_state", "own_state")}
+
+
 def kinds():
     """The measured numbers of the atlas picture, and the players of the invented game."""
     lost = [names for names in kills()["before_data"]["lost"]]
@@ -199,7 +221,7 @@ def signals():
 
 
 def pictures(reports=None):
-    scenes = {make.__name__: make() for make in (kills, offsets, watermark, runs, delta, pointer, actives, teams, drift, swap, cohorts, signals, kinds)}
+    scenes = {make.__name__: make() for make in (kills, offsets, watermark, runs, delta, pointer, actives, teams, drift, swap, lists, cohorts, signals, kinds)}
     return {**scenes, "late": late(reports)}
 
 
