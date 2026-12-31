@@ -120,8 +120,8 @@ def read_export(text):
 
     Raise a ValueError that says what is wrong with a file that nobody could read this way.
     """
-    if re.search(r"\r(?!\n)", text):
-        raise ValueError("One of its lines ends in CR alone.")
+    if {*re.findall(r"\r\n?|\n", text)} not in (set(), {"\n"}, {"\r\n"}):
+        raise ValueError("Its lines end neither all in LF nor all in CRLF.")
     lines = csv.reader(io.StringIO(text, newline=""), strict=True)
     try:
         names, *rows = lines
@@ -135,6 +135,7 @@ def read_export(text):
         if len(values) != len(names) or not re.fullmatch("[0-9]{4}-[0-9]{2}-[0-9]{2}", row["cohort_day"]) or not all(
                 re.fullmatch("-?[0-9]+", row[name]) for name in COLUMNS[1:]):
             raise ValueError(f"It holds the row {','.join(values)}.")
+        date.fromisoformat(row["cohort_day"])  # It raises a ValueError for a day like 30 February.
         found.append({"cohort_day": row["cohort_day"], **{name: int(row[name]) for name in COLUMNS[1:]}})
     if len({(row["cohort_day"], row["day_number"]) for row in found}) < len(found):
         raise ValueError("It holds a day of a cohort twice.")
@@ -184,11 +185,17 @@ def failing_tests(report, right):
             found[date.fromisoformat(row["cohort_day"]) + timedelta(row["day_number"])] += row["refunded_points"] or 0
         return +found
 
+    def earned(rows):
+        return {(row["cohort_day"], row["day_number"]): [row[metric] or 0 for metric in NUMBERS[:3]] for row in rows}
+
     days, right = report["cohort_day"], right["cohort_day"]
+    awards, missing = earned(right), earned(right).keys() - earned(days).keys()
     return [name for name, failed in {
         "cohorts_add_up": any(total(days, metric) != total(right, metric) for metric in NUMBERS[1:]),
         "cohorts_start_with_the_first_award": started(days) != started(right),
-        "each_day_has_one_row": len({(row["cohort_day"], row["day_number"]) for row in days}) < len(days),
+        "each_day_has_one_row": len(earned(days)) < len(days),
+        "each_day_shows_its_awards": bool(missing) or any(
+            shown != awards.get(place, [0, 0, 0]) for row in days for place, shown in earned([row]).items()),
         "ratios_come_from_the_totals": any(
             row["net_points_per_player"] != whole(row["net_points"] / row["players"]) for row in report["cohort_total"]),
         "refunds_stay_on_the_day_of_their_award": refunded(days) != refunded(right),

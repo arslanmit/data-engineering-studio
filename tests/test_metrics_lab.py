@@ -68,9 +68,9 @@ COLUMNS = {"fct_award": "event_id VARCHAR, player INTEGER, points BIGINT, date_k
                          "refunded_points BIGINT, net_points BIGINT",
            "cohort_total": "cohort_day DATE, players BIGINT, awards BIGINT, gross_points BIGINT, refunded_points BIGINT, "
                            "net_points BIGINT, net_points_per_player DOUBLE"}
-ADD_UP, STARTED, ONCE, RATIO, FIT, STAY = OWN_TESTS = (
-    "cohorts_add_up", "cohorts_start_with_the_first_award", "each_day_has_one_row", "ratios_come_from_the_totals",
-    "refunds_fit_their_awards", "refunds_stay_on_the_day_of_their_award")
+ADD_UP, STARTED, ONCE, SHOWS, RATIO, FIT, STAY = OWN_TESTS = (
+    "cohorts_add_up", "cohorts_start_with_the_first_award", "each_day_has_one_row", "each_day_shows_its_awards",
+    "ratios_come_from_the_totals", "refunds_fit_their_awards", "refunds_stay_on_the_day_of_their_award")
 
 
 def small(**changes):
@@ -87,21 +87,27 @@ def small(**changes):
 MISTAKES = {
     "nothing": (small(), []),
     "an empty warehouse": (dict.fromkeys(SMALL, []), []),
-    "an award too many": (small(cohort_day={2: ("2026-01-05", 0, 2, 3, 11, 2, 9)}), [ADD_UP]),
-    "a point too many": (small(cohort_day={2: ("2026-01-05", 0, 2, 2, 12, 2, 9)}), [ADD_UP]),
+    "an award too many": (small(cohort_day={2: ("2026-01-05", 0, 2, 3, 11, 2, 9)}), [ADD_UP, SHOWS]),
+    "a point too many": (small(cohort_day={2: ("2026-01-05", 0, 2, 2, 12, 2, 9)}), [ADD_UP, SHOWS]),
     "a point too few that is left": (small(cohort_day={2: ("2026-01-05", 0, 2, 2, 11, 2, 8)}), [ADD_UP]),
-    "no cohorts at all": (small(cohort_day=dict.fromkeys(range(4))), [ADD_UP, STARTED, STAY]),
+    "no cohorts at all": (small(cohort_day=dict.fromkeys(range(4))), [ADD_UP, STARTED, SHOWS, STAY]),
     "refunded points although no refund counts": (small(refund=dict.fromkeys(range(3))), [ADD_UP, STAY]),
     "a refunded point on a day without refunds": (small(cohort_day={3: ("2026-01-05", 1, 1, 1, 3, 1, 3)}), [ADD_UP, STAY]),
-    "a day that lost its row, and one refunded point with it": (small(cohort_day={0: None}), [ADD_UP, STARTED, STAY]),
+    "a day that lost its row, and one refunded point with it": (small(cohort_day={0: None}), [ADD_UP, STARTED, SHOWS, STAY]),
     "a refunded point on the next day": (
         small(cohort_day={0: ("2026-01-04", 0, 1, 1, 10, 0, 10), 1: ("2026-01-04", 1, 1, 1, 5, 6, -1)}), [STAY]),
-    "a cohort with too many players": (small(cohort_day={2: ("2026-01-05", 0, 3, 2, 11, 2, 9)}), [STARTED]),
-    "a cohort that nobody has started": (small(cohort_day={"more": [("2026-01-06", 0, 1, 0, 0, 0, 0)]}), [STARTED]),
+    "a cohort with too many players": (small(cohort_day={2: ("2026-01-05", 0, 3, 2, 11, 2, 9)}), [STARTED, SHOWS]),
+    "a player too many on a later day": (small(cohort_day={3: ("2026-01-05", 1, 2, 1, 3, 0, 3)}), [SHOWS]),
+    "an award of midnight on the day before": (small(cohort_day={2: ("2026-01-05", 0, 2, 3, 14, 2, 12), 3: None}), [SHOWS]),
+    "a point that moved to the next day": (
+        small(cohort_day={2: ("2026-01-05", 0, 2, 2, 10, 2, 8), 3: ("2026-01-05", 1, 1, 1, 4, 0, 4)}), [SHOWS]),
+    "a day without awards": (small(cohort_day={"more": [("2026-01-04", 2, 0, 0, 0, 0, 0)]}), []),
+    "a cohort that nobody has started": (small(cohort_day={"more": [("2026-01-06", 0, 1, 0, 0, 0, 0)]}), [STARTED, SHOWS]),
     "two players in the cohort of the day before": (
-        small(cohort_day={1: ("2026-01-04", 1, 3, 3, 16, 7, 9), 2: None, 3: ("2026-01-04", 2, 1, 1, 3, 0, 3)}), [STARTED]),
+        small(cohort_day={1: ("2026-01-04", 1, 3, 3, 16, 7, 9), 2: None, 3: ("2026-01-04", 2, 1, 1, 3, 0, 3)}), [STARTED, SHOWS]),
     "a day in two rows that add up to it": (
-        small(cohort_day={1: ("2026-01-04", 1, 1, 1, 5, 0, 5), "more": [("2026-01-04", 1, 0, 0, 0, 5, -5)]}), [ONCE]),
+        small(cohort_day={1: ("2026-01-04", 1, 1, 1, 5, 0, 5), "more": [("2026-01-04", 1, 0, 0, 0, 5, -5)]}), [ONCE, SHOWS]),
+    "a day without awards in two equal rows": (small(cohort_day={"more": [("2026-01-04", 2, 0, 0, 0, 0, 0)] * 2}), [ONCE]),
     "an average of ratios": (small(cohort_total={1: ("2026-01-05", 2, 3, 14, 2, 12, 3.75)}), [RATIO]),
     "a total without its ratio": (small(cohort_total={1: ("2026-01-05", 2, 3, 14, 2, 12, None)}), [RATIO]),
     "a refund that is larger than its award": (
@@ -130,6 +136,9 @@ class DbtTestsTest(unittest.TestCase):
     def test_each_test_of_the_project_finds_its_own_mistakes_and_no_others(self):
         tests = {name: project_files()[f"tests/{name}.sql"].decode() for name in OWN_TESTS}
         self.assertEqual({path.stem for path in (OWN / "tests").iterdir()}, set(tests))
+        # With a severity of its own, a test could fail without closing the gate.
+        for name in (*(f"tests/{test}.sql" for test in tests), "models/metrics/metrics.yml"):
+            self.assertNotRegex(project_files()[name].decode(), "config|severity", name)
         for name, (tables, wanted) in MISTAKES.items():
             with self.subTest(mistake=name):
                 self.assertEqual(complaints(tables, tests), wanted)
@@ -370,7 +379,7 @@ class EvidenceTest(LocalCase):
             "other rows of a larger feed": ("larger_feeds", lambda e: e["histories"][0]["attempt"]["manifest"]["input"]["files"].update(
                 {REFUNDS: "sha256:" + "0" * 64})),
             "points that nobody has counted": ("points_match", lambda e: report(e, 5, "histories")["cohort_total"][0].update(gross_points=1)),
-            "order that matters": ("order_and", lambda e: report(e, late, "repeats")["cohort_day"].reverse()),
+            "order that matters": ("order_and", lambda e: report(e, late, "repeats")["cohort_day"][0].update(players=9)),
             "same order": ("order_and", lambda e: build(e, late, "repeats").update(refunds=build(e, late)["refunds"])),
             "another raw row": ("every_run", lambda e: build(e, late, "repeats")["pages"][0].__setitem__(1, "another")),
             "raw row that was lost": ("every_run", lambda e: [build(e, late, part)["pages"].pop() for part in ("designs", "repeats")]),
@@ -448,6 +457,8 @@ class EvidenceTest(LocalCase):
             "end before the beginning": lambda e: record(e)["timestamps"].update(finished="2020-01-01T00:00:00.000000Z"),
             "end after the evidence was written": lambda e: e.update(generated_utc="2020-01-01T00:00:00.000000Z"),
             "evidence without a time": lambda e: e.pop("generated_utc"),
+            "evidence from the future": lambda e: e.update(generated_utc="2099-01-01T00:00:00.000000Z"),
+            "run of another recording": lambda e: record(e)["timestamps"].update(created="2020-01-01T00:00:00.000000Z"),
             "evidence of a day that does not exist": lambda e: e.update(generated_utc="2026-13-45T28:63:92.000000Z"),
             "time in another form": lambda e: e.update(generated_utc="2099-1-1T0:0:0.0Z"),
             "run on a day that does not exist": lambda e: record(e)["timestamps"].update(created="2026-02-30T00:00:00.000000Z"),

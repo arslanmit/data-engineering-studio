@@ -18,6 +18,7 @@
   "fault": {
     "none": {},
     "gross_total": {"models/metrics/cohort_total.sql": "designs/gross_total.sql"},
-    "split_row": {"export.py": "designs/split_row.py"}
+    "split_row": {"export.py": "designs/split_row.py"},
+    "half_point": {"export.py": "designs/half_point.py"}
   }
 }

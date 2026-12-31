@@ -136,7 +136,8 @@ class ExportTest(unittest.TestCase):
                               (file_of({**ROW, "net_points": 5.5}), "the row"), (file_of({**ROW, "net_points": "5.0"}), "the row"),
                               (file_of({**ROW, "net_points": ""}), "the row"), (file_of({**ROW, "cohort_day": "04.01.2026"}), "the row"),
                               (file_of(ROW) + "2026-01-05,0\n", "the row"), (file_of(ROW, {**ROW, "build": 4}), "twice"),
-                              (file_of(ROW).replace("2026-01-04", '"2026-01-04'), "no CSV file"), (file_of(ROW, end="\r"), "CR alone"),
+                              (file_of(ROW).replace("2026-01-04", '"2026-01-04'), "no CSV file"), (file_of(ROW, end="\r"), "neither all in LF"),
+                              (file_of(end="\r\n") + file_of(ROW)[len(file_of()):], "neither all in LF"), (file_of({**ROW, "cohort_day": "2026-02-30"}), "day"),
                               ("\n" + file_of(ROW), "Its columns are"), (file_of(ROW) + "\n", "the row"), (file_of({**ROW, "awards": "٢"}), "the row"),
                               (file_of({**ROW, "net_points": "+5"}), "the row"), (file_of({**ROW, "gross_points": '"9,000"'}), "the row")):
             with self.subTest(text=text), self.assertRaisesRegex(ValueError, problem):
@@ -186,8 +187,10 @@ class ExportTest(unittest.TestCase):
         right = [ROW, {**ROW, "day_number": 2, "refunded_points": 0, "net_points": 9}]
         moved = [{**right[0], "refunded_points": 0, "net_points": 9}, {**right[1], "refunded_points": 4, "net_points": 5}]
         for report, tests in ((right, []), (moved, ["refunds_stay_on_the_day_of_their_award"]),
-                              ([{**right[0], "gross_points": 18}, right[1]], ["cohorts_add_up"]),
-                              ([{**right[0], "players": 2}, right[1]], ["cohorts_start_with_the_first_award"])):
+                              ([{**right[0], "gross_points": 18}, right[1]], ["cohorts_add_up", "each_day_shows_its_awards"]),
+                              ([{**right[0], "players": 2}, right[1]], ["cohorts_start_with_the_first_award", "each_day_shows_its_awards"]),
+                              ([{**right[0], "awards": right[0]["awards"] + right[1]["awards"], "gross_points": 18, "net_points": 14}], ["each_day_shows_its_awards"]),
+                              ([*right, {**right[1], "day_number": 3, **dict.fromkeys(NUMBERS, 0)}], [])):
             self.assertEqual(failing_tests(report_of(*report), report_of(*right)), tests)
         self.assertEqual(failing_tests(report_of(*right, net_points_per_player=7), report_of(*right)), ["ratios_come_from_the_totals"])
 
@@ -248,6 +251,7 @@ class LargerFeedTest(unittest.TestCase):
                 "a ratio that is no whole number": any(row["net_points_per_player"] % 1 for row in totals),
                 "a cohort that has nothing left": any(row["net_points"] == 0 for row in totals),
                 "a cohort that ends below zero": any(row["net_points"] < 0 for row in totals),
+                "an award more than a year after the first one": any(number > 366 for _, number in days),
                 "the end of a leap year": ("2024-12-31", 1) in days, "the end of a February with 29 days": ("2024-02-29", 1) in days,
                 "an empty page": not deliveries([page for page in raw if page["load"] == EMPTY]),
                 "refunds beside the empty page": any(row["load"] == EMPTY for row in refunds),

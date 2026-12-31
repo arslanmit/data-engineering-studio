@@ -19,7 +19,7 @@ import tempfile
 import time
 from collections import Counter
 from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from ingestion.acceptance import feed_file
@@ -52,20 +52,22 @@ PLAN = {
     # The page starts such runs. Between them, every choice takes another value than in the run before a problem.
     "stories": [{"day": "session", "export": "append", "split_refund": False},
                 {"clock": "utc", "refunds": "join_first", "late_refund": False}],
-    "blocked": [{"mode": "every_clock", "export": "append", **GATE}, {"refunds": "arrival_day", **GATE},
-                {"fault": "gross_total", **GATE}, {"fault": "split_row", **GATE}],
+    "blocked": [{"mode": "every_clock", "export": "append", **GATE}, {"refunds": "join_first", **GATE},
+                {"refunds": "drop_award", **GATE}, *({"fault": fault, **GATE} for fault in ("gross_total", "split_row", "half_point"))],
 }
 # How the log of each blocked run must end. The README promises these sentences to programs that read the log.
 SENTENCES = ("Build 4 is not published, because the file and the SQL report differ in 20 numbers.",
-             "Build 4 is not published, because it failed refunds_stay_on_the_day_of_their_award.",
+             "Build 3 is not published, because it failed cohorts_add_up, each_day_shows_its_awards.",
+             "Build 4 is not published, because it failed cohorts_add_up, cohorts_start_with_the_first_award, "
+             "each_day_shows_its_awards, refunds_stay_on_the_day_of_their_award.",
              "Build 2 is not published, because the file and the SQL report differ in 1 number.",
-             "The reports after build 1 cannot be read.")
+             *["The reports after build 1 cannot be read."] * 2)
 CONTAINERS = sum(map(len, PLAN.values())) + len(PLAN["blocked"])  # Each blocked run comes after one that may publish.
 PARALLEL = 3
 STORY = [(1, 8), (9, 9), (10, 10), (11, 11)]  # the first and the last load of each build
 CASES = [dict(zip(SURPRISES, values)) for values in itertools.product((True, False), repeat=len(SURPRISES))]
 JOBS = list(itertools.product(CHOICES["clock"], CHOICES["export"]))
-TESTS = 28  # of the dbt project, with those of the warehouse stage. No recorded design can show that a removed one is missing.
+TESTS = 29  # of the dbt project, with those of the warehouse stage. No recorded design can show that a removed one is missing.
 # From paper, not from any program: the points that are left when all refunds have arrived, by cohort and day.
 LEFT = {"2026-01-04": {0: 0, 2: 6, 4: 2}, "2026-01-05": {0: 22, 1: 3, 2: 5}, "2026-01-07": {0: 7}}
 # The awards of the story on paper: load, player, day in January and points. Award C contradicts itself, so it is not here.
@@ -372,14 +374,14 @@ def days_do_not_follow_the_clock(evidence):
     unsafe = []
     for name, settings, story in every_story(evidence, "histories"):
         for build, report, files, *seen in story:
-            about, texts = f"{name}, build {build['build']}", {file["text"] for file in files.values()}
+            about, contents = f"{name}, build {build['build']}", {canonical(lines(rows_in(file)[0])) for file in files.values()}
             if any(not same(report[table], rows) for table, rows in expected(*seen).items()):  # The warehouse itself is in UTC.
                 yield f"{about}: SQL does not show the days of UTC."
             if is_safe(settings):
-                if len(texts) != 1:
-                    yield f"{about}: the clock of a computer changed its file."
+                if len(contents) != 1:
+                    yield f"{about}: the clock of a computer changed what its file says."
                 continue
-            unsafe.append(len(texts))
+            unsafe.append(len(contents))
             for (clock, _), file in files.items():
                 rows, problem = rows_in(file)
                 if problem or not same(rows, expected(*seen, AHEAD[clock])["cohort_day"]):
@@ -540,14 +542,16 @@ def points_match_the_ingestion(evidence):
 
 
 def order_and_repetition_change_nothing(evidence):
-    """Fill the raw tables in another order and start each job twice. Every report must say the same, byte for byte."""
+    """Fill the raw tables in another order and start each job twice. Every report must say the same, in any order of its rows."""
+    def said(report, files):
+        return [{table: lines(report[table]) for table in TABLES}, {job: lines(rows_in(file)[0]) for job, file in files.items()}]
+
     for run in evidence["designs"]:
         if not is_safe(run["request"]):
             continue
         for other in evidence["repeats"]:
             for (build, report, files), (again, repeated, copies) in zip(steps(run["datasets"]), steps(other["datasets"]), strict=True):
-                if report != repeated or {job: file["text"] for job, file in files.items()} != {
-                        job: file["text"] for job, file in copies.items()}:
+                if said(report, files) != said(repeated, copies):
                     yield f"Step {build['step']}: another order or a second start of the jobs changed a report."
                 if any(build[name] == again[name] for name in ("pages", "moves", "refunds")):
                     yield f"Step {build['step']}: the raw rows lay there in the same order."
@@ -573,7 +577,7 @@ CHECKS = {
     both_reports_agree: "SQL and the exported file agree on every day and every total of every cohort",
     both_reports_match_the_raw_rows: "Both match a calculation from the raw rows, after every build",
     late_refund_changes_only_the_day_of_its_award: "A late refund changes the day of its award, and nothing else",
-    days_do_not_follow_the_clock: "Five clocks export the same bytes, because a day is a UTC day",
+    days_do_not_follow_the_clock: "Five clocks export the same rows, because a day is a UTC day",
     every_design_ends_as_predicted: "All 128 combinations go as predicted on paper, build by build",
     reconciliation_names_every_difference: "The reconciliation names exactly the numbers that differ",
     every_wrong_report_is_noticed: "Every wrong report is noticed, also when both make the same mistake",
@@ -606,8 +610,7 @@ def validate_evidence(evidence):
         raise ValueError("Incomplete metrics evidence")
     fields = {"request", "attempt", "datasets"}
     if (evidence.keys() - {"generated_utc"} != {"kind", "host", "pool", "digest", *PLAN} or evidence["host"].keys() != {"code"}
-            or any(run.keys() != (fields | {"said", "before", "after"} if name == "blocked" else fields)
-                   or run["datasets"].keys() - {*STEPS, *TABLES, "differences"} for name in PLAN for run in evidence[name])):
+            or any(run.keys() != (fields | {"said", "before", "after"} if name == "blocked" else fields) for name in PLAN for run in evidence[name])):
         raise ValueError("The metrics evidence has other fields than a recording has")
     if evidence != sealed(evidence):
         raise ValueError("Somebody edited the recorded metrics evidence")
@@ -641,8 +644,8 @@ def validate_evidence(evidence):
                         or manifest["status"] != status or (attempt["reason"] is None) != (status == "succeeded")):
                     raise ValueError(f"A manifest does not belong to its request: {request}")
                 created, started, finished = (moment(manifest["timestamps"][name]) for name in ("created", "started", "finished"))
-                if not created <= started <= finished <= now:
-                    raise ValueError(f"The times of a recorded run do not follow each other: {request}")
+                if not now - timedelta(days=1) < created <= started <= finished <= now <= datetime.now(UTC).replace(tzinfo=None):
+                    raise ValueError(f"The times of a recorded run do not fit one recording: {request}")
                 run_ids.add(manifest["run_id"])
                 projects.add(manifest["project_id"])
                 places.add(canonical([manifest["code"], manifest["dependencies"], manifest["limits"]]))

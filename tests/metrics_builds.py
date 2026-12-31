@@ -111,13 +111,14 @@ def dbt(say, project, loads):
             for name in models:
                 if name not in done:
                     build(name)
-            tests = dict(column_tests(Path("models/metrics/metrics.yml").read_text()))
+            tests, severity = dict(column_tests(Path("models/metrics/metrics.yml").read_text())), {}
             for path in sorted(Path("tests").glob("*.sql")):
                 if set(re.findall(r"ref\('(\w+)'\)", path.read_text())) <= done:
-                    tests[path.stem] = render(path.read_text(), names)
+                    options.clear()
+                    tests[path.stem], severity[path.stem] = render(path.read_text(), names), options.get("severity")
             for name, query in tests.items():
-                found = db.execute(f"SELECT count(*) FROM ({query})").fetchone()[0]
-                results.append([name, ("fail" if parameters["stop_on_failed_test"] else "warn") if found else "pass", ""])
+                found, usual = db.execute(f"SELECT count(*) FROM ({query})").fetchone()[0], "error" if parameters["stop_on_failed_test"] else "warn"
+                results.append([name, ("fail" if (severity.get(name) or usual) == "error" else "warn") if found else "pass", ""])
         except duckdb.Error as error:
             results.append(["a model or a test", "error", str(error)])
         say({"results": [*results, *([f"older_{number}", "pass", ""] for number in range(OLDER_TESTS))]})

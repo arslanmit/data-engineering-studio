@@ -8,6 +8,7 @@ warehouse_builds.py is the supervisor of the warehouse stage. It performs the bu
 import itertools
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -34,16 +35,14 @@ REPORT = {
     "cohort_total": f"SELECT cohort_day::VARCHAR AS cohort_day, {NUMBERS}, net_points_per_player FROM rewards.cohort_total ORDER BY ALL",
     "refund": "SELECT refund_id, event_id, points, state FROM rewards.refund ORDER BY ALL",
 }
-# How the file has to write its values, and what they are. DuckDB alone would read 0.4 as 0 and an empty value as nothing.
+# How the file has to write its values, and what they are.
 FORMS = {"cohort_day": (r"\d{4}-\d\d-\d\d", "DATE"),
          **{name: (r"-?\d+", "BIGINT") for name in ("day_number", *NUMBERS.split(", "), "build")}}
 EXPORTED = f"""CREATE OR REPLACE TEMP TABLE exported (
     {", ".join(f"{name} {kind}" for name, (_, kind) in FORMS.items())}, PRIMARY KEY (cohort_day, day_number))"""
 # DuckDB finds the columns by their names, so a file may bring them in any order.
-LOAD_FILE = f"""INSERT INTO exported SELECT {", ".join(
-    f"CASE WHEN regexp_full_match({name}, '{form}') THEN {name}::{kind} ELSE error('{name} is ' || coalesce({name}, 'empty')) END AS {name}"
-    for name, (form, kind) in FORMS.items())}
-FROM read_csv($file, header = true, delim = ',', quote = '"', escape = '"', comment = '', skip = 0, all_varchar = true)"""
+LOAD_FILE = f"""INSERT INTO exported BY NAME SELECT * FROM read_csv($file, header = true, delim = ',', quote = '"',
+    types = {({name: kind for name, (_, kind) in FORMS.items()})})"""
 RECONCILE = Path("reconcile.sql").read_text()
 JOB = "import json, sys, export\nfor arguments in json.loads(sys.argv[1]):\n    export.write(*arguments)"
 # The calendar of the warehouse stage ends after one month. These cohorts may cross the end of a month and of a year.
@@ -54,6 +53,26 @@ warehouse.RAW["raw_refunds"] = ("load INTEGER, refund_id VARCHAR, event_id VARCH
 # The whole text of a raw row. Its load stands beside it.
 OFFERED = {"pages": "concat_ws(' ', cursor, body)", "moves": "concat_ws(' ', move_id, player, team, moved_at, ingested_at)",
            "refunds": "concat_ws(' ', refund_id, event_id, points, refunded_at, ingested_at)"}
+
+
+def check_form(file):
+    """Raise a ValueError if a file has another form than the README allows.
+
+    DuckDB would read 0.4 as 0 and an empty value as nothing, and it would overlook a second column with the same name.
+    """
+    text = Path(file).read_bytes().decode("utf-8")
+    end, *more = {*re.findall(r"\r\n?|\n", text)} or {"\n"}
+    if more or end == "\r":
+        raise ValueError("The lines of the file end neither all in LF nor all in CRLF.")
+    first, *rows = text.removesuffix(end).split(end)
+    names = [re.sub(r'\A"(\w+)"\Z', r"\1", name) for name in first.split(",")]
+    if sorted(names) != sorted(FORMS):
+        raise ValueError(f"The first line of the file is {first!r}.")
+    # Each value may stand in quotes.
+    form = re.compile(",".join(rf'("?){FORMS[name][0]}\{place}' for place, name in enumerate(names, 1)), re.ASCII)
+    for row in rows:
+        if not form.fullmatch(row):
+            raise ValueError(f"The file holds the row {row!r}.")
 
 
 def read(say, database, files):
@@ -69,6 +88,7 @@ def read(say, database, files):
             f"SELECT load, {content} FROM ingestion.raw_{name}").fetchall()] for name, content in OFFERED.items()})
         say({name: rows(query) for name, query in REPORT.items()})
         for file in files:
+            check_form(file)
             db.execute(EXPORTED)
             db.execute(LOAD_FILE, {"file": file})
             say(rows(RECONCILE))
