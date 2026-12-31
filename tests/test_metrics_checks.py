@@ -1,6 +1,7 @@
 """Break the metrics project in many ways, and require the acceptance check that is meant to notice.
 
 The SQL of the project, its export job and its supervisor really run. Only dbt is replaced, see metrics_builds.py.
+STUDIO_TEST_PART=2/2 judges the second half of the projects, so that two machines can share the work.
 """
 
 import tempfile
@@ -11,6 +12,7 @@ from unittest.mock import patch
 from metrics import acceptance as checks
 from metrics.lab import project_files
 from tests.metrics_support import LocalCase, local, slow
+from tests.test_warehouse_checks import shared
 
 DAY, TOTAL, REFUND = "models/metrics/cohort_day.sql", "models/metrics/cohort_total.sql", "models/metrics/refund.sql"
 STAGING, DAY_OF, EXPORT = "models/metrics/stg_refund.sql", "macros/day_of.sql", "export.py"
@@ -400,11 +402,12 @@ class BrokenProgramTest(LocalCase):
         return {name: problems for name, problems in checks.assess(self.record(plan, files)).items() if problems}
 
     def each(self, judge, names):
+        names = shared(names)
         with ThreadPoolExecutor(4) as pool:
             yield from zip(names, pool.map(judge, names), strict=True)
 
     def test_the_real_project_passes_the_same_checks(self):
-        for plan in (REPEAT | HISTORY | BLOCKED, SESSION | CLOCKS | STORY, ZONES, ARRIVAL, JOINED, DROPPED):
+        for plan in shared([REPEAT | HISTORY | BLOCKED, SESSION | CLOCKS | STORY, ZONES, ARRIVAL, JOINED, DROPPED]):
             self.assertEqual(self.problems(plan), {})
 
     def test_every_broken_project_is_noticed_by_its_check(self):

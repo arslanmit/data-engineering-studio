@@ -145,7 +145,7 @@ The page shows its evidence beside this source, so a test and the site build rej
 | Tests | Cover |
 | --- | --- |
 | `tests/test_metrics_reconcile.py` | The calculation, the CSV reader, the comparison of the project, and the difficult cases in the larger feeds |
-| `tests/test_metrics_checks.py` | The acceptance checks against broken and harmless projects, without Docker and dbt. Set `STUDIO_TEST_METRICS=1` |
+| `tests/test_metrics_checks.py` | The acceptance checks against broken and harmless projects, without Docker and dbt. Set `STUDIO_TEST_METRICS=1`. With `STUDIO_TEST_PART=1/2` they judge only one half of the projects |
 | `tests/test_metrics_lab.py` | The exercise, its API, the tests of the dbt project and the recorded evidence |
 | `tests/test_metrics_story.mjs` | What the page says about each recorded choice and about changed programs, in each language |
 | `tests/metrics_smoke.py` | The local page in Chromium. Build the browser bundle first |
