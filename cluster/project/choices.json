@@ -1,0 +1,23 @@
+{
+  "incident": ["state", "theft", "restart", "teardown"],
+  "state": {
+    "own_state": {},
+    "workspaces": {
+      "environments/shared/main.tf": "designs/shared/main.tf",
+      "platform/deployers.auto.tfvars.json": "designs/shared/deployers.auto.tfvars.json"
+    },
+    "one_state": {
+      "environments/shared/main.tf": "designs/shared/main.tf",
+      "platform/deployers.auto.tfvars.json": "designs/shared/deployers.auto.tfvars.json"
+    }
+  },
+  "slip": [false, true],
+  "rights": {
+    "none": {},
+    "edit": {"platform/edit.tf": "designs/edit.tf"},
+    "cluster_admin": {"platform/cluster_admin.tf": "designs/cluster_admin.tf"}
+  },
+  "ledger": ["volume", "empty_dir", "container"],
+  "restart": ["process", "pod", "computer"],
+  "teardown": ["destroy", "by_hand", "empty_state"]
+}

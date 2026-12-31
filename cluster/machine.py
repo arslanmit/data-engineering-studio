@@ -1,0 +1,275 @@
+"""Own the disposable cluster of one run: a network without the internet, one computer, and a desk for the operator.
+
+Everything carries the labels of the run, so a later recovery finds what a killed host has left behind.
+"""
+
+import base64
+import contextlib
+import functools
+import io
+import itertools
+import json
+import subprocess
+import tarfile
+import tempfile
+import threading
+import time
+from concurrent.futures import Future, ThreadPoolExecutor
+from pathlib import Path
+
+from web.script_runner import IMAGE as WORKER
+from workspace_runner.container import RUN_LABEL, STORE_LABEL
+
+NODE = "rancher/k3s:v1.37.4-k3s1@sha256:df13d70f3ae9f8b4fc60516ef6c78d6f7da7367e41016611ed9a7f2e9b804f9a"
+PAUSE = "rancher/mirrored-pause:3.6@sha256:74c4244427b7312c5b901fe0f67cbc53683d06f4f24c6faee65d4182bf0fa893"
+TOOLS = "studio-cluster-tools:1"
+BUILD = f"docker build --tag {TOOLS} cluster/images/tools"
+# Read once, so a long-running server works with the program that its records describe.
+DESK = Path(__file__).with_name("desk.py").read_text(encoding="utf-8")
+WORKER_NAME = "studio.local/worker:1"
+IMAGES = {WORKER_NAME: WORKER, "docker.io/rancher/mirrored-pause:3.6": PAUSE}  # What the cluster needs, under the names that it knows.
+NODE_MB, DESK_MB = 640, 320
+TICK = 0.1
+LIFETIME = 900  # A cluster ends itself after these seconds, also if nobody is left who could remove it.
+AUDIT = {"apiVersion": "audit.k8s.io/v1", "kind": "Policy", "omitStages": ["RequestReceived"], "rules": [
+    {"level": "Metadata", "userGroups": ["system:serviceaccounts:state-production", "system:serviceaccounts:state-staging",
+                                         "system:serviceaccounts:state-shared", "system:serviceaccounts:rewards-production",
+                                         "system:serviceaccounts:rewards-staging"]},
+    {"level": "Metadata", "users": ["system:anonymous"]}, {"level": "None"}]}
+# A stopped worker starts again after a second, and not after ten. This saves time and changes nothing else. A pod gets 64 processes.
+KUBELET = {"apiVersion": "kubelet.config.k8s.io/v1beta1", "kind": "KubeletConfiguration", "podPidsLimit": 64, "crashLoopBackOff": {"maxContainerRestartPeriod": "1s"}}
+# Kubernetes wants a default route, and this network has none. The bundled parts that no exercise needs stay off.
+START = """
+set -e
+(sleep "$LIFETIME"; kill -TERM 1) &
+echo "$AUDIT" > /etc/audit.json
+mkdir -p /var/lib/rancher/k3s/agent/etc/kubelet.conf.d
+echo "$KUBELET" > /var/lib/rancher/k3s/agent/etc/kubelet.conf.d/10-studio.conf
+if [ ! -d /sys/class/net/dummy0 ]; then
+  ip link add dummy0 type dummy
+  ip link set dummy0 up
+  ip addr add 203.0.113.254/31 dev dummy0
+  ip route add default via 203.0.113.255 dev dummy0 metric 1000
+fi
+address=$(ip -4 -o addr show dev eth0 | awk '{print $4}' | cut -d/ -f1)
+exec /bin/k3s server --node-name cluster --node-ip "$address" --flannel-iface eth0 --tls-san cluster \
+  --disable=coredns,servicelb,traefik,local-storage,metrics-server --disable-cloud-controller --disable-helm-controller \
+  --disable-network-policy --flannel-backend=host-gw --pause-image rancher/mirrored-pause:3.6 \
+  --kube-apiserver-arg=audit-policy-file=/etc/audit.json --kube-apiserver-arg=audit-log-path=/var/log/audit.log \
+  '--kubelet-arg=eviction-hard=memory.available<1Mi,nodefs.available<1Mi' \
+  --kubelet-arg=image-gc-high-threshold=100 --kubelet-arg=image-gc-low-threshold=99
+"""
+
+
+class Stopped(Exception):
+    """The run was cancelled or came to its deadline."""
+
+
+class Broken(RuntimeError):
+    """Docker or the cluster did not do what every run needs."""
+
+
+def docker(*arguments, timeout=60, text=None):
+    """Run one client command in its own session, out of reach of a terminal interrupt."""
+    try:
+        done = subprocess.run(["docker", *arguments], capture_output=True, encoding="utf-8", errors="replace", timeout=timeout,
+                              input=text, stdin=subprocess.DEVNULL if text is None else None, start_new_session=True)
+    except subprocess.TimeoutExpired:
+        raise Broken(f"Docker did not answer in time: docker {arguments[0]}") from None
+    if done.returncode:
+        raise Broken(f"docker {arguments[0]} failed: {done.stderr.strip()[-400:]}")
+    return done.stdout
+
+
+@functools.cache
+def scratch():
+    """A folder for this process. It goes when the process ends."""
+    return tempfile.TemporaryDirectory(prefix="studio-cluster-")
+
+
+saving = threading.Lock()
+
+
+def archive():
+    """Put the images into one file, each under its name. A cluster without the internet reads it when it starts."""
+    with saving:
+        place, index = Path(scratch().name) / "images.tar", []
+        if not place.exists():
+            with tarfile.open(f"{place}.part", "w") as whole:
+                known = set()
+                for name, image in IMAGES.items():
+                    docker("save", "--output", f"{place}.one", image, timeout=120)
+                    with tarfile.open(f"{place}.one") as one:
+                        for member in one:
+                            if member.name.startswith("blobs/") and member.isfile() and member.name not in known:
+                                whole.addfile(member, one.extractfile(member))
+                                known.add(member.name)
+                        entry = json.load(one.extractfile("index.json"))["manifests"][0]
+                    index.append({**entry, "annotations": {"io.containerd.image.name": name}})
+                for name, content in (("oci-layout", {"imageLayoutVersion": "1.0.0"}), ("index.json", {"schemaVersion": 2, "manifests": index})):
+                    body = json.dumps(content).encode()
+                    about = tarfile.TarInfo(name)
+                    about.size = len(body)
+                    whole.addfile(about, io.BytesIO(body))
+            Path(f"{place}.one").unlink()
+            Path(f"{place}.part").rename(place)
+    return place
+
+
+def sweep(store_id, run_ids=None):
+    """Remove the clusters of one workspace, or only those of some runs. Return the runs that still had one, or None if Docker cannot confirm it."""
+    found = set()
+    try:
+        for kind, remove in (("container", ("rm", "--force", "--volumes")), ("network", ("network", "rm"))):
+            listing = ("ps", "--all", "--no-trunc") if kind == "container" else ("network", "ls", "--no-trunc")
+            rows = [line.split() for line in docker(*listing, "--filter", f"label={STORE_LABEL}={store_id}", "--filter", "name=studio-cluster-",
+                                                    "--format", f'{{{{.ID}}}} {{{{.Label "{RUN_LABEL}"}}}}').splitlines()]
+            wanted = [(key, run) for key, run in rows if run_ids is None or run in run_ids]
+            if wanted:
+                docker(*remove, *(key for key, _ in wanted), timeout=120)
+                found.update(run for _, run in wanted)
+    except (Broken, ValueError):
+        return None
+    return found
+
+
+class Machine:
+    def __init__(self, store_id, run_id, *, stop=lambda: None):
+        self.name, self.stop = f"studio-cluster-{run_id}", stop
+        self.node, self.desk = f"{self.name}-node", f"{self.name}-desk"
+        self.labels = ["--label", f"{STORE_LABEL}={store_id}", "--label", f"{RUN_LABEL}={run_id}"]
+        self.process, self.waiting, self.numbers = None, {}, itertools.count()
+        self.started = {}
+
+    # Building it
+
+    def open(self):
+        began = time.monotonic()
+        docker("network", "create", "--internal", *self.labels, self.name)
+        with ThreadPoolExecutor(2) as pool:
+            for part in [pool.submit(self._start_node), pool.submit(self._start_desk)]:
+                part.result()
+        self.wait_for_api()
+        self.desk_address = docker("inspect", "--format", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", self.desk).strip()
+        self.started["seconds"] = round(time.monotonic() - began, 1)
+        return self
+
+    def _start_node(self):
+        memory = f"{NODE_MB}m"
+        docker("create", "--name", self.node, "--hostname", "cluster", *self.labels, "--pull=never", "--privileged",
+               "--network", self.name, "--network-alias", "cluster", "--memory", memory, "--memory-swap", memory, "--cpus", "2",
+               "--pids-limit", "2048", "--tmpfs", "/run", "--tmpfs", "/var/run", "--env", f"AUDIT={json.dumps(AUDIT)}",
+               "--env", "GOGC=30", "--env", "GOMEMLIMIT=200MiB", "--env", f"KUBELET={json.dumps(KUBELET)}", "--env", f"LIFETIME={LIFETIME}",
+               "--entrypoint", "/bin/sh", NODE, "-c", START)
+        with tarfile.open(place := f"{archive()}.{self.name}", "w") as parcel:  # docker cp makes no folders, but an archive does.
+            parcel.add(archive(), "agent/images/studio.tar")
+        with open(place, "rb") as parcel:
+            subprocess.run(["docker", "cp", "-", f"{self.node}:/var/lib/rancher/k3s"], stdin=parcel, capture_output=True, check=True, timeout=120, start_new_session=True)
+        Path(place).unlink()
+        docker("start", self.node)
+
+    def _start_desk(self):
+        memory = f"{DESK_MB}m"
+        docker("create", "--name", self.desk, *self.labels, "--pull=never", "--interactive", "--network", self.name,
+               "--read-only", "--cap-drop=ALL", "--security-opt", "no-new-privileges=true", "--user", "65534:65534",
+               "--tmpfs", "/work:rw,nosuid,nodev,size=64m,mode=1777", "--workdir", "/work", "--memory", memory, "--memory-swap", memory,
+               "--cpus", "2", "--pids-limit", "256", "--log-driver", "none", TOOLS, "python", "-I", "-B", "-u", "-c", DESK)
+        self.process = subprocess.Popen(["docker", "start", "--attach", "--interactive", self.desk], stdin=subprocess.PIPE,
+                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+        ready = self.waiting["ready"] = Future()
+        threading.Thread(target=self._listen, daemon=True).start()
+        self._result(ready, 30)
+
+    def wait_for_api(self):
+        config = self.until(lambda: self.sh("cat /etc/rancher/k3s/k3s.yaml", check=False), 60, "The cluster wrote no keys.")
+        read = {line.split(":")[0].strip(): line.split(":", 1)[1].strip() for line in config.splitlines() if "-data:" in line}
+        self.admin = {name: base64.b64decode(read[f"{field}-data"]).decode() for name, field in (
+            ("ca", "certificate-authority"), ("cert", "client-certificate"), ("key", "client-key"))}
+        self.ask("keys", **self.admin)
+        self.until(lambda: self.api("GET", "/readyz")["status"] in (200, 0) and self.node_is_ready(), 60, "The cluster did not get ready.")
+
+    def node_is_ready(self):
+        found = self.api("GET", "/api/v1/nodes/cluster")
+        return found["status"] == 200 and any(row["type"] == "Ready" and row["status"] == "True" for row in found["body"]["status"].get("conditions", []))
+
+    # Using it
+
+    def until(self, look, seconds, problem):
+        deadline = time.monotonic() + seconds
+        while not (found := look()):
+            self.stop()
+            if time.monotonic() > deadline:
+                raise Broken(problem)
+            time.sleep(TICK)
+        return found
+
+    def sh(self, script, *, check=True, timeout=30):
+        """Run a command on the computer of the cluster, as its owner could."""
+        try:
+            return docker("exec", self.node, "sh", "-c", script, timeout=timeout)
+        except Broken:
+            if check:
+                raise
+            return ""
+
+    def _listen(self):
+        for line in self.process.stdout:
+            message = json.loads(line)
+            waiting = self.waiting.pop(message.get("id", "ready"), None)
+            if waiting is None:
+                continue
+            if "problem" in message:
+                waiting.set_exception(Broken(f"The desk could not do it. {message['problem']}"))
+            else:
+                waiting.set_result(message.get("answer"))
+        for waiting in list(self.waiting.values()):
+            waiting.set_exception(Broken("The desk stopped working."))
+
+    def _result(self, future, seconds):
+        deadline = time.monotonic() + seconds
+        while not future.done():
+            self.stop()
+            if time.monotonic() > deadline:
+                raise Broken("The desk did not answer in time.")
+            time.sleep(TICK / 5)
+        return future.result()
+
+    def ask(self, do, *, seconds=110, **question):
+        number, future = next(self.numbers), Future()
+        self.waiting[number] = future
+        self.process.stdin.write(json.dumps({"id": number, "do": do, **question}) + "\n")
+        self.process.stdin.flush()
+        return self._result(future, seconds)
+
+    def api(self, method, path, body=None, **options):
+        return self.ask("api", method=method, path=path, body=body, **options)
+
+    def restart(self):
+        """Cut the power of the computer and switch it on again."""
+        docker("kill", self.node)
+        docker("start", self.node)
+        self.wait_for_api()
+
+    # Removing it
+
+    def close(self):
+        """Remove everything, and count what Docker still shows of it afterwards."""
+        if self.process:
+            with contextlib.suppress(OSError):
+                self.process.stdin.close()
+            self.process.kill()
+        volumes = []
+        with contextlib.suppress(Broken):
+            volumes = [mount["Name"] for mount in json.loads(docker("inspect", "--format", "{{json .Mounts}}", self.node)) if mount["Type"] == "volume"]
+        for _ in range(3):
+            with contextlib.suppress(Broken):
+                for name in (self.node, self.desk):
+                    if docker("ps", "--all", "--quiet", "--filter", f"name=^{name}$").strip():
+                        docker("rm", "--force", "--volumes", name, timeout=120)
+                if docker("network", "ls", "--quiet", "--filter", f"name=^{self.name}$").strip():
+                    docker("network", "rm", self.name)
+                break
+        run = self.labels[3]
+        return {"containers": len(docker("ps", "--all", "--quiet", "--filter", f"label={run}").split()),
+                "networks": len(docker("network", "ls", "--quiet", "--filter", f"label={run}").split()),
+                "volumes": len(set(volumes) & set(docker("volume", "ls", "--quiet").split())), "volumes_before": len(volumes)}
