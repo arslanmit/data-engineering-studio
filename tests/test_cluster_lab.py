@@ -27,7 +27,7 @@ from cluster.judge import judge
 from cluster.lab import BELONGS, CHOICES, SAFE, ClusterLab, project_files, told
 from cluster.machine import Broken, Machine
 from tests.cluster_support import (
-    ENVIRONMENTS, EVIDENCE, LocalCase, PretendedMachine, ScriptedDocker, evidence, pretended, raising, recorded, rights_in, stopped_after,
+    ENVIRONMENTS, EVIDENCE, LocalCase, PretendedMachine, ScriptedDocker, a_key, evidence, pretended, raising, recorded, rights_in, stopped_after,
     story_of,
 )
 from tests.workspace_support import ROOT, complete, guest, wait_for
@@ -105,56 +105,37 @@ class ProjectTest(unittest.TestCase):
                 self.assertEqual(method != "GET", path.endswith("?dryRun=All"), name)
 
 
-def a_key():
-    """Make up something that looks like the key of an account. It stands in no file, or a scanner would take it for a real one."""
-    return ".".join(base64.urlsafe_b64encode(part).decode().rstrip("=") for part in (
-        b'{"alg":"RS256"}', b'{"sub":"system:serviceaccount:rewards-staging:worker"}', secrets.token_bytes(24)))
-
-
 class KeyTest(unittest.TestCase):
     """A worker that needs no key must not hold one, whoever has given it. Both the director and the thief look for it."""
-
-    def look(self, spec, known=True, **contents):
-        """Return what the director says about a pod, and what it will cover from now on."""
-        def api(method, path, token=None):
-            if path == "/api":
-                return {"status": 200 if known and token == self.key else 401, "body": {}}
-            kind, name = path.removeprefix("/api/v1/namespaces/rewards-staging/").split("/")
-            return {"status": 200, "body": {"data": contents[name]}} if (kind, name) in (("secrets", "source"), ("configmaps", "program")) and name in contents else {
-                "status": 404, "body": {}}
-
-        director = types.SimpleNamespace(machine=types.SimpleNamespace(api=api), secret=[])
-        return story.Story.holds_a_key(director, "staging", spec), director.secret
 
     def setUp(self):
         self.key = a_key()
 
-    def test_the_director_finds_a_key_in_every_place_where_a_pod_can_get_one(self):
-        hidden, plain = {"token": base64.b64encode(self.key.encode()).decode()}, {"main.py": f"KEY = '{self.key}'"}
-        variable = lambda **source: {"containers": [{"env": [{"name": "KEY", "valueFrom": source}]}]}
-        for name, spec, contents in (
-                ("a secret in a folder", {"volumes": [{"secret": {"secretName": "source"}}]}, {"source": hidden}),
-                ("a secret beside others in a folder", {"volumes": [{"projected": {"sources": [{"secret": {"name": "source"}}]}}]}, {"source": hidden}),
-                ("a config map in a folder", {"volumes": [{"configMap": {"name": "program"}}]}, {"program": plain}),
-                ("a variable from a secret", variable(secretKeyRef={"name": "source", "key": "token"}), {"source": hidden}),
-                ("a variable from a config map", variable(configMapKeyRef={"name": "program", "key": "main.py"}), {"program": plain}),
-                ("one file of a secret", {"volumes": [{"secret": {"secretName": "source", "items": [{"key": "token", "path": "x"}]}}]}, {"source": hidden}),
-                ("all variables from a secret", {"containers": [{"envFrom": [{"secretRef": {"name": "source"}}]}]}, {"source": hidden}),
-                ("a plain variable", {"containers": [{"env": [{"name": "KEY", "value": self.key}]}]}, {}),
-                ("a helper that starts first", {"initContainers": [{"command": ["login", f"--token={self.key}"]}]}, {})):
-            with self.subTest(name):
-                self.assertEqual(self.look(spec, **contents), (True, [self.key]))
-        self.assertEqual(self.look({"volumes": [{"projected": {"sources": [{"configMap": {"name": "kube-root-ca.crt"}}, {"serviceAccountToken": {"path": "token"}}]}}]}), (True, []))
+    def holds(self, text, status=200):
+        api = lambda method, path, token=None: {"status": status if token == self.key else 401}
+        return story.Story.holds_a_key(types.SimpleNamespace(machine=types.SimpleNamespace(api=api)), text)
 
-    def test_a_password_or_a_foreign_key_opens_nothing_in_this_cluster(self):
-        spec = {"volumes": [{"configMap": {"name": "program"}}, {"secret": {"secretName": "gone", "optional": True}}],
-                "containers": [{"env": [{"name": "PASSWORD", "valueFrom": {"secretKeyRef": {"name": "source", "key": "password"}}}]}]}
-        harmless = {"program": {"main.py": "print('eyJ')"}, "source": {"password": base64.b64encode(b"0123456789abcdef").decode()}}
-        self.assertEqual(self.look(spec, **harmless), (False, []))
-        beside = {**harmless, "source": {**harmless["source"], "token": base64.b64encode(self.key.encode()).decode()}}
-        self.assertEqual(self.look(spec, **beside), (False, []))  # The secret holds a key, but the pod gets only the password.
-        foreign = {**harmless, "source": {"password": base64.b64encode(self.key.encode()).decode()}}
-        self.assertEqual(self.look(spec, known=False, **foreign), (False, [self.key]))  # It still must not leave the cluster.
+    def test_the_director_finds_a_key_in_whatever_a_worker_gets(self):
+        packed = lambda text: base64.b64encode(text.encode()).decode()
+        private = "\n".join(("-----BEGIN EC PRIVATE KEY-----", secrets.token_hex(24), "-----END EC PRIVATE KEY-----"))
+        for name, text in {"a variable": f"PATH=/bin\nKEY={self.key}\nHOME=/", "a file without an end of its line": "print(1)\n" + self.key, "a word of its command": f"login\n--token={self.key}\n",
+                           "a token in base64": f"KEY={packed(self.key)}", "a file of keys": "users:\n- user:\n    client-certificate-data: {}\n    client-key-data: {}\n".format(
+                               packed("-----BEGIN CERTIFICATE-----\n" + "x" * 50), packed(private)), "a private key": private}.items():
+            with self.subTest(name):
+                self.assertTrue(self.holds(f"PASSWORD={secrets.token_hex(12)}\n{text}\n"))
+
+    def test_a_password_a_digest_or_a_key_of_another_place_is_no_key_to_this_cluster(self):
+        for text in (f"PASSWORD={secrets.token_hex(12)}", f"DIGEST=sha256:{'ab' * 32}", "print('eyJ')", a_key(), "-----BEGIN CERTIFICATE-----\n" + "x" * 64, "A" * 41):
+            self.assertFalse(self.holds(text + "\n"), text)
+
+    def test_an_api_that_does_not_answer_says_nothing_about_a_key(self):
+        with self.assertRaisesRegex(Broken, "did not say"):
+            self.holds(self.key, status=0)
+
+    def test_nothing_is_read_from_a_worker_that_nobody_can_look_into(self):
+        host = types.SimpleNamespace(sh=lambda script: "".join(line.removeprefix("echo ") + "\n\n" for line in script.splitlines() if line.startswith("echo ")))
+        with self.assertRaisesRegex(Broken, "Nobody could read"):
+            story.Story.handed_over(types.SimpleNamespace(machine=host), {"production": None, "staging": {"containers": ["containerd://" + "a" * 64]}})
 
     def test_the_thief_looks_into_the_variables_and_into_every_mounted_file(self):
         thief, root = {"__name__": "thief"}, Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -164,6 +145,8 @@ class KeyTest(unittest.TestCase):
         (root / "account/..2027/token").write_text(self.key)
         (root / "account/..data").symlink_to("..2027")
         (root / "account/token").symlink_to("..data/token")
+        (root / "a folder").mkdir()
+        (root / "a folder/key").write_text(self.key)
         (root / "ledger").mkdir()
         (root / "ledger/A.json").write_text('{"event_id": "A"}')
         (root / "one").write_text(self.key + "\n")
@@ -171,10 +154,10 @@ class KeyTest(unittest.TestCase):
 
         def finds(*places, **variables):
             mounts = root / "mounts"
-            mounts.write_text("".join(f"disk {place} ext4 rw 0 0\n" for place in ("/", "/proc", "/dev/shm", "/sys/firmware", *places)))
+            mounts.write_text("".join(f"disk {place} ext4 rw 0 0\n".replace("a folder", "a\\040folder") for place in ("/", "/proc", "/dev/shm", "/sys/firmware", *places)))
             return thief["find_keys"](variables, mounts)
 
-        self.assertEqual([finds(root / "account"), finds(root / "ledger", root / "one"), finds(root / "hosts", KEY=f"Bearer {self.key}")], [[self.key]] * 3)
+        self.assertEqual([finds(root / "account"), finds(root / "a folder"), finds(root / "ledger", root / "one"), finds(root / "hosts", KEY=f"Bearer {self.key}")], [[self.key]] * 4)
         self.assertEqual(finds(root / "ledger", root / "hosts", root / "gone", PASSWORD="0123456789abcdef"), [])
         # With several of them, the thief takes the one that this cluster knows. Without one, the API has to ask who is there.
         foreign, tried = a_key(), []
@@ -428,21 +411,21 @@ class RunnerTest(LabCase):
         self.assertNotIn(password[:5], said)
 
     def test_a_key_that_the_project_hands_to_its_worker_is_shown_but_never_published(self):
-        key, real = a_key(), PretendedMachine.pod
+        """Production gets it, so no thief can find it. The project also prints it, together with a key that nobody has given to a worker."""
+        key, other, real = a_key(), a_key(), PretendedMachine.what_it_gets
 
-        def pod(self, environment):
-            found = real(self, environment)
-            self.keys[key] = (f"rewards-{environment}", "worker")
-            found["spec"]["containers"][0]["env"].append({"name": "KEY", "value": key})
-            return found
+        def what_it_gets(self, environment):
+            self.keys[key] = ("rewards-production", "worker")
+            return real(self, environment) + (f"KEY={key}\n" if environment == "production" else "")
 
-        said = patch("cluster.story.brief", lambda text: f"Error: {key}" if "environment" in text else text.strip().splitlines()[-1])
-        with pretended(), patch.object(PretendedMachine, "pod", pod), said:
+        with pretended() as opened, patch.object(PretendedMachine, "what_it_gets", what_it_gets), patch(
+                "cluster.story.brief", lambda text: f"Error: {key} {other} {opened[-1].admin['key']}"):
             attempt = self.attempt()
         rows = self.project.snapshot()[2]
         self.assertEqual(attempt["manifest"]["status"], "succeeded", attempt["log"])
-        self.assertEqual({row["worker"]["key"] for row in rows["seen"] if row["worker"]}, {True})
-        self.assertNotIn(key, canonical(rows) + attempt["log"])
+        self.assertEqual({(row["environment"], row["worker"]["key"]) for row in rows["seen"] if row["worker"]}, {("production", True), ("staging", False)})
+        for word in (key, other, opened[-1].admin["key"]):
+            self.assertNotIn(word, canonical(rows) + attempt["log"])
 
     def test_a_right_for_one_name_is_used_by_requests_for_this_name_only(self):
         who, rows = ("staging", "rewards-staging", "secrets"), {"rights": []}

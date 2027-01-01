@@ -104,7 +104,7 @@ The account of the deployer has a room of its own, too, and may do nothing there
 | `rest` | Only in a `day`: which objects the cluster has at the end that it did not have at the beginning, and the other way round |
 | `cluster` | The versions, the images, the memory, and what Docker still shows of the cluster after its removal |
 
-Nothing in them depends on chance or on the clock, so two runs with the same choices on one computer publish the same digest. No password, key or address of the cluster is in them. If a changed project prints a password, `(secret)` stands in its place.
+Nothing in them depends on chance or on the clock, so two runs with the same choices on one computer publish the same digest. No password, key or address of the cluster is in them. If a changed project prints a password or a key, `(secret)` stands in its place.
 
 ## How the check judges
 
@@ -115,7 +115,7 @@ The check never asks Terraform whether something worked. It has other witnesses:
 - The ledger is read twice: through the worker, and in the folder on the disk.
 - The audit log of the API names every request of a deployer or a worker. The questions of the director carry a name of their own and do not count.
 - Every key tries 15 doors that it must not open, among them the state, the password and the ledger of the other environment, more power at home, and a key that never ends. The administrator tries the same doors and must get through, so a refusal is no accident of a wrong address. Whatever would change something is a rehearsal (`dryRun`). Nobody, not even the administrator, may start a pod as root or with a folder of the computer in one of the two rooms of the workers.
-- The worker must not hold a key, whoever has given it. The check looks into each variable, secret and config map that its pod gets, and asks the API whether a key in them is one of its own. The thief looks for one from the inside, in the variables and in every mounted file.
+- No worker may hold a key that its design does not give it, whoever has handed it over. On the computer of the cluster, the check reads what each worker really gets: its variables, its command and every file that is mounted into it, also behind base64. It asks the API whether a token in there is one of its own. A private key always counts, because the administrator has one. The thief looks for a token from the inside.
 - Docker lists its containers, networks and disks after each cluster.
 
 The tests break the project in real clusters, and the matching check has to notice. They also build the same environments in other correct ways, and every check must still pass. Without Docker, they break the recorded rows and play the stories in a pretended cluster.
@@ -150,7 +150,7 @@ The page shows its evidence beside this source, so a test and the site build rej
 - The networks of the two environments are not separated. The workers open no port, but a program in one room could reach one in the other.
 - The deployer can change its own state and everything that it has built. Rights do not protect an environment from its own key.
 - A deployer writes secrets and starts programs in the room of its worker. So it can use the account of the worker, also with a key that never ends. In the safe design this account may do nothing.
-- The check knows a key by its form. It does not see one that a project cuts into pieces or encrypts.
+- The check knows a key by its form. It does not see one that a project cuts into pieces, encrypts or packs in another way than base64.
 - Kubernetes keeps a secret readable for everybody with the right to read it. Nothing here encrypts the state or the passwords.
 - The rights fit this project and these versions of Terraform and of its provider. Another version may ask for more or less.
 - One worker for each environment and four deliveries are enough to show a loss. They say nothing about speed.

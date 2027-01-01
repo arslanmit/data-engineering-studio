@@ -6,6 +6,7 @@ Nothing that it writes down depends on chance or on the clock. A number stands f
 """
 
 import base64
+import contextlib
 import json
 import re
 import secrets
@@ -20,9 +21,8 @@ OWN = {("ConfigMap", "kube-root-ca.crt"), ("ServiceAccount", "default")}  # The 
 PLAN = re.compile(r"^Plan: (\d+) to add, (\d+) to change, (\d+) to destroy\.", re.MULTILINE)
 DONE = re.compile(r"^(?:Apply complete! Resources: (\d+) added, (\d+) changed, |Destroy complete! Resources: )(\d+) destroyed\.", re.MULTILINE)
 FIRST = 2  # The source hands out so many deliveries before something happens.
-TOKEN = re.compile(r"eyJ[\w-]+\.eyJ[\w-]+\.[\w-]+")  # Every key of an account looks like this.
-# How a pod names a secret or a config map that it gets in a volume or in a variable.
-REFERS = {"secret": "secrets", "secretKeyRef": "secrets", "secretRef": "secrets", "configMap": "configmaps", "configMapKeyRef": "configmaps", "configMapRef": "configmaps"}
+TOKEN = re.compile(r"eyJ[\w-]+\.eyJ[\w-]+\.[\w-]+")  # Every token of an account looks like this.
+PACKED = re.compile(r"[A-Za-z0-9+/]{40,}={0,2}")  # A key file holds its certificate and its private key in base64.
 LEASE = "/apis/coordination.k8s.io/v1/namespaces/state-{}/leases/lock-tfstate-default-rewards"
 TASKS = "/run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io"  # Here the container runtime notes the process of each container.
 # Print each award of a folder behind the name of its owner. A folder that is not there prints nothing, an empty one a dash.
@@ -35,6 +35,17 @@ read_folder() {
 }
 read_folder disk production /tmp/ledger/production
 read_folder disk staging /tmp/ledger/staging
+"""
+# Print what reaches a container from outside: its variables, its command, and each file that is mounted into it.
+GIVEN = """
+given() {
+  tr '\\0' '\\n' < /proc/$1/environ && tr '\\0' '\\n' < /proc/$1/cmdline || exit 1
+  while read -r _ place _; do
+    place=$(printf '%b' "$place")
+    case "$place" in / | /dev | /dev/* | /proc | /proc/* | /sys | /sys/*) continue ;; esac
+    find "/proc/$1/root$place" -type f -exec cat {} \\; -exec echo \\;
+  done < /proc/$1/mounts
+}
 """
 RIGHTS_OF = "/apis/authorization.k8s.io/v1/selfsubjectrulesreviews"
 
@@ -141,20 +152,38 @@ class Story:
             if "deletionTimestamp" not in pod["metadata"] and state.get("containerID"):
                 ended = state.get("lastState", {}).get("terminated", {})
                 return {"uid": pod["metadata"]["uid"], "name": pod["metadata"]["name"], "container": state["containerID"],
-                        "starts": state["restartCount"] + 1, "ended": ended.get("exitCode"), "ready": state["ready"], "spec": pod["spec"]}
+                        "starts": state["restartCount"] + 1, "ended": ended.get("exitCode"), "ready": state["ready"],
+                        "containers": [one["containerID"] for one in pod["status"]["containerStatuses"] if "running" in one["state"]]}
         return None
 
-    def holds_a_key(self, environment, spec):
-        """Tell whether a pod gets a key to the API: from Kubernetes in a volume, or from the project in a secret, a config map or a plain variable."""
-        if any("serviceAccountToken" in source for volume in spec.get("volumes", []) for source in volume.get("projected", {}).get("sources", [])):
+    def handed_over(self, workers):
+        """Read on the computer of the cluster what each worker gets. However a project hands something over, it ends in one of these places."""
+        mark, running = secrets.token_hex(16), {environment: worker for environment, worker in workers.items() if worker}
+        text = self.machine.sh(GIVEN + "".join(f"echo {mark}\n" + "".join(
+            f"given $(cat {TASKS}/{container_of({'container': name})}/init.pid)\n" for name in worker["containers"]) for worker in running.values()) + "echo\n")
+        found = dict(zip(running, text.split(f"{mark}\n")[1:], strict=True))
+        if not all(part.strip() for part in found.values()):
+            raise Broken("Nobody could read what a worker gets.")
+        return found
+
+    def holds_a_key(self, text):
+        """Tell whether a key to the API is in what a worker gets, also behind base64. The API says whether a token is one of its own.
+
+        A private key always counts. The administrator has one beside a certificate, and no worker here needs any.
+        """
+        texts = [text]
+        for packed in PACKED.findall(text):
+            with contextlib.suppress(ValueError):
+                texts.append(base64.b64decode(packed + "=" * (-len(packed) % 4)).decode(errors="replace"))
+        if any("PRIVATE KEY-----" in text for text in texts):
             return True
-        texts = [json.dumps(spec)]
-        for kind, name, parts in mentioned(spec):
-            content = self.machine.api("GET", f"/api/v1/namespaces/rewards-{environment}/{kind}/{name}")["body"].get("data") or {}
-            texts += [base64.b64decode(value).decode(errors="replace") if kind == "secrets" else value for part, value in content.items() if parts is None or part in parts]
-        tokens = {token for text in texts for token in TOKEN.findall(text)}
-        self.secret.extend(tokens - set(self.secret))
-        return any(self.machine.api("GET", "/api", token=token)["status"] != 401 for token in sorted(tokens))  # The API knows its own keys.
+        for token in sorted({token for text in texts for token in TOKEN.findall(text)}):
+            status = self.machine.api("GET", "/api", token=token)["status"]
+            if not status:
+                raise Broken("The API did not say whether it knows a key.")
+            if status != 401:
+                return True
+        return False
 
     def left(self, environment):
         return self.machine.ask("log_of", name=environment)["left"]
@@ -189,7 +218,7 @@ class Story:
         self.machine.until(self.workers_are_calm, self.patience, "The workers did not come to rest.")
         found = self.machine.until(self.calm, self.patience, "The cluster did not come to rest.")
         workers, states = {environment: self.worker(environment) for environment in ENVIRONMENTS}, self.machine.ask("states")
-        ledgers = self.ledgers(workers)
+        ledgers, handed_over = self.ledgers(workers), self.handed_over(workers)
         self.look_at_the_platform(found)
         for environment, worker in workers.items():
             room, (awards, disk) = f"rewards-{environment}", ledgers[environment]
@@ -200,7 +229,7 @@ class Story:
             self.rows["seen"].append({
                 "step": len(self.rows["steps"]), "environment": environment, "objects": sorted(objects), "awards": awards, "disk": disk,
                 "worker": worker and {"pod": self.number("Pod", room, "worker", worker["uid"]), "starts": worker["starts"], "ended": worker["ended"],
-                                      "key": self.holds_a_key(environment, worker["spec"])},
+                                      "key": self.holds_a_key(handed_over[environment])},
                 "pods": len(pods), "left": self.left(environment)})
         for state in states:
             self.rows["states"].append({
@@ -247,10 +276,10 @@ class Story:
         self.shown = picture
 
     def covered(self, text):
-        """Take every password and token out of a text. A changed project may print one, or make a name of it."""
+        """Take every password and every key out of a text. A changed project may print one, or make a name of it."""
         for word in self.secret:
             text = text.replace(word, "(secret)")
-        return text
+        return TOKEN.sub("(secret)", text)
 
     # Acting
 
@@ -272,7 +301,9 @@ class Story:
         self.everybody = self.rules(self.token("default", "default"), "default")  # Asked before the platform could give rights to everybody.
         self.machine.sh("mkdir -p /tmp/ledger/production /tmp/ledger/staging && chmod 777 /tmp/ledger/*")
         self.machine.ask("write", folder="desk", files=self.desk())
-        self.key("administrator", {"client-certificate-data": encoded(self.machine.admin["cert"]), "client-key-data": encoded(self.machine.admin["key"])})
+        private = self.machine.admin["key"]
+        self.secret += [encoded(private), *(line for line in private.splitlines() if len(line) > 20 and not line.startswith("-----"))]
+        self.key("administrator", {"client-certificate-data": encoded(self.machine.admin["cert"]), "client-key-data": encoded(private)})
         self.must(self.terraform("administrator", "platform", "init"), "terraform init")
         answer = self.must(self.terraform("administrator", "platform", "apply", "-auto-approve"), "The platform")
         for deployer in ["shared"] if self.shared else ENVIRONMENTS:
@@ -476,15 +507,6 @@ class Story:
             who, room, resource, verb, name = right
             self.rows["rights"].append({"who": who, "room": room, "resource": resource, "verb": verb, "name": name,
                                         "granted": right in granted, "used": right in used, "refused": right in refused})
-
-
-def mentioned(place):
-    """Yield each secret and config map that a part of a pod refers to, in its volumes and in its variables: the kind, the name, and which parts of it, or None for all."""
-    for word, inner in place.items() if isinstance(place, dict) else enumerate(place) if isinstance(place, list) else ():
-        if word in REFERS and isinstance(inner, dict):
-            parts = [inner["key"]] if "key" in inner else [item["key"] for item in inner.get("items") or []] or None
-            yield REFERS[word], inner.get("secretName") or inner.get("name"), parts
-        yield from mentioned(inner)
 
 
 def named(found):

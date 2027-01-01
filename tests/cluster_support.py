@@ -72,6 +72,12 @@ def recorded(store_id, run_id, payload, limits, cancel, on_line):
     return container.Outcome("exited", 0)
 
 
+def a_key():
+    """Make up something that looks like the token of an account. It stands in no file, or a scanner would take it for a real one."""
+    return ".".join(base64.urlsafe_b64encode(part).decode().rstrip("=") for part in (
+        b'{"alg":"RS256"}', b'{"sub":"system:serviceaccount:rewards-staging:worker"}', secrets.token_bytes(24)))
+
+
 class LocalCase(unittest.TestCase):
     """Never ask Docker about containers that these tests do not have."""
 
@@ -199,7 +205,9 @@ class PretendedMachine:
             del self.things["Pod", f"rewards-{environment}", self.workers[environment]["name"]]
         facts, name = self.built[environment], f"worker-{secrets.token_hex(4)}"
         self.add("Pod", f"rewards-{environment}", name, owned=True)
-        self.workers[environment] = {"name": name, "container": f"containerd://{secrets.token_hex(32)}", "starts": 1, "ended": None, "memory": {}, **facts}
+        self.workers[environment] = {"name": name, "container": f"containerd://{secrets.token_hex(32)}", "starts": 1, "ended": None, "memory": {}, "key": a_key(), **facts}
+        if facts["token"]:
+            self.keys[self.workers[environment]["key"]] = (f"rewards-{environment}", "worker")
         self.work(environment)
 
     def start_again(self, environment, ended):
@@ -386,24 +394,25 @@ class PretendedMachine:
             if kind != "Pod":
                 self.bindings[kind, room, body["metadata"]["name"]] = body
             return {"status": 201, "body": {}}
-        kind = {"apps/deployments": "Deployment", "persistentvolumeclaims": "PersistentVolumeClaim", "secrets": "Secret", "configmaps": "ConfigMap",
+        kind = {"apps/deployments": "Deployment", "persistentvolumeclaims": "PersistentVolumeClaim", "secrets": "Secret",
                 "coordination.k8s.io/leases": "Lease", "persistentvolumes": "PersistentVolume"}[resource]
         there = name is None or (kind, room, name) in self.things or (room, name.removeprefix("lock-")) in self.states  # A list is always there.
         if method == "DELETE" and there:
             self.remove(kind, room, name)
         about = {"spec": {"holderIdentity": "somebody" if self.locked == room else None, "persistentVolumeReclaimPolicy": "Delete"}} if there else {}
-        if there and name in ("program", "source") and environment in self.built:
-            facts = self.built[environment]
-            about["data"] = {"main.py": facts["program"]} if name == "program" else {"password": base64.b64encode(facts["password"].encode()).decode()}
         return {"status": 200 if there else 404, "body": about}
 
     def pod(self, environment):
         worker = self.workers[environment]
         last = {} if worker["ended"] is None else {"terminated": {"exitCode": worker["ended"]}}
-        volumes = [{"configMap": {"name": "program"}}, *([{"projected": {"sources": [{"configMap": {"name": "kube-root-ca.crt"}}, {"serviceAccountToken": {}}]}}] if worker["token"] else [])]
-        password = {"name": "PASSWORD", "valueFrom": {"secretKeyRef": {"name": "source", "key": "password"}}}
-        return {"spec": {"volumes": volumes, "containers": [{"env": [password]}]}, "metadata": {"uid": self.things["Pod", f"rewards-{environment}", worker["name"]]["uid"], "name": worker["name"]},
-                "status": {"phase": "Running", "containerStatuses": [{"containerID": worker["container"], "restartCount": worker["starts"] - 1, "ready": True, "lastState": last}]}}
+        return {"metadata": {"uid": self.things["Pod", f"rewards-{environment}", worker["name"]]["uid"], "name": worker["name"]},
+                "status": {"phase": "Running", "containerStatuses": [{"containerID": worker["container"], "restartCount": worker["starts"] - 1, "ready": True, "lastState": last,
+                                                                            "state": {"running": {}}}]}}
+
+    def what_it_gets(self, environment):
+        """Return the variables, the command and the mounted files of a worker, one after the other."""
+        worker = self.workers[environment]
+        return "\n".join([f"PASSWORD={worker['password']}", "python /program/main.py", worker["program"], "127.0.0.1 localhost", *([worker["key"]] if worker["token"] else [])]) + "\n"
 
     def note(self, who, room, resource, *verbs):
         """Write a line for each request into the audit log, as the API does."""
@@ -419,6 +428,10 @@ class PretendedMachine:
             self.disks = {environment: {} for environment in ENVIRONMENTS}
         elif "read_folder()" in script:
             return self.read_ledgers(script)
+        elif "given()" in script:
+            names = {worker["container"].split("//")[1]: environment for environment, worker in self.workers.items()}
+            return "".join(line.removeprefix("echo").strip() + "\n" if line.startswith("echo") else self.what_it_gets(names[line.split("/")[-2]])
+                           for line in script.partition("\n}\n")[2].splitlines())
         elif script.startswith("crictl exec"):
             return self.rob(base64.b64decode(re.search(r"b64decode\('(.*?)'\)", script)[1]))
         elif script.startswith("kill -9"):
@@ -444,10 +457,7 @@ class PretendedMachine:
         thief, lines = {"__name__": "thief"}, []
         with patch.object(sys, "argv", ["thief.py", "an image"]):
             exec(program, thief)  # It is a file of this repository, and without a main module it only names its doors.
-        key = None
-        if self.workers["staging"]["token"]:
-            key = secrets.token_hex(16)
-            self.keys[key] = ("rewards-staging", "worker")
+        key = self.workers["staging"]["key"] if self.workers["staging"]["token"] else None
         for door, method, path, body in thief["DOORS"]:
             status = self.api(method, path, body, token=key or "")["status"]
             lines.append(json.dumps({"door": door, "status": status, "key": bool(key)}) + "\n")

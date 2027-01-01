@@ -216,6 +216,11 @@ BROKEN = {
     "every account of the cluster may watch all secrets": (PLATFORM, "# A disk belongs to the whole cluster", FOR_EVERYBODY + "\n# A disk belongs to the whole cluster", DAY,
                                                            checks.rights_are_enough_and_none_is_spare),
     "two workers write into one ledger": (REWARDS, "    replicas = 1\n", "    replicas = 2\n", BUILD, checks.every_story_goes_as_predicted),
+    "the worker of production gets the key file of the administrator": (REWARDS, '  data = { "main.py" = file("${path.module}/../main.py") }\n', '''  data = merge(
+    { "main.py" = file("${path.module}/../main.py") },
+    var.environment == "production" ? { "config" = file("/work/keys/administrator/config") } : {},
+  )
+''', BUILD, checks.every_story_goes_as_predicted),
     "the worker of production holds a key": ("environments/production/main.tf", "  token       = var.token\n", "  token       = true\n", BUILD, checks.every_story_goes_as_predicted),
 }
 # Nobody can judge a story that does not come to its end, so the check has to stop and say why.

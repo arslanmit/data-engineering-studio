@@ -169,12 +169,30 @@ test('words can be read on every colour that they stand on', () => {
   for (const [name, one, ground] of pairs) assert.ok(contrast(one, ground) >= 4.5, `${name} ${one} on ${ground}: ${contrast(one, ground).toFixed(2)}`);
 });
 
+// Every name that CSS has for a colour.
+const COLOURS = `aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan
+  darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet
+  deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender
+  lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue
+  lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose
+  moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown royalblue
+  saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen`.trim().split(/\s+/).join('|');
+
 /** What a stylesheet sets by itself although the shared look has it: a colour, a font, a corner or a shadow. */
 function own(css) {
-  const values = [...css.replace(/\/\*.*?\*\//gs, '').matchAll(/([\w-]+)\s*:\s*([^;{}]+)(?=[;}])/g)].map(([, name, value]) => [name.toLowerCase(), value.trim()]);
-  const colour = /#[0-9a-f]{3,8}\b|\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch|color|color-mix)a?\(|\b(?:white|black|gr[ae]y|silver|red|orange|yellow|green|teal|blue|navy|purple|pink|brown)\b/i;
-  return values.filter(([name, value]) => colour.test(value.replace(/var\([^()]*\)|url\([^()]*\)/g, '')) || name === 'font-family' && !/^(?:inherit|var\(--st-font\))$/.test(value)
-    || /^border(-[a-z]+)*-radius$/.test(name) && /[1-9]/.test(value.replace(/var\([^()]*\)|\b50%/g, '')) || /^(?:box|text)-shadow$/.test(name) && value !== 'none').map(([name, value]) => `${name}: ${value}`);
+  const colour = new RegExp(`#[0-9a-f]{3,8}\\b|\\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)a?\\(|(?<![\\w-])(?:${COLOURS})(?![\\w-])`, 'i');
+  const rules = [
+    [/^(?:--.*|color|background(?:-color|-image)?|border(?:-[a-z]+)*|outline(?:-color)?|fill|stroke|text-decoration(?:-color)?|accent-color|caret-color|column-rule(?:-color)?)$/, value => colour.test(value) || /var\(/.test(value)],
+    [/^font-family$/, value => !/^(?:inherit$|shared\b)/.test(value)],
+    [/^font$/, value => !/^inherit$|\bshared$/.test(value)],
+    [/^border(?:-[a-z]+)*-radius$/, value => /[1-9]/.test(value.replace(/\b(?:50|100)%/g, ''))],
+    [/^(?:box|text)-shadow$/, value => value !== 'none'],
+    [/filter$/, value => /drop-shadow\(/.test(value)],
+  ];
+  return [...css.replace(/\/\*.*?\*\//gs, '').matchAll(/([\w-]+)\s*:\s*([^;{}]+)(?=[;}])/g)].filter(([, name, raw]) => {
+    const value = raw.trim().replace(/\s*!important$/, '').replace(/var\(--st-[a-z-]+\)/g, 'shared');
+    return rules.some(([names, bad]) => names.test(name.toLowerCase()) && bad(value));
+  }).map(([, name, value]) => `${name}: ${value.trim()}`);
 }
 
 test('a page gets its colours, its type and its corners from the shared look', () => {
@@ -187,10 +205,13 @@ test('a page gets its colours, its type and its corners from the shared look', (
     else assert.deepEqual(values, [], `${name}.css brings its own look. Use the variables and the marks of studio-look.css.`);
   }
   assert.deepEqual(older.filter(name => !(name in found)), [], 'a stylesheet of the list is gone');
-  // The check itself has to notice each kind, and to leave variables, sizes and names of parts alone.
-  const bad = ['color:#fff', 'background:rgb(0 0 0)', 'border:1px solid red', 'border-radius:4px', 'border-top-left-radius:var(--st-corner) 2px', 'box-shadow:0 0 1px var(--st-ink)', 'font-family:monospace'];
-  for (const value of bad) assert.equal(own(`#fade{margin:0;${value}}`).length, 1, value);
-  for (const value of ['color:var(--st-ink)', 'border-radius:0 var(--st-corner) 0 0', 'border-radius:50%', 'box-shadow:none', 'font-family:inherit', 'margin:12px']) assert.deepEqual(own(`#bad .red{${value}}`), [], value);
+  // The check itself has to notice each kind, and to leave names, sizes and the shared variables alone.
+  for (const value of ['color:#fff', 'background:rgb(0 0 0)', 'border:1px solid red', 'outline:2px solid crimson', 'background:whitesmoke', 'color:var(--mine,#123456)', 'fill:var(--ink)', '--mine:gold',
+    'border-radius:4px', 'border-top-left-radius:var(--st-corner) 2px', 'box-shadow:0 0 1px var(--st-ink)', 'filter:drop-shadow(0 0 1px var(--st-ink))',
+    'font-family:monospace', 'font:16px/1.4 Georgia,serif', 'font:700 .9em monospace']) assert.equal(own(`#fade{margin:0;${value}}`).length, 1, value);
+  for (const value of ['color:var(--st-ink)', 'background:none', 'border:2px dashed var(--st-line)', 'color:currentColor', 'border-radius:0 var(--st-corner) 0 0', 'border-radius:50%', 'border-radius:100%',
+    'box-shadow:none!important', 'font-family:inherit!important', 'font-family:var(--st-font),sans-serif', 'font:600 15px/1.3 var(--st-font)', 'font:inherit', 'grid-area:red', 'animation:blue 1s', 'margin:12px'])
+    assert.deepEqual(own(`#bad .red{${value}}`), [], value);
 });
 
 /* ---------- The pictures ---------- */
