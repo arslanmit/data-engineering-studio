@@ -127,12 +127,16 @@ class KeyTest(unittest.TestCase):
                 "a variable": f"PATH=/bin\nKEY={self.key}\nHOME=/", "a file without an end of its line": "print(1)\n" + self.key, "a word of its command": f"login\n--token={self.key}",
                 "a token in base64": f"KEY={once}", "base64 in several lines": "KEY:\n" + base64.encodebytes(self.key.encode()).decode(),
                 "base64 for an address": "KEY=" + base64.urlsafe_b64encode(f"~~~???{self.key}".encode()).decode(), "a token that is packed twice": base64.b64encode(once.encode()).decode(),
+                "a word before the base64": "KEY=deployer-" + once, "an address with base64": "https://vault.example/keys/" + once,
+                "base64 in lines after a long word": "x" * 65 + "\n" + base64.encodebytes(self.key.encode()).decode(),
+                "base64 in full lines before a word": base64.encodebytes(self.key.encode().ljust(171, b"\n")).decode() + "print",
                 "a private key": private, "a file of keys": config, "a file of keys in base64": base64.encodebytes(config.encode()).decode()}.items():
             with self.subTest(name):
                 self.assertTrue(self.holds(f"PASSWORD={secrets.token_hex(12)}\n{text}\n"))
 
     def test_a_password_a_digest_or_a_key_of_another_place_is_no_key_to_this_cluster(self):
-        for text in (f"PASSWORD={secrets.token_hex(12)}", f"DIGEST=sha256:{'ab' * 32}", "print('eyJ')", a_key(), "-----BEGIN CERTIFICATE-----\n" + "x" * 64, "A" * 41, "A" * 42 + "==="):
+        for text in (f"PASSWORD={secrets.token_hex(12)}", f"DIGEST=sha256:{'ab' * 32}", "print('eyJ')", a_key(), "-----BEGIN CERTIFICATE-----\n" + "x" * 64, "A" * 41, "A" * 42 + "===",
+                     "looks for -----BEGIN PRIVATE KEY----- in each file"):
             self.assertFalse(self.holds(text + "\n"), text)
 
     def test_an_api_that_does_not_know_what_to_say_says_nothing_about_a_key(self):
@@ -176,6 +180,8 @@ class KeyTest(unittest.TestCase):
         show = lambda *places: subprocess.run(["sh", "-c", story.SHOW + "".join(f"show {shlex.quote(str(place))} MARK\n" for place in places) + "echo\n"],
                                               capture_output=True, text=True, check=True).stdout
         self.assertEqual(show(root / "a folder", root / "file"), "one\ntwo\n\n")
+        (root / "link").symlink_to("a folder")
+        self.assertEqual(show(root / "link"), "one\n\n")  # The place of a mount may be a link.
         self.assertIn("MARK", show(root / "gone"))
         if os.getuid():  # Nothing is closed to root.
             (root / "file").chmod(0)
@@ -440,6 +446,16 @@ class RunnerTest(LabCase):
         self.assertNotIn(password, published)
         self.assertIn("Error: (secret)!", published)
 
+    def test_a_password_in_base64_is_covered_as_well(self):
+        """Kubernetes shows each secret in this form, so an error can name it without any wish to hide it."""
+        forms = lambda word: [base64.b64encode(text.encode()).decode() for text in (word, word + "\n", f"x:{word}", base64.b64encode(word.encode()).decode())]
+        with pretended() as opened, patch("cluster.story.brief", lambda said: "Error: " + " ".join(forms(opened[-1].sources["staging"]["password"])) if opened[-1].sources else said):
+            attempt = self.attempt()
+        published = canonical(self.project.snapshot()[2]) + attempt["log"]
+        self.assertEqual(attempt["manifest"]["status"], "succeeded", attempt["log"])
+        for form in forms(opened[-1].sources["staging"]["password"]):
+            self.assertNotIn(form.rstrip("=")[:30], published)
+
     def test_a_password_that_is_cut_in_two_is_covered_as_well(self):
         """The rows keep only the beginning of a long error, so the password has to go before somebody cuts the sentence."""
         def error():
@@ -472,6 +488,13 @@ class RunnerTest(LabCase):
         self.assertTrue(all(row["said"] in (None, "Error: (secret) (secret) (secret) (secret)") for row in rows["steps"]), rows["steps"])
         for word in printed(opened[-1]).split()[1:]:
             self.assertNotIn(word, canonical(rows) + attempt["log"])
+
+    def test_a_worker_has_to_ask_again_before_anybody_looks_at_its_ledger(self):
+        """A container is ready before its program has begun. On a fast computer, a look came too early to see what the program does at its start."""
+        with pretended() as opened, patch.object(PretendedMachine, "do_log_of", lambda self, name: {"left": len(self.sources[name]["waiting"]), "asked": 1}):
+            attempt = self.attempt()
+        self.assertEqual(attempt["manifest"]["status"], "failed")
+        self.assertIn("A worker does not ask for its deliveries any more.", attempt["log"])
 
     def test_a_worker_that_nobody_can_look_into_ends_the_run(self):
         with pretended(), patch.object(story.Story, "handed_over", lambda *_: None):
@@ -918,6 +941,7 @@ class SourceTest(unittest.TestCase):
         self.assertEqual(ask("/staging", "password of staging"), first)  # Nobody without the password has confirmed anything.
         self.assertEqual(ask("/staging", "password of staging", {"number": 0}), (200, {}))
         self.assertEqual((desk.log_of("staging")["left"], desk.log_of("production")["left"]), (3, 4))
+        self.assertEqual([desk.log_of(name)["asked"] > 0 for name in ENVIRONMENTS], [False, True])  # Only who knows the password has asked.
         desk.change_password("staging", "a new one")
         self.assertEqual(ask("/staging", "password of staging")[0], 403)
         self.assertEqual(ask("/staging", "a new one")[1]["number"], 1)

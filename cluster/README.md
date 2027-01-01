@@ -104,7 +104,7 @@ The account of the deployer has a room of its own, too, and may do nothing there
 | `rest` | Only in a `day`: which objects the cluster has at the end that it did not have at the beginning, and the other way round |
 | `cluster` | The versions, the images, the memory, and what Docker still shows of the cluster after its removal |
 
-Nothing in them depends on chance or on the clock, so two runs with the same choices on one computer publish the same digest. No password, key or address of the cluster is in them. If a changed project prints a password or a key in one piece, also in base64, `(secret)` stands in its place.
+Nothing in them depends on chance or on the clock, so two runs with the same choices on one computer publish the same digest. No password, key or address of the cluster is in them. If a changed project prints a password or a key in one line, also in base64, `(secret)` stands in its place.
 
 ## How the check judges
 
@@ -112,7 +112,7 @@ The check never asks Terraform whether something worked. It has other witnesses:
 
 - The API of the cluster lists every object of every kind after each step.
 - [`paper.py`](paper.py) says what each step of each story must show. It is written from the tables above and from a few numbers that follow from the project: the platform has 20 objects, 15 if both environments share a deployer, and two more if the worker gets rights. An environment has four, and a new program with a new password changes three of them. When its rooms close, nine objects of the platform go, because the disk has gone with its claim. A worker that lost its computer reports the exit status 255. With workspaces, Terraform also keeps an empty state that nobody uses.
-- The ledger is read twice: through the worker, and in the folder on the disk.
+- The ledger is read twice: through the worker, and in the folder on the disk. After a restart the check waits until the new worker has asked for a delivery, so a program that spoils its ledger at the start has done so by then.
 - The audit log of the API names every request of a deployer or a worker. The questions of the director carry a name of their own and do not count.
 - Every key tries 15 doors that it must not open, among them the state, the password and the ledger of the other environment, more power at home, and a key that never ends. The administrator tries the same doors and must get through, so a refusal is no accident of a wrong address. Whatever would change something is a rehearsal (`dryRun`). Nobody, not even the administrator, may start a pod as root or with a folder of the computer in one of the two rooms of the workers.
 - No worker may hold a key that its design does not give it, whoever has handed it over. The check asks the container runtime what it has got for each container in the pod of a worker, also for a helper: the command, the variables and the mounts. Then it reads every mounted file and the description of the pod, also behind base64. It asks the API whether a token in there is one of its own. A private key always counts, because the administrator has one. If a part cannot be read, the run fails and nobody says that there is no key. The thief looks for a token from the inside.
@@ -150,7 +150,7 @@ The page shows its evidence beside this source, so a test and the site build rej
 - The networks of the two environments are not separated. The workers open no port, but a program in one room could reach one in the other.
 - The deployer can change its own state and everything that it has built. Rights do not protect an environment from its own key.
 - A deployer writes secrets and starts programs in the room of its worker. So it can use the account of the worker, also with a key that never ends. In the safe design this account may do nothing.
-- The check knows a key by its form. It does not see one that a project cuts into pieces, encrypts, packs in another way than base64, or sends to a worker that already runs.
+- The check knows a key by its form. It does not see one that a project cuts into pieces, writes together with other words, encrypts, packs in another way than base64, or sends to a worker that already runs.
 - Kubernetes keeps a secret readable for everybody with the right to read it. Nothing here encrypts the state or the passwords.
 - The rights fit this project and these versions of Terraform and of its provider. Another version may ask for more or less.
 - One worker for each environment and four deliveries are enough to show a loss. They say nothing about speed.

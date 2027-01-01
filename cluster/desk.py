@@ -39,10 +39,11 @@ class Source:
 
     def __init__(self, password, deliveries, pause_after):
         self.password, self.waiting, self.open_until = password, list(enumerate(deliveries)), pause_after
-        self.log, self.guard = [], threading.Lock()
+        self.log, self.asked, self.guard = [], 0, threading.Lock()
 
     def next(self):
         with self.guard:
+            self.asked += 1
             if not self.waiting:
                 return {"empty": True}
             number, delivery = self.waiting[0]
@@ -244,7 +245,7 @@ def change_password(name, password):
 
 
 def log_of(name):
-    return {"log": sources[name].log, "left": len(sources[name].waiting)}
+    return {"log": sources[name].log, "left": len(sources[name].waiting), "asked": sources[name].asked}
 
 
 ACTIONS = {action.__name__: action for action in (

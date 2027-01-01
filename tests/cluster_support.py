@@ -191,7 +191,7 @@ class PretendedMachine:
     # Workers and their source
 
     def do_open_source(self, name, password, deliveries, pause_after):
-        self.sources[name] = {"password": password, "waiting": list(enumerate(deliveries)), "until": pause_after}
+        self.sources[name] = {"password": password, "waiting": list(enumerate(deliveries)), "until": pause_after, "asked": 0}
 
     def do_go_on(self, name, until):
         self.sources[name]["until"] = until
@@ -202,7 +202,9 @@ class PretendedMachine:
         self.work(name)
 
     def do_log_of(self, name):
-        return {"left": len(self.sources[name]["waiting"])}
+        source = self.sources[name]
+        source["asked"] += name in self.workers  # It asks all the time.
+        return {"left": len(source["waiting"]), "asked": source["asked"]}
 
     def start_pod(self, environment):
         if environment in self.workers:

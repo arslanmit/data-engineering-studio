@@ -23,8 +23,8 @@ PLAN = re.compile(r"^Plan: (\d+) to add, (\d+) to change, (\d+) to destroy\.", r
 DONE = re.compile(r"^(?:Apply complete! Resources: (\d+) added, (\d+) changed, |Destroy complete! Resources: )(\d+) destroyed\.", re.MULTILINE)
 FIRST = 2  # The source hands out so many deliveries before something happens.
 TOKEN = re.compile(r"eyJ[\w-]+\.eyJ[\w-]+\.[\w-]+")  # Every token of an account looks like this.
-PRIVATE = "PRIVATE KEY-----"
-PACKED = re.compile(r"[A-Za-z0-9+/_-]{40,}={0,2}")  # Something in base64, as the certificate and the private key in a key file.
+PRIVATE = re.compile(r"PRIVATE KEY-----\s+[A-Za-z0-9+/]{40}")
+PACKED = re.compile(r"[A-Za-z0-9+/_-]{24,}={0,2}")  # Something in base64, as the certificate and the private key in a key file.
 URL_SAFE = str.maketrans("-_", "+/")
 WRAPPED = re.compile(r"(?<=[A-Za-z0-9+/_-]{60})\s*\n\s*(?=[A-Za-z0-9+/_=-])")  # Many programs break base64 into lines.
 LEASE = "/apis/coordination.k8s.io/v1/namespaces/state-{}/leases/lock-tfstate-default-rewards"
@@ -42,7 +42,7 @@ read_folder disk staging /tmp/ledger/staging
 """
 # Print each file of a folder. Instead of one that nobody can read, and after a folder that nobody can search, comes the second word.
 SHOW = """
-show() { find "$1" -type f \\( -exec cat {} \\; -exec echo \\; -o -exec echo "$2" \\; \\) || echo "$2"; }
+show() { find -H "$1" -type f \\( -exec cat {} \\; -exec echo \\; -o -exec echo "$2" \\; \\) || echo "$2"; }
 """
 RIGHTS_OF = "/apis/authorization.k8s.io/v1/selfsubjectrulesreviews"
 
@@ -178,7 +178,7 @@ class Story:
         A private key always counts. The administrator has one beside a certificate, and no worker here needs any.
         """
         texts = unpacked(text)
-        if any(PRIVATE in text for text in texts):
+        if any(map(PRIVATE.search, texts)):
             return True
         for token in sorted({token for text in texts for token in TOKEN.findall(text)}):
             status = self.machine.api("GET", "/api", token=token)["status"]
@@ -188,8 +188,9 @@ class Story:
                 return True
         return False
 
-    def left(self, environment):
-        return self.machine.ask("log_of", name=environment)["left"]
+    def source(self, environment):
+        """Return how many deliveries the source still has for an environment, and how often its worker has asked."""
+        return self.machine.ask("log_of", name=environment)
 
     def workers_are_calm(self):
         """Tell whether each worker that should run does so, and has taken all that the source gives it."""
@@ -198,7 +199,7 @@ class Story:
             pods, worker = self.pods(environment), self.worker(environment)
             if any("deletionTimestamp" in pod["metadata"] for pod in pods) or deployed != bool(worker and worker["ready"]):
                 return False
-            if worker and self.left(environment) != max(0, len(self.deliveries) - self.open[environment]):
+            if worker and self.source(environment)["left"] != max(0, len(self.deliveries) - self.open[environment]):
                 return False
         return True
 
@@ -219,6 +220,10 @@ class Story:
     def look(self):
         """Write down what the cluster shows of both environments and of each state, as soon as it is calm."""
         self.machine.until(self.workers_are_calm, self.patience, "The workers did not come to rest.")
+        # A container is ready before its program has done anything. When it asks the source again, whatever it does at its start is done.
+        asked = {environment: self.source(environment)["asked"] for environment in ENVIRONMENTS if self.worker(environment)}
+        self.machine.until(lambda: all(self.source(environment)["asked"] > number for environment, number in asked.items()), self.patience,
+                           "A worker does not ask for its deliveries any more.")
         found = self.machine.until(self.calm, self.patience, "The cluster did not come to rest.")
         workers, states = {environment: self.worker(environment) for environment in ENVIRONMENTS}, self.machine.ask("states")
         ledgers = self.ledgers(workers)
@@ -235,7 +240,7 @@ class Story:
                 "step": len(self.rows["steps"]), "environment": environment, "objects": sorted(objects), "awards": awards, "disk": disk,
                 "worker": worker and {"pod": self.number("Pod", room, "worker", worker["uid"]), "starts": worker["starts"], "ended": worker["ended"],
                                       "key": self.holds_a_key(given[environment])},
-                "pods": len(pods), "left": self.left(environment)})
+                "pods": len(pods), "left": self.source(environment)["left"]})
         for state in states:
             self.rows["states"].append({
                 "step": len(self.rows["steps"]), "room": state["room"], "name": state["name"], "line": self.number("State", state["room"], state["name"], state["lineage"]),
@@ -284,7 +289,7 @@ class Story:
         """Take every password and every key out of a text, also if it stands there in base64. A changed project may print one, or make a name of it."""
         for word in self.secret:
             text = text.replace(word, "(secret)")
-        hides = lambda run: any(PRIVATE in text or TOKEN.search(text) or any(word in text for word in self.secret) for text in unpacked(run))
+        hides = lambda run: any(PRIVATE.search(text) or TOKEN.search(text) or any(word in text for word in self.secret) for text in unpacked(run))
         return PACKED.sub(lambda run: "(secret)" if hides(run[0]) else run[0], TOKEN.sub("(secret)", text))
 
     # Acting
@@ -529,13 +534,18 @@ def words_in(thing):
 
 
 def unpacked(text):
-    """Return a text and everything that stands in it in base64, also in several lines and packed up to three times."""
+    """Return a text and everything that stands in it in base64, also in several lines, behind another word, and packed up to three times."""
     texts, last = [text], [text]
     for _ in range(3):
-        runs = {run for text in last for run in PACKED.findall(text) + PACKED.findall(WRAPPED.sub("", text))}
-        last = [base64.b64decode(run.rstrip("=").translate(URL_SAFE) + "=" * (-len(run.rstrip("=")) % 4)).decode(errors="replace") for run in runs if len(run.rstrip("=")) % 4 != 1]
+        runs = {run.rstrip("=") for text in last for run in PACKED.findall(text) + PACKED.findall(WRAPPED.sub("", text))}
+        last = [decoded(run[start:]) for run in runs for start in range(4)]  # If a word stands before it, nobody knows where the base64 begins.
         texts += last
     return texts
+
+
+def decoded(run):
+    run = run[:-1] if len(run) % 4 == 1 else run
+    return base64.b64decode(run.translate(URL_SAFE) + "=" * (-len(run) % 4)).decode(errors="replace")
 
 
 def named(found):
