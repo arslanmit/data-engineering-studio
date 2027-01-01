@@ -41,9 +41,13 @@ class Source:
         self.password, self.waiting, self.open_until = password, list(enumerate(deliveries)), pause_after
         self.log, self.asked, self.guard = [], 0, threading.Lock()
 
-    def next(self):
+    def hear(self):
+        """Count a question. One with a wrong password counts as well, because it shows that a program runs."""
         with self.guard:
             self.asked += 1
+
+    def next(self):
+        with self.guard:
             if not self.waiting:
                 return {"empty": True}
             number, delivery = self.waiting[0]
@@ -77,6 +81,8 @@ class Counter(BaseHTTPRequestHandler):
 
     def source(self):
         found = sources.get(self.path.strip("/"))
+        if found:
+            found.hear()
         if found and self.headers.get("Authorization") == f"Bearer {found.password}":
             return found
         if found:

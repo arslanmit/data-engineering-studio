@@ -951,7 +951,10 @@ class SourceTest(unittest.TestCase):
         self.assertEqual(ask("/staging", "password of staging"), first)  # Nobody without the password has confirmed anything.
         self.assertEqual(ask("/staging", "password of staging", {"number": 0}), (200, {}))
         self.assertEqual((desk.log_of("staging")["left"], desk.log_of("production")["left"]), (3, 4))
-        self.assertEqual([desk.log_of(name)["asked"] > 0 for name in ENVIRONMENTS], [False, True])  # Only who knows the password has asked.
+        # A worker that could not get its new password still runs. The director has to go on, or no check would see why.
+        before = [desk.log_of(name)["asked"] for name in ENVIRONMENTS]
+        self.assertEqual((ask("/staging", "an old password"), before[0]), ((403, {}), 0))
+        self.assertEqual([desk.log_of(name)["asked"] for name in ENVIRONMENTS], [0, before[1] + 1])
         desk.change_password("staging", "a new one")
         self.assertEqual(ask("/staging", "password of staging")[0], 403)
         self.assertEqual(ask("/staging", "a new one")[1]["number"], 1)
