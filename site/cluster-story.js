@@ -162,9 +162,11 @@ function swapped(step,before){
   }
   return NOTHING;
 }
+/** The accounts and rights of a room count as one thing, because nobody reads five names in a sentence. The room itself shows each of them. */
+const together=all=>[...all.filter(({admin})=>!admin),...[...new Set(all.filter(({admin})=>admin).map(({change})=>change))].map(change=>({change,label:t('accounts or rights','Konten oder Rechte','hesap ya da yetki')}))];
 /** What has changed in one room, as the cluster shows it. */
 function changes(environment,step,before){
-  const now=step.rooms[environment], old=before.rooms[environment], all=things(now,old).map(thing=>thing.admin?{...thing,label:every(()=>`${thing.kind}/${thing.name}`)}:thing), copied=all.filter(({change})=>change==='copy'), gone=all.filter(({change})=>change==='gone'), added=all.filter(({change})=>change==='new');
+  const now=step.rooms[environment], old=before.rooms[environment], all=together(things(now,old)), copied=all.filter(({change})=>change==='copy'), gone=all.filter(({change})=>change==='gone'), added=all.filter(({change})=>change==='new');
   const awards=beads(now,old), lost=awards.filter(({change})=>change==='gone'), got=awards.filter(({change})=>change==='new'), total=points(sum(ledger(now))), found=[], ids=list(ledger(now).map(id).sort());
   if(gone.length)found.push(glue(t(`Gone ${place(environment,'at').en}: `,`Weg ${place(environment,'at').de}: `,`${first(place(environment,'at').tr)} silindi: `),list(gone.map(({label})=>label)),'.'));
   if(copied.length)found.push(glue(t(`Replaced ${place(environment,'at').en}: `,`Ersetzt ${place(environment,'at').de}: `,`${first(place(environment,'at').tr)} yenisiyle değişti: `),list(copied.map(({label})=>label)),'.'));

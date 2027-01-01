@@ -195,7 +195,7 @@ test('nobody calls an environment untouched, unchanged or clean when it is not',
   assert.match(sentence(swapped),/Replaced in production: password\./);
   assert.doesNotMatch(sentence(swapped),/Production does not change|Nothing changes/);
   const guest=change(at({incident:'theft'}),({seen})=>{for(const row of seen.filter(({step,environment})=>step>=4&&environment==='production'))row.objects.push(['ServiceAccount','guest',1]);});
-  assert.match(sentence(guest),/New in production: ServiceAccount\/guest\./);
+  assert.match(sentence(guest),/New in production: accounts or rights\./);
   // The teardown of staging is clean, although production ends in another way than the exercise knows.
   const harmed=change(at({incident:'teardown'}),(_,result)=>Object.assign(result,{found:'other',right:false,production_unharmed:false}));
   assert.deepEqual(shown(harmed)[1],['nothing left',true]);
