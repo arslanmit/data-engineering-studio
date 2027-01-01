@@ -130,6 +130,7 @@ BROKEN = {
                                                          checks.rights_are_enough_and_none_is_spare),
     "the deployer may resize a claim, which it never does": (PLATFORM, CLAIMS + '    verbs      = ["get", ', CLAIMS + '    verbs      = ["patch", "get", ', DAY,
                                                              checks.rights_are_enough_and_none_is_spare),
+    "the deployer may not change a deployment": (PLATFORM, DEPLOY, DEPLOY.replace('"patch", ', ""), DAY, checks.rights_are_enough_and_none_is_spare),
     "the deployer may start pods": (PLATFORM, '    resources  = ["configmaps", "secrets"]\n', '    resources  = ["configmaps", "secrets", "pods"]\n', DAY,
                                     checks.nobody_opens_a_foreign_door),
     "the key of staging opens a room of production": (PLATFORM, "# A disk belongs to the whole cluster", SECOND_KEY + "\n# A disk belongs to the whole cluster", DAY,
@@ -145,7 +146,6 @@ BROKEN = {
 }
 # Nobody can judge a story that does not come to its end, so the check has to stop and say why.
 STUCK = {
-    "the deployer cannot change a deployment": (PLATFORM, DEPLOY, DEPLOY.replace('"patch", ', ""), DAY, "The workers did not come to rest"),
     "the worker asks for more than Kubernetes allows": (REWARDS, "            run_as_non_root            = true # The provider would say false here, and that beats the rule of the pod.\n",
                                                         "", BUILD, "did not come to rest"),
 }
