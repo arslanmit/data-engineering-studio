@@ -2,7 +2,7 @@
 
 [Replay the evidence](https://arslanmit.github.io/data-engineering-studio/cluster.html) · [Recorded JSON](cluster.json) · [Definitions and guarantee](../../cluster/README.md)
 
-Status: passed on 2027-01-01 (UTC). All 12 checks pass for the final code at `8a74218`. Claude agents that had not written the code did the [reviews](#review-outcome), and one of them reproduced the acceptance check in 23 real clusters at `085b3c9`. Codex has read the pull request, but it is not the reviewer of the stage.
+Status: passed on 2027-01-01 (UTC). All 12 checks pass for the final code at `1e46fc3`. Claude agents that had not written the code did the [reviews](#review-outcome), and one of them reproduced the acceptance check in 23 real clusters at `085b3c9`. Codex has read the pull request, but it is not the reviewer of the stage.
 
 ## Acceptance check
 
@@ -10,7 +10,7 @@ Status: passed on 2027-01-01 (UTC). All 12 checks pass for the final code at `8a
 .venv/bin/python -m cluster.acceptance
 ```
 
-[Get the images and build the tools](../../cluster/README.md#run-it) first. The command plays 23 stories with original synthetic data, each in a Kubernetes cluster of its own, and removes every cluster again. It took 33 minutes here, one cluster after another, on a Mac with 8 GB of memory, 2 GB of them for Docker, and a busy disk. A machine of GitHub needs five, with three clusters side by side. The clusters ran k3s v1.37.4, Terraform 1.17.3 and its Kubernetes provider 3.6.0 on a local arm64 Docker engine, with 640 MB of memory for the computer of the cluster and 320 MB for the desk beside it.
+[Get the images and build the tools](../../cluster/README.md#run-it) first. The command plays 23 stories with original synthetic data, each in a Kubernetes cluster of its own, and removes every cluster again. It took 37 minutes here, one cluster after another, on a Mac with 8 GB of memory, 2 GB of them for Docker, and a busy disk. A machine of GitHub needs five, with three clusters side by side. The clusters ran k3s v1.37.4, Terraform 1.17.3 and its Kubernetes provider 3.6.0 on a local arm64 Docker engine, with 640 MB of memory for the computer of the cluster and 320 MB for the desk beside it.
 
 | Requirement | How it is tested | Observed |
 | --- | --- | --- |
@@ -74,7 +74,7 @@ One cluster had not started within a minute, while the broken projects ran on a 
 
 The first run on GitHub Actions played all stories and all broken projects on Linux with an amd64 processor, with three clusters side by side, and passed them. It stopped at the page: with the wide font of that computer, a word of the title and the German "Programm" did not fit into 320 pixels.
 
-A later run on such a fast machine found a fault of the check itself. A container is ready before its program has begun, so the check looked at a ledger that the program of a broken project cleared a moment later. Every look waits now until each worker has asked the source once more.
+A later run on such a fast machine found a fault of the check itself. A container is ready before its program has begun, so the check looked at a ledger that the program of a broken project cleared a moment later. Every look waits now until each worker has asked the source once more. The first version of this wait was too strict: a worker that kept its old password, because its deployer may not change a deployment, ended the run before the check of the rights could name the reason. `1e46fc3` counts such a question as well.
 
 Codex read the pull request and was right twice. The page had colours and corners of its own, although the [design rule](../DESIGN.md) forbids them. They are part of the shared look now, and a test refuses a new stylesheet with its own. Two tests that need no Docker asked the real one.
 
@@ -86,7 +86,7 @@ Claude agents read the changes that follow the third review, each of them the co
 - `7e11827` read the running process. It did not look at a mount below `/dev` or at a helper beside the worker, and it said that there is no key when it could not read a file.
 - `290025a` asks the container runtime, reads every mounted file, and fails if it cannot. This closed all of the points above. A password in base64 could still reach the rows, and base64 behind another word was not seen.
 
-`653332b` corrected these two. Its own check found two more: a private key in a JSON file no longer counted, and the program of a deleted pod could still answer for the new one. `8a74218` corrects both. No agent has read this last commit, but all stories have been played with it in real clusters. The README names what the check still [cannot know](../../cluster/README.md#limits).
+`653332b` corrected these two. Its own check found two more: a private key in a JSON file no longer counted, and the program of a deleted pod could still answer for the new one. `8a74218` corrects both. No agent has read this commit or the one after it, `1e46fc3`, but all stories have been played with the last one in real clusters. The README names what the check still [cannot know](../../cluster/README.md#limits).
 
 ### What the real clusters have taught
 
@@ -116,8 +116,8 @@ These results belong to the final code of this change. The page tests need the b
 
 | Check | Result |
 | --- | --- |
-| `python -m cluster.acceptance`, from a clean clone of `8a74218` | 12 of 12 passed, 23 clusters recorded in 33 minutes, nothing left in Docker |
-| `STUDIO_TEST_CLUSTER=1 python -m unittest discover -s tests -p test_cluster_projects.py`, in real clusters | 24 broken projects were noticed by the check that is meant to notice them. One that cannot come to its end stopped with its reason, a forgotten disk of a cluster was noticed, and the same environments written in another way, with rights for single names, passed every check. Seven of them ran here in real clusters while the search for keys changed. GitHub Actions plays all of them for every push |
+| `python -m cluster.acceptance`, from a clean clone of `1e46fc3` | 12 of 12 passed, 23 clusters recorded in 37 minutes, nothing left in Docker. All 23 gave the same output as a recording of `8a74218` |
+| `STUDIO_TEST_CLUSTER=1 python -m unittest discover -s tests -p test_cluster_projects.py`, in real clusters | 24 broken projects were noticed by the check that is meant to notice them. One that cannot come to its end stopped with its reason, a forgotten disk of a cluster was noticed, and the same environments written in another way, with rights for single names, passed every check. Eight of them ran here in real clusters while the check changed. GitHub Actions plays all of them for every push |
 | `python -m unittest discover -s tests` | 510 tests without a failure. 44 of them were skipped, because they need Docker or dbt or belong to the slow tests of a stage |
 | `test_script_runner.py`, `test_interview_runner.py` and `test_workspace_lab.py` with `STUDIO_TEST_DOCKER=1`, the shared runner in real containers | 4, 3 and 29 passed |
 | `node --test` for page logic, planning formulas and design rules | 137 passed |
