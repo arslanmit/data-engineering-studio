@@ -139,7 +139,7 @@ const ciTrigger = frame(
   [0], 0
 );
 const ciRunning = frame(
-  t('Run the seven required jobs in parallel', 'Die sieben Pflicht-Jobs parallel ausführen', 'Gerekli yedi işi aynı anda çalıştır'),
+  t('Run the eight required jobs in parallel', 'Die acht Pflicht-Jobs parallel ausführen', 'Gerekli sekiz işi aynı anda çalıştır'),
   t('Python and Chromium, Scala, Airflow, Terraform, Delta, the dbt warehouse and the release gate each report a result. The last five jobs share a diagram lane.',
     'Python und Chromium, Scala, Airflow, Terraform, Delta, das dbt-Warehouse und das Release Gate melden je ein eigenes Ergebnis. Die letzten fünf Jobs teilen sich im Diagramm eine Spur.',
     'Python ve Chromium, Scala, Airflow, Terraform, Delta, dbt ambarı ve yayın kapısı ayrı ayrı sonuç bildiriyor. Son beş iş diyagramda aynı şeridi paylaşıyor.'),

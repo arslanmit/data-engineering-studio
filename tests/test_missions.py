@@ -115,7 +115,7 @@ class MissionTest(unittest.TestCase):
         script = """Promise.all([import('./site/stops.js'), import('./web/home.js')]).then(([{stops}, {offered}]) =>
           console.log(JSON.stringify(stops.map(stop => [stop.href, offered(stop)]))))"""
         listed = json.loads(subprocess.run(["node", "-e", script], cwd=ROOT.parent, check=True, capture_output=True, text=True).stdout)
-        self.assertEqual((len(listed), sum(here for _, here in listed)), (40, 17))
+        self.assertEqual((len(listed), sum(here for _, here in listed)), (41, 17))
         for href, here in listed:
             with self.subTest(href=href):
                 response, _ = self.ask(href.removeprefix(".").split("#")[0])

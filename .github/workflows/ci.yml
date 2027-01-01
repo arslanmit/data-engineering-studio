@@ -47,7 +47,7 @@ jobs:
           bash analytics_dbt/check.sh
       - name: Verify page logic, planning formulas and design rules
         if: matrix.part == 'python'
-        run: node --test tests/test_sizing.mjs tests/test_board_review.mjs tests/test_flow_model.mjs tests/test_ingestion_story.mjs tests/test_warehouse_story.mjs tests/test_release_story.mjs tests/test_metrics_story.mjs tests/test_design_rules.mjs
+        run: node --test tests/test_sizing.mjs tests/test_board_review.mjs tests/test_flow_model.mjs tests/test_ingestion_story.mjs tests/test_warehouse_story.mjs tests/test_release_story.mjs tests/test_metrics_story.mjs tests/test_cluster_story.mjs tests/test_design_rules.mjs
       - name: Verify data pipeline and simulation
         if: matrix.part == 'python'
         run: python -m unittest discover -s tests -v
@@ -261,6 +261,38 @@ jobs:
         run: python -m unittest discover -s tests -p release_smoke.py -v
       - name: Verify the local metrics page in Chromium
         run: python -m unittest discover -s tests -p metrics_smoke.py -v
+      - name: Verify the local cluster page in Chromium
+        run: python -m unittest discover -s tests -p cluster_smoke.py -v
+
+  cluster:
+    name: Disposable cluster (${{ matrix.part }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [acceptance, broken 1/2, broken 2/2]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - name: Get the images of the cluster and build the tools
+        run: |
+          python -c 'from cluster.machine import NODE, PAUSE, WORKER; print(NODE, PAUSE, WORKER, sep="\n")' | xargs -n 1 docker pull
+          docker build --tag studio-cluster-tools:1 cluster/images/tools
+      - name: Verify states, rights, restarts and teardown in disposable clusters
+        if: matrix.part == 'acceptance'
+        run: python -m cluster.acceptance --output "$RUNNER_TEMP/cluster.json"
+      - name: Verify that the checks notice broken projects
+        if: startsWith(matrix.part, 'broken')
+        env:
+          STUDIO_TEST_CLUSTER: "1"
+          PART: ${{ matrix.part }}
+        run: STUDIO_TEST_PART="${PART#broken }" python -m unittest discover -s tests -p test_cluster_projects.py -v
 
   terraform:
     name: Terraform local lifecycle
@@ -278,7 +310,7 @@ jobs:
       - run: bash lakehouse/workspace/check.sh
 
   release:
-    needs: [test, airflow, scala, terraform, delta, warehouse, gate]
+    needs: [test, airflow, scala, terraform, delta, warehouse, gate, cluster]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     permissions:
       contents: read

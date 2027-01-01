@@ -736,6 +736,78 @@ const swap = {
   },
 };
 
+/* ---------- Cluster: whose list is it? ---------- */
+
+const LISTS = [['one_state', t('one for both', 'einer für beide', 'ikisi için tek')], ['own_state', t('one for each', 'je einer', 'her birine ayrı')]];
+const LINES = {program: t('program', 'Programm', 'program'), password: t('password', 'Passwort', 'parola'), ledger: t('ledger', 'Journal', 'defter'), worker: t('worker', 'Worker', 'işleyici')};
+const ROOMS = {production: t('Production', 'Produktion', 'Production'), staging: t('Staging', 'Staging', 'Staging')};
+const lists = {
+  id: 'lists', recorded: true, source: 'recorded', note: t('Read twice from a real cluster', 'Zweimal aus einem echten Cluster gelesen', 'Gerçek bir kümeden iki kez okundu'),
+  ask: t('Terraform notes in a list, the state, what it has built. Production is running. Now somebody only changes the name in the code to staging and applies it with the same state. What happens to production?',
+    'Terraform notiert in einer Liste, dem State, was es gebaut hat. Die Produktion läuft. Jetzt ändert jemand im Code nur den Namen in Staging und wendet ihn mit demselben State an. Was passiert mit der Produktion?',
+    'Terraform kurduğu her şeyi state denen bir listeye yazar. Production çalışıyor. Şimdi biri kodda yalnızca ortamın adını staging yapıyor ve aynı state ile uyguluyor. Production ortamına ne olur?'),
+  choices: [t('Nothing, staging has another name', 'Nichts, Staging hat einen anderen Namen', 'Hiçbir şey, staging ortamının adı başka'), t('Terraform removes it and builds staging in its place', 'Terraform entfernt sie und baut Staging an ihrer Stelle', 'Terraform onu siler ve yerine staging kurar'),
+    t('Nothing, Terraform stops with an error', 'Nichts, Terraform bricht mit einem Fehler ab', 'Hiçbir şey, Terraform hata verip durur')], right: 1,
+  start: {state: 'one_state', step: 0}, after: {step: 1}, play: {key: 'step', from: 0, to: 1, pace: 1300},
+  lab: {state: '#controls [name=state]'}, knows: {state: LISTS.map(([value]) => value)}, joins: true,
+  controls: [{kind: 'pick', key: 'state', label: t('The state', 'Der State', 'State'), options: LISTS}],
+  draw({state, step}, {small, width, data}) {
+    const {moments: [before], moments, planned} = data[state], now = moments[step], names = Object.keys(LINES), own = state === 'own_state' && step === 1;
+    const room = small ? width : 196, step640 = 46, column = width / 4;
+    // Where each thing stands: in rows beside the sheet on a screen, in columns above and below it on a phone.
+    const spot = (environment, index) => small ? [index * column + 3, environment === 'production' ? 66 : 258, column - 6, 34] : [environment === 'production' ? 10 : width - room + 10, 46 + index * step640, room - 20, 38];
+    const sheet = (at, count) => small ? [0, count === 1 ? 153 : at ? 184 : 122, width, 52] : [count === 1 ? width / 2 - 50 : at ? 328 : 212, 20, 100, 214];
+    const cell = ([x, y, wide], index) => small ? [x + index * column + column / 2, y + 40] : [x + wide / 2, y + 50 + index * step640];
+    let svg = '';
+    for (const environment of Object.keys(ROOMS)) {
+      const {things, awards} = now.rooms[environment], was = before.rooms[environment], left = environment === 'production' ? 0 : width - room, there = things.length > 0, lost = was.things.length > 0 && !there, first = environment === 'production';
+      const top = small ? first ? 22 : 252 : 30, high = small ? 84 : 204, title = small ? first ? 15 : 354 : 20;
+      const sign = lost ? t('✗ gone', '✗ weg', '✗ silindi') : !there ? t('not built', 'nicht gebaut', 'kurulmadı') : step === 0 ? t('running', 'läuft', 'çalışıyor') : was.things.length ? t('✓ untouched', '✓ unberührt', '✓ dokunulmadı') : t('✓ new', '✓ neu', '✓ yeni');
+      svg += text(left + 2, title, ROOMS[environment], 'b') + text(left + room - 2, title, sign, lost ? 's stop' : there && step ? 's ok' : 's', 'end') + box(left, top, room, high, there ? 'field' : 'free', 12);
+      names.forEach((name, index) => {
+        const [x, y, wide, tall] = spot(environment, index), here = things.includes(name), gone = !here && was.things.includes(name);
+        if (!here && !gone) return;
+        svg += box(x, y, wide, tall, here ? step && !was.things.includes(name) ? 'good' : 'card' : 'free', 8) + (small ? text(x + wide / 2, y + 22, LINES[name], 's', 'middle') : text(x + 12, y + 24, LINES[name], here ? '' : 's'));
+        if (gone && (small || name !== 'ledger')) svg += small ? line(`M${x + 8} ${y + 17}H${x + wide - 8}`, 'stop') : line(`M${x + wide - 24} ${y + 14}l10 10m0-10l-10 10`, 'stop');
+      });
+      const [x, y, wide] = spot(environment, names.indexOf('ledger')), all = [...new Set([...was.awards, ...awards])];
+      all.forEach((award, index) => {
+        const here = awards.includes(award), at = small ? [x + wide / 2 + (index - (all.length - 1) / 2) * 32, first ? 46 : 318] : [x + wide - 22 - (all.length - 1 - index) * 36, y + 19];
+        svg += bead(`${environment}-${award}`, ...at, award, here ? 'ok' : 'ghost', {r: 12, mark: here ? undefined : 'stop'});
+      });
+    }
+    now.states.forEach(({holds}, at) => {
+      const place640 = sheet(at, own ? 2 : 1), [x, y, wide, tall] = place640, owner = holds[0]?.[1];
+      holds.forEach(([name, environment]) => {
+        const index = names.indexOf(name), [cx, cy] = cell(place640, index), [ox, oy, owide, otall] = spot(environment, index), first = environment === 'production';
+        svg += small ? line(first ? `M${cx} ${y}V${oy + otall}` : `M${cx} ${y + tall}V${oy}`, 'ink') : line(first ? `M${x} ${cy - 4}H${ox + owide}` : `M${x + wide} ${cy - 4}H${ox}`, 'ink');
+      });
+      svg += place('sheet' + at, x, y, `<path class="b-card" d="M0 6q0-6 6-6h${wide - 20}l14 14v${tall - 20}q0 6-6 6h${12 - wide}q-6 0-6-6z"/>` + line(`M${wide - 14} 0v14h14`, 'ink') +
+        text(small ? 10 : 12, 20, 'State', 'b') + names.map((name, index) => {
+          const [cx, cy] = cell([0, 0, wide, tall], index);
+          return holds.some(([held]) => held === name) ? text(cx, cy, LINES[name], 's', 'middle') + (small ? '' : line(`M12 ${cy + 9}H${wide - 12}`, 'hair')) : '';
+        }).join(''));
+      if (owner === undefined) svg += text(x + wide / 2, y + tall / 2, t('empty', 'leer', 'boş'), 's', 'middle');
+    });
+    const y = small ? 380 : 262, [added, , removed] = planned;
+    if (step) svg += text(width / 2, y, t(`Terraform: ${added} added, ${removed} removed`, `Terraform: ${added} neu, ${removed} entfernt`, `Terraform: ${added} eklendi, ${removed} silindi`), removed ? 'b stop' : 'b ok', 'middle');
+    const said = code => Object.keys(ROOMS).map(environment => {
+      const {things, awards} = now.rooms[environment], name = ROOMS[environment][code];
+      return things.length ? `${name}: ${things.map(thing => LINES[thing][code]).join(', ')}, ${{en: 'awards', de: 'Belohnungen', tr: 'ödüller'}[code]} ${awards.join(', ')}` : `${name}: ${{en: 'nothing', de: 'nichts', tr: 'hiçbir şey'}[code]}`;
+    }).join('. ') + '. ' + now.states.map(({holds}, at) => `State ${now.states.length > 1 ? at + 1 : ''}`.trim() + ': ' + [...new Set(holds.map(([, environment]) => ROOMS[environment][code]))].join(', ')).join('. ') + '.';
+    return {svg, height: y + 10, label: every(said)};
+  },
+  tell({state, step}, {data}) {
+    const {moments, planned: [added, , removed]} = data[state], was = moments[0].rooms.production, now = moments[step].rooms.production, awards = every(code => was.awards.join({en: ' and ', de: ' und ', tr: ' ve '}[code]));
+    if (!step) return t(`Production is running. Its ledger holds ${was.awards.length} awards, and the state lists what Terraform has built.`, `Die Produktion läuft. In ihrem Journal stehen ${was.awards.length} Belohnungen, und der State listet auf, was Terraform gebaut hat.`, `Production çalışıyor. Defterinde ${was.awards.length} ödül var ve Terraform’un kurduğu her şey state’te yazıyor.`);
+    return now.things.length
+      ? t(`Staging starts with a list of its own, and that list is empty. Terraform adds ${added} objects and removes ${removed || 'none'}. Production keeps its awards ${awards.en}.`, `Staging beginnt mit einer eigenen, leeren Liste. Terraform legt ${added} Objekte an und entfernt ${removed || 'keins'}. Die Produktion behält ihre Belohnungen ${awards.de}.`, `Staging kendi boş listesiyle başlıyor. Terraform ${added} nesne ekliyor, ${removed ? `${removed} nesne siliyor` : 'hiçbir şey silmiyor'}. Production ${awards.tr} ödüllerini koruyor.`)
+      : t(`Terraform makes the world equal to the code. Its list holds production, but the code now says staging. So it removes ${removed} objects and builds ${added} new ones. The ledger goes too, with the awards ${awards.en}.`,
+        `Terraform macht die Welt so, wie der Code sie beschreibt. In seiner Liste steht die Produktion, aber der Code sagt jetzt Staging. Darum entfernt es ${removed} Objekte und baut ${added} neue. Auch das Journal geht, mit den Belohnungen ${awards.de}.`,
+        `Terraform dünyayı koda uydurur. Listesinde production var, ama kod artık staging diyor. Bu yüzden ${removed} nesneyi silip ${added} yenisini kuruyor. Defter de ${awards.tr} ödülleriyle birlikte gidiyor.`);
+  },
+};
+
 /* ---------- Metrics: where does a late refund count? ---------- */
 
 const date = (iso, month = 'long') => every(code => {
@@ -876,4 +948,4 @@ const kinds = {
     'Ölçülen sayıyı, çalışıp onu kaydeden bir program verir. Hesaplanan sayı, varsayımları kadar iyidir. Uydurma girdi mantığın doğru olduğunu gösterir, işin büyük olduğunu değil. Sorulmadan önce hangisi olduğunu söyle.'),
 };
 
-export const scenes = {kills, offsets, bookmark, watermark, runs, delta, late, layers, pointer, actives, versions, teams, drift, swap, cohorts, gate, signals, outage, backlog, topics, kinds};
+export const scenes = {kills, offsets, bookmark, watermark, runs, delta, late, layers, pointer, actives, versions, teams, drift, swap, lists, cohorts, gate, signals, outage, backlog, topics, kinds};

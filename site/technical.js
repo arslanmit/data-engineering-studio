@@ -21,7 +21,7 @@ const cases = {
   ]],
   ci: ['Can this revision reach Pages?', '.github/workflows/ci.yml', [
     ['All checks pass', [['Branch','main'],['Test jobs','7 passed'],['Release','Eligible']], 'A push to main can proceed to build. Confirm the deployed revision separately.'],
-    ['Scala fails', [['Branch','main'],['Scala','Failed'],['Release','Blocked']], 'The release requires all seven jobs. Fix the contract failure and rerun the checks before deploying.'],
+    ['Scala fails', [['Branch','main'],['Scala','Failed'],['Release','Blocked']], 'The release requires all eight jobs. Fix the contract failure and rerun the checks before deploying.'],
     ['Pull request', [['Trigger','PR'],['Test jobs','7 passed'],['Release','Skipped']], 'The release condition excludes pull requests, even when verification succeeds.']
   ]]
 };

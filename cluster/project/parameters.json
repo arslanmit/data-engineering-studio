@@ -1,0 +1,10 @@
+{
+  "seed": 42,
+  "incident": "state",
+  "state": "own_state",
+  "slip": false,
+  "rights": "none",
+  "ledger": "volume",
+  "restart": "process",
+  "teardown": "destroy"
+}

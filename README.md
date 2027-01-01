@@ -56,7 +56,7 @@ An independent portfolio for exploring how fictional game events become product 
 
 ## Learn with pictures
 
-[Open the map](https://arslanmit.github.io/data-engineering-studio/). It has seven stations from the first event to the finished design, and 40 stops: 13 lessons, 6 missions and 21 labs. Every stop starts with a question. Guess first, then the picture opens and shows what really happens, with the recorded or computed numbers of this project. English, German and Turkish. The browser remembers your progress and brings wrong guesses back on another day. Nothing leaves your device.
+[Open the map](https://arslanmit.github.io/data-engineering-studio/). It has seven stations from the first event to the finished design, and 41 stops: 13 lessons, 6 missions and 22 labs. Every stop starts with a question. Guess first, then the picture opens and shows what really happens, with the recorded or computed numbers of this project. English, German and Turkish. The browser remembers your progress and brings wrong guesses back on another day. Nothing leaves your device.
 
 The [design rules](docs/DESIGN.md) keep every page visual, consistent, friendly and instructive. Tests check them on each stop, and a broken rule blocks the release. Read them before you change a page.
 
@@ -217,9 +217,9 @@ node --test tests/test_design_rules.mjs
 .venv/bin/python -m unittest discover -s tests -p languages_smoke.py -v
 ```
 
-The [Portfolio CI workflow](https://github.com/arslanmit/data-engineering-studio/actions/workflows/ci.yml) runs the data and Chromium tests on Ubuntu 24.04 for pushes and pull requests to `main`. The browser tests start a loopback server on a free port and exercise all six missions. They check English, German and Turkish rendering at four widths before and after the guess, compare each picture with the choice and the run beside it, and validate the main acceptance and refusal paths. The last three commands check the [design rules](docs/DESIGN.md) on all 40 stops and look for English words in the labs that speak German and Turkish.
+The [Portfolio CI workflow](https://github.com/arslanmit/data-engineering-studio/actions/workflows/ci.yml) runs the data and Chromium tests on Ubuntu 24.04 for pushes and pull requests to `main`. The browser tests start a loopback server on a free port and exercise all six missions. They check English, German and Turkish rendering at four widths before and after the guess, compare each picture with the choice and the run beside it, and validate the main acceptance and refusal paths. The last three commands check the [design rules](docs/DESIGN.md) on all 41 stops and look for English words in the labs that speak German and Turkish.
 
-Main releases depend on seven passing jobs for the same commit. The Pages workflow builds the static artifact and checks its public revision and Academy entry point. Pull requests only run checks. See [release verification and rollback](docs/evidence/ACADEMY.md#delivery).
+Main releases depend on eight passing jobs for the same commit. The Pages workflow builds the static artifact and checks its public revision and Academy entry point. Pull requests only run checks. See [release verification and rollback](docs/evidence/ACADEMY.md#delivery).
 
 ## Project status
 
@@ -326,6 +326,10 @@ Turn the ingested pages into a small star schema with dbt. The scheduler skips t
 ### [Release Gate](https://arslanmit.github.io/data-engineering-studio/release.html)
 
 Release the warehouse tables window by window while loads are missing, somebody changes an approved artifact and a process dies in the middle of the switch. Choose four safe or unsafe decisions, predict what readers will see, and follow the tasks, the artifacts, the ledger and the pointer scene by scene. Compare what a kill at every point leaves behind with one pointer and with copied tables. Change the artifact yourself, and the browser computes the digests that the checks compare. The public page replays recorded runs. The [local runner](lakehouse/runner/README.md) starts real containers. [Design, guarantee and acceptance check](release/README.md).
+
+### [Disposable Cluster](https://arslanmit.github.io/data-engineering-studio/cluster.html)
+
+Build production and staging with Terraform in a real Kubernetes cluster that exists for one run only. Then something happens to staging: somebody builds it with the state of production, breaks into its worker, stops the worker after two awards, or tears it down with an empty state. Choose the design, predict what production and the ledger will show, and follow the rooms, the states and the worker step by step. The rights of the deployer are measured and not guessed: the audit log of the API shows that each of them is used and that no other right is needed. The public page replays recorded runs. The [local runner](lakehouse/runner/README.md) builds a real cluster in Docker and removes it afterwards. [Definitions, guarantee and acceptance check](cluster/README.md).
 
 ### [Cohort Metrics](https://arslanmit.github.io/data-engineering-studio/metrics.html)
 

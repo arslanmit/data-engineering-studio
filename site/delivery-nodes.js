@@ -111,7 +111,7 @@ fi`,
         edge: 'Seven check conclusions',
         detail: 'The release job depends on all seven checks and is eligible only for the main branch outside a pull request event. It delegates publication to the reusable Pages workflow.',
         code: `  release:
-    needs: [test, airflow, scala, terraform, delta, warehouse, gate]
+    needs: [test, airflow, scala, terraform, delta, warehouse, gate, cluster]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'`,
         file: '.github/workflows/ci.yml',
         evidence: {en: 'The recorded failure rehearsal skipped release and left the successful public revision in place.', de: 'Bei der aufgezeichneten Fehlerprobe wurde das Release übersprungen, und die letzte erfolgreiche Revision blieb online.', tr: 'Kaydedilen hata provasında yayın atlandı ve yayındaki başarılı sürüm yerinde kaldı.'},
