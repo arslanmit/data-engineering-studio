@@ -54,15 +54,23 @@ def run(store_id, run_id, payload, limits, cancel, on_line):
     def send(op, **fields):
         on_line(json.dumps({"op": op, **fields}).encode())
 
-    def write(path, rows):
-        send("begin", path=path)
-        for row in rows:
-            send("row", path=path, row=row)
-        finish(path, rows)
+    def masked(text):
+        """Take every password and token out of a text. A changed project may print one, or write it into a name."""
+        for word in story.secret if story else ():
+            text = text.replace(word, "(secret)")
+        return text
 
-    def finish(path, rows):
-        lines = "".join(json.dumps(row, sort_keys=True, separators=(",", ":")) + "\n" for row in rows)
-        send("end", path=path, rows=len(rows), sha256=digest(lines.encode("ascii")))
+    def begin(path):
+        send("begin", path=path)
+        sent[path] = []
+
+    def add(path, row):
+        sent[path].append(row := json.loads(masked(json.dumps(row))))
+        send("row", path=path, row=row)
+
+    def finish(path):
+        lines = "".join(json.dumps(row, sort_keys=True, separators=(",", ":")) + "\n" for row in sent[path])
+        send("end", path=path, rows=len(sent[path]), sha256=digest(lines.encode("ascii")))
 
     try:
         if {**limits, "timeout_seconds": None} != {**LIMITS, "timeout_seconds": None}:
@@ -73,17 +81,17 @@ def run(store_id, run_id, payload, limits, cancel, on_line):
         return Outcome(str(error))
     except (ValueError, OSError) as error:
         return Outcome("rejected", error=error if isinstance(error, ValueError) else ValueError("Docker is not running."))
-    machine, story, spoken, outcome = Machine(store_id, run_id, stop=stop), None, [], None
+    machine, story, spoken, sent, outcome = Machine(store_id, run_id, stop=stop), None, [], {}, None
     try:
         machine.open()
         about = machine.ask("about")
         send("runtime", **{name: about[name] for name in ("python", "machine", "packages")})
         path = "steps/part-00000.jsonl"
-        send("begin", path=path)
+        begin(path)
         story = Story(machine, files, LOCK, envelope["parameters"], limits["timeout_seconds"],
-                      tell=lambda step: send("row", path=path, row=step), spoken=spoken)
+                      tell=lambda step: add(path, step), spoken=spoken)
         story.play()
-        finish(path, story.rows["steps"])
+        finish(path)
         version = machine.api("GET", "/version")["body"]["gitVersion"]
     except Stopped as error:
         outcome = Outcome(str(error))
@@ -101,19 +109,18 @@ def run(store_id, run_id, payload, limits, cancel, on_line):
         except (Broken, OSError) as error:  # Docker cannot say what is left, so nobody may claim that nothing is.
             spoken.append(f"\n{error}\n")
             left, outcome = {"containers": 1, "networks": 1, "volumes": 1}, outcome or Outcome("exited", 1)
-    log = "".join(spoken)
-    for word in story.secret if story else ():
-        log = log.replace(word, "(secret)")
-    log = log[-MAX_LOG:]
+    log = masked("".join(spoken))[-MAX_LOG:]
     removed = not any(left[name] for name in ("containers", "networks", "volumes"))
     if outcome is None:
         try:
-            for name, rows in story.rows.items():
-                if name != "steps" and rows:
-                    write(f"{name}/part-00000.jsonl", rows)
-            write("cluster/part-00000.jsonl", [{
+            tables = {**story.rows, "cluster": [{
                 "kubernetes": version, "terraform": about["terraform"], "provider": about["provider"], "node": NODE, "worker": WORKER, "pause": PAUSE,
-                "tools": f"{TOOLS}@{tools}", "node_mb": NODE_MB, "desk_mb": DESK_MB, "left": left}])
+                "tools": f"{TOOLS}@{tools}", "node_mb": NODE_MB, "desk_mb": DESK_MB, "left": left}]}
+            for path, rows in ((f"{name}/part-00000.jsonl", rows) for name, rows in tables.items() if name != "steps" and rows):
+                begin(path)
+                for row in rows:
+                    add(path, row)
+                finish(path)
             send("done")
             outcome = Outcome("exited", 0)
         except (ValueError, OSError) as error:

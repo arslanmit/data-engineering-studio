@@ -11,6 +11,7 @@ import random
 import re
 import sys
 import tempfile
+import time
 import unittest
 from collections import Counter
 from pathlib import Path
@@ -20,6 +21,7 @@ from cluster import acceptance, lab, paper
 from cluster import runner as cluster_runner
 from tests.cluster_support import evidence, pretended, rights_in
 from tests.workspace_support import ROOT, removed
+from workspace_runner import container
 from workspace_runner.manifest import digest, rows_digest
 
 SAME = acceptance.same_choices_give_the_same_rows
@@ -140,6 +142,14 @@ BROKEN = {
     "a right that is missing": (RIGHTS, DAY, lambda r: without(r, "rights", right(r))),
     "one more right, which is used": (RIGHTS, DAY, lambda r: another(r, "rights", right(r), verb="watch")),
     "a right in a room of the other environment": (RIGHTS, DAY, lambda r: another(r, "rights", right(r), room="rewards-production")),
+    "a request that was refused": (RIGHTS, DAY, lambda r: another(r, "rights", right(r), verb="watch", granted=False, used=False, refused=True)),
+    "a binding that somebody else shares": (PREDICTED, DAY, lambda r: r["platform"][0]["bindings"].__setitem__(
+        1, r["platform"][0]["bindings"][1] + ", ServiceAccount rewards-production/default")),
+    "a binding for everybody": (PREDICTED, OWN, lambda r: r["platform"][0]["bindings"].append("everywhere/all: ClusterRole view for Group system:serviceaccounts")),
+    "an object in the room of a state": (PREDICTED, OWN, lambda r: r["platform"][2]["objects"]["state-staging"].append("Secret note")),
+    "a platform that nobody has looked at": (COMPLETE, OWN, lambda r: r["platform"].pop()),
+    "two workers on one ledger": (PREDICTED, OWN, lambda r: r["seen"][-1].update(pods=2)),
+    "a worker of production with a key": (PREDICTED, OWN, lambda r: next(row for row in r["seen"] if row["worker"])["worker"].update(key=True)),
     "a right of the worker": (RIGHTS, DAY, lambda r: another(r, "rights", right(r), who="worker of staging")),
     "a right for one name only": (RIGHTS, DAY, lambda r: right(r).update(name="program")),
 
@@ -150,9 +160,10 @@ BROKEN = {
     "a door that does not exist": (DOORS, DAY, lambda r: door(r, "delete the ledger of production", "administrator").update(status=404)),
     "a key that nobody has tried": (DOORS, DAY, lambda r: without(r, "doors", door(r, "create a disk from staging", "nobody"))),
     "a door that nobody has tried": (DOORS, DAY, lambda r: r.update(doors=[row for row in r["doors"] if row["door"] != "create a room from staging"])),
-    "a pod that may run as root": (DOORS, DAY, lambda r: door(r, "start a pod as root", "administrator").update(status=201, reason=None)),
-    "a pod that is refused for another reason": (DOORS, DAY, lambda r: door(r, "start a privileged pod", "administrator").update(reason=None)),
-    "a greedy pod that nobody has tried": (DOORS, DAY, lambda r: without(r, "doors", door(r, "start a privileged pod", "administrator"))),
+    "a pod that may run as root": (DOORS, DAY, lambda r: door(r, "start a pod as root in staging", "administrator").update(status=201, reason=None)),
+    "a pod that may run as root in production only": (DOORS, DAY, lambda r: door(r, "start a pod as root in production", "administrator").update(status=201, reason=None)),
+    "a pod that is refused for another reason": (DOORS, DAY, lambda r: door(r, "start a privileged pod in staging", "administrator").update(reason=None)),
+    "a greedy pod that nobody has tried": (DOORS, DAY, lambda r: without(r, "doors", door(r, "start a privileged pod in staging", "administrator"))),
 
     "a thief without a key who opens a door": (THIEF, NO_KEY, lambda r: door(r, "read the password of staging").update(status=200)),
     "a thief with a key to staging who opens production": (THIEF, EDIT, lambda r: door(r, "read the password of production").update(status=200)),
@@ -330,6 +341,8 @@ def other(value):
     """Return another value of the same type, or something where there was nothing."""
     if value is None or isinstance(value, bool):
         return not value
+    if isinstance(value, dict):
+        return {**value, "x": ["x"]}
     return value + (1 if isinstance(value, int) else "x" if isinstance(value, str) else ["x"])
 
 
@@ -551,6 +564,25 @@ class RecordTest(unittest.TestCase):
         full = {"terraform": {"code": 1, "out": "╷\n│ Error: the disk is full\n╵"}}
         with pretended(broken=full), self.assertRaisesRegex(RuntimeError, "the disk is full"):
             acceptance.record(self.root, plan={"stories": [OWN, SLIP]}, parallel=1)
+
+    def test_a_stopped_check_plays_no_more_stories(self):
+        """Ctrl+C reaches the thread that waits. The story that is playing has to end, and no other one may begin."""
+        began = []
+
+        def play(store_id, run_id, payload, limits, cancel, on_line):
+            began.append(run_id)
+            while not cancel.is_set():
+                time.sleep(0.01)
+            return container.Outcome("cancelled")
+
+        def interrupted(*_, **__):
+            while not began:
+                time.sleep(0.01)
+            raise KeyboardInterrupt
+
+        with patch.object(acceptance, "wait", interrupted), self.assertRaises(KeyboardInterrupt):
+            acceptance.record(self.root, play, {"stories": [OWN, SLIP, OWN]}, parallel=1)
+        self.assertEqual(len(began), 1)
 
     def test_the_memory_of_docker_decides_how_many_run_side_by_side(self):
         for memory, lanes in ((1.9, 1), (3, 1), (6, 2), (7.7, 2), (9, 3), (64, 3)):

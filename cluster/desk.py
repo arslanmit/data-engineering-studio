@@ -24,6 +24,7 @@ from importlib import metadata
 from pathlib import Path
 
 WORK, API, PORT = Path("/work"), "https://cluster:6443", 8080
+AGENT = "studio-director"  # The audit log tells the questions of the host from those of Terraform and of the workers by this name.
 speaking = threading.Lock()
 
 
@@ -117,7 +118,7 @@ def keys(ca, cert, key):
 
 
 def api(method, path, body=None, token=None, kind="application/json", timeout=20):
-    headers = {"Accept": "application/json", **({"Content-Type": kind} if body is not None else {}),
+    headers = {"Accept": "application/json", "User-Agent": AGENT, **({"Content-Type": kind} if body is not None else {}),
                **({"Authorization": f"Bearer {token}"} if token else {})}
     request = urllib.request.Request(API + path, method=method, headers=headers, data=None if body is None else json.dumps(body).encode())
     try:
@@ -136,7 +137,7 @@ def everything():
 
     def get(path, accept="application/json"):
         for _ in range(60):
-            line.request("GET", path, headers={"Accept": accept})
+            line.request("GET", path, headers={"Accept": accept, "User-Agent": AGENT})
             answer = line.getresponse()
             body = answer.read()
             if answer.status == 200:

@@ -62,7 +62,7 @@ Each story builds production first. Its worker takes two deliveries and then wai
 | `pod`: the pod is deleted, and the deployment starts another one | A, B | nothing | nothing |
 | `computer`: the power goes, and everything starts again | A, B | A, B | nothing |
 
-The source gives A once more, so a worker that has lost its ledger ends with A and C. That are 17 points instead of 25, and nothing reports an error.
+The source gives A once more, so a worker that has lost its ledger ends with A and C. That is 17 points instead of 25, and nothing reports an error.
 
 These are 21 stories. A 22nd one, `day`, takes the safe design and lets everything happen to staging in one cluster. It is played twice.
 
@@ -77,9 +77,9 @@ A right is a verb for a kind of object in one room. A deployer has 22 of them, a
 | `state-*` | secrets, which hold the state | get, list, create, update |
 | | leases, which are the lock | get, create, update |
 
-Nobody has guessed this list. The API server writes each request into an audit log, and the check compares it with the rights that the API grants. In a day each deployer builds, plans, changes and destroys its environment. Each right must be used, and nothing may be used without a right. A kind of object that you add later needs a new right from the administrator.
+Nobody has guessed this list. The API server writes each request into an audit log, and the check compares it with the rights that the API grants to each key in every room of the cluster. In a day each deployer builds, changes and destroys its environment. Each right must be used, and no request may be refused. What everybody may do in an empty cluster does not count, and the check asks for that before the platform is built. It also reads each binding with the accounts that it serves, so nobody else can share the rights of a deployer. A kind of object that you add later needs a new right from the administrator.
 
-The state has a room of its own because Terraform asks for the list of all secrets there, and a right to a list cannot be limited to one name. The account of the deployer lives there as well. A pod can use every account of its own room, so nobody may start a pod in this one. The state holds the password of its environment in plain text.
+The state has a room of its own because Terraform finds it with a list of secrets, by a label. Kubernetes can limit a right to one name, but not for such a list. So whoever may list the state may read every secret of the room. The account of the deployer lives there as well. A pod can use every account of its own room, so nobody may start a pod in this one. The state holds the password of its environment in plain text.
 
 ## What the guarantee needs
 
@@ -94,14 +94,15 @@ The state has a room of its own because Terraform asks for the list of all secre
 | Dataset | Content |
 | --- | --- |
 | `steps` | Who did what: the folder, the workspace, how many objects Terraform wanted to add, change and destroy, how many it reports, its exit status and its last or first wrong sentence |
-| `seen` | What the cluster shows of each environment after every step: its objects, the worker, the awards as the worker sees them, the folder on the disk, and how many deliveries the source still has. A number behind an object says whether it is the same one as before |
+| `seen` | What the cluster shows of each environment after every step: its objects, the worker and whether it holds a key, the number of its pods, the awards as the worker sees them, the folder on the disk, and how many deliveries the source still has. A number behind an object says whether it is the same one as before |
+| `platform` | What is new in the cluster and belongs to no environment: the rooms, the objects beside the states, and each binding with its role and its accounts. A step that changes nothing there says only that |
 | `states` | Each state after every step, and the objects in it. `version` counts the versions that were found there, because Terraform saves a state in between when its work takes long. `passwords` names the environments whose password stands in it in plain text |
 | `doors` | What the thief tried, and in a `day` what every key was refused |
-| `rights` | Only in a `day`: each right that a key has or has used |
+| `rights` | Only in a `day`: each right that a key has or has used, and each request that was refused |
 | `rest` | Only in a `day`: which objects the cluster has at the end that it did not have at the beginning, and the other way round |
 | `cluster` | The versions, the images, the memory, and what Docker still shows of the cluster after its removal |
 
-Nothing in them depends on chance or on the clock, so two runs with the same choices on one computer publish the same digest. No password, key or address of the cluster is in them.
+Nothing in them depends on chance or on the clock, so two runs with the same choices on one computer publish the same digest. No password, key or address of the cluster is in them. If a changed project prints a password, `(secret)` stands in its place.
 
 ## How the check judges
 
@@ -110,8 +111,8 @@ The check never asks Terraform whether something worked. It has other witnesses:
 - The API of the cluster lists every object of every kind after each step.
 - [`paper.py`](paper.py) says what each step of each story must show. It is written from the tables above and from a few numbers that follow from the project: the platform has 18 objects, 14 if both environments share a deployer, and two more if the worker gets rights. An environment has four, and a new program with a new password changes three of them. When its rooms close, eight objects of the platform go, because the disk has gone with its claim. A worker that lost its computer reports the exit status 255. With workspaces, Terraform also keeps an empty state that nobody uses.
 - The ledger is read twice: through the worker, and in the folder on the disk.
-- The audit log of the API names every request of a deployer or a worker. The director's own questions do not count.
-- Every key tries 14 doors that it must not open, among them the state, the password and the ledger of the other environment, and more power at home. The administrator tries the same doors and must get through, so a refusal is no accident of a wrong address. Whatever would change something is a rehearsal (`dryRun`). Nobody, not even the administrator, may start a pod as root or with a folder of the computer in a room of the workers.
+- The audit log of the API names every request of a deployer or a worker. The questions of the director carry a name of their own and do not count.
+- Every key tries 14 doors that it must not open, among them the state, the password and the ledger of the other environment, and more power at home. The administrator tries the same doors and must get through, so a refusal is no accident of a wrong address. Whatever would change something is a rehearsal (`dryRun`). Nobody, not even the administrator, may start a pod as root or with a folder of the computer in one of the two rooms of the workers.
 - Docker lists its containers, networks and disks after each cluster.
 
 The tests break the project in real clusters, and the matching check has to notice. They also build the same environments in other correct ways, and every check must still pass. Without Docker, they break the recorded rows and play the stories in a pretended cluster.
@@ -148,7 +149,8 @@ The page shows its evidence beside this source, so a test and the site build rej
 - Kubernetes keeps a secret readable for everybody with the right to read it. Nothing here encrypts the state or the passwords.
 - The rights fit this project and these versions of Terraform and of its provider. Another version may ask for more or less.
 - One worker for each environment and four deliveries are enough to show a loss. They say nothing about speed.
+- The check looks only when the cluster is calm. So it would not see two workers that overlap for a moment while a new one replaces the old one. `Recreate` in `rewards/main.tf` prevents that.
 - The stories stop a worker while it waits, and never in the middle of a write. The [ingestion stage](../ingestion/README.md) does that.
-- A cluster that nobody removes, because the host was killed, stops by itself after 15 minutes. The next run of the page removes what is left of it.
+- A cluster that nobody removes, because the host was killed, stops by itself 15 minutes after its start. The next run of the page or of the check removes what is left of it, whoever had started it.
 - The check expects exactly the objects of the tables above. An additional one counts as a difference, even if it does no harm. So do other names for the rooms, the state or the objects.
 - The checks try many cases, but not all. A project that treats other cases in another way passes.

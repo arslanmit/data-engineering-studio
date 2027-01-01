@@ -166,11 +166,11 @@ test('a changed project is described by what it has published, and never by the 
     'no awards at all':[({seen})=>{for(const row of seen)row.awards=row.disk=[];},/Nothing changes/],
     'an award without a name':[({seen})=>{for(const row of seen)row.awards=row.awards.map(({points})=>({points}));},/\?/],
     'points that are no number':[({seen})=>{for(const row of seen)row.awards=row.awards.map(entry=>({...entry,points:null}));},/0 points/],
-    'no state':[datasets=>{delete datasets.states;},/The source hands out/],
-    'other objects':[({seen})=>{for(const row of seen)row.objects=[['Job','report',1],['CronJob','nightly',2]];},/The source hands out/],
-    'another copy':[({seen})=>{seen.filter(row=>row.step>=4&&staging(row)).forEach(row=>row.objects.forEach(entry=>{entry[2]=2;}));},/The source hands out/],
-    'no worker':[({seen})=>{for(const row of seen)row.worker=null;},/The source hands out/],
-    'another state':[({states})=>{for(const row of states){row.name='tfstate-mine';row.holds.push(['kubernetes_job_v1','elsewhere','report']);row.passwords=[];}},/The source hands out/],
+    'no state':[datasets=>{delete datasets.states;},/The source offers/],
+    'other objects':[({seen})=>{for(const row of seen)row.objects=[['Job','report',1],['CronJob','nightly',2]];},/The source offers/],
+    'another copy':[({seen})=>{seen.filter(row=>row.step>=4&&staging(row)).forEach(row=>row.objects.forEach(entry=>{entry[2]=2;}));},/The source offers/],
+    'no worker':[({seen})=>{for(const row of seen)row.worker=null;},/The source offers/],
+    'another state':[({states})=>{for(const row of states){row.name='tfstate-mine';row.holds.push(['kubernetes_job_v1','elsewhere','report']);row.passwords=[];}},/The source offers/],
     'one step only':[datasets=>{for(const name of ['steps','seen','states'])datasets[name]=datasets[name].filter(({step})=>step===last);},/No program runs yet|The source/],
   };
   for(const [name,[edit,expected]] of Object.entries(cases)){
@@ -182,6 +182,27 @@ test('a changed project is described by what it has published, and never by the 
   assert.ok(things(copy.steps[3].rooms.staging,copy.steps[2].rooms.staging).every(({change})=>change==='copy'));
   assert.equal(original({...base,attempt:{manifest:{...base.attempt.manifest,code:{digest:'another'}}}},page),false);
   assert.equal(original({...base,request:{...base.request,ledger:'mine'}},page),false);
+});
+
+test('nobody calls an environment untouched, unchanged or clean when it is not',()=>{
+  const shown=run=>report(run).map(row=>[english(row.shows),row.ok]), sentence=run=>tell(run,3);
+  // A power cut stops both workers. Production has lost nothing, but its worker has started again.
+  for(const ledger of ['volume','empty_dir','container'])
+    assert.deepEqual(shown(at({incident:'restart',ledger,restart:'computer'}))[0],['3 awards, 25 points, the same objects, but its worker has started again',true]);
+  assert.deepEqual(shown(at({incident:'restart',restart:'pod'}))[0],['3 awards, 25 points, the same objects',true]);
+  // An object with the old name that is another one, and an account that nobody expects.
+  const swapped=change(at({incident:'restart',restart:'pod'}),({seen})=>{for(const row of seen.filter(({step,environment})=>step>=4&&environment==='production'))row.objects.find(([kind])=>kind==='Secret')[2]=2;});
+  assert.match(sentence(swapped),/Replaced in production: password\./);
+  assert.doesNotMatch(sentence(swapped),/Production does not change|Nothing changes/);
+  const guest=change(at({incident:'theft'}),({seen})=>{for(const row of seen.filter(({step,environment})=>step>=4&&environment==='production'))row.objects.push(['ServiceAccount','guest',1]);});
+  assert.match(sentence(guest),/New in production: ServiceAccount\/guest\./);
+  // The teardown of staging is clean, although production ends in another way than the exercise knows.
+  const harmed=change(at({incident:'teardown'}),(_,result)=>Object.assign(result,{found:'other',right:false,production_unharmed:false}));
+  assert.deepEqual(shown(harmed)[1],['nothing left',true]);
+  // Nobody has taken what the source offered.
+  const robbed=at({incident:'theft',rights:'cluster_admin'});
+  assert.match(tell(robbed,4),/^The source offers the rest of the deliveries\. Nothing changes in the two environments\.$/);
+  assert.deepEqual(tried({doors:[{who:'thief',door:'x',status:0},{who:'thief',door:'y',status:403}]}).map(({open,answered})=>[open,answered]),[[false,false],[false,true]]);
 });
 
 test('an end that the exercise does not know gets no claim',()=>{

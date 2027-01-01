@@ -24,7 +24,7 @@ from pathlib import Path
 from cluster import lab, runner
 from cluster.judge import in_room, judge, wanted
 from cluster.lab import SAFE
-from cluster.machine import DESK_MB, NODE, NODE_MB, PAUSE, TOOLS, WORKER, docker
+from cluster.machine import DESK_MB, NODE, NODE_MB, PAUSE, TOOLS, WORKER, bury, docker
 from cluster.paper import ENVIRONMENTS, FOREIGN, GREEDY, OPEN, THIEF, difference
 from workspace_runner import runs
 from workspace_runner.acceptance import TIDY, brief, require
@@ -51,8 +51,9 @@ RIGHTS = {"rewards": {"configmaps": ("create", "delete", "get", "patch"), "secre
           "state": {"secrets": ("create", "get", "list", "update"), "coordination.k8s.io/leases": ("create", "get", "update")}}
 # Each table and the fields of its rows. A row with fewer or more of them could hide something.
 FIELDS = {"steps": {"step", "event", "who", "environment", "folder", "workspace", "planned", "done", "status", "said"},
-          "seen": {"step", "environment", "objects", "awards", "disk", "worker", "left"}, "states": {"step", "room", "name", "line", "version", "holds", "passwords"},
-          "rights": {"who", "room", "resource", "verb", "name", "granted", "used"}, "rest": {"objects_before", "missing", "new"},
+          "seen": {"step", "environment", "objects", "awards", "disk", "worker", "pods", "left"}, "platform": {"step", "changed", "objects", "bindings"},
+          "states": {"step", "room", "name", "line", "version", "holds", "passwords"},
+          "rights": {"who", "room", "resource", "verb", "name", "granted", "used", "refused"}, "rest": {"objects_before", "missing", "new"},
           "cluster": {"kubernetes", "terraform", "provider", "node", "worker", "pause", "tools", "node_mb", "desk_mb", "left"}}
 VERSIONS = {"kubernetes": NODE.split(":")[1].split("@")[0].replace("-", "+"), "terraform": "1.17.3", "provider": "3.6.0"}
 # What no manifest names: the director, the judges and the recipe of the tools.
@@ -75,7 +76,7 @@ def lanes():
 
 def record(root, play=runner.run, plan=PLAN, files=None, parallel=None, tell=lambda request, seconds: None):
     """Perform a plan. Each story gets a cluster and a project of its own."""
-    parallel, numbers, files = parallel or lanes(), itertools.count(), files or project_files()
+    parallel, numbers, files, cancel = parallel or lanes(), itertools.count(), files or project_files(), runs.Cancellation()
     free = queue.SimpleQueue()
     for lane in range(parallel):
         free.put(Path(root) / f"lane-{lane}")
@@ -85,7 +86,7 @@ def record(root, play=runner.run, plan=PLAN, files=None, parallel=None, tell=lam
         try:
             project = Workspace(lane).create(f"cluster-{next(numbers)}", files, runner.LIMITS)
             project.write("parameters.json", parameters_file(**settings_of(request)))
-            attempt = require(runs.execute(project, runner=play))
+            attempt = require(runs.execute(project, runner=play, cancel=cancel))
             tell(request, time.monotonic() - began)
             return {"request": request, "attempt": brief(attempt), "datasets": project.snapshot()[2]}
         finally:
@@ -93,9 +94,14 @@ def record(root, play=runner.run, plan=PLAN, files=None, parallel=None, tell=lam
 
     with ThreadPoolExecutor(parallel) as pool:
         started = {name: [pool.submit(task, request) for request in plan.get(name, [])] for name in PLAN}
-        done, pending = wait(itertools.chain.from_iterable(started.values()), return_when=FIRST_EXCEPTION)
-        for future in pending:
-            future.cancel()  # One failed run is enough to know that the check cannot finish.
+        done, pending = set(), set()
+        try:
+            done, pending = wait(itertools.chain.from_iterable(started.values()), return_when=FIRST_EXCEPTION)
+        finally:  # One failed story is enough to know that the check cannot finish. Ctrl+C ends here as well.
+            for future in pending or (future for futures in started.values() for future in futures if not done):
+                future.cancel()
+            if pending or not done:
+                cancel.set()
         for future in done:
             future.result()
         parts = {name: [future.result() for future in futures] for name, futures in started.items()}
@@ -148,7 +154,7 @@ def deliveries():
 def every_story_is_complete(evidence):
     """Each story must show both environments after every step. Otherwise another check could pass by seeing less."""
     for name, request, rows in every(evidence):
-        tables = {"steps", "seen", "states", "cluster"} | ({"doors"} if request["incident"] in ("theft", "day") else set()) | (
+        tables = {"steps", "seen", "states", "platform", "cluster"} | ({"doors"} if request["incident"] in ("theft", "day") else set()) | (
             {"rights", "rest"} if request["incident"] == "day" else set())
         if set(rows) != tables:
             yield f"{name}: the story holds other tables: {sorted(rows)}."
@@ -162,6 +168,9 @@ def every_story_is_complete(evidence):
             continue
         if sorted((row["step"], row["environment"]) for row in rows["seen"]) != [(number, environment) for number in numbers for environment in ENVIRONMENTS]:
             yield f"{name}: nobody has looked at both environments after every step."
+        if [row["step"] for row in rows["platform"]] != numbers or not rows["platform"][0]["changed"] or any(
+                (row[part] is not None) != row["changed"] for row in rows["platform"] for part in ("objects", "bindings")):
+            yield f"{name}: nobody has looked at the platform after every step."
         found = rows["cluster"][0]
         if {key: found[key] for key in VERSIONS} != VERSIONS or [found["node"], found["worker"], found["pause"]] != [NODE, WORKER, PAUSE] or [
                 found["node_mb"], found["desk_mb"]] != [NODE_MB, DESK_MB] or not found["tools"].startswith(f"{TOOLS}@sha256:"):
@@ -242,6 +251,8 @@ def rights_are_enough_and_none_is_spare(evidence):
             found = sorted((row["who"], row["room"], row["resource"], row["verb"], row["name"]) for row in rows["rights"] if row[way])
             if found != needed:
                 yield f"{name}: other rights were {way} than needed: {sorted(set(found) ^ set(needed))[:6]}."
+        if refused := [row for row in rows["rights"] if row["refused"]]:
+            yield f"{name}: somebody has asked for more than the rights allow: {refused[:3]}."
 
 
 def nobody_opens_a_foreign_door(evidence):
@@ -259,7 +270,7 @@ def nobody_opens_a_foreign_door(evidence):
                     yield f"{name}: somebody else could {door}, or nobody has tried: {others}."
                 if master not in ([200], [201]):
                     yield f"{name}: nobody at all can {door}, so a refusal says nothing: {master}."
-        for door in GREEDY:
+        for door in (text.format(own=own) for own in ENVIRONMENTS for text in GREEDY):
             if (seen := found.pop(door, [])) != [("administrator", 403, "PodSecurity")]:
                 yield f"{name}: the rooms of the workers did not refuse to {door}: {seen}."
         if found:
@@ -428,6 +439,7 @@ def main():
         sys.exit("Run the check in a clone of the repository. Its evidence names the commit.")
     try:
         runner.images()
+        bury()
         with tempfile.TemporaryDirectory(prefix="studio-clusters-") as root:
             evidence = record(root, tell=lambda request, seconds: print(f"      {seconds:5.1f} s  {named(request)}", flush=True))
         problems = assess(evidence)
@@ -435,6 +447,8 @@ def main():
             validate_evidence(evidence)
     except (RuntimeError, ValueError) as error:
         sys.exit(f"The check could not finish. {error}")
+    except KeyboardInterrupt:
+        sys.exit("Somebody stopped the check. Its clusters are removed.")
     except (LookupError, TypeError, ArithmeticError) as error:
         sys.exit(f"The check could not finish, because a story published something else. {type(error).__name__}: {error}")
     for name, found in problems.items():

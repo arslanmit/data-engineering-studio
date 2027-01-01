@@ -85,11 +85,11 @@ export function notes(now,before){
   const ended=worker?.ended!=null?t(`The one before it ended with code ${worker.ended}.`,`Der davor endete mit Code ${worker.ended}.`,`Önceki ${worker.ended} koduyla bitti.`):NOTHING;
   return {
     built:there, worker:pod??(there?t('does not run','läuft nicht','çalışmıyor'):t('not there','nicht da','yok')), ended, moved:Boolean(before)&&!same(worker,before.worker),
-    ledger:worker?t('What the worker finds','Was der Worker findet','İşleyicinin bulduğu'):disk?.length?t('On the disk, without a worker','Auf der Platte, ohne Worker','Diskte duran, işleyici yok'):t('Nobody writes','Niemand schreibt','Yazan yok'),
+    ledger:worker?t('What the worker finds','Was der Worker findet','İşleyicinin bulduğu'):disk?.length?t('On the disk, without a worker','Auf der Platte, ohne Worker','Diskte duruyor, işleyici yok'):t('Nobody writes','Niemand schreibt','Yazan yok'),
     // The folder on the disk is worth a word only if it says something else than the worker.
     disk:disk===null?t('The disk is gone, and its data with it.','Die Platte ist weg und ihre Daten mit ihr.','Disk gitti, verileri de onunla birlikte.'):
       worker&&!same([...disk].map(id).sort(),[...shown].map(id).sort())?disk.length?glue(t('On the disk: ','Auf der Platte: ','Diskte: '),list(disk.map(id).sort()),'.'):t('On the disk: nothing.','Auf der Platte: nichts.','Diskte: hiçbir şey.'):NOTHING,
-    left:!left?t('The source has nothing left for it.','Die Quelle hat nichts mehr dafür.','Kaynakta onun için teslimat kalmadı.'):t(`The source still has ${left} ${left===1?'delivery':'deliveries'}.`,`Die Quelle hat noch ${left} ${left===1?'Lieferung':'Lieferungen'}.`,`Kaynakta ${left} teslimat daha var.`),
+    left:!left?t('The source has nothing left for it.','Für diese Umgebung hat die Quelle nichts mehr.','Kaynakta onun için teslimat kalmadı.'):t(`The source still has ${left} ${left===1?'delivery':'deliveries'}.`,`Die Quelle hat noch ${left} ${left===1?'Lieferung':'Lieferungen'}.`,`Kaynakta ${left} teslimat daha var.`),
   };
 }
 /** Each state as a list: what stands in it, what has been added or taken off since the step before, and what is no longer in its room. */
@@ -129,19 +129,19 @@ const isShared=folder=>folder==='environments/shared';
 export function action({event,environment,folder,workspace},request={}){
   const own=folder===`environments/${environment}`, other=String(folder).split('/').at(-1);
   if(event==='platform')return t('The administrator prepares both environments: rooms, keys, rights and a disk for each.','Der Administrator bereitet beide Umgebungen vor: für jede Räume, Schlüssel, Rechte und eine Platte.','Yönetici iki ortamı da hazırlıyor: her birine odalar, anahtarlar, yetkiler ve bir disk.');
-  if(event==='build')return own?t(`Somebody builds ${environment} from its own folder.`,`Jemand baut ${place(environment,'it').de} aus dem eigenen Ordner.`,`Biri ${environment} ortamını kendi klasöründen kuruyor.`):
+  if(event==='build')return own?t(`Somebody builds ${environment} from its own folder.`,`Jemand baut ${place(environment,'it').de} aus dem Ordner dieser Umgebung.`,`Biri ${environment} ortamını, o ortamın kendi klasöründen kuruyor.`):
     isShared(folder)?!workspace?t(`Somebody builds ${environment} from the folder that both environments share.`,`Jemand baut ${place(environment,'it').de} aus dem Ordner, den sich beide Umgebungen teilen.`,`Biri ${environment} ortamını iki ortamın ortak klasöründen kuruyor.`):
       workspace===environment?t(`Somebody switches to the workspace “${workspace}” and builds ${environment}.`,`Jemand wechselt in den Workspace „${workspace}“ und baut ${place(environment,'it').de}.`,`Biri “${workspace}” adlı çalışma alanına geçip ${environment} ortamını kuruyor.`):
         t(`Somebody means to build ${environment}, but is still in the workspace “${workspace}”.`,`Jemand will ${place(environment,'it').de} bauen, ist aber noch im Workspace „${workspace}“.`,`Biri ${environment} ortamını kurmak istiyor, ama hâlâ “${workspace}” adlı çalışma alanında.`):
       t(`Somebody means to build ${environment}, but is still in the folder ${place(other,'of').en}.`,`Jemand will ${place(environment,'it').de} bauen, ist aber noch im Ordner ${place(other,'of').de}.`,`Biri ${environment} ortamını kurmak istiyor, ama hâlâ ${place(other,'of').tr} klasöründe.`);
-  if(event==='theft')return t('A stranger runs code inside the worker of staging and tries the doors of the cluster.','Ein Fremder führt Code im Worker von Staging aus und rüttelt an den Türen des Clusters.','Bir yabancı staging işleyicisinin içinde kod çalıştırıp kümenin kapılarını yokluyor.');
-  if(event==='stop_process')return t('Somebody kills the process of the worker in staging.','Jemand beendet den Prozess des Workers in Staging hart.','Biri staging işleyicisinin işlemini zorla durduruyor.');
+  if(event==='theft')return t('A stranger runs code inside the worker of staging and tries the doors of the cluster.','Ein Fremder führt Code im Worker von Staging aus und rüttelt an den Türen des Clusters.','Bir yabancı, staging işleyicisinin içinde kod çalıştırıyor ve kümenin kapılarını yokluyor.');
+  if(event==='stop_process')return t('Somebody kills the process of the worker in staging.','Jemand bricht den Prozess des Workers in Staging gewaltsam ab.','Biri staging işleyicisinin işlemini zorla durduruyor.');
   if(event==='stop_pod')return t('Somebody deletes the pod of the worker in staging.','Jemand löscht den Pod des Workers in Staging.','Biri staging işleyicisinin pod’unu siliyor.');
   if(event==='stop_computer')return t('The power goes, and the whole computer starts again.','Der Strom fällt aus, und der ganze Computer startet neu.','Elektrik kesiliyor ve bilgisayar baştan açılıyor.');
   if(event==='by_hand')return t('Somebody deletes the worker of staging by hand, without Terraform.','Jemand löscht den Worker von Staging von Hand, ohne Terraform.','Biri staging işleyicisini Terraform kullanmadan elle siliyor.');
   if(event==='destroy')return request.teardown==='empty_state'?t(`Somebody tears ${environment} down from a new computer. The setting that names the state is missing there.`,`Jemand baut ${place(environment,'it').de} von einem neuen Computer aus ab. Dort fehlt die Einstellung, die den State nennt.`,`Biri ${environment} ortamını yeni bir bilgisayardan kaldırıyor. State’in yerini söyleyen ayar orada yok.`):
-    t(`Somebody tears ${environment} down with its state.`,`Jemand baut ${place(environment,'it').de} mit dem eigenen State ab.`,`Biri ${environment} ortamını kendi state’iyle kaldırıyor.`);
-  if(event==='go_on')return t('The source hands out the rest of the deliveries.','Die Quelle gibt die übrigen Lieferungen aus.','Kaynak kalan teslimatları veriyor.');
+    t(`Somebody tears ${environment} down with its state.`,`Jemand baut ${place(environment,'it').de} mit dem State dieser Umgebung ab.`,`Biri ${environment} ortamını, o ortamın kendi state’iyle kaldırıyor.`);
+  if(event==='go_on')return t('The source offers the rest of the deliveries.','Die Quelle bietet die übrigen Lieferungen an.','Kaynak kalan teslimatları sunuyor.');
   return every(()=>String(event));
 }
 /** What Terraform says that it has done, in plain words. */
@@ -164,9 +164,10 @@ function swapped(step,before){
 }
 /** What has changed in one room, as the cluster shows it. */
 function changes(environment,step,before){
-  const now=step.rooms[environment], old=before.rooms[environment], all=things(now,old).filter(({admin})=>!admin), gone=all.filter(({change})=>change==='gone'), added=all.filter(({change})=>change==='new');
+  const now=step.rooms[environment], old=before.rooms[environment], all=things(now,old).map(thing=>thing.admin?{...thing,label:every(()=>`${thing.kind}/${thing.name}`)}:thing), copied=all.filter(({change})=>change==='copy'), gone=all.filter(({change})=>change==='gone'), added=all.filter(({change})=>change==='new');
   const awards=beads(now,old), lost=awards.filter(({change})=>change==='gone'), got=awards.filter(({change})=>change==='new'), total=points(sum(ledger(now))), found=[], ids=list(ledger(now).map(id).sort());
-  if(gone.length)found.push(glue(t(`Gone ${place(environment,'at').en}: `,`Weg ${place(environment,'at').de}: `,`${first(place(environment,'at').tr)} silinenler: `),list(gone.map(({label})=>label)),'.'));
+  if(gone.length)found.push(glue(t(`Gone ${place(environment,'at').en}: `,`Weg ${place(environment,'at').de}: `,`${first(place(environment,'at').tr)} silindi: `),list(gone.map(({label})=>label)),'.'));
+  if(copied.length)found.push(glue(t(`Replaced ${place(environment,'at').en}: `,`Ersetzt ${place(environment,'at').de}: `,`${first(place(environment,'at').tr)} yenisiyle değişti: `),list(copied.map(({label})=>label)),'.'));
   if(lost.length){
     const names=list(lost.map(({id})=>id));
     found.push(t(`The ledger ${place(environment,'of').en} has lost ${names.en}.`,`Dem Journal ${place(environment,'of').de} ${lost.length===1?'fehlt':'fehlen'} jetzt ${names.de}.`,`${first(place(environment,'of').tr)} defterinden ${names.tr} kayboldu.`));
@@ -251,12 +252,15 @@ export function report({request:{incident},steps:all,result:{found,points:shown,
   const last=all.at(-1).rooms, full=t(`${awardsOf(wanted.awards).en}, ${points(wanted.points).en}`,`${awardsOf(wanted.awards).de}, ${points(wanted.points).de}`,`${awardsOf(wanted.awards).tr}, ${points(wanted.points).tr}`);
   const shows=environment=>last[environment].worker?t(`${awardsOf(awards[environment]).en}, ${points(shown[environment]).en}`,`${awardsOf(awards[environment]).de}, ${points(shown[environment]).de}`,`${awardsOf(awards[environment]).tr}, ${points(shown[environment]).tr}`):
     t('no worker','kein Worker','işleyici yok');
-  const fits=environment=>Boolean(last[environment].worker)&&awards[environment]===wanted.awards&&shown[environment]===wanted.points, gone=incident==='teardown';
+  const fits=environment=>Boolean(last[environment].worker)&&awards[environment]===wanted.awards&&shown[environment]===wanted.points, gone=incident==='teardown', clean=gone&&!last.staging.worker&&!left.length;
+  // A power cut stops the worker of production as well. It has lost nothing, but nobody may call it untouched.
+  const begun=all.find(({event,environment})=>event==='build'&&environment==='production')?.rooms.production.worker, again=begun&&last.production.worker&&!same(begun,last.production.worker);
+  const kept=t('the same objects','dieselben Objekte','nesneler aynı'), restarted=t('the same objects, but its worker has started again','dieselben Objekte, aber ihr Worker ist neu gestartet','nesneler aynı, ama işleyicisi yeniden başladı');
   return [
-    {environment:'production',wanted:glue(full,', ',t('untouched','unberührt','dokunulmamış')),shows:glue(shows('production'),', ',unharmed?t('untouched','unberührt','dokunulmamış'):t('not as before','nicht wie vorher','eskisi gibi değil')),ok:unharmed},
-    {environment:'staging',wanted:gone?t('nothing left','nichts mehr da','hiçbir şey kalmasın'):full,shows:gone&&found==='clean'?t('nothing left','nichts mehr da','hiçbir şey kalmadı'):gone&&!last.staging.worker?t(`no worker, but ${left.length} other ${left.length===1?'thing':'things'}`,`kein Worker, aber noch ${left.length} ${left.length===1?'anderes Ding':'andere Dinge'}`,`işleyici yok, ama ${left.length} parça daha duruyor`):
+    {environment:'production',wanted:glue(full,', ',kept),shows:glue(shows('production'),', ',unharmed?again?restarted:kept:t('not as before','nicht wie vorher','eskisi gibi değil')),ok:unharmed},
+    {environment:'staging',wanted:gone?t('nothing left','nichts mehr da','hiçbir şey kalmasın'):full,shows:clean?t('nothing left','nichts mehr da','hiçbir şey kalmadı'):gone&&!last.staging.worker?t(`no worker, but ${left.length} other ${left.length===1?'thing':'things'}`,`kein Worker, aber noch ${left.length} ${left.length===1?'anderes Ding':'andere Dinge'}`,`işleyici yok, ama ${left.length} parça daha duruyor`):
       found==='refused'?t('not built yet','noch nicht gebaut','henüz kurulmadı'):shows('staging'),
-      ok:gone?found==='clean':found==='refused'?null:fits('staging')},
+      ok:gone?clean:found==='refused'?null:fits('staging')},
   ];
 }
 
@@ -268,7 +272,7 @@ const DOORS={
   'delete the ledger of production':t('Delete the ledger of production','Das Journal der Produktion löschen','Production defterini sil'),'delete the worker of production':t('Delete the worker of production','Den Worker der Produktion löschen','Production işleyicisini sil'),
   'delete the worker of staging':t('Delete the worker of staging','Den Worker von Staging löschen','Staging işleyicisini sil'),
 };
-export const tried=datasets=>(datasets?.doors??[]).filter(({who})=>who==='thief').map(({door,status})=>({label:DOORS[door]??every(()=>String(door)),open:status>=200&&status<300}));
+export const tried=datasets=>(datasets?.doors??[]).filter(({who})=>who==='thief').map(({door,status})=>({label:DOORS[door]??every(()=>String(door)),open:status>=200&&status<300,answered:status>0}));
 /** The ledger of staging around the restart: before it, directly after it and at the end. */
 export function moments({steps:all}){
   const at=all.findIndex(({event})=>String(event).startsWith('stop_'));
@@ -295,7 +299,7 @@ export function lesson({request:{incident,state,slip,rights,ledger:where,restart
     workspaces:slip?t('The workspace was still that of production. Terraform found production in this list and staging in the code, so it replaced one with the other. The plan had announced it, but -auto-approve asks nobody.','Es war noch der Workspace der Produktion. Terraform fand in dieser Liste die Produktion und im Code Staging. Darum hat es das eine durch das andere ersetzt. Der Plan hatte es angekündigt, aber -auto-approve fragt niemanden.','Çalışma alanı hâlâ production ortamınındı. Terraform bu listede production, kodda staging buldu ve birini ötekiyle değiştirdi. Plan bunu haber vermişti, ama -auto-approve kimseye sormaz.'):
       t('It went well, because somebody thought of the switch. The lists are apart, but the same folder and the same key open both. Try it again and forget to switch.','Es ging gut, weil jemand an den Wechsel gedacht hat. Die Listen sind getrennt, aber derselbe Ordner und derselbe Schlüssel öffnen beide. Versuch es noch einmal und vergiss den Wechsel.','İyi gitti, çünkü biri geçiş yapmayı unutmadı. Listeler ayrı, ama ikisini de aynı klasör ve aynı anahtar açıyor. Bir de geçişi unutarak dene.'),
     one_state:slip?t('With one list there is no other place to switch to, so the slip changes nothing. Terraform makes the world equal to the code. The code said staging, and production had to go.','Bei nur einer Liste gibt es keinen anderen Ort, zu dem man wechseln könnte. Der Fehler ändert darum nichts. Terraform macht die Welt so, wie der Code sie beschreibt. Der Code sagte Staging, und die Produktion musste gehen.','Tek liste varken geçilecek başka bir yer yok, bu yüzden unutmak bir şey değiştirmiyor. Terraform dünyayı koda uydurur. Kod staging dedi ve production gitmek zorunda kaldı.'):
-      t('Nobody has slipped this time. Terraform makes the world equal to the code. The list held production, the code said staging, and so production had to go with its ledger.','Niemand hat sich vertippt. Terraform macht die Welt so, wie der Code sie beschreibt. In der Liste stand die Produktion, der Code sagte Staging, und so musste die Produktion mit ihrem Journal gehen.','Kimse yanlış bir tuşa basmadı. Terraform dünyayı koda uydurur. Listede production vardı, kod staging diyordu, bu yüzden production defteriyle birlikte gitti.'),
+      t('Nobody has slipped this time. Terraform makes the world equal to the code. The list held production, the code said staging, and so production had to go with its ledger.','Diesmal hat niemand einen Fehler gemacht. Terraform macht die Welt so, wie der Code sie beschreibt. In der Liste stand die Produktion, der Code sagte Staging, und so musste die Produktion mit ihrem Journal gehen.','Bu kez kimse hata yapmadı. Terraform dünyayı koda uydurur. Listede production vardı, kod staging diyordu, bu yüzden production defteriyle birlikte gitti.'),
   }[state]??NOTHING;
   if(incident==='theft')return {
     none:t('The worker asks the cluster for nothing, so it gets no key. The stranger stands inside the worker and still cannot open a door.','Der Worker will vom Cluster nichts, darum bekommt er keinen Schlüssel. Der Fremde sitzt mitten im Worker und bekommt trotzdem keine Tür auf.','İşleyicinin kümeden bir isteği yok, bu yüzden anahtarı da yok. Yabancı işleyicinin içinde, ama yine de hiçbir kapıyı açamıyor.'),

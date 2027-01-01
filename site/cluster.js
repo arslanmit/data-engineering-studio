@@ -97,7 +97,7 @@ function room(environment,step,before){
   // The accounts and rights of the administrator matter only when the worker gets one. The room itself never changes.
   const admin=all.filter(({admin})=>admin), grant=make('p',undefined,'admin');
   if(admin.length){
-    grant.append(make('span',t('From the administrator: ','Vom Administrator: ','Yöneticiden: ')),...admin.flatMap(({kind,name,change},index)=>[...index?[', ']:[],code(`${kind}/${name}`),...(before&&change!=='same'?[' ',...mark(change)]:[])]));
+    grant.append(make('span',t('Accounts and rights: ','Konten und Rechte: ','Hesaplar ve yetkiler: ')),...admin.flatMap(({kind,name,change},index)=>[...index?[', ']:[],code(`${kind}/${name}`),...(before&&change!=='same'?[' ',...mark(change)]:[])]));
     box.append(grant);
   }
   const worker=make('p',undefined,'worker');
@@ -184,7 +184,7 @@ function part(){
     const doors=tried(run.datasets), open=doors.filter(door=>door.open).length;
     tell('part-title',t(`${doors.length} doors`,`${doors.length} Türen`,`${doors.length} kapı`));
     tell('part-told',t(`${open} of ${doors.length} were open for the stranger in the worker of staging.`,`${open} von ${doors.length} standen dem Fremden im Worker von Staging offen.`,`Staging işleyicisindeki yabancıya ${doors.length} kapıdan ${open} tanesi açıktı.`));
-    table('part',[t('What the stranger tried','Was der Fremde versuchte','Yabancının denediği'),t('The door','Die Tür','Kapı')],doors.map(door=>[door.label,make('td',door.open?t('✗\u00a0open','✗\u00a0offen','✗\u00a0açık'):t('✓\u00a0closed','✓\u00a0zu','✓\u00a0kapalı'),door.open?'bad':'good')]));
+    table('part',[t('What the stranger tried','Was der Fremde versuchte','Yabancının denediği'),t('The door','Die Tür','Kapı')],doors.map(door=>[door.label,make('td',door.open?t('✗\u00a0open','✗\u00a0offen','✗\u00a0açık'):door.answered?t('✓\u00a0closed','✓\u00a0zu','✓\u00a0kapalı'):t('–\u00a0no answer','–\u00a0keine Antwort','–\u00a0yanıt yok'),door.open?'bad':door.answered?'good':'')]));
   }else if(what==='restart'){
     tell('part-title',t('The ledger of staging','Das Journal von Staging','Staging defteri'));
     tell('part-told',t('Look at the moment directly after the stop. Later deliveries can hide a loss.','Sieh dir den Moment direkt nach dem Stopp an. Spätere Lieferungen können einen Verlust verdecken.','Durmanın hemen ardındaki ana bak. Sonra gelen teslimatlar kaybı gizleyebilir.'));
@@ -200,7 +200,7 @@ function part(){
     tell('part-title',t('What Terraform had planned','Was Terraform vorhatte','Terraform’un planı'));
     tell('part-told',plan(step));
     const [added,changed,removed]=step?.planned??[];
-    table('part',[t('To add','Hinzufügen','Eklenecek'),t('To change','Ändern','Değişecek'),t('To destroy','Löschen','Silinecek')],[[...[added,changed].map(count=>String(count??'–')),make('td',String(removed??'–'),removed?'bad':'')]]);
+    table('part',[t('To add','Hinzufügen','Eklenecek'),t('To change','Ändern','Değişecek'),t('To destroy','Löschen','Silinecek')],[[...[added,changed].map(count=>String(count??'–')),make('td',removed?`✗ ${removed}`:String(removed??'–'),removed?'bad':'')]]);
     el('part').parentElement.hidden=!step?.planned;
   }
 }
@@ -248,8 +248,8 @@ function deployer(){
   };
   table('rights',[t('Objects, and their room','Objekte und ihr Raum','Nesneler ve odaları'),...verbs.map(verb=>{const head=Object.assign(make('th'),{scope:'col'});head.append(code(verb));return head;})],
     rows.map(({room:place,resource,cells})=>[object(resource,place),...cells.map(used=>make('td',used?'✓':'–',used?'good':''))]));
-  tell('exact',exact&&equal?t(`These are ${count} rights, the same for production and for staging. On the recorded day, the audit log of the cluster shows each of them in use, and nothing else.`,`Das sind ${count} Rechte, dieselben für die Produktion und für Staging. Am aufgezeichneten Tag zeigt das Audit-Log des Clusters jedes davon in Gebrauch und sonst nichts.`,`Bunlar ${count} yetki ve production ile staging için aynı. Kaydedilen günde kümenin denetim günlüğü her birinin kullanıldığını, başka hiçbir şeyin kullanılmadığını gösteriyor.`):
-    t(`These are ${count} rights. On the recorded day, some were not used, or the two environments had other ones.`,`Das sind ${count} Rechte. Am aufgezeichneten Tag wurden manche nicht benutzt, oder die beiden Umgebungen hatten verschiedene.`,`Bunlar ${count} yetki. Kaydedilen günde bazıları kullanılmadı ya da iki ortamın yetkileri farklıydı.`));
+  tell('exact',exact&&equal?t(`These are ${count} rights, the same for production and for staging. On the recorded day, the audit log of the cluster shows each of them in use, and nothing else.`,`Das sind ${count} Rechte, dieselben für die Produktion und für Staging. Am aufgezeichneten Tag zeigt das Audit-Log des Clusters jedes davon in Gebrauch und sonst nichts.`,`Toplam ${count} yetki var, production ve staging için aynı. Kaydedilen günde kümenin denetim günlüğü her birinin kullanıldığını, başka hiçbir şeyin kullanılmadığını gösteriyor.`):
+    t(`These are ${count} rights. On the recorded day, some were not used, or the two environments had other ones.`,`Das sind ${count} Rechte. Am aufgezeichneten Tag wurden manche nicht benutzt, oder die beiden Umgebungen hatten verschiedene.`,`Toplam ${count} yetki var. Kaydedilen günde bazıları kullanılmadı ya da iki ortamın yetkileri farklıydı.`));
   tell('role',ROLES.deployer);
 }
 for(const button of el('roles').children)button.onclick=()=>{
@@ -371,7 +371,7 @@ async function start(){
   // Only a server without this API means a recorded page. Any other failure must stay visible.
   const state=location.hostname==='127.0.0.1'&&location.pathname==='/cluster.html'?await api(''):null;
   local=state!==null;
-  tell('mode',local?t('Local runner · every run builds a real cluster and removes it again','Lokaler Runner · jeder Lauf baut einen echten Cluster und wieder ab','Yerel ortam · her koşu gerçek bir küme kurar ve sonra siler'):
+  tell('mode',local?t('Local runner · every run builds a real cluster and removes it again','Lokaler Runner · jeder Lauf baut einen echten Cluster auf und danach wieder ab','Yerel ortam · her koşu gerçek bir küme kurar ve sonra siler'):
     t('Recorded runs · this page replays captured results and builds no cluster','Aufgezeichnete Läufe · diese Seite zeigt gespeicherte Ergebnisse und baut keinen Cluster','Kaydedilmiş koşular · bu sayfa saklanan sonuçları gösterir, küme kurmaz'));
   const shown={'rows/steps':t('Rows of the steps','Zeilen der Schritte','Adımların satırları'),'rows/seen':t('Rows of the rooms','Zeilen der Räume','Odaların satırları'),'rows/states':t('Rows of the states','Zeilen der States','State satırları'),manifest:t('Run manifest','Manifest des Laufs','Koşunun manifest’i'),
     ...(local&&{log:t('Terraform log','Log von Terraform','Terraform günlüğü')})};

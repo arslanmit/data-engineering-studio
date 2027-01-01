@@ -109,6 +109,7 @@ class PretendedMachine:
         self.things, self.files, self.states, self.sources, self.workers = {}, {}, {}, {}, {}
         self.disks, self.keys, self.audit, self.platform, self.built = {}, {}, [], set(), {}
         self.workspace, self.locked, self.question, self.closed, self.asked = "default", None, None, False, []
+        self.rights, self.edit, self.crown, self.deployers, self.bindings = {}, False, False, {}, {}
         for thing in (("Namespace", "", "default"), ("ServiceAccount", "default", "default"), ("ConfigMap", "default", "kube-root-ca.crt"),
                       ("Node", "", "cluster"), ("Lease", "kube-system", "leader")):
             self.add(*thing)
@@ -163,7 +164,9 @@ class PretendedMachine:
 
     def do_everything(self):
         hidden, self.late = self.late, self.late[1:]
-        return [{"kind": kind, "room": room, "name": name, "leaving": False, **about} for (kind, room, name), about in self.things.items()
+        kept = {(kind, room, prefix + name): {"uid": state["lineage"], "environment": None, "owned": False} for (room, name), state in self.states.items()
+                for kind, prefix in (("Secret", ""), ("Lease", "lock-"))}  # Terraform keeps a state in a secret, and its lock beside it.
+        return [{"kind": kind, "room": room, "name": name, "leaving": False, **about} for (kind, room, name), about in {**self.things, **kept}.items()
                 if (kind, room, name) not in hidden]
 
     def do_states(self):
@@ -249,7 +252,6 @@ class PretendedMachine:
             return said(f'Switched to workspace "{self.workspace}".')
         if name:
             self.question, self.locked = {"folder": folder, "arguments": arguments, "variables": variables}, room
-            self.add("Lease", room, "lock-tfstate-default-rewards")
             return {}
         if self.locked == room:
             return said("╷\n│ Error: Error acquiring the state lock\n│ \n│ Error message: the state is already locked by another terraform client\n│ Lock Info:\n"
@@ -300,13 +302,22 @@ class PretendedMachine:
         come, go = [thing for thing in wanted if thing not in self.platform], [thing for thing in self.platform if thing not in wanted and thing in self.things]
         for thing in go:
             self.remove(*thing)
+        owner = {place: deployer for deployer, places in self.deployers.items() for place in places}
         for kind, room, name in come:
             self.add(kind, room, name, name.removeprefix("ledger-") if kind == "PersistentVolume" else None)
+            if kind.endswith("Binding"):
+                place = (room or name).partition("-")[2]
+                self.bind(kind, room, name, *(("ClusterRole", "edit" if room else "cluster-admin", f"rewards-{place}", "worker") if name.startswith("worker")
+                                              else ("Role", "deployer", f"state-{owner[place] if room.startswith('rewards') else place}", "deployer")))
             if kind == "Namespace":  # The cluster puts two objects into each room by itself.
                 self.add("ServiceAccount", name, "default")
                 self.add("ConfigMap", name, "kube-root-ca.crt")
         self.platform = set(wanted)
         return said(*report(arguments[0], len(come), 0, len(go)))
+
+    def bind(self, kind, room, name, role, power, place, account):
+        self.bindings[kind, room, name] = {"metadata": {"namespace": room, "name": name}, "roleRef": {"kind": role, "name": power},
+                                           "subjects": [{"kind": "ServiceAccount", "namespace": place, "name": account}]}
 
     # The API and the computer
 
@@ -361,22 +372,28 @@ class PretendedMachine:
         if resource == "pods" and method == "DELETE":
             self.start_pod(environment)
             return {"status": 200, "body": {}}
+        if resource.endswith("bindings") and method == "GET":
+            wanted = "ClusterRoleBinding" if "cluster" in resource else "RoleBinding"
+            return {"status": 200, "body": {"items": [about for (kind, *_), about in self.bindings.items() if kind == wanted and (kind, *_) in self.things]}}
         if method == "POST":
-            self.add({"pods": "Pod"}.get(resource, "ClusterRoleBinding"), room, body["metadata"]["name"])
+            kind = {"pods": "Pod"}.get(resource, "ClusterRoleBinding")
+            self.add(kind, room, body["metadata"]["name"])
+            if kind != "Pod":
+                self.bindings[kind, room, body["metadata"]["name"]] = body
             return {"status": 201, "body": {}}
         kind = {"apps/deployments": "Deployment", "persistentvolumeclaims": "PersistentVolumeClaim", "secrets": "Secret",
                 "coordination.k8s.io/leases": "Lease", "persistentvolumes": "PersistentVolume"}[resource]
-        there = name is None or (kind, room, name) in self.things or (room, name) in self.states  # A list is always there.
+        there = name is None or (kind, room, name) in self.things or (room, name.removeprefix("lock-")) in self.states  # A list is always there.
         if method == "DELETE" and there:
             self.remove(kind, room, name)
-        about = {"spec": {"holderIdentity": "somebody", "persistentVolumeReclaimPolicy": "Delete"}} if there else {}
+        about = {"spec": {"holderIdentity": "somebody" if self.locked == room else None, "persistentVolumeReclaimPolicy": "Delete"}} if there else {}
         return {"status": 200 if there else 404, "body": about}
 
     def pod(self, environment):
         worker = self.workers[environment]
         last = {} if worker["ended"] is None else {"terminated": {"exitCode": worker["ended"]}}
         return {"metadata": {"uid": self.things["Pod", f"rewards-{environment}", worker["name"]]["uid"], "name": worker["name"]},
-                "status": {"containerStatuses": [{"containerID": worker["container"], "restartCount": worker["starts"] - 1, "ready": True, "lastState": last}]}}
+                "status": {"phase": "Running", "containerStatuses": [{"containerID": worker["container"], "restartCount": worker["starts"] - 1, "ready": True, "lastState": last}]}}
 
     def note(self, who, room, resource, *verbs):
         """Write a line for each request into the audit log, as the API does."""
@@ -397,10 +414,10 @@ class PretendedMachine:
         elif script.startswith("kill -9"):
             self.start_again(next(name for name, worker in self.workers.items() if worker["container"].split("//")[1] in script), 137)
         elif script.startswith("cat /var/log/audit"):
-            # Three lines that do not count: a question of the director, a refusal, and somebody without a name.
+            # Three lines that do not count: a question of the director, a refusal that it has asked for, and somebody without a name.
             line = {"user": {"username": "system:serviceaccount:state-staging:deployer"}, "objectRef": {"namespace": "state-staging", "resource": "secrets"}}
             others = [{**line, "verb": verb, "userAgent": agent, "annotations": {"authorization.k8s.io/decision": decision}} for verb, agent, decision in (
-                ("watch", "Python-urllib/3.12", "allow"), ("delete", "Terraform/1.17.3", "forbid"))]
+                ("watch", "studio-director", "allow"), ("delete", "studio-director", "forbid"))]
             others.append({"user": {"username": "system:anonymous"}, "verb": "get", "annotations": {"authorization.k8s.io/decision": "forbid"}})
             return "".join(json.dumps(line) + "\n" for line in [*self.audit, *others])
         else:
@@ -410,6 +427,7 @@ class PretendedMachine:
     def read_ledgers(self, script):
         ledgers = [("disk", name, self.disks[name]) for name in ENVIRONMENTS if self.disks[name] is not None]
         ledgers += [("worker", name, self.ledger(name)) for name, worker in self.workers.items() if worker["container"].split("//")[1] in script]
+        ledgers += [("key", name, {}) for name, worker in self.workers.items() if worker["token"]]
         return "".join(f"{whose} {name} {line}\n" for whose, name, rows in ledgers for line in ("-", *(json.dumps(award) for _, award in sorted(rows.items()))))
 
     def rob(self, program):
@@ -478,8 +496,13 @@ def there(kind):
 def listed(kind):
     for name, labels in there(kind).items():
         wanted = [rule.partition("=") for rule in values("--filter")]
-        if all(re.search(value, name) if what == "name" else labels.get(value.partition("=")[0]) == value.partition("=")[2] for what, _, value in wanted):
-            print(" ".join(["id-" + name, labels.get("studio.workspace.run", "")] if values("--format") else ["id-" + name]))
+        def fits(what, _, value):
+            label, equal, content = value.partition("=")
+            return re.search(value, name) if what == "name" else label in labels and (not equal or labels[label] == content)
+
+        if all(fits(*rule) for rule in wanted):
+            asked = re.findall('Label "(.*?)"', "".join(values("--format")))
+            print(" ".join(["id-" + name, *(labels.get(label, "") for label in asked)]))
 
 
 def remove(kind, names):

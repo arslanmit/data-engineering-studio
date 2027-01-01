@@ -27,6 +27,7 @@ READ = """
 read_folder() {
   [ -d "$3" ] || return 0
   echo "$1 $2 -"
+  [ -e "$3/../../run/secrets/kubernetes.io/serviceaccount/token" ] && echo "key $2 -"
   for file in "$3"/*.json; do [ -f "$file" ] && echo "$1 $2 $(tr -d '\\n' < "$file")"; done
   return 0
 }
@@ -55,7 +56,8 @@ class Story:
         self.choices = json.loads(files["choices.json"])
         self.deliveries = [json.loads(line) for line in files["input/deliveries.jsonl"].splitlines() if line.strip()]
         self.lock = lock
-        self.rows = {name: [] for name in ("steps", "seen", "states", "doors", "rights")}
+        self.rows = {name: [] for name in ("steps", "seen", "states", "platform", "doors", "rights")}
+        self.shown = None  # The last picture of the platform.
         self.numbers, self.passwords, self.tokens, self.open = {}, {}, {}, dict.fromkeys(ENVIRONMENTS, FIRST)
         self.given = {environment: [] for environment in ENVIRONMENTS}  # Each password that an environment has had. An old one still opens a door.
         self.secret = []  # What must never leave the cluster, also not in the words of Terraform.
@@ -174,15 +176,17 @@ class Story:
         found = self.machine.until(self.calm, self.patience, "The cluster did not come to rest.")
         workers, states = {environment: self.worker(environment) for environment in ENVIRONMENTS}, self.machine.ask("states")
         ledgers = self.ledgers(workers)
+        self.look_at_the_platform(found)
         for environment, worker in workers.items():
-            room, (awards, disk) = f"rewards-{environment}", ledgers[environment]
+            room, (awards, disk, key) = f"rewards-{environment}", ledgers[environment]
+            pods = [pod for pod in self.pods(environment) if pod["status"].get("phase") in ("Pending", "Running")]
             objects = [[thing["kind"], thing["name"], self.number(thing["kind"], room, thing["name"], thing["uid"])] for thing in found
                        if (thing["room"] == room or thing["kind"] == "PersistentVolume" and thing["environment"] == environment)
                        and not thing["owned"] and (thing["kind"], thing["name"]) not in OWN and thing["kind"] != "Event"]
             self.rows["seen"].append({
                 "step": len(self.rows["steps"]), "environment": environment, "objects": sorted(objects), "awards": awards, "disk": disk,
-                "worker": worker and {"pod": self.number("Pod", room, "worker", worker["uid"]), "starts": worker["starts"], "ended": worker["ended"]},
-                "left": self.left(environment)})
+                "worker": worker and {"pod": self.number("Pod", room, "worker", worker["uid"]), "starts": worker["starts"], "ended": worker["ended"], "key": key},
+                "pods": len(pods), "left": self.left(environment)})
         for state in states:
             self.rows["states"].append({
                 "step": len(self.rows["steps"]), "room": state["room"], "name": state["name"], "line": self.number("State", state["room"], state["name"], state["lineage"]),
@@ -202,7 +206,26 @@ class Story:
             rows = found.setdefault((whose, environment), [])
             if content.startswith("{"):
                 rows.append(json.loads(content))
-        return {environment: (found.get(("worker", environment), []), found.get(("disk", environment))) for environment in workers}
+        return {environment: (found.get(("worker", environment), []), found.get(("disk", environment)), ("key", environment) in found) for environment in workers}
+
+    def look_at_the_platform(self, found):
+        """Write down what is new in the cluster and belongs to no environment, and to whom each new binding gives its role."""
+        rooms, bindings = {}, []
+        for thing in found:
+            name = f"{thing['kind']} {thing['room']}/{thing['name']}"
+            theirs = thing["room"].startswith("rewards-") or thing["kind"] == "PersistentVolume" and thing["environment"] in ENVIRONMENTS
+            if not theirs and name not in self.before and name in named([thing]) and (thing["kind"], thing["name"]) not in OWN:
+                rooms.setdefault(thing["room"], []).append(f"{thing['kind']} {thing['name']}")
+        for kind in ("RoleBinding", "ClusterRoleBinding"):
+            for binding in self.machine.api("GET", f"/apis/rbac.authorization.k8s.io/v1/{kind.lower()}s")["body"]["items"] or []:
+                room, name, role = binding["metadata"].get("namespace", ""), binding["metadata"]["name"], binding["roleRef"]
+                if f"{kind} {room}/{name}" not in self.before:
+                    whom = ", ".join(sorted("/".join(filter(None, (f"{one['kind']} {one.get('namespace', '')}".strip(), one["name"]))) for one in binding.get("subjects") or []))
+                    bindings.append(f"{room or 'everywhere'}/{name}: {role['kind']} {role['name']} for {whom}")
+        picture = {"objects": {room: sorted(names) for room, names in sorted(rooms.items())}, "bindings": sorted(bindings)}
+        # Most steps change nothing here, so a row says so instead of repeating the whole picture.
+        self.rows["platform"].append({"step": len(self.rows["steps"]), "changed": picture != self.shown, **(picture if picture != self.shown else {"objects": None, "bindings": None})})
+        self.shown = picture
 
     # Acting
 
@@ -220,8 +243,8 @@ class Story:
 
     def prepare(self):
         """The administrator gives each environment its rooms, its keys and its disk."""
-        if self.request["incident"] == "day":
-            self.before = self.grown_up()
+        self.before = self.grown_up()
+        self.everybody = self.rules(self.token("default", "default"), "default")  # Asked before the platform could give rights to everybody.
         self.machine.sh("mkdir -p /tmp/ledger/production /tmp/ledger/staging && chmod 777 /tmp/ledger/*")
         self.machine.ask("write", folder="desk", files=self.desk())
         self.key("administrator", {"client-certificate-data": encoded(self.machine.admin["cert"]), "client-key-data": encoded(self.machine.admin["key"])})
@@ -383,44 +406,46 @@ class Story:
                 for who in ("administrator", own, f"worker of {own}", "nobody"):
                     answer = self.machine.api(method, path, body, kind=kind, token=None if who == "administrator" else keys[who])
                     self.rows["doors"].append({"who": who, "door": door, "status": answer["status"]})
-        for door, pod in greedy_pods().items():
-            answer = self.machine.api("POST", "/api/v1/namespaces/rewards-staging/pods?dryRun=All", pod)
-            reason = "PodSecurity" if "violates PodSecurity" in json.dumps(answer["body"]) else None
-            self.rows["doors"].append({"who": "administrator", "door": door, "status": answer["status"], "reason": reason})
+            for door, pod in greedy_pods().items():
+                answer = self.machine.api("POST", f"/api/v1/namespaces/rewards-{own}/pods?dryRun=All", pod)
+                reason = "PodSecurity" if "violates PodSecurity" in json.dumps(answer["body"]) else None
+                self.rows["doors"].append({"who": "administrator", "door": f"{door} in {own}", "status": answer["status"], "reason": reason})
+
+    def rules(self, token, room):
+        """Ask the API what a key may do in a room. It resolves all roles and groups by itself."""
+        answer = self.machine.api("POST", RIGHTS_OF, {"spec": {"namespace": room}}, token=token)["body"]["status"]
+        if answer["incomplete"]:
+            raise Broken("The API does not tell all rights of a key.")
+        things = {("/".join(filter(None, (group, resource))), verb, name) for rule in answer["resourceRules"] for group in rule["apiGroups"]
+                  for resource in rule["resources"] for verb in rule["verbs"] for name in rule.get("resourceNames") or [""]}
+        return things | {(address, verb, "") for rule in answer.get("nonResourceRules") or [] for address in rule["nonResourceURLs"] for verb in rule["verbs"]}
 
     def granted(self):
-        """Ask the API what each key may do in each room, and leave out what everybody may do."""
+        """Ask what each key may do in each room, and leave out what everybody could do in the empty cluster."""
         keys = {**self.tokens, **{f"worker of {environment}": self.token(f"rewards-{environment}", "worker") for environment in ENVIRONMENTS}}
-        rooms = [*(f"{kind}-{environment}" for environment in ENVIRONMENTS for kind in ("rewards", "state")), "default", "kube-system"]
-
-        def rules(token, room):
-            answer = self.machine.api("POST", RIGHTS_OF, {"spec": {"namespace": room}}, token=token)["body"]["status"]
-            if answer["incomplete"]:
-                raise Broken("The API does not tell all rights of a key.")
-            return {("/".join(filter(None, (group, resource))), verb, name) for rule in answer["resourceRules"] for group in rule["apiGroups"]
-                    for resource in rule["resources"] for verb in rule["verbs"] for name in rule.get("resourceNames") or [""]}
-
-        everybody = rules(self.token("default", "default"), "default")
-        return {(who, room, *rule) for who, token in keys.items() for room in rooms for rule in rules(token, room) - everybody}
+        rooms = [thing["name"] for thing in self.machine.ask("everything") if thing["kind"] == "Namespace"]
+        return {(who, room, *rule) for who, token in keys.items() for room in rooms for rule in self.rules(token, room) - self.everybody}
 
     def used(self):
-        """Read from the audit log which rights Terraform and the workers have used. The director's own questions do not count."""
-        found = set()
+        """Read from the audit log what Terraform and the workers have asked for, and what was refused. The director's own questions do not count."""
+        found, refused = set(), set()
         accounts = {f"system:serviceaccount:state-{name}:deployer": name for name in self.tokens}
         accounts |= {f"system:serviceaccount:rewards-{environment}:worker": f"worker of {environment}" for environment in ENVIRONMENTS}
         for line in self.machine.sh("cat /var/log/audit*.log", timeout=self.patience).splitlines():
             event = json.loads(line)
-            thing, who = event.get("objectRef"), accounts.get(event["user"]["username"])
-            if thing and who and not event.get("userAgent", "").startswith("Python-urllib") and event["annotations"]["authorization.k8s.io/decision"] == "allow":
+            thing, who = event.get("objectRef"), event["user"].get("username", "")
+            if thing and who.startswith("system:serviceaccount:") and event.get("userAgent") != "studio-director":
                 resource = "/".join(filter(None, (thing.get("apiGroup"), thing["resource"], thing.get("subresource"))))
-                found.add((who, thing.get("namespace", ""), resource, event["verb"], ""))
-        return found
+                allowed = event["annotations"]["authorization.k8s.io/decision"] == "allow"
+                (found if allowed else refused).add((accounts.get(who, who), thing.get("namespace", ""), resource, event["verb"], ""))
+        return found, refused
 
-    def write_rights(self, granted, used):
-        for who, room, resource, verb, name in sorted(granted | used):
-            right = (who, room, resource, verb, name)
+    def write_rights(self, granted, asked):
+        used, refused = asked
+        for right in sorted(granted | used | refused):
+            who, room, resource, verb, name = right
             self.rows["rights"].append({"who": who, "room": room, "resource": resource, "verb": verb, "name": name,
-                                        "granted": right in granted, "used": right in used})
+                                        "granted": right in granted, "used": right in used, "refused": right in refused})
 
 
 def named(found):

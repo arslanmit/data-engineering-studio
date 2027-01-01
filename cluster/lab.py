@@ -6,6 +6,7 @@ from pathlib import Path
 
 from cluster import runner
 from cluster.judge import judge
+from cluster.machine import Broken, bury
 from workspace_runner import runs
 from workspace_runner.lab import EXPECTED, Lab
 from workspace_runner.manifest import safe_path
@@ -48,6 +49,8 @@ class ClusterLab(Lab):
 
     def recover(self):
         """Remove the clusters that a killed process has left behind, with their disks and networks."""
+        with contextlib.suppress(Broken, ValueError, OSError):
+            bury()
         for name in self.names:
             with contextlib.suppress(Busy, ValueError, OSError):
                 self._project(name).recover(runner.remove)
@@ -56,8 +59,9 @@ class ClusterLab(Lab):
         """Do what the older exercises do, but in a cluster. Their way knows only one container."""
         if not isinstance(request, dict) or set(request) != {"project", "cancel_after_rows", *self.choices} or request["cancel_after_rows"] != 0:
             raise ValueError("Send the project and the exercise parameters.")
-        for name, options in self.choices.items():  # Ask before told() replaces what does not belong to the incident.
-            if not any(type(request[name]) is type(option) and request[name] == option for option in options):
+        # told() replaces what does not belong to the incident, so ask before it does. The rest may also be a value that the user has stored by hand.
+        for name in ["incident", *(name for name in self.choices if request["incident"] in self.choices["incident"] and name not in ("incident", *BELONGS[request["incident"]]))]:
+            if not any(type(request[name]) is type(option) and request[name] == option for option in self.choices[name]):
                 raise ValueError(f"Choose a listed value for {name}.")
         project, cancel = self._project(request["project"]), runs.Cancellation()
         with self.guard:

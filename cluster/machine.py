@@ -32,6 +32,7 @@ IMAGES = {WORKER_NAME: WORKER, "docker.io/rancher/mirrored-pause:3.6": PAUSE}  #
 NODE_MB, DESK_MB = 640, 320
 TICK = 0.1
 LIFETIME = 900  # A cluster ends itself after these seconds, also if nobody is left who could remove it.
+BEGAN = "studio.cluster.began"  # Each part of a cluster says when it was made, so anybody can tell a dead one.
 AUDIT = {"apiVersion": "audit.k8s.io/v1", "kind": "Policy", "omitStages": ["RequestReceived"], "rules": [
     {"level": "Metadata", "userGroups": ["system:serviceaccounts:state-production", "system:serviceaccounts:state-staging",
                                          "system:serviceaccounts:state-shared", "system:serviceaccounts:rewards-production",
@@ -42,7 +43,8 @@ KUBELET = {"apiVersion": "kubelet.config.k8s.io/v1beta1", "kind": "KubeletConfig
 # Kubernetes wants a default route, and this network has none. The bundled parts that no exercise needs stay off.
 START = """
 set -e
-(sleep "$LIFETIME"; kill -TERM 1) &
+[ -f /etc/end ] || echo $(($(date +%s) + LIFETIME)) > /etc/end
+(sleep $(($(cat /etc/end) - $(date +%s))); kill -TERM 1) &
 echo "$AUDIT" > /etc/audit.json
 mkdir -p /var/lib/rancher/k3s/agent/etc/kubelet.conf.d
 echo "$KUBELET" > /var/lib/rancher/k3s/agent/etc/kubelet.conf.d/10-studio.conf
@@ -99,7 +101,12 @@ def archive():
     with saving:
         name = hashlib.sha256(json.dumps(IMAGES).encode()).hexdigest()[:12]
         place, own, index = scratch() / f"images-{name}.tar", scratch() / f"images-{name}.{os.getpid()}", []
-        if not place.exists():
+        for draft in scratch().glob("images-*.*.*"):  # What a killed process has begun.
+            if draft.stat().st_mtime < time.time() - 3600:
+                draft.unlink(missing_ok=True)
+        if place.exists():
+            return place
+        try:
             with tarfile.open(f"{own}.part", "w") as whole:
                 known = set()
                 for name, image in IMAGES.items():
@@ -116,8 +123,10 @@ def archive():
                     about = tarfile.TarInfo(name)
                     about.size = len(body)
                     whole.addfile(about, io.BytesIO(body))
-            Path(f"{own}.one").unlink()
             Path(f"{own}.part").rename(place)
+        finally:
+            for draft in ("one", "part"):
+                Path(f"{own}.{draft}").unlink(missing_ok=True)
     return place
 
 
@@ -138,11 +147,20 @@ def sweep(store_id, run_ids=None):
     return found
 
 
+def bury():
+    """Remove the clusters of anybody that are older than a cluster can live. Their host was killed, and no store may know them any more."""
+    for listing, remove in ((("ps", "--all"), ("rm", "--force", "--volumes")), (("network", "ls"), ("network", "rm"))):
+        rows = [line.split() for line in docker(*listing, "--no-trunc", "--filter", f"label={BEGAN}", "--format", f'{{{{.ID}}}} {{{{.Label "{BEGAN}"}}}}').splitlines()]
+        dead = [key for key, began in rows if int(began) + LIFETIME + 60 < time.time()]
+        if dead:
+            docker(*remove, *dead, timeout=120)
+
+
 class Machine:
     def __init__(self, store_id, run_id, *, stop=lambda: None):
         self.name, self.stop = f"studio-cluster-{run_id}", stop
         self.node, self.desk = f"{self.name}-node", f"{self.name}-desk"
-        self.labels = ["--label", f"{STORE_LABEL}={store_id}", "--label", f"{RUN_LABEL}={run_id}"]
+        self.labels = ["--label", f"{STORE_LABEL}={store_id}", "--label", f"{RUN_LABEL}={run_id}", "--label", f"{BEGAN}={int(time.time())}"]
         self.process, self.waiting, self.numbers, self.deaf = None, {}, itertools.count(), False
         self.started = {}
 
@@ -179,7 +197,7 @@ class Machine:
                "--tmpfs", "/work:rw,nosuid,nodev,size=64m,mode=1777", "--workdir", "/work", "--memory", memory, "--memory-swap", memory,
                "--cpus", "2", "--pids-limit", "256", "--log-driver", "none", TOOLS, "python", "-I", "-B", "-u", "-c", DESK)
         self.process = subprocess.Popen(["docker", "start", "--attach", "--interactive", self.desk], stdin=subprocess.PIPE,
-                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+                                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True)
         ready = self.waiting["ready"] = Future()
         self.listener = threading.Thread(target=self._listen, daemon=True)
         self.listener.start()
@@ -264,7 +282,7 @@ class Machine:
         if self.process:
             self.process.kill()
             self.listener.join(5)  # It reads until the end that the kill brings.
-            for pipe in (self.process.stdin, self.process.stdout, self.process.stderr):
+            for pipe in (self.process.stdin, self.process.stdout):
                 with contextlib.suppress(OSError, ValueError):
                     pipe.close()
             self.process.wait()

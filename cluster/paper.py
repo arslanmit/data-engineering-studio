@@ -18,7 +18,8 @@ FOREIGN = ("read the state of {other}", "list the states of {other}", "change th
            "change the worker of {other}", "delete the ledger of {other}", "start a pod in {other}", "start any pod at home in {own}",
            "give more rights at home in {own}", "make a key for the worker of {own}", "become the administrator from {own}", "create a disk from {own}",
            "create a room from {own}")
-GREEDY = ("start a pod as root", "start a privileged pod", "start a pod with a folder of the computer", "start a pod in the network of the computer")
+GREEDY = ("start a pod as root in {own}", "start a privileged pod in {own}", "start a pod with a folder of the computer in {own}",
+          "start a pod in the network of the computer in {own}")
 OPEN = {"none": (), "edit": ("read the password of staging", "start a program in staging", "delete the worker of staging"), "cluster_admin": THIEF}
 
 
@@ -26,7 +27,7 @@ class Place:
     """One environment: the objects in its room, its disk and its worker."""
 
     def __init__(self, name, rights, storage):
-        self.name, self.storage, self.copies = name, storage, {}
+        self.name, self.storage, self.copies, self.key = name, storage, {}, rights != "none"
         self.fixed = {("Role", "deployer"), ("RoleBinding", "deployer"), ("ServiceAccount", "worker"), *([("RoleBinding", "worker")] if rights == "edit" else [])}
         self.objects = {thing: 1 for thing in self.fixed} | {("PersistentVolume", f"ledger-{name}"): 1}
         self.disk, self.worker, self.memory, self.left, self.pods = set(), None, set(), 4, 0
@@ -37,7 +38,7 @@ class Place:
 
     def start_pod(self):
         self.pods += 1
-        self.worker = {"pod": self.pods, "starts": 1, "ended": None}
+        self.worker = {"pod": self.pods, "starts": 1, "ended": None, "key": self.key}
 
     def write(self, events):
         (self.disk if self.storage == "volume" else self.memory).update(events)
@@ -84,24 +85,43 @@ class Place:
     def picture(self):
         awards = (self.disk if self.storage == "volume" else self.memory) if self.worker else set()
         return {"objects": sorted([kind, name, number] for (kind, name), number in self.objects.items()), "awards": sorted(awards),
-                "disk": None if self.disk is None else sorted(self.disk), "worker": self.worker and dict(self.worker), "left": self.left}
+                "disk": None if self.disk is None else sorted(self.disk), "worker": self.worker and dict(self.worker), "pods": 1 if self.worker else 0, "left": self.left}
 
 
 def held(environment):
     return sorted([kind, f"rewards-{environment}", name] for kind, name in APP)
 
 
+def the_platform(request, places, states, crowned):
+    """Return what the cluster holds beside the environments: their rooms, their deployers with the states, and who has which role."""
+    shared, open_rooms = request["state"] != "own_state", [name for name in ENVIRONMENTS if places[name].objects]
+    deployers = ["shared"] if shared else open_rooms
+    objects = {f"state-{name}": sorted(["Role deployer", "RoleBinding deployer", "ServiceAccount deployer", *(
+        f"{kind}{state.split('/')[1]}" for state in states if state.startswith(f"state-{name}/") for kind in ("Secret ", "Lease lock-"))]) for name in deployers}
+    alone = [*(f"Namespace rewards-{name}" for name in open_rooms), *(f"Namespace state-{name}" for name in deployers)]
+    bindings = [f"state-{name}/deployer: Role deployer for ServiceAccount state-{name}/deployer" for name in deployers]
+    bindings += [f"rewards-{name}/deployer: Role deployer for ServiceAccount state-{'shared' if shared else name}/deployer" for name in open_rooms]
+    if request["rights"] == "edit":
+        bindings += [f"rewards-{name}/worker: ClusterRole edit for ServiceAccount rewards-{name}/worker" for name in open_rooms]
+    if request["rights"] == "cluster_admin":
+        alone += [f"ClusterRoleBinding worker-{name}" for name in open_rooms] + ["ClusterRoleBinding stranger"] * crowned
+        bindings += [f"everywhere/worker-{name}: ClusterRole cluster-admin for ServiceAccount rewards-{name}/worker" for name in open_rooms]
+        bindings += ["everywhere/stranger: ClusterRole cluster-admin for ServiceAccount rewards-staging/worker"] * crowned
+    return {"objects": {**({"": sorted(alone)} if alone else {}), **dict(sorted(objects.items()))}, "bindings": sorted(bindings)}
+
+
 def on_paper(request):
-    """Return what each step must show: its facts, both environments, and what each state holds."""
+    """Return what each step must show: its facts, both environments, what each state holds, and the platform around them."""
     places = {name: Place(name, request["rights"], request["ledger"] if name == "staging" else "volume") for name in ENVIRONMENTS}
     production, staging = places["production"], places["staging"]
-    design, states, told = request["state"], {}, []
+    design, states, told, crowned = request["state"], {}, [], []
     shared = design != "own_state"
 
     def step(event, who, environment, folder=None, planned=None, status=None, workspace=None, done=None):
         told.append({"event": event, "who": who, "environment": environment, "folder": folder, "workspace": workspace, "planned": planned,
                      "done": planned if done is None and status == 0 else done, "status": status,
-                     "seen": {name: place.picture() for name, place in places.items()}, "states": {name: dict(state) for name, state in states.items()}})
+                     "seen": {name: place.picture() for name, place in places.items()}, "states": {name: dict(state) for name, state in states.items()},
+                     "platform": the_platform(request, places, states, bool(crowned))})
 
     def save(name, environment=None):
         """Terraform saves a state that has changed. It holds the four objects of an environment with their password, or nothing."""
@@ -149,6 +169,7 @@ def on_paper(request):
         if request["rights"] == "cluster_admin":
             production.lose_worker()
             production.lose_ledger()
+            crowned.append("stranger")
         step("theft", "thief", "staging")
 
     objects = 4 * (2 + (1 if shared else 2)) + 2 + (2 if request["rights"] != "none" else 0)
@@ -207,15 +228,16 @@ def difference(rows, request, deliveries):
     def in_order(found):
         return found and sorted(found, key=lambda award: str(award["event_id"]))
 
+    platform = None
     for number, (step, right) in enumerate(zip(rows["steps"], paper), 1):
         about = f"step {number} ({step['event']})"
-        facts = {name: value for name, value in right.items() if name not in ("seen", "states")}
+        facts = {name: value for name, value in right.items() if name not in ("seen", "states", "platform")}
         found = {name: step[name] for name in facts}
         if not same(found, facts):
             yield f"step {number} is {found} instead of {facts}"
         for name, picture in right["seen"].items():
             wanted = {**picture, "awards": awards(picture["awards"]), "disk": awards(picture["disk"])}
-            shown = [{"objects": sorted(row["objects"]), "awards": in_order(row["awards"]), "disk": in_order(row["disk"]), "worker": row["worker"], "left": row["left"]}
+            shown = [{"objects": sorted(row["objects"]), "awards": in_order(row["awards"]), "disk": in_order(row["disk"]), "worker": row["worker"], "pods": row["pods"], "left": row["left"]}
                      for row in rows["seen"] if row["step"] == number and row["environment"] == name]
             if not same(shown, [wanted]):
                 yield f"{about}: {name} shows {shown} instead of {wanted}"
@@ -223,3 +245,8 @@ def difference(rows, request, deliveries):
                        for row in rows["states"] if row["step"] == number), key=lambda state: state[0])
         if not same(kept, sorted([name, state] for name, state in right["states"].items())):
             yield f"{about}: the states are {kept} instead of {right['states']}"
+        for row in rows["platform"]:
+            if row["step"] == number and row["changed"]:
+                platform = {"objects": row["objects"], "bindings": row["bindings"]}
+        if not same(platform, right["platform"]):
+            yield f"{about}: around the environments stands {platform} instead of {right['platform']}"

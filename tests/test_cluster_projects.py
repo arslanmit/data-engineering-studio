@@ -45,6 +45,45 @@ resource "kubernetes_role_binding_v1" "second" {
   depends_on = [kubernetes_role_v1.rewards]
 }
 '''
+FOR_THE_DEPLOYER = '''  subject {
+    kind      = "ServiceAccount"
+    name      = "deployer"
+    namespace = kubernetes_namespace_v1.state[local.deployer_of[each.key]].metadata[0].name
+  }
+'''
+SHARED = '''  subject {
+    kind      = "ServiceAccount"
+    name      = "default"
+    namespace = "rewards-production"
+  }
+'''
+FOR_EVERYBODY = '''
+resource "kubernetes_cluster_role_v1" "everybody" {
+  metadata {
+    name = "everybody"
+  }
+  rule {
+    api_groups = [""]
+    resources  = ["secrets"]
+    verbs      = ["watch"]
+  }
+}
+
+resource "kubernetes_cluster_role_binding_v1" "everybody" {
+  metadata {
+    name = "everybody"
+  }
+  role_ref {
+    api_group = "rbac.authorization.k8s.io"
+    kind      = "ClusterRole"
+    name      = "everybody"
+  }
+  subject {
+    kind = "Group"
+    name = "system:serviceaccounts"
+  }
+}
+'''
 DEPLOY = '''    resources  = ["deployments"]
     verbs      = ["get", "create", "patch", "delete"]
 '''
@@ -93,6 +132,13 @@ BROKEN = {
     "the key of staging opens a room of production": (PLATFORM, "# A disk belongs to the whole cluster", SECOND_KEY + "\n# A disk belongs to the whole cluster", DAY,
                                                       checks.nobody_opens_a_foreign_door),
     "a pod may run as root": (PLATFORM, ENFORCE, "", DAY, checks.nobody_opens_a_foreign_door),
+    "a pod may run as root in production only": (PLATFORM, '= "restricted" # The API', '= each.key == "staging" ? "restricted" : "privileged" # The API', DAY,
+                                                 checks.nobody_opens_a_foreign_door),
+    "an account of the other environment shares the rights of a deployer": (PLATFORM, FOR_THE_DEPLOYER, FOR_THE_DEPLOYER + SHARED, BUILD, checks.every_story_goes_as_predicted),
+    "every account of the cluster may watch all secrets": (PLATFORM, "# A disk belongs to the whole cluster", FOR_EVERYBODY + "\n# A disk belongs to the whole cluster", DAY,
+                                                           checks.rights_are_enough_and_none_is_spare),
+    "two workers write into one ledger": (REWARDS, "    replicas = 1\n", "    replicas = 2\n", BUILD, checks.every_story_goes_as_predicted),
+    "the worker of production holds a key": ("environments/production/main.tf", "  token       = var.token\n", "  token       = true\n", BUILD, checks.every_story_goes_as_predicted),
 }
 # Nobody can judge a story that does not come to its end, so the check has to stop and say why.
 STUCK = {

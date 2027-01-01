@@ -742,10 +742,10 @@ const LISTS = [['one_state', t('one for both', 'einer für beide', 'ikisi için 
 const LINES = {program: t('program', 'Programm', 'program'), password: t('password', 'Passwort', 'parola'), ledger: t('ledger', 'Journal', 'defter'), worker: t('worker', 'Worker', 'işleyici')};
 const ROOMS = {production: t('Production', 'Produktion', 'Production'), staging: t('Staging', 'Staging', 'Staging')};
 const lists = {
-  id: 'lists', recorded: true, source: 'recorded', note: t('Read from a real cluster, once before and once after somebody builds staging', 'Aus einem echten Cluster gelesen, einmal bevor und einmal nachdem jemand Staging baut', 'Gerçek bir kümeden okundu, biri staging ortamını kurmadan önce ve kurduktan sonra'),
-  ask: t('Terraform notes in a list, the state, what it has built. Production is running. Now somebody builds staging with the same code and the same state. What happens to production?',
-    'Terraform notiert in einer Liste, dem State, was es gebaut hat. Die Produktion läuft. Jetzt baut jemand Staging mit demselben Code und demselben State. Was passiert mit der Produktion?',
-    'Terraform kurduğu her şeyi state denen bir listeye yazar. Production çalışıyor. Şimdi biri aynı kod ve aynı state ile staging ortamını kuruyor. Production ortamına ne olur?'),
+  id: 'lists', recorded: true, source: 'recorded', note: t('Read twice from a real cluster', 'Zweimal aus einem echten Cluster gelesen', 'Gerçek bir kümeden iki kez okundu'),
+  ask: t('Terraform notes in a list, the state, what it has built. Production is running. Now somebody only changes the name in the code to staging and applies it with the same state. What happens to production?',
+    'Terraform notiert in einer Liste, dem State, was es gebaut hat. Die Produktion läuft. Jetzt ändert jemand im Code nur den Namen in Staging und wendet ihn mit demselben State an. Was passiert mit der Produktion?',
+    'Terraform kurduğu her şeyi state denen bir listeye yazar. Production çalışıyor. Şimdi biri kodda yalnızca ortamın adını staging yapıyor ve aynı state ile uyguluyor. Production ortamına ne olur?'),
   choices: [t('Nothing, staging has another name', 'Nichts, Staging hat einen anderen Namen', 'Hiçbir şey, staging ortamının adı başka'), t('Terraform removes it and builds staging in its place', 'Terraform entfernt sie und baut Staging an ihrer Stelle', 'Terraform onu siler ve yerine staging kurar'),
     t('Nothing, Terraform stops with an error', 'Nichts, Terraform bricht mit einem Fehler ab', 'Hiçbir şey, Terraform hata verip durur')], right: 1,
   start: {state: 'one_state', step: 0}, after: {step: 1}, play: {key: 'step', from: 0, to: 1, pace: 1300},

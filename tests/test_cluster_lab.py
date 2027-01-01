@@ -7,10 +7,12 @@ import contextlib
 import http.client
 import itertools
 import json
+import os
 import re
 import tarfile
 import tempfile
 import threading
+import time
 import types
 import unittest
 from datetime import timedelta
@@ -27,6 +29,7 @@ from tests.cluster_support import (
 )
 from tests.workspace_support import ROOT, complete, guest, wait_for
 from workspace_runner import container, runs
+from workspace_runner.lab import parameters_file
 from workspace_runner.manifest import canonical, digest, rows_digest
 from workspace_runner.store import Busy, Workspace
 
@@ -154,6 +157,15 @@ class LabTest(LabCase):
             for change in ({"rights": None}, {"ledger": "tape"}, {"restart": True}, {"teardown": "destroy "}):
                 with self.subTest(change=change), self.assertRaises(ValueError):
                     self.lab.run({**REQUEST, **change})
+
+    def test_a_value_that_the_user_has_stored_by_hand_can_run(self):
+        project, asked = self.lab._project("rewards-cluster"), []
+        project.write("parameters.json", parameters_file(**{**json.loads(project.files()["parameters.json"]), "incident": "restart", "ledger": "mine"}))
+        with self.playing(lambda store_id, run_id, payload, *_: asked.append(json.loads(payload)["parameters"]["ledger"]) or container.Outcome("exited", 1)):
+            self.lab.run({**REQUEST, "incident": "restart", "ledger": "mine"})
+            self.assertEqual(asked, ["mine"])
+            with self.assertRaises(ValueError):
+                self.lab.run({**REQUEST, "incident": "restart", "ledger": "yours"})
 
     def test_a_value_of_another_incident_does_not_matter(self):
         with self.playing():
@@ -292,6 +304,16 @@ class RunnerTest(LabCase):
                 published = canonical(self.project.snapshot()[2]) + log
                 for word in (*words, opened[-1].desk_address):
                     self.assertNotIn(word, published)
+
+    def test_a_password_that_a_changed_project_prints_is_covered(self):
+        """Terraform may name it in an error, and a project may even make a name of it. It must reach neither the rows nor the log."""
+        with pretended() as opened, patch("cluster.story.brief", lambda said: f"Error: {opened[-1].sources['staging']['password']}!" if opened[-1].sources else said):
+            attempt = self.attempt()
+            password = opened[-1].sources["staging"]["password"]
+        published = canonical(self.project.snapshot()[2]) + attempt["log"]
+        self.assertEqual(attempt["manifest"]["status"], "succeeded", attempt["log"])
+        self.assertNotIn(password, published)
+        self.assertIn("Error: (secret)!", published)
 
     def test_a_run_that_is_cancelled_before_its_start_opens_no_cluster(self):
         with pretended() as opened:
@@ -538,6 +560,17 @@ class MachineTest(unittest.TestCase):
             docker.plan(fail=[{"when": words, "say": "Cannot connect to the Docker daemon"}])
             self.assertIsNone(machine.sweep("store", {"run-5"}))
 
+    def test_a_cluster_that_is_older_than_it_can_live_is_buried_whoever_made_it(self):
+        """The host of the check can be killed, and its workspace is gone then. Nobody else would look for such a cluster."""
+        docker = ScriptedDocker(self)
+        others, now = self.neighbours(docker), int(time.time())
+        for name, began in (("old", now - machine.LIFETIME - 120), ("young", now - machine.LIFETIME)):
+            for kind, part in (("container", "-node"), ("container", "-desk"), ("network", "")):
+                docker.put(kind, f"studio-cluster-{name}{part}", studio_cluster_began=str(began))
+        machine.bury()
+        self.assertEqual(docker.exists(), sorted([*others, *(f"studio-cluster-young{part}" for part in ("", "-desk", "-node"))]))
+        self.assertTrue(all("--volumes" in call for call in docker.calls("rm") if call[0] == "rm"))
+
     def test_a_desk_that_dies_or_refuses_is_named_at_once(self):
         docker = ScriptedDocker(self, deadly="states", answers={"everything": {"problem": "ValueError: /apis answered 500"}})
         one = Machine("store", "run-23").open()
@@ -612,8 +645,13 @@ class ArchiveTest(unittest.TestCase):
 
     def test_an_image_that_cannot_be_saved_leaves_no_archive(self):
         docker = ScriptedDocker(self, fail=[{"when": ["save", "pause"], "say": "no space left on device"}])
+        old, young = (machine.scratch() / f"images-0123456789ab.{number}.part" for number in (1, 2))  # Other processes have begun them.
+        for draft in (old, young):
+            draft.write_text("half")
+        os.utime(old, (0, 0))
         with self.assertRaisesRegex(Broken, "no space left"):
             machine.archive()
+        self.assertEqual([*machine.scratch().iterdir()], [young])
         docker.plan()
         with tarfile.open(machine.archive()) as whole:
             self.assertEqual(len(json.load(whole.extractfile("index.json"))["manifests"]), 2)
@@ -748,7 +786,7 @@ class JudgeTest(unittest.TestCase):
                 ("an additional object after the teardown", teardown, lambda rows, end: end["staging"]["objects"].append(["Service", "worker", 1]), "rest"),
                 ("a new empty disk after the teardown", teardown, lambda rows, end: end["staging"].update(
                     objects=[*end["staging"]["objects"], ["PersistentVolume", "ledger-staging", 2]], disk=[]), "clean"),
-                ("no doors at all", theft, lambda rows, end: rows.pop("doors"), "nothing"),
+                ("no doors at all", theft, lambda rows, end: rows.pop("doors"), "other"),
                 ("a door that did not answer", theft, lambda rows, end: rows["doors"][0].update(status=0), "nothing")):
             with self.subTest(project=name):
                 self.assertEqual(change(request, edit)["found"], found)
@@ -803,7 +841,7 @@ class EvidenceTest(unittest.TestCase):
         if value is None or isinstance(value, bool):
             place[last] = not value
         else:
-            place[last] = value + (1 if isinstance(value, int) else "0" if isinstance(value, str) else ["x"])
+            place[last] = {**value, "x": []} if isinstance(value, dict) else value + (1 if isinstance(value, int) else "0" if isinstance(value, str) else ["x"])
         return found
 
     def test_every_edit_of_a_sealed_field_is_refused(self):
