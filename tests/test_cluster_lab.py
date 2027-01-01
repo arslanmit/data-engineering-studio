@@ -627,6 +627,13 @@ class MachineTest(unittest.TestCase):
         docker.put("container", "studio-cluster-old-node", studio_cluster_began="1")
         machine.bury()
 
+    def test_a_cluster_that_does_not_start_says_why(self):
+        ScriptedDocker(self)
+        said = types.SimpleNamespace(stdout="level=fatal msg=\"no space left on device\"\n")
+        with patch.object(Machine, "start_talking", side_effect=Broken("The cluster did not get ready.")), patch("cluster.machine.subprocess.run", return_value=said):
+            with self.assertRaisesRegex(Broken, "(?s)did not get ready. It said last:.*no space left"):
+                Machine("store", "run").wait_for_api()
+
     def test_a_desk_that_dies_or_refuses_is_named_at_once(self):
         docker = ScriptedDocker(self, deadly="states", answers={"everything": {"problem": "ValueError: /apis answered 500"}})
         one = Machine("store", "run-23").open()

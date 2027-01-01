@@ -32,6 +32,7 @@ WORKER_NAME = "studio.local/worker:1"
 IMAGES = {WORKER_NAME: WORKER, "docker.io/rancher/mirrored-pause:3.6": PAUSE}  # What the cluster needs, under the names that it knows.
 NODE_MB, DESK_MB = 640, 320
 TICK = 0.1
+START_SECONDS = 180
 LIFETIME = 900  # A cluster ends itself after these seconds, also if nobody is left who could remove it.
 BEGAN = "studio.cluster.began"  # Each part of a cluster says when it was made, so anybody can tell a dead one.
 AUDIT = {"apiVersion": "audit.k8s.io/v1", "kind": "Policy", "omitStages": ["RequestReceived"], "rules": [
@@ -211,12 +212,23 @@ class Machine:
         self._result(ready, 30)
 
     def wait_for_api(self):
-        config = self.until(lambda: self.sh("cat /etc/rancher/k3s/k3s.yaml", check=False), 60, "The cluster wrote no keys.")
+        """A start takes ten seconds here, and more than a minute on a bad day. If it fails, the cluster itself has to say why."""
+        try:
+            self.start_talking()
+        except Broken as error:
+            with contextlib.suppress(OSError, subprocess.SubprocessError):
+                said = subprocess.run(["docker", "logs", "--tail", "3", self.node], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                      encoding="utf-8", errors="replace", timeout=20, start_new_session=True).stdout
+                error = f"{error} It said last:\n{said[-1500:]}"
+            raise Broken(error) from None
+
+    def start_talking(self):
+        config = self.until(lambda: self.sh("cat /etc/rancher/k3s/k3s.yaml", check=False), START_SECONDS, "The cluster wrote no keys.")
         read = {line.split(":")[0].strip(): line.split(":", 1)[1].strip() for line in config.splitlines() if "-data:" in line}
         self.admin = {name: base64.b64decode(read[f"{field}-data"]).decode() for name, field in (
             ("ca", "certificate-authority"), ("cert", "client-certificate"), ("key", "client-key"))}
         self.ask("keys", **self.admin, name=self.agent)
-        self.until(lambda: self.api("GET", "/readyz")["status"] in (200, 0) and self.node_is_ready(), 60, "The cluster did not get ready.")
+        self.until(lambda: self.api("GET", "/readyz")["status"] in (200, 0) and self.node_is_ready(), START_SECONDS, "The cluster did not get ready.")
 
     def node_is_ready(self):
         found = self.api("GET", "/api/v1/nodes/cluster")
