@@ -508,7 +508,7 @@ class CommandTest(RecordedCase):
 
     def run_it(self, target, **stand_ins):
         out, err = io.StringIO(), io.StringIO()
-        with (patch.object(acceptance, "record", **stand_ins), patch.object(cluster_runner, "images"),
+        with (patch.object(acceptance, "record", **stand_ins), patch.object(acceptance, "bury"), patch.object(cluster_runner, "images"),
               patch.object(sys, "argv", ["acceptance", "--output", str(target)]), patch.object(acceptance.runs, "identity", lambda: {"revision": "1" * 40}),
               contextlib.redirect_stdout(out), contextlib.redirect_stderr(err)):
             try:
