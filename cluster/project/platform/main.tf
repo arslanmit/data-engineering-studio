@@ -1,4 +1,4 @@
-# What the administrator of the cluster prepares for each environment: two rooms, one key and one disk. No program runs yet.
+# What the administrator of the cluster prepares for each environment: three rooms, one key and one disk. No program runs yet.
 
 terraform {
   required_providers {
@@ -40,6 +40,13 @@ resource "kubernetes_namespace_v1" "state" {
   }
 }
 
+resource "kubernetes_namespace_v1" "deployer" {
+  for_each = var.deployers
+  metadata {
+    name = "deployer-${each.key}"
+  }
+}
+
 resource "kubernetes_service_account_v1" "worker" {
   for_each = local.environments
   metadata {
@@ -48,12 +55,13 @@ resource "kubernetes_service_account_v1" "worker" {
   }
 }
 
-# The deployer lives beside its state. A pod can use each account of its own room, so nobody may start one here.
+# The deployer lives in a room of its own and may do nothing there. Whoever can write a secret or start a pod in a room
+# can use each of its accounts, and with a secret even by a key that never ends.
 resource "kubernetes_service_account_v1" "deployer" {
   for_each = var.deployers
   metadata {
     name      = "deployer"
-    namespace = kubernetes_namespace_v1.state[each.key].metadata[0].name
+    namespace = kubernetes_namespace_v1.deployer[each.key].metadata[0].name
   }
 }
 
@@ -112,7 +120,7 @@ resource "kubernetes_role_binding_v1" "state" {
   subject {
     kind      = "ServiceAccount"
     name      = "deployer"
-    namespace = kubernetes_namespace_v1.state[each.key].metadata[0].name
+    namespace = kubernetes_namespace_v1.deployer[each.key].metadata[0].name
   }
 }
 
@@ -130,7 +138,7 @@ resource "kubernetes_role_binding_v1" "rewards" {
   subject {
     kind      = "ServiceAccount"
     name      = "deployer"
-    namespace = kubernetes_namespace_v1.state[local.deployer_of[each.key]].metadata[0].name
+    namespace = kubernetes_namespace_v1.deployer[local.deployer_of[each.key]].metadata[0].name
   }
 }
 

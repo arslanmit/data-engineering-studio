@@ -26,8 +26,8 @@ The page creates the project `rewards-cluster`. Edit its files in `.workspaces/p
 
 | Word | Meaning |
 | --- | --- |
-| Room | A namespace of Kubernetes. Each environment has two: `rewards-staging` holds what runs, and `state-staging` holds the state and the account of the deployer |
-| Deployer | The account that runs Terraform for one environment. Its key opens the two rooms of this environment only |
+| Room | A namespace of Kubernetes. Each environment has three: `rewards-staging` holds what runs, `state-staging` holds the state, and `deployer-staging` holds the account of the deployer |
+| Deployer | The account that runs Terraform for one environment. Its key opens the first two rooms of this environment only |
 | State | The list in which Terraform notes what it has built. It lies in the secret `tfstate-default-rewards`, and a lease beside it is the lock |
 | Worker | One pod that runs [`main.py`](project/main.py). It takes a delivery, writes the award into the ledger, and confirms the delivery only then |
 | Ledger | The folder `/tmp/ledger` with one file of JSON for each award. The name of a file is the ID of the event, so the same event twice is one award |
@@ -77,9 +77,11 @@ A right is a verb for a kind of object in one room. A deployer has 22 of them, a
 | `state-*` | secrets, which hold the state | get, list, create, update |
 | | leases, which are the lock | get, create, update |
 
-Nobody has guessed this list. The API server writes each request into an audit log, and the check compares it with the rights that the API grants to each key in every room of the cluster. In a day each deployer builds, changes and destroys its environment. Each right must be used, and no request may be refused. What everybody may do in an empty cluster does not count, and the check asks for that before the platform is built. It also reads each binding that is new or has changed, with the accounts that it serves, so nobody else can share the rights of a deployer. A kind of object that you add later needs a new right from the administrator.
+Nobody has guessed this list. The API server writes each request into an audit log, and the check compares it with the rights that the API grants to each key in every room of the cluster. In a day each deployer builds, changes and destroys its environment. Each right must be used, and no request may be refused. What everybody may do in an empty cluster does not count, and the check asks for that before the platform is built. It also reads each binding that is new or has changed, with the accounts that it serves, so nobody else can share the rights of a deployer. A kind of object that you add later needs a new right from the administrator. A right that counts for one name only is stricter than the table. It passes as well, as long as somebody uses it for this name.
 
-The state has a room of its own because Terraform finds it with a list of secrets, by a label. Kubernetes can limit a right to one name, but not for such a list. So whoever may list the state may read every secret of the room. The account of the deployer lives there as well. A pod can use every account of its own room, so nobody may start a pod in this one. The state holds the password of its environment in plain text.
+The state has a room of its own because Terraform finds it with a list of secrets, by a label. Kubernetes can limit a right to one name, but not for such a list. So whoever may list the state may read every secret of the room. The state holds the password of its environment in plain text.
+
+The account of the deployer has a room of its own, too, and may do nothing there. Kubernetes writes a key that never ends into each secret of the type `kubernetes.io/service-account-token`, for any account of the same room. A pod can use every account of its room as well. A deployer that lived beside its state could therefore turn a stolen key, which ends after an hour, into one for ever. Now only the administrator can write a secret or start a pod where the deployer lives.
 
 ## What the guarantee needs
 
@@ -109,10 +111,11 @@ Nothing in them depends on chance or on the clock, so two runs with the same cho
 The check never asks Terraform whether something worked. It has other witnesses:
 
 - The API of the cluster lists every object of every kind after each step.
-- [`paper.py`](paper.py) says what each step of each story must show. It is written from the tables above and from a few numbers that follow from the project: the platform has 18 objects, 14 if both environments share a deployer, and two more if the worker gets rights. An environment has four, and a new program with a new password changes three of them. When its rooms close, eight objects of the platform go, because the disk has gone with its claim. A worker that lost its computer reports the exit status 255. With workspaces, Terraform also keeps an empty state that nobody uses.
+- [`paper.py`](paper.py) says what each step of each story must show. It is written from the tables above and from a few numbers that follow from the project: the platform has 20 objects, 15 if both environments share a deployer, and two more if the worker gets rights. An environment has four, and a new program with a new password changes three of them. When its rooms close, nine objects of the platform go, because the disk has gone with its claim. A worker that lost its computer reports the exit status 255. With workspaces, Terraform also keeps an empty state that nobody uses.
 - The ledger is read twice: through the worker, and in the folder on the disk.
 - The audit log of the API names every request of a deployer or a worker. The questions of the director carry a name of their own and do not count.
-- Every key tries 14 doors that it must not open, among them the state, the password and the ledger of the other environment, and more power at home. The administrator tries the same doors and must get through, so a refusal is no accident of a wrong address. Whatever would change something is a rehearsal (`dryRun`). Nobody, not even the administrator, may start a pod as root or with a folder of the computer in one of the two rooms of the workers.
+- Every key tries 15 doors that it must not open, among them the state, the password and the ledger of the other environment, more power at home, and a key that never ends. The administrator tries the same doors and must get through, so a refusal is no accident of a wrong address. Whatever would change something is a rehearsal (`dryRun`). Nobody, not even the administrator, may start a pod as root or with a folder of the computer in one of the two rooms of the workers.
+- The worker must not hold a key, whoever has given it. The check looks into each variable, secret and config map that its pod gets, and asks the API whether a key in them is one of its own. The thief looks for one from the inside, in the variables and in every mounted file.
 - Docker lists its containers, networks and disks after each cluster.
 
 The tests break the project in real clusters, and the matching check has to notice. They also build the same environments in other correct ways, and every check must still pass. Without Docker, they break the recorded rows and play the stories in a pretended cluster.
@@ -146,8 +149,8 @@ The page shows its evidence beside this source, so a test and the site build rej
 - The cluster has one computer. Nothing here says how several of them share the work, or what a cluster does when one of them is lost for good.
 - The networks of the two environments are not separated. The workers open no port, but a program in one room could reach one in the other.
 - The deployer can change its own state and everything that it has built. Rights do not protect an environment from its own key.
-- A deployer may create and read secrets in its two rooms. Kubernetes turns a secret of the type `kubernetes.io/service-account-token` into a key that never ends, for the worker or for the deployer itself. So whoever steals the key of a deployer can keep it for longer than an hour. It still opens nothing of the other environment. An admission policy could forbid this type.
-- `key` in `seen` and the thief know only the key that Kubernetes itself lays into a pod. They do not see one that a project hands to its worker in a secret or in the environment.
+- A deployer writes secrets and starts programs in the room of its worker. So it can use the account of the worker, also with a key that never ends. In the safe design this account may do nothing.
+- The check knows a key by its form. It does not see one that a project cuts into pieces or encrypts.
 - Kubernetes keeps a secret readable for everybody with the right to read it. Nothing here encrypts the state or the passwords.
 - The rights fit this project and these versions of Terraform and of its provider. Another version may ask for more or less.
 - One worker for each environment and four deliveries are enough to show a loss. They say nothing about speed.
@@ -156,5 +159,5 @@ The page shows its evidence beside this source, so a test and the site build rej
 - The power cut ends every process of the cluster, but the machine of Docker goes on. So it does not show what a real disk loses that was not written yet.
 - A cluster that nobody removes, because the host was killed, stops by itself 15 minutes after its start. Every run of the page or of the check looks for such clusters and removes those that are more than 16 minutes old, whoever had started them.
 - The check counts from a cluster that has been quiet for five seconds. An object that Kubernetes makes for itself later would count as one of the project.
-- The check expects exactly the objects of the tables above. An additional one counts as a difference, even if it does no harm. So do other names for the rooms, the state or the objects, and rights that are limited to single names, although they are stricter.
+- The check expects exactly the objects of the tables above. An additional one counts as a difference, even if it does no harm. So do other names for the rooms, the state or the objects.
 - The checks try many cases, but not all. A project that treats other cases in another way passes.

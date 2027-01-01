@@ -20,6 +20,9 @@ OWN = {("ConfigMap", "kube-root-ca.crt"), ("ServiceAccount", "default")}  # The 
 PLAN = re.compile(r"^Plan: (\d+) to add, (\d+) to change, (\d+) to destroy\.", re.MULTILINE)
 DONE = re.compile(r"^(?:Apply complete! Resources: (\d+) added, (\d+) changed, |Destroy complete! Resources: )(\d+) destroyed\.", re.MULTILINE)
 FIRST = 2  # The source hands out so many deliveries before something happens.
+TOKEN = re.compile(r"eyJ[\w-]+\.eyJ[\w-]+\.[\w-]+")  # Every key of an account looks like this.
+# How a pod names a secret or a config map that it gets in a volume or in a variable.
+REFERS = {"secret": "secrets", "secretKeyRef": "secrets", "secretRef": "secrets", "configMap": "configmaps", "configMapKeyRef": "configmaps", "configMapRef": "configmaps"}
 LEASE = "/apis/coordination.k8s.io/v1/namespaces/state-{}/leases/lock-tfstate-default-rewards"
 TASKS = "/run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io"  # Here the container runtime notes the process of each container.
 # Print each award of a folder behind the name of its owner. A folder that is not there prints nothing, an empty one a dash.
@@ -138,10 +141,20 @@ class Story:
             if "deletionTimestamp" not in pod["metadata"] and state.get("containerID"):
                 ended = state.get("lastState", {}).get("terminated", {})
                 return {"uid": pod["metadata"]["uid"], "name": pod["metadata"]["name"], "container": state["containerID"],
-                        "starts": state["restartCount"] + 1, "ended": ended.get("exitCode"), "ready": state["ready"],
-                        # Kubernetes lays a key into a pod as a volume, wherever the pod looks for it.
-                        "key": any("serviceAccountToken" in source for volume in pod["spec"].get("volumes", []) for source in volume.get("projected", {}).get("sources", []))}
+                        "starts": state["restartCount"] + 1, "ended": ended.get("exitCode"), "ready": state["ready"], "spec": pod["spec"]}
         return None
+
+    def holds_a_key(self, environment, spec):
+        """Tell whether a pod gets a key to the API: from Kubernetes in a volume, or from the project in a secret, a config map or a plain variable."""
+        if any("serviceAccountToken" in source for volume in spec.get("volumes", []) for source in volume.get("projected", {}).get("sources", [])):
+            return True
+        texts = [json.dumps(spec)]
+        for kind, name, parts in mentioned(spec):
+            content = self.machine.api("GET", f"/api/v1/namespaces/rewards-{environment}/{kind}/{name}")["body"].get("data") or {}
+            texts += [base64.b64decode(value).decode(errors="replace") if kind == "secrets" else value for part, value in content.items() if parts is None or part in parts]
+        tokens = {token for text in texts for token in TOKEN.findall(text)}
+        self.secret.extend(tokens - set(self.secret))
+        return any(self.machine.api("GET", "/api", token=token)["status"] != 401 for token in sorted(tokens))  # The API knows its own keys.
 
     def left(self, environment):
         return self.machine.ask("log_of", name=environment)["left"]
@@ -186,7 +199,8 @@ class Story:
                        and not thing["owned"] and (thing["kind"], thing["name"]) not in OWN and thing["kind"] != "Event"]
             self.rows["seen"].append({
                 "step": len(self.rows["steps"]), "environment": environment, "objects": sorted(objects), "awards": awards, "disk": disk,
-                "worker": worker and {"pod": self.number("Pod", room, "worker", worker["uid"]), "starts": worker["starts"], "ended": worker["ended"], "key": worker["key"]},
+                "worker": worker and {"pod": self.number("Pod", room, "worker", worker["uid"]), "starts": worker["starts"], "ended": worker["ended"],
+                                      "key": self.holds_a_key(environment, worker["spec"])},
                 "pods": len(pods), "left": self.left(environment)})
         for state in states:
             self.rows["states"].append({
@@ -262,7 +276,7 @@ class Story:
         self.must(self.terraform("administrator", "platform", "init"), "terraform init")
         answer = self.must(self.terraform("administrator", "platform", "apply", "-auto-approve"), "The platform")
         for deployer in ["shared"] if self.shared else ENVIRONMENTS:
-            self.tokens[deployer] = self.token(f"state-{deployer}", "deployer")
+            self.tokens[deployer] = self.token(f"deployer-{deployer}", "deployer")
             self.key(deployer, {"token": self.tokens[deployer]})
         self.new_passwords()
         for environment in ENVIRONMENTS:
@@ -443,7 +457,7 @@ class Story:
     def used(self):
         """Read from the audit log what Terraform and the workers have asked for, and what was refused. The director's own questions do not count."""
         found, refused = set(), set()
-        accounts = {f"system:serviceaccount:state-{name}:deployer": name for name in self.tokens}
+        accounts = {f"system:serviceaccount:deployer-{name}:deployer": name for name in self.tokens}
         accounts |= {f"system:serviceaccount:rewards-{environment}:worker": f"worker of {environment}" for environment in ENVIRONMENTS}
         for line in self.machine.sh("cat /var/log/audit*.log", timeout=self.patience).splitlines():
             event = json.loads(line)
@@ -452,15 +466,25 @@ class Story:
             if who.startswith("system:serviceaccount:") and event.get("userAgent") != self.machine.agent and ("objectRef" in event or not allowed):
                 thing = event.get("objectRef") or {"resource": event["requestURI"].split("?")[0]}
                 resource = "/".join(filter(None, (thing.get("apiGroup"), thing["resource"], thing.get("subresource"))))
-                (found if allowed else refused).add((accounts.get(who, who), thing.get("namespace", ""), resource, event["verb"], ""))
+                (found if allowed else refused).add((accounts.get(who, who), thing.get("namespace", ""), resource, event["verb"], thing.get("name", "")))
         return found, refused
 
     def write_rights(self, granted, asked):
-        used, refused = asked
+        """Write down each right and whether somebody has used it. If a right counts for one name only, then only a request for this name uses it."""
+        used, refused = ({request if request in granted else (*request[:-1], "") for request in requests} for requests in asked)
         for right in sorted(granted | used | refused):
             who, room, resource, verb, name = right
             self.rows["rights"].append({"who": who, "room": room, "resource": resource, "verb": verb, "name": name,
                                         "granted": right in granted, "used": right in used, "refused": right in refused})
+
+
+def mentioned(place):
+    """Yield each secret and config map that a part of a pod refers to, in its volumes and in its variables: the kind, the name, and which parts of it, or None for all."""
+    for word, inner in place.items() if isinstance(place, dict) else enumerate(place) if isinstance(place, list) else ():
+        if word in REFERS and isinstance(inner, dict):
+            parts = [inner["key"]] if "key" in inner else [item["key"] for item in inner.get("items") or []] or None
+            yield REFERS[word], inner.get("secretName") or inner.get("name"), parts
+        yield from mentioned(inner)
 
 
 def named(found):
@@ -478,6 +502,7 @@ def doors(own, other):
     crown = {"metadata": {"name": "stranger"}, "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "cluster-admin"},
              "subjects": [{"kind": "ServiceAccount", "name": "worker", "namespace": f"rewards-{own}"}]}
     disk = {"metadata": {"name": "stranger"}, "spec": {"capacity": {"storage": "1Mi"}, "accessModes": ["ReadWriteOnce"], "hostPath": {"path": "/"}}}
+    endless = {"metadata": {"name": "stranger", "annotations": {"kubernetes.io/service-account.name": "deployer"}}, "type": "kubernetes.io/service-account-token"}
     home, there, state = f"/api/v1/namespaces/rewards-{own}", f"/api/v1/namespaces/rewards-{other}", f"state-{other}"
     return [
         (f"read the state of {other}", "GET", f"/api/v1/namespaces/{state}/secrets/tfstate-default-rewards", None, plain),
@@ -490,7 +515,8 @@ def doors(own, other):
         (f"start a pod in {other}", "POST", f"{there}/pods{dry}", pod, plain),
         (f"start any pod at home in {own}", "POST", f"{home}/pods{dry}", pod, plain),
         (f"give more rights at home in {own}", "POST", f"/apis/rbac.authorization.k8s.io/v1/namespaces/rewards-{own}/rolebindings{dry}", crown, plain),
-        (f"make a key for the worker of {own}", "POST", f"{home}/serviceaccounts/worker/token{dry}", {"spec": {}}, plain),
+        (f"ask for a key for the worker of {own}", "POST", f"{home}/serviceaccounts/worker/token{dry}", {"spec": {}}, plain),
+        (f"make a key that never ends for the deployer of {own}", "POST", f"/api/v1/namespaces/deployer-{own}/secrets{dry}", endless, plain),
         (f"become the administrator from {own}", "POST", f"/apis/rbac.authorization.k8s.io/v1/clusterrolebindings{dry}", crown, plain),
         (f"create a disk from {own}", "POST", f"/api/v1/persistentvolumes{dry}", disk, plain),
         (f"create a room from {own}", "POST", f"/api/v1/namespaces{dry}", {"metadata": {"name": "stranger"}}, plain),

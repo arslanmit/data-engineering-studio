@@ -3,12 +3,15 @@
 No test needs Docker. Stories play in a pretended cluster, and the machine talks to a scripted client. See cluster_support.py.
 """
 
+import base64
 import contextlib
 import http.client
+import io
 import itertools
 import json
 import os
 import re
+import secrets
 import tarfile
 import tempfile
 import threading
@@ -94,12 +97,99 @@ class ProjectTest(unittest.TestCase):
             exec(self.files["thief.py"], thief)
         self.assertEqual(tuple(name for name, *_ in thief["DOORS"]), paper.THIEF)
         names = [name for own, other in (ENVIRONMENTS, ENVIRONMENTS[::-1]) for name, *_ in story.doors(own, other)] + [*story.greedy_pods()]
-        self.assertEqual((len(names), len(set(names))), (32, 32))
+        self.assertEqual((len(names), len(set(names))), (34, 34))
 
     def test_doors_that_would_change_something_are_a_rehearsal(self):
         for own, other in (ENVIRONMENTS, ENVIRONMENTS[::-1]):
             for name, method, path, *_ in story.doors(own, other):
                 self.assertEqual(method != "GET", path.endswith("?dryRun=All"), name)
+
+
+def a_key():
+    """Make up something that looks like the key of an account. It stands in no file, or a scanner would take it for a real one."""
+    return ".".join(base64.urlsafe_b64encode(part).decode().rstrip("=") for part in (
+        b'{"alg":"RS256"}', b'{"sub":"system:serviceaccount:rewards-staging:worker"}', secrets.token_bytes(24)))
+
+
+class KeyTest(unittest.TestCase):
+    """A worker that needs no key must not hold one, whoever has given it. Both the director and the thief look for it."""
+
+    def look(self, spec, known=True, **contents):
+        """Return what the director says about a pod, and what it will cover from now on."""
+        def api(method, path, token=None):
+            if path == "/api":
+                return {"status": 200 if known and token == self.key else 401, "body": {}}
+            kind, name = path.removeprefix("/api/v1/namespaces/rewards-staging/").split("/")
+            return {"status": 200, "body": {"data": contents[name]}} if (kind, name) in (("secrets", "source"), ("configmaps", "program")) and name in contents else {
+                "status": 404, "body": {}}
+
+        director = types.SimpleNamespace(machine=types.SimpleNamespace(api=api), secret=[])
+        return story.Story.holds_a_key(director, "staging", spec), director.secret
+
+    def setUp(self):
+        self.key = a_key()
+
+    def test_the_director_finds_a_key_in_every_place_where_a_pod_can_get_one(self):
+        hidden, plain = {"token": base64.b64encode(self.key.encode()).decode()}, {"main.py": f"KEY = '{self.key}'"}
+        variable = lambda **source: {"containers": [{"env": [{"name": "KEY", "valueFrom": source}]}]}
+        for name, spec, contents in (
+                ("a secret in a folder", {"volumes": [{"secret": {"secretName": "source"}}]}, {"source": hidden}),
+                ("a secret beside others in a folder", {"volumes": [{"projected": {"sources": [{"secret": {"name": "source"}}]}}]}, {"source": hidden}),
+                ("a config map in a folder", {"volumes": [{"configMap": {"name": "program"}}]}, {"program": plain}),
+                ("a variable from a secret", variable(secretKeyRef={"name": "source", "key": "token"}), {"source": hidden}),
+                ("a variable from a config map", variable(configMapKeyRef={"name": "program", "key": "main.py"}), {"program": plain}),
+                ("one file of a secret", {"volumes": [{"secret": {"secretName": "source", "items": [{"key": "token", "path": "x"}]}}]}, {"source": hidden}),
+                ("all variables from a secret", {"containers": [{"envFrom": [{"secretRef": {"name": "source"}}]}]}, {"source": hidden}),
+                ("a plain variable", {"containers": [{"env": [{"name": "KEY", "value": self.key}]}]}, {}),
+                ("a helper that starts first", {"initContainers": [{"command": ["login", f"--token={self.key}"]}]}, {})):
+            with self.subTest(name):
+                self.assertEqual(self.look(spec, **contents), (True, [self.key]))
+        self.assertEqual(self.look({"volumes": [{"projected": {"sources": [{"configMap": {"name": "kube-root-ca.crt"}}, {"serviceAccountToken": {"path": "token"}}]}}]}), (True, []))
+
+    def test_a_password_or_a_foreign_key_opens_nothing_in_this_cluster(self):
+        spec = {"volumes": [{"configMap": {"name": "program"}}, {"secret": {"secretName": "gone", "optional": True}}],
+                "containers": [{"env": [{"name": "PASSWORD", "valueFrom": {"secretKeyRef": {"name": "source", "key": "password"}}}]}]}
+        harmless = {"program": {"main.py": "print('eyJ')"}, "source": {"password": base64.b64encode(b"0123456789abcdef").decode()}}
+        self.assertEqual(self.look(spec, **harmless), (False, []))
+        beside = {**harmless, "source": {**harmless["source"], "token": base64.b64encode(self.key.encode()).decode()}}
+        self.assertEqual(self.look(spec, **beside), (False, []))  # The secret holds a key, but the pod gets only the password.
+        foreign = {**harmless, "source": {"password": base64.b64encode(self.key.encode()).decode()}}
+        self.assertEqual(self.look(spec, known=False, **foreign), (False, [self.key]))  # It still must not leave the cluster.
+
+    def test_the_thief_looks_into_the_variables_and_into_every_mounted_file(self):
+        thief, root = {"__name__": "thief"}, Path(self.enterContext(tempfile.TemporaryDirectory()))
+        with patch("sys.argv", ["thief.py", "an image"]):
+            exec(lab.project_files()["thief.py"], thief)
+        (root / "account/..2027").mkdir(parents=True)  # Kubernetes changes a whole folder at once by means of such links.
+        (root / "account/..2027/token").write_text(self.key)
+        (root / "account/..data").symlink_to("..2027")
+        (root / "account/token").symlink_to("..data/token")
+        (root / "ledger").mkdir()
+        (root / "ledger/A.json").write_text('{"event_id": "A"}')
+        (root / "one").write_text(self.key + "\n")
+        (root / "hosts").write_text("127.0.0.1 localhost")
+
+        def finds(*places, **variables):
+            mounts = root / "mounts"
+            mounts.write_text("".join(f"disk {place} ext4 rw 0 0\n" for place in ("/", "/proc", "/dev/shm", "/sys/firmware", *places)))
+            return thief["find_keys"](variables, mounts)
+
+        self.assertEqual([finds(root / "account"), finds(root / "ledger", root / "one"), finds(root / "hosts", KEY=f"Bearer {self.key}")], [[self.key]] * 3)
+        self.assertEqual(finds(root / "ledger", root / "hosts", root / "gone", PASSWORD="0123456789abcdef"), [])
+        # With several of them, the thief takes the one that this cluster knows. Without one, the API has to ask who is there.
+        foreign, tried = a_key(), []
+
+        def knock(method, path, body=None, key=None):
+            tried.append((path, key))
+            return 200 if key == self.key else 401
+
+        for keys, mine in (([foreign, self.key], self.key), ([foreign], None), ([], None)):
+            tried.clear()
+            with patch.dict(thief, {"find_keys": lambda keys=keys: keys, "knock": knock}), contextlib.redirect_stdout(io.StringIO()) as out:
+                thief["main"]()
+            rows = [json.loads(line) for line in out.getvalue().splitlines()]
+            self.assertEqual([(row["door"], row["key"]) for row in rows], [(door, mine is not None) for door in paper.THIEF])
+            self.assertEqual({key for path, key in tried if path != "/api"}, {mine})
 
 
 class LabCase(LocalCase):
@@ -336,6 +426,32 @@ class RunnerTest(LabCase):
         said = next(row["said"] for row in self.project.snapshot()[2]["steps"] if row["status"] == 1)
         self.assertEqual(attempt["manifest"]["status"], "succeeded", attempt["log"])
         self.assertNotIn(password[:5], said)
+
+    def test_a_key_that_the_project_hands_to_its_worker_is_shown_but_never_published(self):
+        key, real = a_key(), PretendedMachine.pod
+
+        def pod(self, environment):
+            found = real(self, environment)
+            self.keys[key] = (f"rewards-{environment}", "worker")
+            found["spec"]["containers"][0]["env"].append({"name": "KEY", "value": key})
+            return found
+
+        said = patch("cluster.story.brief", lambda text: f"Error: {key}" if "environment" in text else text.strip().splitlines()[-1])
+        with pretended(), patch.object(PretendedMachine, "pod", pod), said:
+            attempt = self.attempt()
+        rows = self.project.snapshot()[2]
+        self.assertEqual(attempt["manifest"]["status"], "succeeded", attempt["log"])
+        self.assertEqual({row["worker"]["key"] for row in rows["seen"] if row["worker"]}, {True})
+        self.assertNotIn(key, canonical(rows) + attempt["log"])
+
+    def test_a_right_for_one_name_is_used_by_requests_for_this_name_only(self):
+        who, rows = ("staging", "rewards-staging", "secrets"), {"rights": []}
+        granted = {(*who, "get", "source"), (*who, "patch", "source"), (*who, "create", ""), (*who, "delete", "")}
+        used = {(*who, "get", "source"), (*who, "patch", "other"), (*who, "create", ""), (*who, "delete", "source"), (*who, "delete", "other")}
+        story.Story.write_rights(types.SimpleNamespace(rows=rows), granted, (used, {(*who, "watch", "source")}))
+        found = {(row["verb"], row["name"]): (row["granted"], row["used"], row["refused"]) for row in rows["rights"]}
+        self.assertEqual(found, {("get", "source"): (True, True, False), ("patch", "source"): (True, False, False), ("patch", ""): (False, True, False),
+                                 ("create", ""): (True, True, False), ("delete", ""): (True, True, False), ("watch", ""): (False, False, True)})
 
     def test_a_binding_of_the_cluster_itself_that_gains_an_account_is_shown(self):
         real_open, real_change = PretendedMachine.open, PretendedMachine.change_platform

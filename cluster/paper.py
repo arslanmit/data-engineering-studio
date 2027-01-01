@@ -16,8 +16,8 @@ THIEF = ("read the password of staging", "read the state of staging", "read the 
 # The doors that a key of one environment must not open: those of the other one, and more power at home. Nobody at all may start the last pods.
 FOREIGN = ("read the state of {other}", "list the states of {other}", "change the state of {other}", "take the lock of {other}", "read the password of {other}",
            "change the worker of {other}", "delete the ledger of {other}", "start a pod in {other}", "start any pod at home in {own}",
-           "give more rights at home in {own}", "make a key for the worker of {own}", "become the administrator from {own}", "create a disk from {own}",
-           "create a room from {own}")
+           "give more rights at home in {own}", "ask for a key for the worker of {own}", "make a key that never ends for the deployer of {own}",
+           "become the administrator from {own}", "create a disk from {own}", "create a room from {own}")
 GREEDY = ("start a pod as root in {own}", "start a privileged pod in {own}", "start a pod with a folder of the computer in {own}",
           "start a pod in the network of the computer in {own}")
 OPEN = {"none": (), "edit": ("read the password of staging", "start a program in staging", "delete the worker of staging"), "cluster_admin": THIEF}
@@ -96,11 +96,12 @@ def the_platform(request, places, states, crowned):
     """Return what the cluster holds beside the environments: their rooms, their deployers with the states, and who has which role."""
     shared, open_rooms = request["state"] != "own_state", [name for name in ENVIRONMENTS if places[name].objects]
     deployers = ["shared"] if shared else open_rooms
-    objects = {f"state-{name}": sorted(["Role deployer", "RoleBinding deployer", "ServiceAccount deployer", *(
+    objects = {f"state-{name}": sorted(["Role deployer", "RoleBinding deployer", *(
         f"{kind}{state.split('/')[1]}" for state in states if state.startswith(f"state-{name}/") for kind in ("Secret ", "Lease lock-"))]) for name in deployers}
-    alone = [*(f"Namespace rewards-{name}" for name in open_rooms), *(f"Namespace state-{name}" for name in deployers)]
-    bindings = [f"state-{name}/deployer: Role deployer for ServiceAccount state-{name}/deployer" for name in deployers]
-    bindings += [f"rewards-{name}/deployer: Role deployer for ServiceAccount state-{'shared' if shared else name}/deployer" for name in open_rooms]
+    objects |= {f"deployer-{name}": ["ServiceAccount deployer"] for name in deployers}
+    alone = [*(f"Namespace rewards-{name}" for name in open_rooms), *(f"Namespace {kind}-{name}" for name in deployers for kind in ("state", "deployer"))]
+    bindings = [f"state-{name}/deployer: Role deployer for ServiceAccount deployer-{name}/deployer" for name in deployers]
+    bindings += [f"rewards-{name}/deployer: Role deployer for ServiceAccount deployer-{'shared' if shared else name}/deployer" for name in open_rooms]
     if request["rights"] == "edit":
         bindings += [f"rewards-{name}/worker: ClusterRole edit for ServiceAccount rewards-{name}/worker" for name in open_rooms]
     if request["rights"] == "cluster_admin":
@@ -172,7 +173,7 @@ def on_paper(request):
             crowned.append("stranger")
         step("theft", "thief", "staging")
 
-    objects = 4 * (2 + (1 if shared else 2)) + 2 + (2 if request["rights"] != "none" else 0)
+    objects = 5 * (2 + (1 if shared else 2)) + (2 if request["rights"] != "none" else 0)  # Five for each environment, and five for each deployer.
     step("platform", "administrator", None, "platform", [objects, 0, 0], 0)
     build("production")
     incident = request["incident"]
@@ -208,7 +209,7 @@ def on_paper(request):
         destroy(environment)
         places[environment].close()
         states.pop(state_of(environment))
-        step("close_rooms", "administrator", environment, "platform", [0, 0, 8], 0)
+        step("close_rooms", "administrator", environment, "platform", [0, 0, 9], 0)
     return told
 
 

@@ -107,7 +107,7 @@ class ClusterPage(LocalCase):
         self.choose(slip=True, incident="restart", ledger="empty_dir", restart="pod", prediction="kept")
         expect(page.locator("[name=slip]")).to_be_hidden()
         page.click("#run")
-        expect(page.locator("#told")).to_contain_text("Terraform adds 18 objects.", timeout=20_000)
+        expect(page.locator("#told")).to_contain_text("Terraform adds 20 objects.", timeout=20_000)
         # A decision of another incident goes along with its safe value.
         self.assertEqual(asked, [{"project": "rewards-cluster", "cancel_after_rows": 0, **SAFE, "incident": "restart", "ledger": "empty_dir", "restart": "pod"}])
         expect(page.locator("#step")).to_be_focused()

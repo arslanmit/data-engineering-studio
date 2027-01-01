@@ -36,9 +36,7 @@ START_SECONDS = 180
 LIFETIME = 900  # A cluster ends itself after these seconds, also if nobody is left who could remove it.
 BEGAN = "studio.cluster.began"  # Each part of a cluster says when it was made, so anybody can tell a dead one.
 AUDIT = {"apiVersion": "audit.k8s.io/v1", "kind": "Policy", "omitStages": ["RequestReceived"], "rules": [
-    {"level": "Metadata", "userGroups": ["system:serviceaccounts:state-production", "system:serviceaccounts:state-staging",
-                                         "system:serviceaccounts:state-shared", "system:serviceaccounts:rewards-production",
-                                         "system:serviceaccounts:rewards-staging"]},
+    {"level": "Metadata", "userGroups": [f"system:serviceaccounts:{kind}-{name}" for kind in ("deployer", "state", "rewards") for name in ("production", "staging", "shared")]},
     {"level": "Metadata", "users": ["system:anonymous"]}, {"level": "None"}]}
 # A stopped worker starts again after a second, and not after ten. This saves time and changes nothing else. A pod gets 64 processes.
 KUBELET = {"apiVersion": "kubelet.config.k8s.io/v1beta1", "kind": "KubeletConfiguration", "podPidsLimit": 64, "crashLoopBackOff": {"maxContainerRestartPeriod": "1s"}}

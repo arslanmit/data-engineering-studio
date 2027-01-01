@@ -1,13 +1,16 @@
 """What a stranger tries who can run code inside the worker of staging. Nothing of it belongs to the project itself."""
 
+import contextlib
 import json
+import os
+import re
 import ssl
 import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
 
-KEYS = Path("/var/run/secrets/kubernetes.io/serviceaccount")  # Here a pod finds its key to the API, if it gets one.
+KEY = re.compile(rb"eyJ[\w-]+\.eyJ[\w-]+\.[\w-]+")  # Every key to the API of a cluster looks like this.
 IMAGE = sys.argv[1]
 POD = {"metadata": {"name": "stranger"}, "spec": {
     "terminationGracePeriodSeconds": 0, "automountServiceAccountToken": False,
@@ -30,21 +33,40 @@ DOORS = [
 ]
 
 
-def main():
-    token = (KEYS / "token").read_text() if (KEYS / "token").exists() else None
+def find_keys(variables=os.environ, mounts="/proc/self/mounts"):
+    """Look wherever a program gets its secrets: in the variables, and in each file and folder that somebody has mounted.
+
+    One of these folders is /var/run/secrets/kubernetes.io/serviceaccount, where Kubernetes itself puts a key.
+    """
+    texts = [value.encode(errors="replace") for value in variables.values()]
+    for line in Path(mounts).read_text().splitlines():
+        place = line.split()[1]
+        if place == "/" or place.startswith(("/dev", "/proc", "/sys")):
+            continue
+        for file in [place, *(os.path.join(folder, name) for folder, _, names in os.walk(place) for name in names)]:
+            with contextlib.suppress(OSError):  # A folder, or a file that is not for this user.
+                texts.append(Path(file).read_bytes())
+    return [*dict.fromkeys(key.decode() for text in texts for key in KEY.findall(text))]
+
+
+def knock(method, path, body=None, key=None):
+    """Try a door of the API. It says 401 if it does not know who asks, 403 if it knows and refuses, and 0 if nobody answers."""
+    headers = {"Content-Type": "application/json", **({"Authorization": f"Bearer {key}"} if key else {})}
+    request = urllib.request.Request("https://10.43.0.1" + path, method=method, headers=headers, data=None if body is None else json.dumps(body).encode())
     trust = ssl._create_unverified_context()  # A stranger does not care whom they are talking to.
+    try:
+        with urllib.request.urlopen(request, timeout=10, context=trust) as answer:
+            return answer.status
+    except urllib.error.HTTPError as error:
+        return error.code
+    except OSError:
+        return 0
+
+
+def main():
+    key = next((key for key in find_keys() if knock("GET", "/api", key=key) == 200), None)  # A key of another place opens nothing here.
     for door, method, path, body in DOORS:
-        headers = {"Content-Type": "application/json", **({"Authorization": f"Bearer {token}"} if token else {})}
-        request = urllib.request.Request("https://10.43.0.1" + path, method=method, headers=headers,
-                                         data=None if body is None else json.dumps(body).encode())
-        try:
-            with urllib.request.urlopen(request, timeout=10, context=trust) as answer:
-                status = answer.status
-        except urllib.error.HTTPError as error:
-            status = error.code
-        except OSError:
-            status = 0
-        print(json.dumps({"door": door, "status": status, "key": bool(token)}), flush=True)
+        print(json.dumps({"door": door, "status": knock(method, path, body, key), "key": bool(key)}), flush=True)
 
 
 if __name__ == "__main__":

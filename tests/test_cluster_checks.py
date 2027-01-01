@@ -151,10 +151,13 @@ BROKEN = {
     "two workers on one ledger": (PREDICTED, OWN, lambda r: r["seen"][-1].update(pods=2)),
     "a worker of production with a key": (PREDICTED, OWN, lambda r: next(row for row in r["seen"] if row["worker"])["worker"].update(key=True)),
     "a right of the worker": (RIGHTS, DAY, lambda r: another(r, "rights", right(r), who="worker of staging")),
-    "a right for one name only": (RIGHTS, DAY, lambda r: right(r).update(name="program")),
+    "a right for a name that nobody uses": (RIGHTS, DAY, lambda r: another(r, "rights", right(r), name="note", used=False)),
+    "a right that stands in two rows": (RIGHTS, DAY, lambda r: another(r, "rights", right(r))),
 
     "a deployer who reads the state of the other one": (DOORS, DAY, lambda r: door(r, "read the state of production", "staging").update(status=200)),
     "a worker who starts a pod in the other room": (DOORS, DAY, lambda r: door(r, "start a pod in staging", "worker of production").update(status=201)),
+    "a deployer who makes a key that never ends": (DOORS, DAY, lambda r: door(
+        r, "make a key that never ends for the deployer of staging", "staging").update(status=201)),
     "a door that needs no key": (DOORS, DAY, lambda r: door(r, "take the lock of staging", "nobody").update(status=200)),
     "a door that asks for no key but refuses": (DOORS, DAY, lambda r: door(r, "take the lock of staging", "nobody").update(status=403)),
     "a door that does not exist": (DOORS, DAY, lambda r: door(r, "delete the ledger of production", "administrator").update(status=404)),
@@ -249,6 +252,7 @@ BROKEN = {
 UNSEEN = {
     ("steps", "said"): "the words of Terraform count only where it reports an error or a teardown",
     ("doors", "status"): "an open door may say 200 or 201",
+    ("rights", "name"): "a project may limit a right to a name, as long as somebody uses it",
     ("rest", "objects_before"): "it is only for the reader",
     ("cluster", "tools"): "validate_evidence compares it between the stories",
 }
@@ -408,6 +412,14 @@ class HarmlessTest(RecordedCase):
             rows[:] = others + thief
         self.each(shuffle)
 
+    def test_rights_that_count_for_single_names(self):
+        """They are stricter than those of the project. Kubernetes cannot limit a list or the creation of an object in this way."""
+        def limit(run):
+            for row in run["datasets"].get("rights", []):
+                if row["verb"] not in ("create", "list"):
+                    row["name"] = {"configmaps": "program", "secrets": "source"}.get(row["resource"], "worker")
+        self.each(limit)
+
     def test_awards_and_objects_of_a_state_in_another_order(self):
         def turn(run):
             for row in run["datasets"]["seen"]:
@@ -499,7 +511,7 @@ class PaperTest(unittest.TestCase):
     def test_the_numbers_in_the_text(self):
         stories, days = (acceptance.PLAN[part] for part in ("stories", "days"))
         self.assertEqual((len(stories), len(days), len(acceptance.CHECKS), len(paper.THIEF)), (21, 2, 12, 9))
-        for sentence in ("plays 23 stories", "prints 12 checks", "These are 21 stories", "opens all nine doors", "has 22 of them", "tries 14 doors"):
+        for sentence in ("plays 23 stories", "prints 12 checks", "These are 21 stories", "opens all nine doors", "has 22 of them", "tries 15 doors"):
             self.assertIn(sentence, self.readme)
 
 

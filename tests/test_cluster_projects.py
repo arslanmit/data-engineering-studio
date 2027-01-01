@@ -43,7 +43,7 @@ resource "kubernetes_role_binding_v1" "second" {
   subject {
     kind      = "ServiceAccount"
     name      = "deployer"
-    namespace = "state-staging"
+    namespace = "deployer-staging"
   }
   depends_on = [kubernetes_role_v1.rewards]
 }
@@ -51,7 +51,7 @@ resource "kubernetes_role_binding_v1" "second" {
 FOR_THE_DEPLOYER = '''  subject {
     kind      = "ServiceAccount"
     name      = "deployer"
-    namespace = kubernetes_namespace_v1.state[local.deployer_of[each.key]].metadata[0].name
+    namespace = kubernetes_namespace_v1.deployer[local.deployer_of[each.key]].metadata[0].name
   }
 '''
 SHARED = '''  subject {
@@ -87,6 +87,51 @@ resource "kubernetes_cluster_role_binding_v1" "everybody" {
   }
 }
 '''
+AT_HOME = '''
+resource "kubernetes_role_v1" "home" {
+  for_each = var.deployers
+  metadata {
+    name      = "home"
+    namespace = kubernetes_namespace_v1.deployer[each.key].metadata[0].name
+  }
+  rule {
+    api_groups = [""]
+    resources  = ["secrets"]
+    verbs      = ["create"]
+  }
+}
+
+resource "kubernetes_role_binding_v1" "home" {
+  for_each = var.deployers
+  metadata {
+    name      = "home"
+    namespace = kubernetes_namespace_v1.deployer[each.key].metadata[0].name
+  }
+  role_ref {
+    api_group = "rbac.authorization.k8s.io"
+    kind      = "Role"
+    name      = kubernetes_role_v1.home[each.key].metadata[0].name
+  }
+  subject {
+    kind      = "ServiceAccount"
+    name      = "deployer"
+    namespace = kubernetes_namespace_v1.deployer[each.key].metadata[0].name
+  }
+}
+'''
+# Whoever may write secrets in a room can make a key for each of its accounts. This project does it for its worker and hands the key over.
+ENDLESS = (REWARDS, 'resource "kubernetes_deployment_v1" "worker" {\n', '''resource "kubernetes_secret_v1" "key" {
+  type                           = "kubernetes.io/service-account-token"
+  wait_for_service_account_token = true
+  metadata {
+    name        = "key"
+    namespace   = local.namespace
+    annotations = { "kubernetes.io/service-account.name" = "worker" }
+  }
+}
+
+resource "kubernetes_deployment_v1" "worker" {
+''')
 DEPLOY = '''    resources  = ["deployments"]
     verbs      = ["get", "create", "patch", "delete"]
 '''
@@ -107,6 +152,7 @@ ON_DISK = '''        dynamic "volume" {
 READY = "    LEDGER.mkdir(parents=True, exist_ok=True)\n"
 
 # What is wrong, where, the text that goes and the one that comes, the stories that show it, and the check that must notice.
+# A list of such changes stands for a fault that needs more than one of them.
 BROKEN = {
     "staging's folder names production": (STAGING, '  environment = "staging"\n', '  environment = "production"\n', BUILD, checks.every_story_goes_as_predicted),
     "both environments share one folder of the disk": (PLATFORM, 'path = "/tmp/ledger/${each.key}"', 'path = "/tmp/ledger/production"', BUILD,
@@ -114,6 +160,32 @@ BROKEN = {
     "the worker counts deliveries and not events": (WORKER, 'write_down(found["delivery"])', 'write_down({**found["delivery"], "event_id": str(found["number"])})',
                                                     BUILD, checks.every_story_goes_as_predicted),
     "the worker gets a key that it does not need": (REWARDS, "= var.token # The provider would say true.", "= true", THEFT, checks.thief_reaches_what_the_worker_may),
+    "a variable of the worker holds a key that never ends": ([ENDLESS, (REWARDS, "          resources {\n            requests = { cpu", '''          env {
+            name = "KEY"
+            value_from {
+              secret_key_ref {
+                name = kubernetes_secret_v1.key.metadata[0].name
+                key  = "token"
+              }
+            }
+          }
+          resources {
+            requests = { cpu''')], THEFT, checks.thief_reaches_what_the_worker_may),
+    "a folder of the worker holds a key that never ends": ([ENDLESS, (REWARDS, '          volume_mount {\n            name       = "program"\n', '''          volume_mount {
+            name       = "key"
+            mount_path = "/opt/key"
+          }
+          volume_mount {
+            name       = "program"
+'''), (REWARDS, '        volume {\n          name = "program"\n', '''        volume {
+          name = "key"
+          secret {
+            secret_name = kubernetes_secret_v1.key.metadata[0].name
+          }
+        }
+        volume {
+          name = "program"
+''')], THEFT, checks.thief_reaches_what_the_worker_may),
     "the worker clears its ledger when it starts": (WORKER, READY, READY + "    for old in LEDGER.iterdir():\n        old.unlink()\n", KILLED,
                                                     checks.awards_survive_where_they_should),
     "the ledger lies in the pod and not on the disk": (REWARDS, ON_DISK, ON_DISK.replace('''            persistent_volume_claim {
@@ -135,6 +207,8 @@ BROKEN = {
                                     checks.nobody_opens_a_foreign_door),
     "the key of staging opens a room of production": (PLATFORM, "# A disk belongs to the whole cluster", SECOND_KEY + "\n# A disk belongs to the whole cluster", DAY,
                                                       checks.nobody_opens_a_foreign_door),
+    "the deployer may write secrets in the room in which it lives": (PLATFORM, "# A disk belongs to the whole cluster", AT_HOME + "\n# A disk belongs to the whole cluster", DAY,
+                                                                    checks.nobody_opens_a_foreign_door),
     "a pod may run as root": (PLATFORM, ENFORCE, "", DAY, checks.nobody_opens_a_foreign_door),
     "a pod may run as root in production only": (PLATFORM, '= "restricted" # The API', '= each.key == "staging" ? "restricted" : "privileged" # The API', DAY,
                                                  checks.nobody_opens_a_foreign_door),
@@ -149,23 +223,25 @@ STUCK = {
     "the worker asks for more than Kubernetes allows": (REWARDS, "            run_as_non_root            = true # The provider would say false here, and that beats the rule of the pod.\n",
                                                         "", BUILD, "did not come to rest"),
 }
-# The same environments, written in another way: rights one by one, other names inside Terraform, one more label, a patient worker with
-# more memory, awards over several lines, and a check of its health.
+# The same environments, written in another way: rights one by one and only for the names in use, other names inside Terraform, one more
+# label, a patient worker with more memory, awards over several lines, and a check of its health.
 HARMLESS = [
     (PLATFORM, '''    resources  = ["configmaps", "secrets"]
     verbs      = ["get", "create", "patch", "delete"]
 ''', '''    resources  = ["secrets", "configmaps"]
-    verbs      = ["delete", "create"]
+    verbs      = ["create"]
   }
   rule {
-    api_groups = [""]
-    resources  = ["configmaps"]
-    verbs      = ["patch", "get"]
+    api_groups     = [""]
+    resources      = ["configmaps"]
+    resource_names = ["program"]
+    verbs          = ["patch", "get", "delete"]
   }
   rule {
-    api_groups = [""]
-    resources  = ["secrets"]
-    verbs      = ["get", "patch"]
+    api_groups     = [""]
+    resources      = ["secrets"]
+    resource_names = ["source"]
+    verbs          = ["delete", "get", "patch"]
 '''),
     (PLATFORM, '      environment                          = each.key\n', '      environment                          = each.key\n      team                                 = "rewards"\n'),
     (REWARDS, 'resource "kubernetes_config_map_v1" "program" {', 'resource "kubernetes_config_map_v1" "code_of_the_worker" {'),
@@ -223,8 +299,9 @@ class BrokenProjects(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, reason):
                 play(changed((place, old, new)), plan, parallel=1)
             return
-        place, old, new, plan, check = BROKEN[name]
-        found = checks.assess(play(changed((place, old, new)), plan, parallel=1))
+        *change, plan, check = BROKEN[name]
+        changes = change[0] if isinstance(change[0], list) else [change]
+        found = checks.assess(play(changed(*changes), plan, parallel=1))
         self.assertTrue(found.get(check.__name__), f"{check.__name__} noticed nothing. Others: { {key: value[:1] for key, value in found.items() if value} }")
 
     def test_each_broken_project_is_noticed_by_its_check(self):

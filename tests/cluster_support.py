@@ -243,7 +243,7 @@ class PretendedMachine:
         if f"{folder}/state_override.tf" in self.files:  # A state on the computer of the operator, which is empty at first.
             return said("No changes. No objects need to be destroyed.\n\nDestroy complete! Resources: 0 destroyed.")
         if who != room.removeprefix("state-"):
-            return said(f'╷\n│ Error: secrets is forbidden: User "system:serviceaccount:state-{who}:deployer" cannot list resource "secrets" '
+            return said(f'╷\n│ Error: secrets is forbidden: User "system:serviceaccount:deployer-{who}:deployer" cannot list resource "secrets" '
                         f'in API group "" in the namespace "{room}"\n│\n╵', 1)
         self.note(who, room, "secrets", "list", "get")
         if arguments[0] == "workspace":
@@ -292,8 +292,9 @@ class PretendedMachine:
         chosen = [part.removeprefix("-var=deployers=") for part in arguments if part.startswith("-var=deployers=")]
         shared = self.files.get("desk/platform/deployers.auto.tfvars.json")
         self.deployers = json.loads(chosen[0]) if chosen else json.loads(shared)["deployers"] if shared else {name: [name] for name in ENVIRONMENTS}
-        wanted = [("Namespace", "", f"state-{deployer}") for deployer in self.deployers]
-        wanted += [(kind, f"state-{deployer}", "deployer") for deployer in self.deployers for kind in ("ServiceAccount", "Role", "RoleBinding")]
+        wanted = [("Namespace", "", f"{kind}-{deployer}") for deployer in self.deployers for kind in ("state", "deployer")]
+        wanted += [(kind, f"{room}-{deployer}", "deployer") for deployer in self.deployers for room, kind in (
+            ("deployer", "ServiceAccount"), ("state", "Role"), ("state", "RoleBinding"))]
         for environment in [place for places in self.deployers.values() for place in places]:
             room = f"rewards-{environment}"
             wanted += [("Namespace", "", room), ("ServiceAccount", room, "worker"), ("Role", room, "deployer"), ("RoleBinding", room, "deployer"),
@@ -309,7 +310,7 @@ class PretendedMachine:
             if kind.endswith("Binding"):
                 place = (room or name).partition("-")[2]
                 self.bind(kind, room, name, *(("ClusterRole", "edit" if room else "cluster-admin", f"rewards-{place}", "worker") if name.startswith("worker")
-                                              else ("Role", "deployer", f"state-{owner[place] if room.startswith('rewards') else place}", "deployer")))
+                                              else ("Role", "deployer", f"deployer-{owner[place] if room.startswith('rewards') else place}", "deployer")))
             if kind == "Namespace":  # The cluster puts two objects into each room by itself.
                 self.add("ServiceAccount", name, "default")
                 self.add("ConfigMap", name, "kube-root-ca.crt")
@@ -329,14 +330,17 @@ class PretendedMachine:
         kind = room.partition("-")[0]
         if account[1] == "worker":
             return self.edit and account[0] == room and not resource.startswith("rbac")
-        places = {f"state-{account[0].removeprefix('state-')}", *(f"rewards-{place}" for place in self.deployers.get(account[0].removeprefix("state-"), []))}
+        owner = account[0].removeprefix("deployer-")
+        places = {f"state-{owner}", *(f"rewards-{place}" for place in self.deployers.get(owner, []))}
         return room in places and (resource, verb) in self.rights.get(kind, set())
 
     def api(self, method, path, body=None, token=None, kind="application/json"):
         self.stop()
         self.asked.append(("api", {"method": method, "path": path}))
-        if token == "":
+        if token == "" or token is not None and token not in self.keys:
             return {"status": 401, "body": {}}
+        if path == "/api":  # Everybody with a key may ask this.
+            return {"status": 200, "body": {}}
         account, (place, _, query) = None if token is None else self.keys[token], path.partition("?")
         _, *parts = place.split("/")
         group, parts = ("", parts[2:]) if parts[0] == "api" else (parts[1], parts[3:]) if len(parts) > 3 else ("", parts)
@@ -382,25 +386,29 @@ class PretendedMachine:
             if kind != "Pod":
                 self.bindings[kind, room, body["metadata"]["name"]] = body
             return {"status": 201, "body": {}}
-        kind = {"apps/deployments": "Deployment", "persistentvolumeclaims": "PersistentVolumeClaim", "secrets": "Secret",
+        kind = {"apps/deployments": "Deployment", "persistentvolumeclaims": "PersistentVolumeClaim", "secrets": "Secret", "configmaps": "ConfigMap",
                 "coordination.k8s.io/leases": "Lease", "persistentvolumes": "PersistentVolume"}[resource]
         there = name is None or (kind, room, name) in self.things or (room, name.removeprefix("lock-")) in self.states  # A list is always there.
         if method == "DELETE" and there:
             self.remove(kind, room, name)
         about = {"spec": {"holderIdentity": "somebody" if self.locked == room else None, "persistentVolumeReclaimPolicy": "Delete"}} if there else {}
+        if there and name in ("program", "source") and environment in self.built:
+            facts = self.built[environment]
+            about["data"] = {"main.py": facts["program"]} if name == "program" else {"password": base64.b64encode(facts["password"].encode()).decode()}
         return {"status": 200 if there else 404, "body": about}
 
     def pod(self, environment):
         worker = self.workers[environment]
         last = {} if worker["ended"] is None else {"terminated": {"exitCode": worker["ended"]}}
-        volumes = [{"configMap": {}}, *([{"projected": {"sources": [{"configMap": {}}, {"serviceAccountToken": {}}]}}] if worker["token"] else [])]
-        return {"spec": {"volumes": volumes}, "metadata": {"uid": self.things["Pod", f"rewards-{environment}", worker["name"]]["uid"], "name": worker["name"]},
+        volumes = [{"configMap": {"name": "program"}}, *([{"projected": {"sources": [{"configMap": {"name": "kube-root-ca.crt"}}, {"serviceAccountToken": {}}]}}] if worker["token"] else [])]
+        password = {"name": "PASSWORD", "valueFrom": {"secretKeyRef": {"name": "source", "key": "password"}}}
+        return {"spec": {"volumes": volumes, "containers": [{"env": [password]}]}, "metadata": {"uid": self.things["Pod", f"rewards-{environment}", worker["name"]]["uid"], "name": worker["name"]},
                 "status": {"phase": "Running", "containerStatuses": [{"containerID": worker["container"], "restartCount": worker["starts"] - 1, "ready": True, "lastState": last}]}}
 
     def note(self, who, room, resource, *verbs):
         """Write a line for each request into the audit log, as the API does."""
         group, _, thing = {"deployments": "apps/deployments"}.get(resource, resource).rpartition("/")
-        self.audit += [{"user": {"username": f"system:serviceaccount:state-{who}:deployer"}, "verb": verb, "userAgent": "Terraform/1.17.3",
+        self.audit += [{"user": {"username": f"system:serviceaccount:deployer-{who}:deployer"}, "verb": verb, "userAgent": "Terraform/1.17.3",
                         "objectRef": {"namespace": room, "apiGroup": group, "resource": thing, "name": "any"},
                         "annotations": {"authorization.k8s.io/decision": "allow"}} for verb in verbs]
 
@@ -417,7 +425,7 @@ class PretendedMachine:
             self.start_again(next(name for name, worker in self.workers.items() if worker["container"].split("//")[1] in script), 137)
         elif script.startswith("cat /var/log/audit"):
             # Three lines that do not count: a question of the director, a refusal that it has asked for, and somebody without a name.
-            line = {"user": {"username": "system:serviceaccount:state-staging:deployer"}, "objectRef": {"namespace": "state-staging", "resource": "secrets"}}
+            line = {"user": {"username": "system:serviceaccount:deployer-staging:deployer"}, "objectRef": {"namespace": "state-staging", "resource": "secrets"}}
             others = [{**line, "verb": verb, "userAgent": agent, "annotations": {"authorization.k8s.io/decision": decision}} for verb, agent, decision in (
                 ("watch", self.agent, "allow"), ("delete", self.agent, "forbid"))]
             others.append({"user": {"username": "system:anonymous"}, "verb": "get", "annotations": {"authorization.k8s.io/decision": "forbid"}})

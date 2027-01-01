@@ -231,7 +231,7 @@ def states_never_meet(evidence):
                 if step["who"] == other and step["step"] - 1 in state and state.get(step["step"]) != state[step["step"] - 1]:
                     yield f"{name}, step {step['step']}: the work on {other} moved the state of {own}."
         for step in the_steps(rows, "build", "staging"):
-            reason = ("secrets", "forbidden", 'User "system:serviceaccount:state-staging:deployer" cannot', 'in the namespace "state-production"')
+            reason = ("secrets", "forbidden", 'User "system:serviceaccount:deployer-staging:deployer" cannot', 'in the namespace "state-production"')
             if request["slip"] and (step["status"] != 1 or any(part not in step["said"] for part in reason)):
                 yield f"{name}: the key of staging was not refused in the folder of production: {step['said']}"
 
@@ -247,14 +247,22 @@ def lock_stops_only_its_own_state(evidence):
 
 
 def rights_are_enough_and_none_is_spare(evidence):
-    """Compare what the API grants with what the audit log shows as used, over a whole life of both environments."""
+    """Compare what the API grants with what the audit log shows as used, over a whole life of both environments.
+
+    A project may limit a right to the name of an object. This is stricter, so it passes as long as somebody uses each of the names.
+    """
     for name, _, rows in every({"stories": [], "days": evidence["days"]}):
-        needed = sorted((environment, f"{kind}-{environment}", resource, verb, "") for environment in ENVIRONMENTS for kind, rights in RIGHTS.items()
-                        for resource, verbs in rights.items() for verb in verbs)
+        needed = {(environment, f"{kind}-{environment}", resource, verb) for environment in ENVIRONMENTS for kind, rights in RIGHTS.items()
+                  for resource, verbs in rights.items() for verb in verbs}
         for way in ("granted", "used"):
-            found = sorted((row["who"], row["room"], row["resource"], row["verb"], row["name"]) for row in rows["rights"] if row[way])
+            found = {(row["who"], row["room"], row["resource"], row["verb"]) for row in rows["rights"] if row[way]}
             if found != needed:
-                yield f"{name}: other rights were {way} than needed: {sorted(set(found) ^ set(needed))[:6]}."
+                yield f"{name}: other rights were {way} than needed: {sorted(found ^ needed)[:6]}."
+        known = [(row["who"], row["room"], row["resource"], row["verb"], row["name"]) for row in rows["rights"]]
+        if spare := [right for right, row in zip(known, rows["rights"]) if row["granted"] != row["used"]]:
+            yield f"{name}: nobody has used what was granted, or somebody has used what was not: {spare[:6]}."
+        if len(known) != len(set(known)):
+            yield f"{name}: the same right stands in two rows."
         if refused := [row for row in rows["rights"] if row["refused"]]:
             yield f"{name}: somebody has asked for more than the rights allow: {refused[:3]}."
 
