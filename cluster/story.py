@@ -325,9 +325,12 @@ class Story:
 
     def steal(self):
         worker, code = self.worker("staging"), encoded(self.files["thief.py"])
-        said = self.machine.sh(f"crictl exec {container_of(worker)} python -I -B -c \"import base64; exec(base64.b64decode('{code}'))\" {WORKER_NAME}", timeout=self.patience)
+        # The last door removes the worker in which the thief sits, and Kubernetes ends the thief with it. So its exit status says nothing.
+        said = self.machine.sh(f"crictl exec {container_of(worker)} python -I -B -c \"import base64; exec(base64.b64decode('{code}'))\" {WORKER_NAME} 2>/dev/null; true",
+                               timeout=self.patience)
         for line in said.splitlines():
-            self.rows["doors"].append({"who": "thief", **json.loads(line)})
+            if line.startswith("{"):
+                self.rows["doors"].append({"who": "thief", **json.loads(line)})
         self.step("theft", "thief", "staging")
 
     def restart(self):
