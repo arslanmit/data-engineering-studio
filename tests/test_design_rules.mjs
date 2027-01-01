@@ -147,8 +147,8 @@ test('nothing on a page comes from another server', () => {
 });
 
 test('words can be read on every colour that they stand on', () => {
-  const css = read('site/studio-look.css'), hex = Object.fromEntries([...css.matchAll(/--st-([a-z]+): (#[0-9a-f]{6})/g)].map(([, name, value]) => [name, value]));
-  const fill = name => css.match(new RegExp(`\\.b-${name} \\{ fill: (#[0-9a-f]{6})`))[1], word = name => css.match(new RegExp(`\\.t-${name} \\{ fill: (#[0-9a-f]{6}|var\\(--st-([a-z]+)\\))`));
+  const css = read('site/studio-look.css'), hex = Object.fromEntries([...css.matchAll(/--st-([a-z-]+): (#[0-9a-f]{6})/g)].map(([, name, value]) => [name, value]));
+  const fill = name => hex[css.match(new RegExp(`\\.b-${name} \\{ fill: var\\(--st-([a-z-]+)\\)`))[1]], word = name => css.match(new RegExp(`\\.t-${name} \\{ fill: (#[0-9a-f]{6}|var\\(--st-([a-z]+)\\))`));
   const plates = [...css.matchAll(/--st-plate: (#[0-9a-f]{6})/g)].map(([, value]) => value), signal = name => word(name)[2] ? hex[word(name)[2]] : word(name)[1];
   assert.equal(plates.length, stations.length, 'every station has a tint');
   const light = colour => {
@@ -167,6 +167,30 @@ test('words can be read on every colour that they stand on', () => {
     ...['ok', 'wait', 'stop'].flatMap(name => [hex.card, hex.paper, hex.field, fill({ok: 'good', wait: 'late', stop: 'bad'}[name])].map(ground => [name, signal(name), ground])),
   ];
   for (const [name, one, ground] of pairs) assert.ok(contrast(one, ground) >= 4.5, `${name} ${one} on ${ground}: ${contrast(one, ground).toFixed(2)}`);
+});
+
+/** What a stylesheet sets by itself although the shared look has it: a colour, a font, a corner or a shadow. */
+function own(css) {
+  const values = [...css.replace(/\/\*.*?\*\//gs, '').matchAll(/([\w-]+)\s*:\s*([^;{}]+)(?=[;}])/g)].map(([, name, value]) => [name.toLowerCase(), value.trim()]);
+  const colour = /#[0-9a-f]{3,8}\b|\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch|color|color-mix)a?\(|\b(?:white|black|gr[ae]y|silver|red|orange|yellow|green|teal|blue|navy|purple|pink|brown)\b/i;
+  return values.filter(([name, value]) => colour.test(value.replace(/var\([^()]*\)|url\([^()]*\)/g, '')) || name === 'font-family' && !/^(?:inherit|var\(--st-font\))$/.test(value)
+    || /^border(-[a-z]+)*-radius$/.test(name) && /[1-9]/.test(value.replace(/var\([^()]*\)|\b50%/g, '')) || /^(?:box|text)-shadow$/.test(name) && value !== 'none').map(([name, value]) => `${name}: ${value}`);
+}
+
+test('a page gets its colours, its type and its corners from the shared look', () => {
+  // These stylesheets are older than the rule. Take a name off the list when its page follows, and never add one.
+  const older = ['analytics', 'architecture', 'board-canvas', 'delivery', 'execution', 'ingestion', 'interview', 'lakehouse', 'learn', 'metrics', 'notebook', 'release', 'release-flow',
+    'resilience', 'sim-stage', 'simulator', 'site', 'spark-dag', 'streaming', 'technical', 'warehouse', 'whiteboard', 'workspace'];
+  const found = Object.fromEntries(readdirSync(join(root, 'site')).filter(name => name.endsWith('.css') && name !== 'studio-look.css').map(name => [name.slice(0, -4), own(read(`site/${name}`))]));
+  for (const [name, values] of Object.entries(found)) {
+    if (older.includes(name)) assert.ok(values.length, `${name}.css follows the rule now. Take it off the list.`);
+    else assert.deepEqual(values, [], `${name}.css brings its own look. Use the variables and the marks of studio-look.css.`);
+  }
+  assert.deepEqual(older.filter(name => !(name in found)), [], 'a stylesheet of the list is gone');
+  // The check itself has to notice each kind, and to leave variables, sizes and names of parts alone.
+  const bad = ['color:#fff', 'background:rgb(0 0 0)', 'border:1px solid red', 'border-radius:4px', 'border-top-left-radius:var(--st-corner) 2px', 'box-shadow:0 0 1px var(--st-ink)', 'font-family:monospace'];
+  for (const value of bad) assert.equal(own(`#fade{margin:0;${value}}`).length, 1, value);
+  for (const value of ['color:var(--st-ink)', 'border-radius:0 var(--st-corner) 0 0', 'border-radius:50%', 'box-shadow:none', 'font-family:inherit', 'margin:12px']) assert.deepEqual(own(`#bad .red{${value}}`), [], value);
 });
 
 /* ---------- The pictures ---------- */

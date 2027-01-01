@@ -81,12 +81,15 @@ fields.incident.onchange=offer;
 
 /* Steps */
 const mark=change=>MARKS[change]?[make('i',MARKS[change])]:[];
+/** The classes of a thing: what has happened to it, and how the shared look shows that. */
+const LOOKS={new:'new st-mark-ok',copy:'copy st-mark-wait',lost:'lost st-mark-wait',gone:'gone st-mark-stop'}, looks=change=>LOOKS[change]??'same';
+const GOOD='good st-cell-ok', BAD='bad st-cell-stop';
 function room(environment,step,before){
   const now=step.rooms[environment], old=before?.rooms[environment], all=things(now,old), said=notes(now,old), box=make('article',undefined,'room'), head=make('h3');
   box.classList.toggle('empty',!said.built);
   head.append(make('span',environmentName(environment)),code('rewards-'+environment));
   const built=all.filter(({admin})=>!admin), item=({kind,number,change,label})=>{
-    const entry=make('li',undefined,change==='same'?'':change);
+    const entry=make('li',undefined,looks(change));
     entry.append(make('b',label),kindOf(kind),...(change==='copy'?[make('i',t(`↻ another copy, no. ${number}`,`↻ ein anderes Exemplar, Nr. ${number}`,`↻ başka bir kopya, ${number}. kopya`))]:mark(change)),
       ...(change==='same'&&number>1?[make('i',t(`copy no. ${number}`,`Exemplar Nr. ${number}`,`${number}. kopya`))]:[]));
     return entry;
@@ -104,7 +107,7 @@ function room(environment,step,before){
   worker.append(make('b',t('Worker: ','Worker: ','İşleyici: ')),make('span',glue(said.worker,'. ',said.ended)),...(said.moved&&now.worker&&old.worker?[' ',make('b',t('↻ started again','↻ neu gestartet','↻ yeniden başladı'))]:[]));
   const book=make('div',undefined,'book'), row=make('ul',undefined,'beads');
   row.append(...beads(now,old).map(({id,points:value,change})=>{
-    const bead=make('li',undefined,change==='same'?'':change), name=document.createElement('b'), number=document.createElement('small');
+    const bead=make('li',undefined,looks(change)), name=document.createElement('b'), number=document.createElement('small');
     name.textContent=id;
     number.textContent=' '+(value??'–');
     bead.append(name,number,...mark(change));
@@ -119,7 +122,7 @@ function sheet({room:place,name,fresh,closed,passwords,lines},first){
   const box=make('article',undefined,closed?'sheet closed':'sheet'), head=make('p'), shelf=make('ul',undefined,'lines');
   head.append(code(`${place}/${name}`),...(closed?[' ',make('b',t('✗ removed','✗ entfernt','✗ silindi'))]:fresh&&!first?[' ',make('b',MARKS.new)]:[]));
   shelf.append(...lines.map(({label,environment,change,lost})=>{
-    const line=make('li',undefined,change==='same'?lost?'lost':'':change);
+    const line=make('li',undefined,looks(change==='same'&&lost?'lost':change));
     line.append(make('b',label),make('span',environmentName(environment)),...mark(change),...(lost?[make('i',t('? not in the room any more','? nicht mehr im Raum','? artık odada yok'))]:[]));
     return line;
   }));
@@ -148,7 +151,7 @@ function legend(){
   el('legend').replaceChildren(...[['new',MARKS.new,t('since the step before','seit dem Schritt davor','önceki adımdan beri')],['gone',MARKS.gone,t('was there one step before','war einen Schritt davor noch da','bir adım önce buradaydı')],
     ['copy',t('↻ no. 2','↻ Nr. 2','↻ 2.'),t('same name, but another object','gleicher Name, aber ein anderes Objekt','adı aynı, ama başka bir nesne')]].map(([kind,sign,meaning])=>{
     const item=make('li');
-    item.append(make('b',sign,kind),make('span',meaning));
+    item.append(make('b',sign,looks(kind)),make('span',meaning));
     return item;
   }));
 }
@@ -172,7 +175,7 @@ document.addEventListener('keydown',event=>{
 });
 
 /* Result */
-const sign=(ok,words)=>make('td',glue(ok===null?'– ':ok?'✓ ':'✗ ',words),ok===null?'':ok?'good':'bad');
+const sign=(ok,words)=>make('td',glue(ok===null?'– ':ok?'✓ ':'✗ ',words),ok===null?'':ok?GOOD:BAD);
 const inside=awards=>awards.length?glue(list(awards.map(({event_id})=>String(event_id??'?')).sort()),': ',points(sum(awards))):t('nothing','nichts','hiçbir şey');
 /** What belongs to the incident: the plan, the doors, the ledger around the restart, or what is left. */
 function part(){
@@ -184,7 +187,7 @@ function part(){
     const doors=tried(run.datasets), open=doors.filter(door=>door.open).length;
     tell('part-title',t(`${doors.length} doors`,`${doors.length} Türen`,`${doors.length} kapı`));
     tell('part-told',t(`${open} of ${doors.length} were open for the stranger in the worker of staging.`,`${open} von ${doors.length} standen dem Fremden im Worker von Staging offen.`,`Staging işleyicisindeki yabancıya ${doors.length} kapıdan ${open} tanesi açıktı.`));
-    table('part',[t('What the stranger tried','Was der Fremde versuchte','Yabancının denediği'),t('The door','Die Tür','Kapı')],doors.map(door=>[door.label,make('td',door.open?t('✗\u00a0open','✗\u00a0offen','✗\u00a0açık'):door.answered?t('✓\u00a0closed','✓\u00a0zu','✓\u00a0kapalı'):t('–\u00a0no answer','–\u00a0keine Antwort','–\u00a0yanıt yok'),door.open?'bad':door.answered?'good':'')]));
+    table('part',[t('What the stranger tried','Was der Fremde versuchte','Yabancının denediği'),t('The door','Die Tür','Kapı')],doors.map(door=>[door.label,make('td',door.open?t('✗\u00a0open','✗\u00a0offen','✗\u00a0açık'):door.answered?t('✓\u00a0closed','✓\u00a0zu','✓\u00a0kapalı'):t('–\u00a0no answer','–\u00a0keine Antwort','–\u00a0yanıt yok'),door.open?BAD:door.answered?GOOD:'')]));
   }else if(what==='restart'){
     tell('part-title',t('The ledger of staging','Das Journal von Staging','Staging defteri'));
     tell('part-told',t('Look at the moment directly after the stop. Later deliveries can hide a loss.','Sieh dir den Moment direkt nach dem Stopp an. Spätere Lieferungen können einen Verlust verdecken.','Durmanın hemen ardındaki ana bak. Sonra gelen teslimatlar kaybı gizleyebilir.'));
@@ -200,7 +203,7 @@ function part(){
     tell('part-title',t('What Terraform had planned','Was Terraform vorhatte','Terraform’un planı'));
     tell('part-told',plan(step));
     const [added,changed,removed]=step?.planned??[];
-    table('part',[t('To add','Hinzufügen','Eklenecek'),t('To change','Ändern','Değişecek'),t('To destroy','Löschen','Silinecek')],[[...[added,changed].map(count=>String(count??'–')),make('td',removed?`✗ ${removed}`:String(removed??'–'),removed?'bad':'')]]);
+    table('part',[t('To add','Hinzufügen','Eklenecek'),t('To change','Ändern','Değişecek'),t('To destroy','Löschen','Silinecek')],[[...[added,changed].map(count=>String(count??'–')),make('td',removed?`✗ ${removed}`:String(removed??'–'),removed?BAD:'')]]);
     el('part').parentElement.hidden=!step?.planned;
   }
 }
@@ -217,7 +220,7 @@ function result(guess){
   const {rows,columns,values,table:cells}=designs(page,run.request);
   table('map',[HEADS[rows],...(columns?values.map(value=>VALUES[columns][value]):[t('The end','Das Ende','Son')])],
     cells.map(({value,cells})=>[VALUES[rows][value],...cells.map(({right,words,chosen:now})=>{
-      const cell=make('td',undefined,[right?'good':'bad',now&&'now'].filter(Boolean).join(' '));
+      const cell=make('td',undefined,[right?GOOD:BAD,now&&'now'].filter(Boolean).join(' '));
       cell.append(make('span',glue(right?'✓ ':'✗ ',words)),...(now?[make('small',t('your run','dein Lauf','senin koşun'))]:[]));
       return cell;
     })]));
@@ -247,7 +250,7 @@ function deployer(){
     return head;
   };
   table('rights',[t('Objects, and their room','Objekte und ihr Raum','Nesneler ve odaları'),...verbs.map(verb=>{const head=Object.assign(make('th'),{scope:'col'});head.append(code(verb));return head;})],
-    rows.map(({room:place,resource,cells})=>[object(resource,place),...cells.map(used=>make('td',used?'✓':'–',used?'good':''))]));
+    rows.map(({room:place,resource,cells})=>[object(resource,place),...cells.map(used=>make('td',used?'✓':'–',used?GOOD:''))]));
   tell('exact',exact&&equal?t(`These are ${count} rights, the same for production and for staging. On the recorded day, the audit log of the cluster shows each of them in use, and nothing else.`,`Das sind ${count} Rechte, dieselben für die Produktion und für Staging. Am aufgezeichneten Tag zeigt das Audit-Log des Clusters jedes davon in Gebrauch und sonst nichts.`,`Toplam ${count} yetki var, production ve staging için aynı. Kaydedilen günde kümenin denetim günlüğü her birinin kullanıldığını, başka hiçbir şeyin kullanılmadığını gösteriyor.`):
     t(`These are ${count} rights. On the recorded day, some were not used, or the two environments had other ones.`,`Das sind ${count} Rechte. Am aufgezeichneten Tag wurden manche nicht benutzt, oder die beiden Umgebungen hatten verschiedene.`,`Toplam ${count} yetki var. Kaydedilen günde bazıları kullanılmadı ya da iki ortamın yetkileri farklıydı.`));
   tell('role',ROLES.deployer);

@@ -7,35 +7,32 @@
 #terminal{margin-top:12px}
 #command{margin:0;padding:10px 14px;max-height:none;white-space:pre;overflow-wrap:normal;font-size:.88em}
 #terminal p{margin:8px 0 0;font-size:.92em}
-#said{font-family:monospace}
 #rooms{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
-.room{min-width:0;padding:12px 14px;border:2px solid var(--st-ink);border-radius:14px;background:var(--st-card)}
+.room{min-width:0;padding:12px 14px;border:2px solid var(--st-ink);border-radius:var(--st-corner);background:var(--st-card)}
 .room.empty{border-style:dashed;border-color:var(--st-line)}
 .room h3{margin:0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 10px;font-size:1.1em}
 .room h3 code{font-weight:500}
 .things,.beads,.lines,#legend{list-style:none;padding:0;margin:0}
 .things{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px;margin-top:10px}
-.things li,.lines li{padding:6px 8px;border:2px solid var(--st-line);border-radius:9px;background:var(--st-paper);line-height:1.3}
+.things li,.lines li{padding:6px 8px;border:2px solid var(--st-line);border-radius:var(--st-corner-small);background:var(--st-paper);line-height:1.3}
 .things :is(b,code,i),.lines :is(b,i){display:block;font-size:1em;font-style:normal;overflow-wrap:anywhere}
 .things code{font-size:.74em;line-height:1.25;color:var(--st-soft)}
 .things i,.lines i,.beads i{font-size:.8em;font-weight:700}
-.new{border-color:var(--st-ok)!important;background:#d9f3e5!important}
-.copy,.lost{border:2px dashed var(--st-wait)!important;background:#ffe8cc!important}
-.gone{border:2px dashed var(--st-stop)!important;background:#fbe3df!important}
 .gone b{text-decoration:line-through}
 .admin{margin:8px 0 0;font-size:.82em;color:var(--st-soft)}
 .worker{margin:10px 0 0}
 .worker b{display:inline;font-size:1em}
-.book{margin-top:10px;padding:8px 10px;border-radius:9px;background:var(--st-field)}
+.book{margin-top:10px;padding:8px 10px;border-radius:var(--st-corner-small);background:var(--st-field)}
 .book p{margin:0;font-size:.9em}
 .beads{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:52px}
-.beads li{min-width:52px;padding:3px 9px;border:2px solid var(--st-ink);border-radius:22px;background:var(--st-card);text-align:center;line-height:1.2}
+.beads li:not(.sum){min-width:52px;padding:3px 9px;border-radius:var(--st-corner-round);text-align:center;line-height:1.2}
+.beads .same{border:2px solid var(--st-ink);background:var(--st-card)}
 .beads b{display:inline;font-size:1.05em}
 .beads i{display:block;font-style:normal}
-.beads .sum{border:0!important;background:none!important;font-weight:700}
+.beads .sum{font-weight:700}
 .rest{margin:8px 0 0;font-size:.88em}
 #states{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),360px));justify-content:center;gap:12px;margin-top:8px}
-.sheet{min-width:0;padding:10px 12px;border:2px solid var(--st-ink);border-radius:4px 18px 4px 4px;background:#fff}
+.sheet{min-width:0;padding:10px 12px;border:2px solid var(--st-ink);border-radius:0 var(--st-corner-round) 0 0;background:var(--st-card)}
 .sheet.closed{border-style:dashed}
 .sheet p{margin:0;font-size:.85em;overflow-wrap:anywhere}
 .lines{display:grid;gap:4px;margin:8px 0}
@@ -43,12 +40,10 @@
 .lines b{font-weight:600}
 #legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:12px;font-size:.85em;color:var(--st-soft)}
 #legend li{display:flex;align-items:center;gap:8px}
-#legend b{flex:none;white-space:nowrap;display:inline-block;padding:1px 8px;border:2px solid var(--st-line);border-radius:7px;font-size:1em;color:var(--st-ink)}
+#legend b{flex:none;white-space:nowrap;display:inline-block;padding:1px 8px;border-radius:var(--st-corner-small);font-size:1em;color:var(--st-ink)}
 #legend[hidden]{display:none}
 #result h3{margin-bottom:8px}
 #result table small{display:block;font-weight:400;letter-spacing:0;color:var(--st-soft)}
-.bad{background:#ffeae0;font-weight:700}
-.good{background:#e8f5ef}
 #map .now{outline:3px solid var(--st-ink);outline-offset:-3px}
 #rights{width:auto}
 #rights :is(td,th){text-align:center;padding:7px 10px}
@@ -56,7 +51,7 @@
 #rights th[scope=row] code{display:block}
 #rights th[scope=row] code+code{font-weight:400;font-size:.78em;color:var(--st-soft)}
 #roles{margin-top:14px}
-#role,#lesson{padding:12px 14px;border-radius:10px;background:var(--st-field)}
+#role,#lesson{padding:12px 14px;border-radius:var(--st-corner-small);background:var(--st-field)}
 @media(max-width:760px){
  #rooms{grid-template-columns:1fr}
  #rights :is(td,th){padding:6px 4px;font-size:.9em}

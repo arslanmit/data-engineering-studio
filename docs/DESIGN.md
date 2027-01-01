@@ -53,8 +53,10 @@ After a change to one of these pages run `python -m unittest discover -s tests -
 | `--st-rest` grey, dashed line | nothing here, not reached, not counted |
 | `--st-sun` yellow | the thing to look at |
 | `--st-plate` tint of the station | the place on the map, never the state of data |
+| `--st-ok-ground`, `--st-wait-ground`, `--st-stop-ground` | the same three states behind dark words |
 
-- Use these variables. Do not add a colour, a font, a radius or a shadow to a single page.
+- Use these variables. Do not add a colour, a font, a radius or a shadow to a single page. Corners are `--st-corner` for a card, `--st-corner-small` for a thing inside it, and `--st-corner-round` for a bead. Older stylesheets still have their own, and `tests/test_design_rules.mjs` lists them. The list may only get shorter.
+- A thing that is new, changed or gone wears `st-mark-ok`, `st-mark-wait` or `st-mark-stop`, and a right or wrong cell of a table wears `st-cell-ok` or `st-cell-stop`. The lab adds the sign or the word.
 - Text has a contrast of at least 4.5:1. A button is at least 44 pixels high.
 - Pages work at 1280, 390 and 320 pixels without a horizontal scroll bar, with the keyboard, offline after the first load, and with `prefers-reduced-motion`.
 - Drawings stay readable in a high-contrast theme of the system.

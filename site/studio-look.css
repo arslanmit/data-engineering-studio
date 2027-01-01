@@ -16,6 +16,14 @@
   --st-twin: #4f62ad;
   --st-rest: #c9d6cb;
   --st-sun: #ffd166;
+  /* The same states as a ground for dark words. */
+  --st-ok-ground: #d9f3e5;
+  --st-wait-ground: #ffe8cc;
+  --st-stop-ground: #fbe3df;
+  /* The corners of a card, of a thing inside it, and of a bead. */
+  --st-corner: 14px;
+  --st-corner-small: 9px;
+  --st-corner-round: 22px;
   --st-font: "Avenir Next", "Segoe UI", system-ui, sans-serif;
 }
 /* Each station has a tint. It says where you are and never how the data is doing. */
@@ -32,7 +40,8 @@
 html.studio { background: var(--st-paper); color: var(--st-ink); font-family: var(--st-font); }
 .studio body { margin: 0; background: var(--st-paper); color: var(--st-ink); font-family: var(--st-font); }
 .studio :is(button, select, input, label, summary) { font-family: var(--st-font); }
-.studio :is(h1, h2, h3) { font-family: var(--st-font); }
+/* A long word in a title breaks before it makes the page wider than the screen. */
+.studio :is(h1, h2, h3) { font-family: var(--st-font); overflow-wrap: break-word; }
 .studio h1 { font-size: clamp(2rem, 4.4vw, 3.3rem); font-weight: 800; letter-spacing: -.045em; line-height: 1.06; }
 .studio :is(h2, h3) { letter-spacing: -.02em; }
 .studio :focus-visible { outline: 3px solid #a55008; outline-offset: 3px; }
@@ -159,6 +168,16 @@ html.studio main { box-sizing: border-box; width: min(1180px, calc(100% - 32px))
 }
 .studio .st-next a:hover, .studio .st-go:hover { background: var(--st-ok); color: #fff; }
 
+/* ---------- What has become of a thing in a lab ---------- */
+
+/* The edge and the ground come from here. The lab adds a sign or a word, because a colour alone says nothing. */
+.studio .st-mark-ok { border: 2px solid var(--st-ok); background: var(--st-ok-ground); }
+.studio .st-mark-wait { border: 2px dashed var(--st-wait); background: var(--st-wait-ground); }
+.studio .st-mark-stop { border: 2px dashed var(--st-stop); background: var(--st-stop-ground); }
+/* A cell of a table that says right or wrong. */
+.studio .st-cell-ok { background: var(--st-ok-ground); }
+.studio .st-cell-stop { background: var(--st-stop-ground); font-weight: 700; }
+
 /* ---------- A picture with its question ---------- */
 
 .studio .sc {
@@ -204,8 +223,8 @@ html.studio main { box-sizing: border-box; width: min(1180px, calc(100% - 32px))
 .b-hole { fill: var(--st-card); stroke: var(--st-wait); stroke-width: 2; stroke-dasharray: 5 4; }
 .b-free { fill: none; stroke: #87a99b; stroke-width: 1.5; stroke-dasharray: 5 4; }
 .b-ghost { fill: var(--st-card); stroke: var(--st-soft); stroke-width: 1.8; stroke-dasharray: 4 3; }
-.b-bad { fill: #fbe3df; stroke: var(--st-stop); stroke-width: 1.8; } .b-good { fill: #d9f3e5; stroke: var(--st-ok); stroke-width: 1.8; }
-.b-late { fill: #ffe8cc; stroke: var(--st-wait); stroke-width: 1.8; }
+.b-bad { fill: var(--st-stop-ground); stroke: var(--st-stop); stroke-width: 1.8; } .b-good { fill: var(--st-ok-ground); stroke: var(--st-ok); stroke-width: 1.8; }
+.b-late { fill: var(--st-wait-ground); stroke: var(--st-wait); stroke-width: 1.8; }
 .l-soft, .l-ok, .l-wait, .l-stop, .l-ink, .l-gate, .l-twin, .l-white, .l-hair, .l-rest { fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .l-soft { stroke: #6f9688; } .l-hair { stroke: #c3d1c6; stroke-width: 1.2; } .l-rest { stroke: var(--st-rest); }
 .l-ok { stroke: var(--st-ok); stroke-width: 3; } .l-wait { stroke: var(--st-wait); stroke-width: 3; } .l-stop { stroke: var(--st-stop); stroke-width: 3.2; }
