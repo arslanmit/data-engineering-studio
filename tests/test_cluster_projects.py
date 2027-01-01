@@ -4,8 +4,11 @@ This needs Docker, the images and time, so set STUDIO_TEST_CLUSTER=1. STUDIO_TES
 projects, so that two machines can share the work.
 """
 
+import json
 import os
+import sys
 import tempfile
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
@@ -208,6 +211,13 @@ def play(files, plan, **options):
 @unittest.skipUnless(os.environ.get("STUDIO_TEST_CLUSTER") == "1", "Set STUDIO_TEST_CLUSTER=1 to break the project in real clusters")
 class BrokenProjects(unittest.TestCase):
     def judge(self, name):
+        began = time.monotonic()
+        try:
+            self.look(name)
+        finally:  # A log that stays silent for half an hour helps nobody.
+            print(f"{time.monotonic() - began:6.1f} s  {name}: {'not noticed' if sys.exc_info()[0] else 'noticed'}", flush=True)
+
+    def look(self, name):
         if name in STUCK:
             place, old, new, plan, reason = STUCK[name]
             with self.assertRaisesRegex(RuntimeError, reason):
@@ -226,8 +236,9 @@ class BrokenProjects(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("STUDIO_TEST_PART", "1/1").startswith("1/"), "Another machine does this")
     def test_the_same_environments_written_in_another_way_pass(self):
-        plan = {"days": [{"incident": "day"}] * 2, "stories": [*TEARDOWN["stories"], *MOVED["stories"]]}
-        problems = checks.assess(play(changed(*HARMLESS), plan))
+        plan = {**DAY, "stories": [*TEARDOWN["stories"], *MOVED["stories"]]}
+        found = play(changed(*HARMLESS), plan)
+        problems = checks.assess({**found, "days": found["days"] * 2})  # The command compares two days. Another test does that here.
         self.assertEqual({name: found[:2] for name, found in problems.items() if found}, {})
 
     @unittest.skipUnless(os.environ.get("STUDIO_TEST_PART", "1/1").startswith("1/"), "Another machine does this")
@@ -236,7 +247,7 @@ class BrokenProjects(unittest.TestCase):
 
         def careless(*arguments, **options):
             if arguments[0] == "inspect" and "{{json .Mounts}}" in arguments:
-                forgotten.extend(mount["Name"] for mount in __import__("json").loads(real(*arguments, **options)) if mount["Type"] == "volume")
+                forgotten.extend(mount["Name"] for mount in json.loads(real(*arguments, **options)) if mount["Type"] == "volume")
             return real(*(part for part in arguments if part != "--volumes"), **options)
 
         with patch.object(machine, "docker", careless), tempfile.TemporaryDirectory() as root:

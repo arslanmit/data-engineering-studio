@@ -23,11 +23,12 @@ FIRST = 2  # The source hands out so many deliveries before something happens.
 LEASE = "/apis/coordination.k8s.io/v1/namespaces/state-{}/leases/lock-tfstate-default-rewards"
 TASKS = "/run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io"  # Here the container runtime notes the process of each container.
 # Print each award of a folder behind the name of its owner. A folder that is not there prints nothing, an empty one a dash.
+# A worker with a key finds it under /run. It is a link, and Linux follows a link of somebody else in such a folder not even for root.
 READ = """
 read_folder() {
   [ -d "$3" ] || return 0
   echo "$1 $2 -"
-  [ -e "$3/../../run/secrets/kubernetes.io/serviceaccount/token" ] && echo "key $2 -"
+  [ -L "$3/../../run/secrets/kubernetes.io/serviceaccount/token" ] && echo "key $2 -"
   for file in "$3"/*.json; do [ -f "$file" ] && echo "$1 $2 $(tr -d '\\n' < "$file")"; done
   return 0
 }
