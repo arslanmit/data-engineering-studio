@@ -68,7 +68,7 @@ In clusters of its own, a wrong project with a permanent key at the usual place 
 - Rights that are limited to single names are stricter, but the check counts them as a difference.
 - The power cut stops all processes, but it does not show what a real disk loses.
 
-After this review, one of about 170 clusters had not started within a minute. At `018f484` a cluster gets three minutes, and the error says what it said last. Nothing else in `cluster/` has changed since the reviewed commit.
+After this review, one cluster had not started within a minute, while the broken projects ran on a busy computer. At `018f484` a cluster gets three minutes, and the error says what it said last. No other code in `cluster/` has changed since the reviewed commit.
 
 ### What the real clusters have taught
 
@@ -100,13 +100,14 @@ These results belong to the final code of this change. The page tests need the b
 | --- | --- |
 | `python -m cluster.acceptance`, from a clean clone of `018f484` | 12 of 12 passed, 23 clusters recorded in 36 minutes, nothing left in Docker. All 23 gave the output that the third review had reproduced |
 | `STUDIO_TEST_CLUSTER=1 python -m unittest discover -s tests -p test_cluster_projects.py`, in real clusters | 19 broken projects were noticed by the check that is meant to notice them. One that cannot come to its end stopped with its reason, a forgotten disk of a cluster was noticed, and the same environments written in another way passed every check. One of these clusters had not started within a minute, so its project was repeated at `018f484`. The others ran at `106b4a7` |
-| `python -m unittest discover -s tests` | 495 tests without a failure. 44 of them were skipped, because they need Docker or dbt or belong to the slow tests of a stage |
+| `python -m unittest discover -s tests` | 496 tests without a failure. 44 of them were skipped, because they need Docker or dbt or belong to the slow tests of a stage |
+| `test_script_runner.py`, `test_interview_runner.py` and `test_workspace_lab.py` with `STUDIO_TEST_DOCKER=1`, the shared runner in real containers | 4, 3 and 29 passed |
 | `node --test` for page logic, planning formulas and design rules | 136 passed |
 | `cluster_smoke.py`, `metrics_smoke.py`, `release_smoke.py`, `warehouse_smoke.py`, `ingestion_smoke.py` and `workspace_smoke.py`, the local pages in Chromium | 12, 20, 12, 10, 13 and 11 passed |
 | `site_smoke.py`, `browser_smoke.py`, `academy_smoke.py` and `consent_smoke.py` | 34, 34, 13 and 1 passed |
 | `design_smoke.py` and `languages_smoke.py`, all 41 stops and the labs in German and Turkish | 19 and 4 passed |
-| The local page with the real runner and real clusters: a teardown with an empty state, a run that was cancelled in the middle, and a changed project whose disk outlives its claim | The page showed each step while the cluster worked, and the right verdict. The cancelled run was gone after 9 seconds. Nothing was left |
-| Ctrl+C, twice, while the check played a real cluster | The check ended after 4 seconds, and nothing was left |
+| The local page with the real runner and real clusters: a teardown with an empty state, a run that was cancelled in the middle, and a changed project whose disk outlives its claim | The page showed each step while the cluster worked, and the right verdict. The cancelled run was gone after 5 seconds. Nothing was left |
+| Ctrl+C, twice, while the check played a real cluster | The check ended after 2 seconds, and nothing was left |
 | GitHub Actions on Ubuntu 24.04 | Not run yet. The pull request will show the results |
 
 ## Open gaps
