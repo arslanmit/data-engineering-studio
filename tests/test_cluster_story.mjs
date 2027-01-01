@@ -199,6 +199,12 @@ test('nobody calls an environment untouched, unchanged or clean when it is not',
   // The teardown of staging is clean, although production ends in another way than the exercise knows.
   const harmed=change(at({incident:'teardown'}),(_,result)=>Object.assign(result,{found:'other',right:false,production_unharmed:false}));
   assert.deepEqual(shown(harmed)[1],['nothing left',true]);
+  // Whoever holds a key has it in the room, and doors that never answer are no good sign.
+  const held=run=>english(notes(run.steps[2].rooms.staging,run.steps[1].rooms.staging)).ended;
+  assert.match(held(at({incident:'theft',rights:'edit'})),/holds a key/);
+  assert.doesNotMatch(held(at({incident:'theft'})),/key/);
+  const mute=change(at({incident:'theft'}),({doors})=>{for(const row of doors)row.status=0;});
+  assert.match(tell(mute,3),/No door answers\./);
   // Nobody has taken what the source offered.
   const robbed=at({incident:'theft',rights:'cluster_admin'});
   assert.match(tell(robbed,4),/^The source offers the rest of the deliveries\. Nothing changes in the two environments\.$/);

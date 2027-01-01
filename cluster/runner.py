@@ -54,18 +54,12 @@ def run(store_id, run_id, payload, limits, cancel, on_line):
     def send(op, **fields):
         on_line(json.dumps({"op": op, **fields}).encode())
 
-    def masked(text):
-        """Take every password and token out of a text. A changed project may print one, or write it into a name."""
-        for word in story.secret if story else ():
-            text = text.replace(word, "(secret)")
-        return text
-
     def begin(path):
         send("begin", path=path)
         sent[path] = []
 
     def add(path, row):
-        sent[path].append(row := json.loads(masked(json.dumps(row))))
+        sent[path].append(row := json.loads(story.covered(json.dumps(row))))
         send("row", path=path, row=row)
 
     def finish(path):
@@ -109,7 +103,8 @@ def run(store_id, run_id, payload, limits, cancel, on_line):
         except (Broken, OSError) as error:  # Docker cannot say what is left, so nobody may claim that nothing is.
             spoken.append(f"\n{error}\n")
             left, outcome = {"containers": 1, "networks": 1, "volumes": 1}, outcome or Outcome("exited", 1)
-    log = masked("".join(spoken))[-MAX_LOG:]
+    log = "".join(spoken)
+    log = (story.covered(log) if story else log)[-MAX_LOG:]
     removed = not any(left[name] for name in ("containers", "networks", "volumes"))
     if outcome is None:
         try:

@@ -101,7 +101,7 @@ class PretendedMachine:
     `late` objects of the cluster appear one after another, and Terraform saves its state `saves` times, as it does on a slow computer.
     """
 
-    desk_address = "192.0.2.3"
+    desk_address, agent = "192.0.2.3", "studio-director-of-this-run"
     admin = {"ca": "the-certificate-of-the-cluster", "cert": "the-certificate-of-the-administrator", "key": "the-key-of-the-administrator"}
 
     def __init__(self, store_id="store", run_id="run", *, stop=lambda: None, broken=None, left=None, late=(), saves=1):
@@ -392,7 +392,8 @@ class PretendedMachine:
     def pod(self, environment):
         worker = self.workers[environment]
         last = {} if worker["ended"] is None else {"terminated": {"exitCode": worker["ended"]}}
-        return {"metadata": {"uid": self.things["Pod", f"rewards-{environment}", worker["name"]]["uid"], "name": worker["name"]},
+        volumes = [{"configMap": {}}, *([{"projected": {"sources": [{"configMap": {}}, {"serviceAccountToken": {}}]}}] if worker["token"] else [])]
+        return {"spec": {"volumes": volumes}, "metadata": {"uid": self.things["Pod", f"rewards-{environment}", worker["name"]]["uid"], "name": worker["name"]},
                 "status": {"phase": "Running", "containerStatuses": [{"containerID": worker["container"], "restartCount": worker["starts"] - 1, "ready": True, "lastState": last}]}}
 
     def note(self, who, room, resource, *verbs):
@@ -417,7 +418,7 @@ class PretendedMachine:
             # Three lines that do not count: a question of the director, a refusal that it has asked for, and somebody without a name.
             line = {"user": {"username": "system:serviceaccount:state-staging:deployer"}, "objectRef": {"namespace": "state-staging", "resource": "secrets"}}
             others = [{**line, "verb": verb, "userAgent": agent, "annotations": {"authorization.k8s.io/decision": decision}} for verb, agent, decision in (
-                ("watch", "studio-director", "allow"), ("delete", "studio-director", "forbid"))]
+                ("watch", self.agent, "allow"), ("delete", self.agent, "forbid"))]
             others.append({"user": {"username": "system:anonymous"}, "verb": "get", "annotations": {"authorization.k8s.io/decision": "forbid"}})
             return "".join(json.dumps(line) + "\n" for line in [*self.audit, *others])
         else:
@@ -427,7 +428,6 @@ class PretendedMachine:
     def read_ledgers(self, script):
         ledgers = [("disk", name, self.disks[name]) for name in ENVIRONMENTS if self.disks[name] is not None]
         ledgers += [("worker", name, self.ledger(name)) for name, worker in self.workers.items() if worker["container"].split("//")[1] in script]
-        ledgers += [("key", name, {}) for name, worker in self.workers.items() if worker["token"]]
         return "".join(f"{whose} {name} {line}\n" for whose, name, rows in ledgers for line in ("-", *(json.dumps(award) for _, award in sorted(rows.items()))))
 
     def rob(self, program):
@@ -496,7 +496,11 @@ def there(kind):
 def listed(kind):
     for name, labels in there(kind).items():
         wanted = [rule.partition("=") for rule in values("--filter")]
+        states = [value for what, _, value in wanted if what == "status"]
+
         def fits(what, _, value):
+            if what == "status":  # Several of them mean one of them. A container ended long ago if nobody says something else.
+                return labels.get("status", "exited") in states
             label, equal, content = value.partition("=")
             return re.search(value, name) if what == "name" else label in labels and (not equal or labels[label] == content)
 

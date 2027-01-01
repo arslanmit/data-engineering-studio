@@ -23,12 +23,10 @@ FIRST = 2  # The source hands out so many deliveries before something happens.
 LEASE = "/apis/coordination.k8s.io/v1/namespaces/state-{}/leases/lock-tfstate-default-rewards"
 TASKS = "/run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io"  # Here the container runtime notes the process of each container.
 # Print each award of a folder behind the name of its owner. A folder that is not there prints nothing, an empty one a dash.
-# A worker with a key finds it under /run. It is a link, and Linux follows a link of somebody else in such a folder not even for root.
 READ = """
 read_folder() {
   [ -d "$3" ] || return 0
   echo "$1 $2 -"
-  [ -L "$3/../../run/secrets/kubernetes.io/serviceaccount/token" ] && echo "key $2 -"
   for file in "$3"/*.json; do [ -f "$file" ] && echo "$1 $2 $(tr -d '\\n' < "$file")"; done
   return 0
 }
@@ -140,7 +138,9 @@ class Story:
             if "deletionTimestamp" not in pod["metadata"] and state.get("containerID"):
                 ended = state.get("lastState", {}).get("terminated", {})
                 return {"uid": pod["metadata"]["uid"], "name": pod["metadata"]["name"], "container": state["containerID"],
-                        "starts": state["restartCount"] + 1, "ended": ended.get("exitCode"), "ready": state["ready"]}
+                        "starts": state["restartCount"] + 1, "ended": ended.get("exitCode"), "ready": state["ready"],
+                        # Kubernetes lays a key into a pod as a volume, wherever the pod looks for it.
+                        "key": any("serviceAccountToken" in source for volume in pod["spec"].get("volumes", []) for source in volume.get("projected", {}).get("sources", []))}
         return None
 
     def left(self, environment):
@@ -179,14 +179,14 @@ class Story:
         ledgers = self.ledgers(workers)
         self.look_at_the_platform(found)
         for environment, worker in workers.items():
-            room, (awards, disk, key) = f"rewards-{environment}", ledgers[environment]
+            room, (awards, disk) = f"rewards-{environment}", ledgers[environment]
             pods = [pod for pod in self.pods(environment) if pod["status"].get("phase") in ("Pending", "Running")]
             objects = [[thing["kind"], thing["name"], self.number(thing["kind"], room, thing["name"], thing["uid"])] for thing in found
                        if (thing["room"] == room or thing["kind"] == "PersistentVolume" and thing["environment"] == environment)
                        and not thing["owned"] and (thing["kind"], thing["name"]) not in OWN and thing["kind"] != "Event"]
             self.rows["seen"].append({
                 "step": len(self.rows["steps"]), "environment": environment, "objects": sorted(objects), "awards": awards, "disk": disk,
-                "worker": worker and {"pod": self.number("Pod", room, "worker", worker["uid"]), "starts": worker["starts"], "ended": worker["ended"], "key": key},
+                "worker": worker and {"pod": self.number("Pod", room, "worker", worker["uid"]), "starts": worker["starts"], "ended": worker["ended"], "key": worker["key"]},
                 "pods": len(pods), "left": self.left(environment)})
         for state in states:
             self.rows["states"].append({
@@ -207,31 +207,41 @@ class Story:
             rows = found.setdefault((whose, environment), [])
             if content.startswith("{"):
                 rows.append(json.loads(content))
-        return {environment: (found.get(("worker", environment), []), found.get(("disk", environment)), ("key", environment) in found) for environment in workers}
+        return {environment: (found.get(("worker", environment), []), found.get(("disk", environment))) for environment in workers}
+
+    def bindings(self):
+        """Describe each binding of the cluster by its role and the accounts that it serves. One that changes is another one."""
+        found = set()
+        for kind in ("rolebindings", "clusterrolebindings"):
+            for binding in self.machine.api("GET", f"/apis/rbac.authorization.k8s.io/v1/{kind}")["body"]["items"] or []:
+                about, role = binding["metadata"], binding["roleRef"]
+                whom = ", ".join(sorted("/".join(filter(None, (f"{one['kind']} {one.get('namespace', '')}".strip(), one["name"]))) for one in binding.get("subjects") or []))
+                found.add(f"{about.get('namespace') or 'everywhere'}/{about['name']}: {role['kind']} {role['name']} for {whom}")
+        return found
 
     def look_at_the_platform(self, found):
         """Write down what is new in the cluster and belongs to no environment, and to whom each new binding gives its role."""
-        rooms, bindings = {}, []
+        rooms = {}
         for thing in found:
             name = f"{thing['kind']} {thing['room']}/{thing['name']}"
             theirs = thing["room"].startswith("rewards-") or thing["kind"] == "PersistentVolume" and thing["environment"] in ENVIRONMENTS
             if not theirs and name not in self.before and name in named([thing]) and (thing["kind"], thing["name"]) not in OWN:
                 rooms.setdefault(thing["room"], []).append(f"{thing['kind']} {thing['name']}")
-        for kind in ("RoleBinding", "ClusterRoleBinding"):
-            for binding in self.machine.api("GET", f"/apis/rbac.authorization.k8s.io/v1/{kind.lower()}s")["body"]["items"] or []:
-                room, name, role = binding["metadata"].get("namespace", ""), binding["metadata"]["name"], binding["roleRef"]
-                if f"{kind} {room}/{name}" not in self.before:
-                    whom = ", ".join(sorted("/".join(filter(None, (f"{one['kind']} {one.get('namespace', '')}".strip(), one["name"]))) for one in binding.get("subjects") or []))
-                    bindings.append(f"{room or 'everywhere'}/{name}: {role['kind']} {role['name']} for {whom}")
-        picture = {"objects": {room: sorted(names) for room, names in sorted(rooms.items())}, "bindings": sorted(bindings)}
+        picture = {"objects": {room: sorted(names) for room, names in sorted(rooms.items())}, "bindings": sorted(self.bindings() - self.bound)}
         # Most steps change nothing here, so a row says so instead of repeating the whole picture.
         self.rows["platform"].append({"step": len(self.rows["steps"]), "changed": picture != self.shown, **(picture if picture != self.shown else {"objects": None, "bindings": None})})
         self.shown = picture
 
+    def covered(self, text):
+        """Take every password and token out of a text. A changed project may print one, or make a name of it."""
+        for word in self.secret:
+            text = text.replace(word, "(secret)")
+        return text
+
     # Acting
 
     def step(self, event, who, environment, answer=None, folder=None, workspace=None, look=True):
-        said = answer["out"] if answer else ""
+        said = self.covered(answer["out"]) if answer else ""
         planned, done = PLAN.search(said), DONE.search(said)
         nothing = [0, 0, 0] if "No changes." in said else None
         self.rows["steps"].append({
@@ -244,7 +254,7 @@ class Story:
 
     def prepare(self):
         """The administrator gives each environment its rooms, its keys and its disk."""
-        self.before = self.grown_up()
+        self.before, self.bound = self.grown_up(), self.bindings()
         self.everybody = self.rules(self.token("default", "default"), "default")  # Asked before the platform could give rights to everybody.
         self.machine.sh("mkdir -p /tmp/ledger/production /tmp/ledger/staging && chmod 777 /tmp/ledger/*")
         self.machine.ask("write", folder="desk", files=self.desk())
@@ -434,10 +444,11 @@ class Story:
         accounts |= {f"system:serviceaccount:rewards-{environment}:worker": f"worker of {environment}" for environment in ENVIRONMENTS}
         for line in self.machine.sh("cat /var/log/audit*.log", timeout=self.patience).splitlines():
             event = json.loads(line)
-            thing, who = event.get("objectRef"), event["user"].get("username", "")
-            if thing and who.startswith("system:serviceaccount:") and event.get("userAgent") != "studio-director":
+            who, allowed = event["user"].get("username", ""), event["annotations"].get("authorization.k8s.io/decision") == "allow"
+            # What a service account may ask without an object, as /version, everybody may. Only a refusal tells something.
+            if who.startswith("system:serviceaccount:") and event.get("userAgent") != self.machine.agent and ("objectRef" in event or not allowed):
+                thing = event.get("objectRef") or {"resource": event["requestURI"].split("?")[0]}
                 resource = "/".join(filter(None, (thing.get("apiGroup"), thing["resource"], thing.get("subresource"))))
-                allowed = event["annotations"]["authorization.k8s.io/decision"] == "allow"
                 (found if allowed else refused).add((accounts.get(who, who), thing.get("namespace", ""), resource, event["verb"], ""))
         return found, refused
 

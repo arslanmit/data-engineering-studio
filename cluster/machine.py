@@ -10,6 +10,7 @@ import io
 import itertools
 import json
 import os
+import secrets
 import subprocess
 import tarfile
 import tempfile
@@ -44,7 +45,8 @@ KUBELET = {"apiVersion": "kubelet.config.k8s.io/v1beta1", "kind": "KubeletConfig
 START = """
 set -e
 [ -f /etc/end ] || echo $(($(date +%s) + LIFETIME)) > /etc/end
-(sleep $(($(cat /etc/end) - $(date +%s))); kill -TERM 1) &
+rest=$(($(cat /etc/end) - $(date +%s)))
+(sleep $((rest > 0 ? rest : 0)); kill -TERM 1) &  # The clock may have jumped while the computer slept.
 echo "$AUDIT" > /etc/audit.json
 mkdir -p /var/lib/rancher/k3s/agent/etc/kubelet.conf.d
 echo "$KUBELET" > /var/lib/rancher/k3s/agent/etc/kubelet.conf.d/10-studio.conf
@@ -148,12 +150,16 @@ def sweep(store_id, run_ids=None):
 
 
 def bury():
-    """Remove the clusters of anybody that are older than a cluster can live. Their host was killed, and no store may know them any more."""
-    for listing, remove in ((("ps", "--all"), ("rm", "--force", "--volumes")), (("network", "ls"), ("network", "rm"))):
+    """Remove the clusters of anybody that are older than a cluster can live. Their host was killed, and no store may know them any more.
+
+    A part that still runs stays, whatever the clock says, and Docker keeps a network that is in use.
+    """
+    ended = ("ps", "--all", "--filter", "status=exited", "--filter", "status=created", "--filter", "status=dead")
+    for listing, remove in ((ended, ("rm", "--volumes")), (("network", "ls"), ("network", "rm"))):
         rows = [line.split() for line in docker(*listing, "--no-trunc", "--filter", f"label={BEGAN}", "--format", f'{{{{.ID}}}} {{{{.Label "{BEGAN}"}}}}').splitlines()]
-        dead = [key for key, began in rows if int(began) + LIFETIME + 60 < time.time()]
-        if dead:
-            docker(*remove, *dead, timeout=120)
+        for key in [key for key, began in rows if int(began) + LIFETIME + 60 < time.time()]:
+            with contextlib.suppress(Broken):  # Somebody else may be removing it at this moment.
+                docker(*remove, key, timeout=120)
 
 
 class Machine:
@@ -163,6 +169,7 @@ class Machine:
         self.labels = ["--label", f"{STORE_LABEL}={store_id}", "--label", f"{RUN_LABEL}={run_id}", "--label", f"{BEGAN}={int(time.time())}"]
         self.process, self.waiting, self.numbers, self.deaf = None, {}, itertools.count(), False
         self.started = {}
+        self.agent = f"studio-director-{secrets.token_hex(8)}"  # Nobody else can call themselves like this.
 
     # Building it
 
@@ -208,7 +215,7 @@ class Machine:
         read = {line.split(":")[0].strip(): line.split(":", 1)[1].strip() for line in config.splitlines() if "-data:" in line}
         self.admin = {name: base64.b64decode(read[f"{field}-data"]).decode() for name, field in (
             ("ca", "certificate-authority"), ("cert", "client-certificate"), ("key", "client-key"))}
-        self.ask("keys", **self.admin)
+        self.ask("keys", **self.admin, name=self.agent)
         self.until(lambda: self.api("GET", "/readyz")["status"] in (200, 0) and self.node_is_ready(), 60, "The cluster did not get ready.")
 
     def node_is_ready(self):

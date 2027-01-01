@@ -9,11 +9,13 @@ prediction on paper for each step of each story.
 """
 
 import argparse
+import contextlib
 import functools
 import itertools
 import json
 import queue
 import re
+import signal
 import sys
 import tempfile
 import time
@@ -24,7 +26,7 @@ from pathlib import Path
 from cluster import lab, runner
 from cluster.judge import in_room, judge, wanted
 from cluster.lab import SAFE
-from cluster.machine import DESK_MB, NODE, NODE_MB, PAUSE, TOOLS, WORKER, bury, docker
+from cluster.machine import DESK_MB, NODE, NODE_MB, PAUSE, TOOLS, WORKER, Broken, bury, docker
 from cluster.paper import ENVIRONMENTS, FOREIGN, GREEDY, OPEN, THIEF, difference
 from workspace_runner import runs
 from workspace_runner.acceptance import TIDY, brief, require
@@ -93,15 +95,17 @@ def record(root, play=runner.run, plan=PLAN, files=None, parallel=None, tell=lam
             free.put(lane)
 
     with ThreadPoolExecutor(parallel) as pool:
-        started = {name: [pool.submit(task, request) for request in plan.get(name, [])] for name in PLAN}
-        done, pending = set(), set()
+        started, done = {name: [] for name in PLAN}, set()
         try:
-            done, pending = wait(itertools.chain.from_iterable(started.values()), return_when=FIRST_EXCEPTION)
+            for name, futures in started.items():
+                futures.extend(pool.submit(task, request) for request in plan.get(name, []))
+            done, _ = wait(itertools.chain.from_iterable(started.values()), return_when=FIRST_EXCEPTION)
         finally:  # One failed story is enough to know that the check cannot finish. Ctrl+C ends here as well.
-            for future in pending or (future for futures in started.values() for future in futures if not done):
-                future.cancel()
-            if pending or not done:
+            every_one = [*itertools.chain.from_iterable(started.values())]
+            if len(done) < len(every_one) or not done:
                 cancel.set()
+                for future in every_one:
+                    future.cancel()
         for future in done:
             future.result()
         parts = {name: [future.result() for future in futures] for name, futures in started.items()}
@@ -434,14 +438,28 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--output", type=Path, help="Write evidence to this JSON file")
     arguments = parser.parse_args()
-    started = time.monotonic()
+    started, asked = time.monotonic(), []
+
+    def stop(*_):
+        """Stop at the first signal. The removal of the clusters that follows must not be stopped by an impatient second one."""
+        asked.append(True)
+        if len(asked) == 1:
+            raise KeyboardInterrupt
+        print("The clusters are being removed. This can take a minute.", file=sys.stderr, flush=True)
+
+    for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        if signal.getsignal(number) != signal.SIG_IGN:
+            signal.signal(number, stop)
     if runs.identity()["revision"] is None:
         sys.exit("Run the check in a clone of the repository. Its evidence names the commit.")
     try:
         runner.images()
-        bury()
+        with contextlib.suppress(Broken):
+            bury()
         with tempfile.TemporaryDirectory(prefix="studio-clusters-") as root:
             evidence = record(root, tell=lambda request, seconds: print(f"      {seconds:5.1f} s  {named(request)}", flush=True))
+        with contextlib.suppress(Broken):
+            bury()  # A check that somebody killed shortly before this one is old enough by now.
         problems = assess(evidence)
         if not any(problems.values()):
             validate_evidence(evidence)

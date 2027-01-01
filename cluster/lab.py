@@ -76,6 +76,8 @@ class ClusterLab(Lab):
                 active["progress"] = progress
 
         try:
+            with contextlib.suppress(Broken, ValueError, OSError):
+                bury()
             project.finish_restore()  # Another process may have stopped in the middle of one.
             project.recover(runner.remove)  # The recovery of a run would leave networks and disks behind.
             if project.unconfirmed():

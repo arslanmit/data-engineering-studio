@@ -584,6 +584,27 @@ class RecordTest(unittest.TestCase):
             acceptance.record(self.root, play, {"stories": [OWN, SLIP, OWN]}, parallel=1)
         self.assertEqual(len(began), 1)
 
+    def test_ctrl_c_while_the_stories_are_handed_out_stops_them_as_well(self):
+        began, real = [], acceptance.ThreadPoolExecutor.submit
+
+        def play(store_id, run_id, payload, limits, cancel, on_line):
+            began.append(run_id)
+            while not cancel.is_set():
+                time.sleep(0.01)
+            return container.Outcome("cancelled")
+
+        def submit(pool, *arguments):
+            if began:
+                raise KeyboardInterrupt
+            future = real(pool, *arguments)
+            while not began:
+                time.sleep(0.01)
+            return future
+
+        with patch.object(acceptance.ThreadPoolExecutor, "submit", submit), self.assertRaises(KeyboardInterrupt):
+            acceptance.record(self.root, play, {"stories": [OWN, SLIP, OWN]}, parallel=1)
+        self.assertEqual(len(began), 1)
+
     def test_the_memory_of_docker_decides_how_many_run_side_by_side(self):
         for memory, lanes in ((1.9, 1), (3, 1), (6, 2), (7.7, 2), (9, 3), (64, 3)):
             with self.subTest(memory=memory), patch.object(acceptance, "docker", return_value=f"{int(memory * 1024 ** 3)}\n"):

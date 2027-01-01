@@ -158,6 +158,13 @@ class LabTest(LabCase):
                 with self.subTest(change=change), self.assertRaises(ValueError):
                     self.lab.run({**REQUEST, **change})
 
+    def test_every_run_looks_for_dead_clusters_of_others(self):
+        with self.playing(), patch("cluster.lab.bury") as buried:
+            self.lab.run(REQUEST)
+            self.assertEqual(buried.call_count, 1)
+            buried.side_effect = Broken("Docker does not answer.")
+            self.lab.run(REQUEST)  # That is no reason to refuse a run.
+
     def test_a_value_that_the_user_has_stored_by_hand_can_run(self):
         project, asked = self.lab._project("rewards-cluster"), []
         project.write("parameters.json", parameters_file(**{**json.loads(project.files()["parameters.json"]), "incident": "restart", "ledger": "mine"}))
@@ -314,6 +321,49 @@ class RunnerTest(LabCase):
         self.assertEqual(attempt["manifest"]["status"], "succeeded", attempt["log"])
         self.assertNotIn(password, published)
         self.assertIn("Error: (secret)!", published)
+
+    def test_a_password_that_is_cut_in_two_is_covered_as_well(self):
+        """The rows keep only the beginning of a long error, so the password has to go before somebody cuts the sentence."""
+        def error():
+            _, question = opened[-1].asked[-1]
+            if question["folder"].endswith("production") and question["arguments"][0] == "apply":
+                return {"code": 1, "out": "Error: " + "x" * 385 + opened[-1].sources["production"]["password"]}
+            return None
+
+        with pretended(broken={"terraform": error}) as opened:
+            attempt = self.attempt()
+        password = opened[-1].sources["production"]["password"]
+        said = next(row["said"] for row in self.project.snapshot()[2]["steps"] if row["status"] == 1)
+        self.assertEqual(attempt["manifest"]["status"], "succeeded", attempt["log"])
+        self.assertNotIn(password[:5], said)
+
+    def test_a_binding_of_the_cluster_itself_that_gains_an_account_is_shown(self):
+        real_open, real_change = PretendedMachine.open, PretendedMachine.change_platform
+
+        def opened(self):
+            self.add("ClusterRoleBinding", "", "cluster-admin")
+            self.bind("ClusterRoleBinding", "", "cluster-admin", "ClusterRole", "cluster-admin", "kube-system", "nobody")
+            return real_open(self)
+
+        def changed(self, arguments):
+            self.bindings["ClusterRoleBinding", "", "cluster-admin"]["subjects"].append({"kind": "ServiceAccount", "namespace": "rewards-staging", "name": "default"})
+            return real_change(self, arguments)
+
+        with pretended(), patch.object(PretendedMachine, "open", opened):
+            self.assertEqual(self.attempt()["manifest"]["status"], "succeeded")
+            before = self.project.snapshot()[2]["platform"][0]["bindings"]
+            with patch.object(PretendedMachine, "change_platform", changed):
+                self.attempt()
+        self.assertEqual(set(self.project.snapshot()[2]["platform"][0]["bindings"]) - set(before), {
+            "everywhere/cluster-admin: ClusterRole cluster-admin for ServiceAccount kube-system/nobody, ServiceAccount rewards-staging/default"})
+
+    def test_every_request_that_was_refused_counts_except_those_of_the_director(self):
+        worker = {"username": "system:serviceaccount:rewards-staging:worker"}
+        events = [{"user": worker, "verb": "get", "userAgent": agent, "requestURI": "/metrics?x=1", "annotations": {"authorization.k8s.io/decision": decision}}
+                  for agent, decision in (("studio-director", "forbid"), ("studio-director-7", "forbid"), ("curl", "allow"))]
+        host = types.SimpleNamespace(agent="studio-director-7", sh=lambda *_, **__: "\n".join(map(json.dumps, events)))
+        used, refused = story.Story.used(types.SimpleNamespace(machine=host, tokens={}, patience=1))
+        self.assertEqual((used, refused), (set(), {("worker of staging", "", "/metrics", "get", "")}))
 
     def test_a_run_that_is_cancelled_before_its_start_opens_no_cluster(self):
         with pretended() as opened:
@@ -567,9 +617,15 @@ class MachineTest(unittest.TestCase):
         for name, began in (("old", now - machine.LIFETIME - 120), ("young", now - machine.LIFETIME)):
             for kind, part in (("container", "-node"), ("container", "-desk"), ("network", "")):
                 docker.put(kind, f"studio-cluster-{name}{part}", studio_cluster_began=str(began))
+        docker.put("container", "studio-cluster-asleep-node", studio_cluster_began=str(now - 99999), status="running")  # The laptop slept in the middle of a story.
         machine.bury()
-        self.assertEqual(docker.exists(), sorted([*others, *(f"studio-cluster-young{part}" for part in ("", "-desk", "-node"))]))
+        self.assertEqual(docker.exists(), sorted([*others, "studio-cluster-asleep-node", *(f"studio-cluster-young{part}" for part in ("", "-desk", "-node"))]))
         self.assertTrue(all("--volumes" in call for call in docker.calls("rm") if call[0] == "rm"))
+
+    def test_a_dead_cluster_that_somebody_else_removes_stops_nobody(self):
+        docker = ScriptedDocker(self, fail=[{"when": ["rm --volumes"], "say": "removal of container is already in progress"}])
+        docker.put("container", "studio-cluster-old-node", studio_cluster_began="1")
+        machine.bury()
 
     def test_a_desk_that_dies_or_refuses_is_named_at_once(self):
         docker = ScriptedDocker(self, deadly="states", answers={"everything": {"problem": "ValueError: /apis answered 500"}})
@@ -787,7 +843,8 @@ class JudgeTest(unittest.TestCase):
                 ("a new empty disk after the teardown", teardown, lambda rows, end: end["staging"].update(
                     objects=[*end["staging"]["objects"], ["PersistentVolume", "ledger-staging", 2]], disk=[]), "clean"),
                 ("no doors at all", theft, lambda rows, end: rows.pop("doors"), "other"),
-                ("a door that did not answer", theft, lambda rows, end: rows["doors"][0].update(status=0), "nothing")):
+                ("a door that did not answer", theft, lambda rows, end: rows["doors"][0].update(status=0), "nothing"),
+                ("no door that answers", theft, lambda rows, end: [row.update(status=0) for row in rows["doors"]], "other")):
             with self.subTest(project=name):
                 self.assertEqual(change(request, edit)["found"], found)
 

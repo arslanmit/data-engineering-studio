@@ -40,7 +40,7 @@ def judge(request, datasets, deliveries):
         found = "lost" if not end else "refused" if unharmed and not there else "both" if unharmed and complete(ends["staging"]) else "other"
     elif incident == "theft":
         opened = [door["door"] for door in doors if door["open"]]
-        found = "other" if not doors else "nothing" if not opened else "everything" if any("production" in door for door in opened) else "staging"
+        found = "other" if not any(row["status"] for row in datasets.get("doors", []) if row["who"] == "thief") else "nothing" if not opened else "everything" if any("production" in door for door in opened) else "staging"
     elif incident == "restart":
         found = "kept" if complete(ends["staging"]) else "lost"
     else:

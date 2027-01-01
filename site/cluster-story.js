@@ -83,8 +83,9 @@ export function notes(now,before){
   const pod=worker&&(worker.starts===1?t(`runs in pod ${worker.pod}`,`läuft in Pod ${worker.pod}`,`${worker.pod}. pod’da çalışıyor`):
     t(`runs in pod ${worker.pod}, start ${worker.starts}`,`läuft in Pod ${worker.pod}, Start ${worker.starts}`,`${worker.pod}. pod’da çalışıyor, ${worker.starts}. başlangıç`));
   const ended=worker?.ended!=null?t(`The one before it ended with code ${worker.ended}.`,`Der davor endete mit Code ${worker.ended}.`,`Önceki ${worker.ended} koduyla bitti.`):NOTHING;
+  const key=worker?.key?t('It holds a key to the cluster.','Er hat einen Schlüssel zum Cluster.','Kümenin bir anahtarını taşıyor.'):NOTHING;
   return {
-    built:there, worker:pod??(there?t('does not run','läuft nicht','çalışmıyor'):t('not there','nicht da','yok')), ended, moved:Boolean(before)&&!same(worker,before.worker),
+    built:there, worker:pod??(there?t('does not run','läuft nicht','çalışmıyor'):t('not there','nicht da','yok')), ended:say(ended,key), moved:Boolean(before)&&!same(worker,before.worker),
     ledger:worker?t('What the worker finds','Was der Worker findet','İşleyicinin bulduğu'):disk?.length?t('On the disk, without a worker','Auf der Platte, ohne Worker','Diskte duruyor, işleyici yok'):t('Nobody writes','Niemand schreibt','Yazan yok'),
     // The folder on the disk is worth a word only if it says something else than the worker.
     disk:disk===null?t('The disk is gone, and its data with it.','Die Platte ist weg und ihre Daten mit ihr.','Disk gitti, verileri de onunla birlikte.'):
@@ -189,7 +190,7 @@ function changes(environment,step,before){
 /** One step in a few sentences: who does what, what Terraform says, and what the cluster shows afterwards. */
 export function tell(all,index,{request,datasets}={}){
   const step=all[index], before=all[index-1], doors=step.event==='theft'?tried(datasets):[], open=doors.filter(door=>door.open).length;
-  const knocked=step.event!=='theft'||!doors.length?NOTHING:!open?t(`None of the ${doors.length} doors opens.`,`Keine der ${doors.length} Türen geht auf.`,`${doors.length} kapının hiçbiri açılmıyor.`):
+  const knocked=step.event!=='theft'||!doors.length?NOTHING:!doors.some(door=>door.answered)?t('No door answers.','Keine Tür antwortet.','Hiçbir kapı yanıt vermiyor.'):!open?t(`None of the ${doors.length} doors opens.`,`Keine der ${doors.length} Türen geht auf.`,`${doors.length} kapının hiçbiri açılmıyor.`):
     open===doors.length?t(`All ${doors.length} doors open.`,`Alle ${doors.length} Türen gehen auf.`,`${doors.length} kapının hepsi açılıyor.`):t(`${open} of ${doors.length} doors open.`,`${open} von ${doors.length} Türen gehen auf.`,`${doors.length} kapıdan ${open} tanesi açılıyor.`);
   if(!before)return say(action(step,request),outcome(step),t('No program runs yet.','Noch läuft kein Programm.','Henüz hiçbir program çalışmıyor.'));
   const found=ENVIRONMENTS.map(environment=>changes(environment,step,before)), other=step.environment==='staging'&&!found[0]&&found[1];
