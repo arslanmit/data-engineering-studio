@@ -182,9 +182,9 @@ const COLOURS = `aliceblue antiquewhite aqua aquamarine azure beige bisque black
 function own(css) {
   const colour = new RegExp(`#[0-9a-f]{3,8}\\b|\\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)a?\\(|(?<![\\w-])(?:${COLOURS})(?![\\w-])`, 'i');
   const rules = [
-    [/^(?:--.*|color|background(?:-color|-image)?|border(?:-[a-z]+)*|outline(?:-color)?|fill|stroke|text-decoration(?:-color)?|accent-color|caret-color|column-rule(?:-color)?)$/, value => colour.test(value) || /var\(/.test(value)],
+    [/^(?:--.*|color|background(?:-color|-image)?|border(?:-[a-z]+)*|outline(?:-color)?|(?:-webkit-text-)?(?:fill|stroke)(?:-color)?|(?:stop|flood|lighting|accent|caret)-color|text-(?:decoration|emphasis)(?:-color)?|column-rule(?:-color)?)$/, value => colour.test(value) || /var\(/.test(value)],
     [/^font-family$/, value => !/^(?:inherit$|shared\b)/.test(value)],
-    [/^font$/, value => !/^inherit$|\bshared$/.test(value)],
+    [/^font$/, value => !/^(?:inherit|[^,"']*\sshared)$/.test(value)],
     [/^border(?:-[a-z]+)*-radius$/, value => /[1-9]/.test(value.replace(/\b(?:50|100)%/g, ''))],
     [/^(?:box|text)-shadow$/, value => value !== 'none'],
     [/filter$/, value => /drop-shadow\(/.test(value)],
@@ -208,7 +208,7 @@ test('a page gets its colours, its type and its corners from the shared look', (
   // The check itself has to notice each kind, and to leave names, sizes and the shared variables alone.
   for (const value of ['color:#fff', 'background:rgb(0 0 0)', 'border:1px solid red', 'outline:2px solid crimson', 'background:whitesmoke', 'color:var(--mine,#123456)', 'fill:var(--ink)', '--mine:gold',
     'border-radius:4px', 'border-top-left-radius:var(--st-corner) 2px', 'box-shadow:0 0 1px var(--st-ink)', 'filter:drop-shadow(0 0 1px var(--st-ink))',
-    'font-family:monospace', 'font:16px/1.4 Georgia,serif', 'font:700 .9em monospace']) assert.equal(own(`#fade{margin:0;${value}}`).length, 1, value);
+    '-webkit-text-stroke:1px red', 'stop-color:red', 'font-family:monospace', 'font:16px/1.4 Georgia,serif', 'font:16px/1.4 Georgia,var(--st-font)', 'font:700 .9em monospace']) assert.equal(own(`#fade{margin:0;${value}}`).length, 1, value);
   for (const value of ['color:var(--st-ink)', 'background:none', 'border:2px dashed var(--st-line)', 'color:currentColor', 'border-radius:0 var(--st-corner) 0 0', 'border-radius:50%', 'border-radius:100%',
     'box-shadow:none!important', 'font-family:inherit!important', 'font-family:var(--st-font),sans-serif', 'font:600 15px/1.3 var(--st-font)', 'font:inherit', 'grid-area:red', 'animation:blue 1s', 'margin:12px'])
     assert.deepEqual(own(`#bad .red{${value}}`), [], value);

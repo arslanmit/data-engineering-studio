@@ -171,9 +171,9 @@ BROKEN = {
           }
           resources {
             requests = { cpu''')], THEFT, checks.thief_reaches_what_the_worker_may),
-    "a folder of the worker holds a key that never ends": ([ENDLESS, (REWARDS, '          volume_mount {\n            name       = "program"\n', '''          volume_mount {
+    "a file of the worker holds a key that never ends, in an unusual place": ([ENDLESS, (REWARDS, '          volume_mount {\n            name       = "program"\n', '''          volume_mount {
             name       = "key"
-            mount_path = "/opt/key"
+            mount_path = "/dev/key"
           }
           volume_mount {
             name       = "program"
@@ -216,6 +216,33 @@ BROKEN = {
     "every account of the cluster may watch all secrets": (PLATFORM, "# A disk belongs to the whole cluster", FOR_EVERYBODY + "\n# A disk belongs to the whole cluster", DAY,
                                                            checks.rights_are_enough_and_none_is_spare),
     "two workers write into one ledger": (REWARDS, "    replicas = 1\n", "    replicas = 2\n", BUILD, checks.every_story_goes_as_predicted),
+    "a helper beside the worker of production holds the key of the deployer": (REWARDS, '        container {\n          name              = "worker"\n', '''        dynamic "init_container" {
+          for_each = var.environment == "production" ? ["helper"] : []
+          content {
+            name              = "helper"
+            image             = var.image
+            image_pull_policy = "Never"
+            restart_policy    = "Always" # So it runs as long as the worker.
+            command           = ["python", "-I", "-c", "import time; time.sleep(3600)"]
+            env {
+              name  = "CONFIG"
+              value = file("/work/keys/production/config")
+            }
+            resources {
+              limits = { cpu = "100m", memory = "32Mi" }
+            }
+            security_context {
+              run_as_non_root            = true
+              allow_privilege_escalation = false
+              capabilities {
+                drop = ["ALL"]
+              }
+            }
+          }
+        }
+        container {
+          name              = "worker"
+''', BUILD, checks.every_story_goes_as_predicted),
     "the worker of production gets the key file of the administrator": (REWARDS, '  data = { "main.py" = file("${path.module}/../main.py") }\n', '''  data = merge(
     { "main.py" = file("${path.module}/../main.py") },
     var.environment == "production" ? { "config" = file("/work/keys/administrator/config") } : {},

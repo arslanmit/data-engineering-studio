@@ -15,6 +15,7 @@ import shutil
 import sys
 import tarfile
 import tempfile
+import threading
 import types
 import unittest
 from pathlib import Path
@@ -97,6 +98,9 @@ def rights_in(text):
         found[kind] = {("/".join(filter(None, (*json.loads(f"[{group}]"), resource))), verb) for group, resources, verbs in rules
                        for resource in json.loads(f"[{resources}]") for verb in json.loads(f"[{verbs}]")}
     return found
+
+
+reading = threading.Lock()
 
 
 class PretendedMachine:
@@ -405,14 +409,16 @@ class PretendedMachine:
     def pod(self, environment):
         worker = self.workers[environment]
         last = {} if worker["ended"] is None else {"terminated": {"exitCode": worker["ended"]}}
+        helpers = [{"containerID": f"containerd://{name}"} for name in self.given(environment) if name not in worker["container"]]
         return {"metadata": {"uid": self.things["Pod", f"rewards-{environment}", worker["name"]]["uid"], "name": worker["name"]},
                 "status": {"phase": "Running", "containerStatuses": [{"containerID": worker["container"], "restartCount": worker["starts"] - 1, "ready": True, "lastState": last,
-                                                                            "state": {"running": {}}}]}}
+                                                                            "state": {"running": {}}}], "initContainerStatuses": helpers}}
 
-    def what_it_gets(self, environment):
-        """Return the variables, the command and the mounted files of a worker, one after the other."""
-        worker = self.workers[environment]
-        return "\n".join([f"PASSWORD={worker['password']}", "python /program/main.py", worker["program"], "127.0.0.1 localhost", *([worker["key"]] if worker["token"] else [])]) + "\n"
+    def given(self, environment):
+        """Return the variables and the mounted files of each container in the pod of a worker, as the container runtime knows them."""
+        worker, place = self.workers[environment], f"/var/lib/kubelet/pods/{environment}"
+        files = {f"{place}/program": worker["program"], f"{place}/etc-hosts": "127.0.0.1 localhost", **({f"{place}/the account": worker["key"]} if worker["token"] else {})}
+        return {worker["container"].split("//")[1]: ({"PASSWORD": worker["password"]}, files)}
 
     def note(self, who, room, resource, *verbs):
         """Write a line for each request into the audit log, as the API does."""
@@ -428,10 +434,14 @@ class PretendedMachine:
             self.disks = {environment: {} for environment in ENVIRONMENTS}
         elif "read_folder()" in script:
             return self.read_ledgers(script)
-        elif "given()" in script:
-            names = {worker["container"].split("//")[1]: environment for environment, worker in self.workers.items()}
-            return "".join(line.removeprefix("echo").strip() + "\n" if line.startswith("echo") else self.what_it_gets(names[line.split("/")[-2]])
-                           for line in script.partition("\n}\n")[2].splitlines())
+        elif script.startswith("crictl inspect"):
+            known = {name: about for environment in self.workers for name, about in self.given(environment).items()}
+            return "".join(json.dumps({"info": {"config": {"envs": [{"key": key, "value": value} for key, value in known[line[2]][0].items()]}},
+                                       "status": {"mounts": [{"hostPath": place} for place in known[line[2]][1]]}}) + f"\n{line[5]}\n"
+                           for line in map(str.split, script.splitlines()))
+        elif "show()" in script:
+            files = {place: text for environment in self.workers for _, mounted in self.given(environment).values() for place, text in mounted.items()}
+            return "".join(files[line[1]] + "\n" for line in map(shlex.split, script.splitlines()) if line and line[0] == "show") + "\n"
         elif script.startswith("crictl exec"):
             return self.rob(base64.b64decode(re.search(r"b64decode\('(.*?)'\)", script)[1]))
         elif script.startswith("kill -9"):
@@ -455,7 +465,7 @@ class PretendedMachine:
     def rob(self, program):
         """Try the doors of thief.py with the key of the worker, if it has one."""
         thief, lines = {"__name__": "thief"}, []
-        with patch.object(sys, "argv", ["thief.py", "an image"]):
+        with reading, patch.object(sys, "argv", ["thief.py", "an image"]):  # Stories play side by side, and they share this list.
             exec(program, thief)  # It is a file of this repository, and without a main module it only names its doors.
         key = self.workers["staging"]["key"] if self.workers["staging"]["token"] else None
         for door, method, path, body in thief["DOORS"]:

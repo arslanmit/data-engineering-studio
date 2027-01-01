@@ -12,6 +12,9 @@ import json
 import os
 import re
 import secrets
+import shlex
+import shutil
+import subprocess
 import tarfile
 import tempfile
 import threading
@@ -116,26 +119,67 @@ class KeyTest(unittest.TestCase):
         return story.Story.holds_a_key(types.SimpleNamespace(machine=types.SimpleNamespace(api=api)), text)
 
     def test_the_director_finds_a_key_in_whatever_a_worker_gets(self):
-        packed = lambda text: base64.b64encode(text.encode()).decode()
-        private = "\n".join(("-----BEGIN EC PRIVATE KEY-----", secrets.token_hex(24), "-----END EC PRIVATE KEY-----"))
-        for name, text in {"a variable": f"PATH=/bin\nKEY={self.key}\nHOME=/", "a file without an end of its line": "print(1)\n" + self.key, "a word of its command": f"login\n--token={self.key}\n",
-                           "a token in base64": f"KEY={packed(self.key)}", "a file of keys": "users:\n- user:\n    client-certificate-data: {}\n    client-key-data: {}\n".format(
-                               packed("-----BEGIN CERTIFICATE-----\n" + "x" * 50), packed(private)), "a private key": private}.items():
+        once = base64.b64encode(self.key.encode()).decode()
+        private = "\n".join(("-----BEGIN EC PRIVATE KEY-----", secrets.token_hex(32), "-----END EC PRIVATE KEY-----"))
+        certificate = base64.b64encode(("-----BEGIN CERTIFICATE-----\n" + "x" * 50).encode()).decode()
+        config = f"users:\n- user:\n    client-certificate-data: {certificate}\n    client-key-data: {base64.b64encode(private.encode()).decode()}\n"
+        for name, text in {
+                "a variable": f"PATH=/bin\nKEY={self.key}\nHOME=/", "a file without an end of its line": "print(1)\n" + self.key, "a word of its command": f"login\n--token={self.key}",
+                "a token in base64": f"KEY={once}", "base64 in several lines": "KEY:\n" + base64.encodebytes(self.key.encode()).decode(),
+                "base64 for an address": "KEY=" + base64.urlsafe_b64encode(f"~~~???{self.key}".encode()).decode(), "a token that is packed twice": base64.b64encode(once.encode()).decode(),
+                "a private key": private, "a file of keys": config, "a file of keys in base64": base64.encodebytes(config.encode()).decode()}.items():
             with self.subTest(name):
                 self.assertTrue(self.holds(f"PASSWORD={secrets.token_hex(12)}\n{text}\n"))
 
     def test_a_password_a_digest_or_a_key_of_another_place_is_no_key_to_this_cluster(self):
-        for text in (f"PASSWORD={secrets.token_hex(12)}", f"DIGEST=sha256:{'ab' * 32}", "print('eyJ')", a_key(), "-----BEGIN CERTIFICATE-----\n" + "x" * 64, "A" * 41):
+        for text in (f"PASSWORD={secrets.token_hex(12)}", f"DIGEST=sha256:{'ab' * 32}", "print('eyJ')", a_key(), "-----BEGIN CERTIFICATE-----\n" + "x" * 64, "A" * 41, "A" * 42 + "==="):
             self.assertFalse(self.holds(text + "\n"), text)
 
-    def test_an_api_that_does_not_answer_says_nothing_about_a_key(self):
-        with self.assertRaisesRegex(Broken, "did not say"):
-            self.holds(self.key, status=0)
+    def test_an_api_that_does_not_know_what_to_say_says_nothing_about_a_key(self):
+        for status in (0, 429, 500, 503):
+            with self.subTest(status=status), self.assertRaisesRegex(Broken, f"did not say .* status {status}"):
+                self.holds(self.key, status)
+        self.assertTrue(self.holds(self.key, 403))  # It knows who asks.
 
-    def test_nothing_is_read_from_a_worker_that_nobody_can_look_into(self):
-        host = types.SimpleNamespace(sh=lambda script: "".join(line.removeprefix("echo ") + "\n\n" for line in script.splitlines() if line.startswith("echo ")))
-        with self.assertRaisesRegex(Broken, "Nobody could read"):
-            story.Story.handed_over(types.SimpleNamespace(machine=host), {"production": None, "staging": {"containers": ["containerd://" + "a" * 64]}})
+    def collect(self, sh, **pod):
+        director = types.SimpleNamespace(machine=types.SimpleNamespace(sh=sh), containers={})
+        return story.Story.handed_over(director, {"pod": {"metadata": {"annotations": {"note": "a\nb"}}, **pod}, "containers": [f"containerd://{letter * 64}" for letter in "ab"]})
+
+    def test_what_a_pod_gets_comes_from_the_cluster_the_runtime_and_the_files(self):
+        def sh(script, check=True):
+            if script.startswith("crictl inspect"):
+                return "".join(json.dumps({"info": {"config": {"envs": [{"key": "NAME", "value": f"of {name[0]}"}]}}, "status": {"mounts": [{"hostPath": f"/the disk/{name[0]}"}]}})
+                               + f"\n{mark}\n" for _, _, name, _, _, mark in map(str.split, script.splitlines()))
+            self.assertEqual(shlex.split(script.splitlines()[-2])[:2], ["show", "/the disk/b"])
+            return "the files"
+
+        text = self.collect(sh)
+        for part in ("a\nb", "of a", "of b", "the files"):
+            self.assertIn(part, text)
+
+    def test_whoever_cannot_look_does_not_say_that_there_is_no_key(self):
+        """A container that ends at this moment, a file that nobody can read, a folder that nobody can search, a client that fails."""
+        about = json.dumps({"status": {"mounts": [{"hostPath": "/disk"}]}})
+        inspect = lambda script, times: "".join(f"{about}\n{line.split()[-1]}\n" for line in script.splitlines()[:times])
+        for name, known, files in (("one container", 1, "x"), ("no container", 0, "x"), ("a file", 2, None), ("the client", 2, "")):
+            with self.subTest(name):
+                self.assertIsNone(self.collect(lambda script, check=True: inspect(script, known) if script.startswith("crictl") else (
+                    shlex.split(script.splitlines()[-2])[2] if files is None else files)))
+
+    @unittest.skipUnless(shutil.which("sh") and shutil.which("find"), "This needs the tools of Unix")
+    def test_the_computer_says_which_file_it_could_not_read(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (root / "a folder/..2027").mkdir(parents=True)
+        (root / "a folder/..2027/token").write_text("one")
+        (root / "a folder/token").symlink_to("..2027/token")
+        (root / "file").write_text("two")
+        show = lambda *places: subprocess.run(["sh", "-c", story.SHOW + "".join(f"show {shlex.quote(str(place))} MARK\n" for place in places) + "echo\n"],
+                                              capture_output=True, text=True, check=True).stdout
+        self.assertEqual(show(root / "a folder", root / "file"), "one\ntwo\n\n")
+        self.assertIn("MARK", show(root / "gone"))
+        if os.getuid():  # Nothing is closed to root.
+            (root / "file").chmod(0)
+            self.assertEqual(show(root / "a folder", root / "file"), "one\nMARK\n\n")
 
     def test_the_thief_looks_into_the_variables_and_into_every_mounted_file(self):
         thief, root = {"__name__": "thief"}, Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -145,8 +189,9 @@ class KeyTest(unittest.TestCase):
         (root / "account/..2027/token").write_text(self.key)
         (root / "account/..data").symlink_to("..2027")
         (root / "account/token").symlink_to("..data/token")
-        (root / "a folder").mkdir()
-        (root / "a folder/key").write_text(self.key)
+        for folder in ("a folder", "closed"):  # Nothing in Linux itself is a secret of the project.
+            (root / folder).mkdir()
+            (root / folder / "key").write_text(self.key)
         (root / "ledger").mkdir()
         (root / "ledger/A.json").write_text('{"event_id": "A"}')
         (root / "one").write_text(self.key + "\n")
@@ -154,7 +199,7 @@ class KeyTest(unittest.TestCase):
 
         def finds(*places, **variables):
             mounts = root / "mounts"
-            mounts.write_text("".join(f"disk {place} ext4 rw 0 0\n".replace("a folder", "a\\040folder") for place in ("/", "/proc", "/dev/shm", "/sys/firmware", *places)))
+            mounts.write_text(f"proc {root}/closed proc rw 0 0\n" + "".join(f"disk {place} ext4 rw 0 0\n".replace("a folder", "a\\040folder") for place in ("/", *places)))
             return thief["find_keys"](variables, mounts)
 
         self.assertEqual([finds(root / "account"), finds(root / "a folder"), finds(root / "ledger", root / "one"), finds(root / "hosts", KEY=f"Bearer {self.key}")], [[self.key]] * 4)
@@ -410,22 +455,29 @@ class RunnerTest(LabCase):
         self.assertEqual(attempt["manifest"]["status"], "succeeded", attempt["log"])
         self.assertNotIn(password[:5], said)
 
-    def test_a_key_that_the_project_hands_to_its_worker_is_shown_but_never_published(self):
-        """Production gets it, so no thief can find it. The project also prints it, together with a key that nobody has given to a worker."""
-        key, other, real = a_key(), a_key(), PretendedMachine.what_it_gets
+    def test_a_key_that_the_project_hands_over_is_shown_but_never_published(self):
+        """Production gets it, in a helper beside its worker, so no thief can find it. The project also prints it, together with a key that nobody has given to a worker."""
+        key, other, helper, real = a_key(), a_key(), "f" * 64, PretendedMachine.given
 
-        def what_it_gets(self, environment):
+        def given(self, environment):
             self.keys[key] = ("rewards-production", "worker")
-            return real(self, environment) + (f"KEY={key}\n" if environment == "production" else "")
+            return real(self, environment) | ({helper: ({"KEY": key}, {})} if environment == "production" else {})
 
-        with pretended() as opened, patch.object(PretendedMachine, "what_it_gets", what_it_gets), patch(
-                "cluster.story.brief", lambda text: f"Error: {key} {other} {opened[-1].admin['key']}"):
+        printed = lambda machine: f"Error: {key} {other} {machine.admin['key']} {base64.b64encode(f'key: {key}'.encode()).decode()}"
+        with pretended() as opened, patch.object(PretendedMachine, "given", given), patch("cluster.story.brief", lambda text: printed(opened[-1])):
             attempt = self.attempt()
         rows = self.project.snapshot()[2]
         self.assertEqual(attempt["manifest"]["status"], "succeeded", attempt["log"])
         self.assertEqual({(row["environment"], row["worker"]["key"]) for row in rows["seen"] if row["worker"]}, {("production", True), ("staging", False)})
-        for word in (key, other, opened[-1].admin["key"]):
+        self.assertTrue(all(row["said"] in (None, "Error: (secret) (secret) (secret) (secret)") for row in rows["steps"]), rows["steps"])
+        for word in printed(opened[-1]).split()[1:]:
             self.assertNotIn(word, canonical(rows) + attempt["log"])
+
+    def test_a_worker_that_nobody_can_look_into_ends_the_run(self):
+        with pretended(), patch.object(story.Story, "handed_over", lambda *_: None):
+            attempt = self.attempt()
+        self.assertEqual(attempt["manifest"]["status"], "failed")
+        self.assertIn("Nobody could read what the worker of production gets.", attempt["log"])
 
     def test_a_right_for_one_name_is_used_by_requests_for_this_name_only(self):
         who, rows = ("staging", "rewards-staging", "secrets"), {"rights": []}

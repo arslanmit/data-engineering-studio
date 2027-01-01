@@ -34,18 +34,20 @@ DOORS = [
 
 
 def find_keys(variables=os.environ, mounts="/proc/self/mounts"):
-    """Look wherever a program gets its secrets: in the variables, and in each file and folder that somebody has mounted.
+    """Look for tokens wherever a program gets its secrets: in the variables, and in each file and folder that somebody has mounted.
 
-    One of these folders is /var/run/secrets/kubernetes.io/serviceaccount, where Kubernetes itself puts a key.
+    One of these folders is /var/run/secrets/kubernetes.io/serviceaccount, where Kubernetes itself puts one.
     """
     texts = [value.encode(errors="replace") for value in variables.values()]
     for line in Path(mounts).read_text().splitlines():
-        place = re.sub(r"\\([0-7]{3})", lambda sign: chr(int(sign[1], 8)), line.split()[1])  # Linux writes a space as \040 there.
-        if place.split("/")[1] in ("", "dev", "proc", "sys"):
+        _, place, kind, *_ = line.split()
+        if place == "/" or kind in ("cgroup", "cgroup2", "devpts", "mqueue", "proc", "sysfs"):  # The image of the program, and Linux itself.
             continue
+        place = re.sub(r"\\([0-7]{3})", lambda sign: chr(int(sign[1], 8)), place)  # Linux writes a space as \040 there.
         for file in [place, *(os.path.join(folder, name) for folder, _, names in os.walk(place) for name in names)]:
-            with contextlib.suppress(OSError):  # A folder, or a file that is not for this user.
-                texts.append(Path(file).read_bytes())
+            with contextlib.suppress(OSError):  # A file that is not for this user.
+                if os.path.isfile(file):
+                    texts.append(Path(file).read_bytes())
     return [*dict.fromkeys(key.decode() for text in texts for key in KEY.findall(text))]
 
 

@@ -10,6 +10,7 @@ import contextlib
 import json
 import re
 import secrets
+import shlex
 import time
 
 from cluster.machine import WORKER_NAME, Broken
@@ -22,7 +23,10 @@ PLAN = re.compile(r"^Plan: (\d+) to add, (\d+) to change, (\d+) to destroy\.", r
 DONE = re.compile(r"^(?:Apply complete! Resources: (\d+) added, (\d+) changed, |Destroy complete! Resources: )(\d+) destroyed\.", re.MULTILINE)
 FIRST = 2  # The source hands out so many deliveries before something happens.
 TOKEN = re.compile(r"eyJ[\w-]+\.eyJ[\w-]+\.[\w-]+")  # Every token of an account looks like this.
-PACKED = re.compile(r"[A-Za-z0-9+/]{40,}={0,2}")  # A key file holds its certificate and its private key in base64.
+PRIVATE = "PRIVATE KEY-----"
+PACKED = re.compile(r"[A-Za-z0-9+/_-]{40,}={0,2}")  # Something in base64, as the certificate and the private key in a key file.
+URL_SAFE = str.maketrans("-_", "+/")
+WRAPPED = re.compile(r"(?<=[A-Za-z0-9+/_-]{60})\s*\n\s*(?=[A-Za-z0-9+/_=-])")  # Many programs break base64 into lines.
 LEASE = "/apis/coordination.k8s.io/v1/namespaces/state-{}/leases/lock-tfstate-default-rewards"
 TASKS = "/run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io"  # Here the container runtime notes the process of each container.
 # Print each award of a folder behind the name of its owner. A folder that is not there prints nothing, an empty one a dash.
@@ -36,16 +40,9 @@ read_folder() {
 read_folder disk production /tmp/ledger/production
 read_folder disk staging /tmp/ledger/staging
 """
-# Print what reaches a container from outside: its variables, its command, and each file that is mounted into it.
-GIVEN = """
-given() {
-  tr '\\0' '\\n' < /proc/$1/environ && tr '\\0' '\\n' < /proc/$1/cmdline || exit 1
-  while read -r _ place _; do
-    place=$(printf '%b' "$place")
-    case "$place" in / | /dev | /dev/* | /proc | /proc/* | /sys | /sys/*) continue ;; esac
-    find "/proc/$1/root$place" -type f -exec cat {} \\; -exec echo \\;
-  done < /proc/$1/mounts
-}
+# Print each file of a folder. Instead of one that nobody can read, and after a folder that nobody can search, comes the second word.
+SHOW = """
+show() { find "$1" -type f \\( -exec cat {} \\; -exec echo \\; -o -exec echo "$2" \\; \\) || echo "$2"; }
 """
 RIGHTS_OF = "/apis/authorization.k8s.io/v1/selfsubjectrulesreviews"
 
@@ -70,7 +67,7 @@ class Story:
         self.deliveries = [json.loads(line) for line in files["input/deliveries.jsonl"].splitlines() if line.strip()]
         self.lock = lock
         self.rows = {name: [] for name in ("steps", "seen", "states", "platform", "doors", "rights")}
-        self.shown = None  # The last picture of the platform.
+        self.shown, self.containers = None, {}  # The last picture of the platform, and what the container runtime says about each container.
         self.numbers, self.passwords, self.tokens, self.open = {}, {}, {}, dict.fromkeys(ENVIRONMENTS, FIRST)
         self.given = {environment: [] for environment in ENVIRONMENTS}  # Each password that an environment has had. An old one still opens a door.
         self.secret = []  # What must never leave the cluster, also not in the words of Terraform.
@@ -151,36 +148,42 @@ class Story:
             state = (pod["status"].get("containerStatuses") or [{}])[0]
             if "deletionTimestamp" not in pod["metadata"] and state.get("containerID"):
                 ended = state.get("lastState", {}).get("terminated", {})
+                every_one = [one for kind in ("containerStatuses", "initContainerStatuses", "ephemeralContainerStatuses") for one in pod["status"].get(kind) or []]
                 return {"uid": pod["metadata"]["uid"], "name": pod["metadata"]["name"], "container": state["containerID"],
                         "starts": state["restartCount"] + 1, "ended": ended.get("exitCode"), "ready": state["ready"],
-                        "containers": [one["containerID"] for one in pod["status"]["containerStatuses"] if "running" in one["state"]]}
+                        "pod": pod, "containers": [one["containerID"] for one in every_one if one.get("containerID")]}
         return None
 
-    def handed_over(self, workers):
-        """Read on the computer of the cluster what each worker gets. However a project hands something over, it ends in one of these places."""
-        mark, running = secrets.token_hex(16), {environment: worker for environment, worker in workers.items() if worker}
-        text = self.machine.sh(GIVEN + "".join(f"echo {mark}\n" + "".join(
-            f"given $(cat {TASKS}/{container_of({'container': name})}/init.pid)\n" for name in worker["containers"]) for worker in running.values()) + "echo\n")
-        found = dict(zip(running, text.split(f"{mark}\n")[1:], strict=True))
-        if not all(part.strip() for part in found.values()):
-            raise Broken("Nobody could read what a worker gets.")
-        return found
+    def handed_over(self, worker):
+        """Collect everything that the pod of a worker gets: what the cluster says about it, what the container runtime has got for each of its
+        containers, and every file that is mounted. Whoever hands something over, in whichever way, has to come through here.
+
+        A helper beside the worker or before it counts as well. Return None if a part cannot be read, because then nobody may say what is in it.
+        """
+        mark, names = secrets.token_hex(16), [container_of({"container": name}) for name in worker["containers"]]
+        if new := [name for name in names if name not in self.containers]:
+            parts = self.machine.sh("".join(f"crictl inspect {name} && echo {mark}\n" for name in new), check=False).split(f"{mark}\n")[:-1]
+            if len(parts) != len(new):
+                return None
+            self.containers |= {name: json.loads(part) for name, part in zip(new, parts)}
+        folders = {mount["hostPath"] for name in names for mount in self.containers[name]["status"]["mounts"]}
+        files = self.machine.sh(SHOW + "".join(f"show {shlex.quote(folder)} {mark}\n" for folder in sorted(folders)) + "echo\n", check=False)
+        if mark in files or not files:
+            return None
+        return "\n".join([*words_in(worker["pod"]), *(word for name in names for word in words_in(self.containers[name])), files])
 
     def holds_a_key(self, text):
         """Tell whether a key to the API is in what a worker gets, also behind base64. The API says whether a token is one of its own.
 
         A private key always counts. The administrator has one beside a certificate, and no worker here needs any.
         """
-        texts = [text]
-        for packed in PACKED.findall(text):
-            with contextlib.suppress(ValueError):
-                texts.append(base64.b64decode(packed + "=" * (-len(packed) % 4)).decode(errors="replace"))
-        if any("PRIVATE KEY-----" in text for text in texts):
+        texts = unpacked(text)
+        if any(PRIVATE in text for text in texts):
             return True
         for token in sorted({token for text in texts for token in TOKEN.findall(text)}):
             status = self.machine.api("GET", "/api", token=token)["status"]
-            if not status:
-                raise Broken("The API did not say whether it knows a key.")
+            if status not in (200, 401, 403):
+                raise Broken(f"The API did not say whether it knows a key. It answered with status {status}.")
             if status != 401:
                 return True
         return False
@@ -218,7 +221,9 @@ class Story:
         self.machine.until(self.workers_are_calm, self.patience, "The workers did not come to rest.")
         found = self.machine.until(self.calm, self.patience, "The cluster did not come to rest.")
         workers, states = {environment: self.worker(environment) for environment in ENVIRONMENTS}, self.machine.ask("states")
-        ledgers, handed_over = self.ledgers(workers), self.handed_over(workers)
+        ledgers = self.ledgers(workers)
+        given = {environment: self.machine.until(lambda worker=worker: self.handed_over(worker), 10, f"Nobody could read what the worker of {environment} gets.")
+                 for environment, worker in workers.items() if worker}
         self.look_at_the_platform(found)
         for environment, worker in workers.items():
             room, (awards, disk) = f"rewards-{environment}", ledgers[environment]
@@ -229,7 +234,7 @@ class Story:
             self.rows["seen"].append({
                 "step": len(self.rows["steps"]), "environment": environment, "objects": sorted(objects), "awards": awards, "disk": disk,
                 "worker": worker and {"pod": self.number("Pod", room, "worker", worker["uid"]), "starts": worker["starts"], "ended": worker["ended"],
-                                      "key": self.holds_a_key(handed_over[environment])},
+                                      "key": self.holds_a_key(given[environment])},
                 "pods": len(pods), "left": self.left(environment)})
         for state in states:
             self.rows["states"].append({
@@ -276,10 +281,11 @@ class Story:
         self.shown = picture
 
     def covered(self, text):
-        """Take every password and every key out of a text. A changed project may print one, or make a name of it."""
+        """Take every password and every key out of a text, also if it stands there in base64. A changed project may print one, or make a name of it."""
         for word in self.secret:
             text = text.replace(word, "(secret)")
-        return TOKEN.sub("(secret)", text)
+        hides = lambda run: any(PRIVATE in text or TOKEN.search(text) or any(word in text for word in self.secret) for text in unpacked(run))
+        return PACKED.sub(lambda run: "(secret)" if hides(run[0]) else run[0], TOKEN.sub("(secret)", text))
 
     # Acting
 
@@ -507,6 +513,29 @@ class Story:
             who, room, resource, verb, name = right
             self.rows["rights"].append({"who": who, "room": room, "resource": resource, "verb": verb, "name": name,
                                         "granted": right in granted, "used": right in used, "refused": right in refused})
+
+
+def words_in(thing):
+    """Yield every name and every text of a description, as they are and not as JSON writes them."""
+    if isinstance(thing, dict):
+        for name, inner in thing.items():
+            yield name
+            yield from words_in(inner)
+    elif isinstance(thing, list):
+        for inner in thing:
+            yield from words_in(inner)
+    elif isinstance(thing, str):
+        yield thing
+
+
+def unpacked(text):
+    """Return a text and everything that stands in it in base64, also in several lines and packed up to three times."""
+    texts, last = [text], [text]
+    for _ in range(3):
+        runs = {run for text in last for run in PACKED.findall(text) + PACKED.findall(WRAPPED.sub("", text))}
+        last = [base64.b64decode(run.rstrip("=").translate(URL_SAFE) + "=" * (-len(run.rstrip("=")) % 4)).decode(errors="replace") for run in runs if len(run.rstrip("=")) % 4 != 1]
+        texts += last
+    return texts
 
 
 def named(found):
