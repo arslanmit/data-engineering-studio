@@ -45,4 +45,5 @@ class LocalCase(unittest.TestCase):
         self.enterContext(patch("workspace_runner.container.remove", removed))
         self.enterContext(patch("workspace_runner.container.pin", pinned))
         self.enterContext(patch("cluster.runner.remove", removed))
+        self.enterContext(patch("cluster.lab.bury", lambda: None))
         self.enterContext(patch("cluster.runner.run", lambda *arguments: self.runner(*arguments)))

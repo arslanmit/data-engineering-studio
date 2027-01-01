@@ -77,6 +77,7 @@ class LocalCase(unittest.TestCase):
 
     def setUp(self):
         self.enterContext(patch("workspace_runner.container.remove", removed))
+        self.enterContext(patch("cluster.lab.bury", lambda: None))
         self.enterContext(patch("cluster.runner.sweep", removed))
 
 
