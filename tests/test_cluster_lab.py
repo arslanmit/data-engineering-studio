@@ -130,7 +130,8 @@ class KeyTest(unittest.TestCase):
                 "a word before the base64": "KEY=deployer-" + once, "an address with base64": "https://vault.example/keys/" + once,
                 "base64 in lines after a long word": "x" * 65 + "\n" + base64.encodebytes(self.key.encode()).decode(),
                 "base64 in full lines before a word": base64.encodebytes(self.key.encode().ljust(171, b"\n")).decode() + "print",
-                "a private key": private, "a file of keys": config, "a file of keys in base64": base64.encodebytes(config.encode()).decode()}.items():
+                "a private key in JSON": json.dumps({"private_key": private}), "a private key in JSON in base64": base64.b64encode(json.dumps({"private_key": private}).encode()).decode(),
+                "a private key in one line": private.replace("\n", ""), "a private key": private, "a file of keys": config, "a file of keys in base64": base64.encodebytes(config.encode()).decode()}.items():
             with self.subTest(name):
                 self.assertTrue(self.holds(f"PASSWORD={secrets.token_hex(12)}\n{text}\n"))
 
@@ -495,6 +496,15 @@ class RunnerTest(LabCase):
             attempt = self.attempt()
         self.assertEqual(attempt["manifest"]["status"], "failed")
         self.assertIn("A worker does not ask for its deliveries any more.", attempt["log"])
+
+    def test_an_old_worker_that_still_runs_cannot_answer_for_the_new_one(self):
+        """The cluster forgets a deleted pod before its program has ended."""
+        real = PretendedMachine.sh
+        slow = lambda self, script, **options: "1\n" if script.startswith("ls -d ") else real(self, script, **options)
+        with pretended(), patch.object(PretendedMachine, "sh", slow):
+            attempt = self.attempt({"incident": "restart", "restart": "pod"})
+        self.assertEqual(attempt["manifest"]["status"], "failed")
+        self.assertIn("The old worker did not end.", attempt["log"])
 
     def test_a_worker_that_nobody_can_look_into_ends_the_run(self):
         with pretended(), patch.object(story.Story, "handed_over", lambda *_: None):

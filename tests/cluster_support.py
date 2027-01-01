@@ -446,6 +446,8 @@ class PretendedMachine:
             return "".join(files[line[1]] + "\n" for line in map(shlex.split, script.splitlines()) if line and line[0] == "show") + "\n"
         elif script.startswith("crictl exec"):
             return self.rob(base64.b64decode(re.search(r"b64decode\('(.*?)'\)", script)[1]))
+        elif script.startswith("ls -d "):
+            return f"{sum(worker['container'].split('//')[1] in script for worker in self.workers.values())}\n"
         elif script.startswith("kill -9"):
             self.start_again(next(name for name, worker in self.workers.items() if worker["container"].split("//")[1] in script), 137)
         elif script.startswith("cat /var/log/audit"):

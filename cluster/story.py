@@ -23,7 +23,7 @@ PLAN = re.compile(r"^Plan: (\d+) to add, (\d+) to change, (\d+) to destroy\.", r
 DONE = re.compile(r"^(?:Apply complete! Resources: (\d+) added, (\d+) changed, |Destroy complete! Resources: )(\d+) destroyed\.", re.MULTILINE)
 FIRST = 2  # The source hands out so many deliveries before something happens.
 TOKEN = re.compile(r"eyJ[\w-]+\.eyJ[\w-]+\.[\w-]+")  # Every token of an account looks like this.
-PRIVATE = re.compile(r"PRIVATE KEY-----\s+[A-Za-z0-9+/]{40}")
+PRIVATE = re.compile(r"PRIVATE KEY-----(?:\s|\\+[nr])*[A-Za-z0-9+/]{40}")  # JSON writes the end of a line as \\n.
 PACKED = re.compile(r"[A-Za-z0-9+/_-]{24,}={0,2}")  # Something in base64, as the certificate and the private key in a key file.
 URL_SAFE = str.maketrans("-_", "+/")
 WRAPPED = re.compile(r"(?<=[A-Za-z0-9+/_-]{60})\s*\n\s*(?=[A-Za-z0-9+/_=-])")  # Many programs break base64 into lines.
@@ -406,6 +406,9 @@ class Story:
         changed = ENVIRONMENTS if how == "computer" else ("staging",)
         self.machine.until(lambda: all((now := self.worker(name)) and now["ready"] and now["container"] != before[name]["container"] for name in changed),
                            self.patience, "The worker did not come back.")
+        # The cluster forgets a deleted pod at once, but its program may still run and ask the source for a moment.
+        old = " ".join(f"{TASKS}/{container_of(before[name])}" for name in changed)
+        self.machine.until(lambda: self.machine.sh(f"ls -d {old} 2>/dev/null | wc -l", check=False).strip() == "0", self.patience, "The old worker did not end.")
         self.step(f"stop_{how}", "nobody", None if how == "computer" else "staging")
 
     def teardown(self):
