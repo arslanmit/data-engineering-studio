@@ -235,7 +235,7 @@ Claim a stage here before starting it. A stage passes after its reviewer reprodu
 | S2 | Passed on 2026-12-23 | Claude (AI agent) | Codex (AI agent) | [Evidence and handoff](evidence/INGESTION.md) |
 | S3 | Passed on 2026-12-24 | Claude (AI agent) | Codex (AI agent) | [Evidence and handoff](evidence/WAREHOUSE.md) |
 | S4 | Passed on 2026-12-25 | Claude (AI agent) | Codex (AI agent), closing review by other Claude agents | [Evidence and handoff](evidence/RELEASE.md) |
-| S5 | In progress since 2027-01-01 | Claude (AI agent) | Not assigned yet | |
+| S5 | Passed on 2027-01-01 | Claude (AI agent) | Other Claude agents (AI agents) | [Evidence and handoff](evidence/CLUSTER.md) |
 | S6 | Unclaimed | | | |
 | S7 | Passed on 2026-12-31 | Claude (AI agent) | Codex (AI agent), closing review by other Claude agents | [Evidence and handoff](evidence/METRICS.md) |
 | S8 | Unclaimed | | | |

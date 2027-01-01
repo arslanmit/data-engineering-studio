@@ -146,12 +146,15 @@ The page shows its evidence beside this source, so a test and the site build rej
 - The cluster has one computer. Nothing here says how several of them share the work, or what a cluster does when one of them is lost for good.
 - The networks of the two environments are not separated. The workers open no port, but a program in one room could reach one in the other.
 - The deployer can change its own state and everything that it has built. Rights do not protect an environment from its own key.
+- A deployer may create and read secrets in its two rooms. Kubernetes turns a secret of the type `kubernetes.io/service-account-token` into a key that never ends, for the worker or for the deployer itself. So whoever steals the key of a deployer can keep it for longer than an hour. It still opens nothing of the other environment. An admission policy could forbid this type.
+- `key` in `seen` and the thief know only the key that Kubernetes itself lays into a pod. They do not see one that a project hands to its worker in a secret or in the environment.
 - Kubernetes keeps a secret readable for everybody with the right to read it. Nothing here encrypts the state or the passwords.
 - The rights fit this project and these versions of Terraform and of its provider. Another version may ask for more or less.
 - One worker for each environment and four deliveries are enough to show a loss. They say nothing about speed.
 - The check looks only when the cluster is calm. So it would not see two workers that overlap for a moment while a new one replaces the old one. `Recreate` in `rewards/main.tf` prevents that.
 - The stories stop a worker while it waits, and never in the middle of a write. The [ingestion stage](../ingestion/README.md) does that.
+- The power cut ends every process of the cluster, but the machine of Docker goes on. So it does not show what a real disk loses that was not written yet.
 - A cluster that nobody removes, because the host was killed, stops by itself 15 minutes after its start. Every run of the page or of the check looks for such clusters and removes those that are more than 16 minutes old, whoever had started them.
 - The check counts from a cluster that has been quiet for five seconds. An object that Kubernetes makes for itself later would count as one of the project.
-- The check expects exactly the objects of the tables above. An additional one counts as a difference, even if it does no harm. So do other names for the rooms, the state or the objects.
+- The check expects exactly the objects of the tables above. An additional one counts as a difference, even if it does no harm. So do other names for the rooms, the state or the objects, and rights that are limited to single names, although they are stricter.
 - The checks try many cases, but not all. A project that treats other cases in another way passes.
